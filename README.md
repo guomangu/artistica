@@ -128,9 +128,14 @@ styles ou réglages. L'esperluette SRT est représentée comme `&amp;` en WebVTT
 les formes hors profil échouent sans réécriture silencieuse. Les timestamps en
 millisecondes sont préservés, mais BOM, fins de ligne, compteur SRT, séparateur
 virgule/point et forme lexicale sont normalisés; aucun aller-retour octet par
-octet n'est promis. Les deux opérations convertissent uniquement des cues
-horodatés : elles n'interprètent ni prose, ni audio, ni vidéo. Elles utilisent
-la bibliothèque standard, sans FFmpeg, sous-processus, réseau ou GPU. Voir le
+octet n'est promis. Une entrée SRT sans cue doit être vide (zéro octet après
+retrait d'un BOM initial éventuel); les seules lignes vides sont invalides.
+Pour WebVTT, l'entrée sans cue est exactement `WEBVTT\n\n` après retrait d'un
+BOM initial et normalisation de CRLF; toute ligne vide supplémentaire est
+refusée. Les sorties correspondantes sont SRT zéro octet et `WEBVTT\n\n`.
+Les deux opérations convertissent uniquement des cues horodatés : elles
+n'interprètent ni prose, ni audio, ni vidéo. Elles utilisent la bibliothèque
+standard, sans FFmpeg, sous-processus, réseau ou GPU. Voir le
 [guide SRT ↔ WebVTT](docs/usage/subtitle-bridge.md); toutes les validations
 fonctionnelles restent **`DEFERRED_USER`**.
 
