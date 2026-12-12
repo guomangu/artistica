@@ -82,6 +82,27 @@ pas une isolation CPU/RSS ou une sandbox du décodeur. Aucun GPU, réseau ou
 coût externe n'est requis. Le cache est désactivé, car l'environnement ne
 fingerprint pas les exécutables système.
 
+### Pont audiovisuel J13
+
+Le même manifeste déclare deux opérations supplémentaires, sans changer les
+contrats J9 : `video.synthesize.png-sequence-wav-to-mp4` muxe le port `frames`
+avec un WAV PCM16 strict fourni sur `audio`; `audio.analyze.mp4-stream-to-pcm16-wav`
+extrait un flux audio MP4 et produit un WAV PCM16. Le premier exige une égalité
+exacte des durées entre `N` images à 24 fps et les frames audio (`pcm_frames *
+24 == N * sample_rate`) avant tout sous-processus. Le second exige les
+paramètres `audio_stream_index`, `sample_rate` et `channels`, sélectionne
+l'index global explicitement et refuse une piste complète supérieure à 30 s.
+Il n'y a pas de sélection implicite ni d'extraction partielle.
+
+Le muxage vidéo MPEG-4 Part 2 et audio AAC est avec perte; l'extraction
+rééchantillonne vers la cadence demandée et convertit en mono ou stéréo PCM16.
+Elle ne restaure pas les octets compressés de la piste source. Les deux
+opérations requièrent un consentement plugin et une approbation distincte par
+opération; elles restent non cacheables parce que la version/configuration des
+exécutables et codecs système n'est pas fingerprintée. Les plafonds détaillés,
+la politique de refus, la licence FFmpeg et les validations différées sont
+dans [le guide du pont audiovisuel](audiovisual-bridge.md).
+
 ## Entry point et consentement
 
 L'entrypoint explicite `module:attribute` retourne le mapping exact
