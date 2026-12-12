@@ -396,7 +396,7 @@
     [numpy-stl et sa licence](https://github.com/wolph/numpy-stl),
     [Trimesh](https://github.com/mikedh/trimesh),
     [spécification Khronos glTF 2.0](https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html).
-- [ ] **Jalon 19 — 3MF Core mesh ↔ glTF embarqué** (`PENDING`)
+- [x] **Jalon 19 — 3MF Core mesh ↔ glTF embarqué** (`DONE`)
   - L'audit du white paper relève que les goodies et exports d'impression
     demandent `.3mf`, tandis que les seuls ponts actuels de maillage ciblent
     OBJ et STL. Ajouter un plugin Python standard-library facultatif avec
@@ -436,11 +436,26 @@
     [lib3mf](https://github.com/3MFConsortium/lib3mf),
     [licence BSD-2-Clause de lib3mf](https://github.com/3MFConsortium/lib3mf/blob/master/LICENSE),
     [glTF 2.0](https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html).
-    Aucun test, outil, modèle ou téléchargement; validations `DEFERRED_USER`.
+    Livré dans `examples/plugins/three_mf_reference/` sous deux opérations
+    distinctes glTF J10↔3MF Core mesh. Le plugin standard-library accepte un
+    ZIP/OPC borné à trois parties exactes et 8 Mio, ainsi que 8 Mio décompressés;
+    contrôles CRC, couverture exacte des membres locaux/centraux, offsets
+    contigus, noms ASCII, flags ZIP à zéro et ordre d'entrée arbitraire. Le XML
+    n'accepte que les URI OPC/3MF prévues, tout préfixe lié à l'URI exacte,
+    aucun DTD/entité/commentaire/PI/texte libre, et une profondeur ≤16. Les
+    conversions d'unités/axes et le winding sont explicites; validation fermée
+    par arêtes et volume positif par composante avant et après quantification
+    float32. Les coques négatives restent refusées; aucune garantie
+    d'auto-intersection, de manifoldness aux sommets ou de fabricabilité.
+    Manifeste, plugin, README, guides et grille : 7 fichiers dans 4 dossiers
+    contenant des fichiers. Intégré au SHA `0417e4b`; `git diff --check
+    a7a6891..HEAD` propre. Les validations comportementales restent
+    `DEFERRED_USER`; aucun test/build/install/import/CLI/runtime/handler/plugin,
+    outil CAD/slicer, média, modèle, VastAI ou téléchargement.
 - [ ] **Validation comportementale après achèvement** (`DEFERRED_USER`)
   - Tests, exécution locale et intégrations de médias ne seront lancés qu'après
     la fin du développement et sur demande ultérieure de l'utilisateur.
-- [ ] **Cycle d'amélioration continue** (`IN_PROGRESS` — prochain J19)
+- [ ] **Cycle d'amélioration continue** (`IN_PROGRESS` — audit du prochain jalon)
   - Cycle post-J6 : J7 bootstrap `init` (I=9, A=9, E=2, S=40,5), puis J8
     enregistrement local d'artefacts (I=10, A=10, E=5, S=20). Le dernier audit
     conserve le graphe bidirectionnel, la provenance, les verrous humains, le
@@ -484,11 +499,14 @@
     reste sans création/analyse; J18 a livré une grammaire ASCII triangulaire
     stricte ↔ glTF, avec noms asymétriques explicites, caps et pertes
     documentés. Le nouvel audit constate que le white paper demande le format
-    industriel 3MF alors que le graphe ne le traverse pas encore. J19 ajoutera
+    industriel 3MF alors que le graphe ne le traverse pas encore. J19 a livré
     un profil 3MF Core mesh ↔ glTF J10 en ZIP/XML standard-library, avec
     conversion explicite d'unités/axes et contrôle des prérequis topologiques
     d'un objet 3MF `model`; extensions, matériaux, CAD précis, auto-intersections
-    et validation par slicer restent hors profil. Le texte
+    et validation par slicer restent hors profil. La prochaine amélioration
+    sera choisie après l'audit interne fondé sur `CULTURE.md`, puis le benchmark
+    des références configurées/déclarées; elle devra répondre à un manque
+    vérifiable sans ajouter de dépendance lourde ni exécuter le projet. Le texte
     libre→géométrie sémantique, les matériaux, textures, CAD précis, le rendu
     vidéo intégré et les autres codecs restent des extensions à évaluer.
     Aucun code, cache, asset ou dépendance DVC n'est repris; l'inspiration
