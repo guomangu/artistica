@@ -92,6 +92,24 @@ dépendent du build FFmpeg local et le cache reste désactivé. Voir le
 [guide des sous-titres WebVTT/MP4](docs/usage/audiovisual-bridge.md); toutes
 les validations comportementales de J14 restent **`DEFERRED_USER`**.
 
+Le plugin OBJ J15, facultatif et livré sous `examples/plugins/obj_reference/`,
+relie un sous-ensemble strict de maillage Wavefront OBJ au glTF autonome du
+profil J10, dans les deux sens avec `scene3d.synthesize.wavefront-obj-to-gltf`
+et `scene3d.analyze.embedded-gltf-to-wavefront-obj`. Il ne rend pas la scène
+et ne comprend pas de texte libre. Les seuls éléments OBJ acceptés sont les
+sommets `v`, les faces triangulaires `f`, les lignes vides et les commentaires
+`#` autonomes. Les matériaux MTL, coordonnées UV/normales, groupes, quads,
+indices négatifs et directives non déclarées sont refusés. Le fichier est
+limité à 8 Mio, 100 000 lignes physiques et 64 Kio par ligne; U+FEFF (BOM
+UTF-8) est refusé partout dans le fichier. Sommets et triangles sont limités
+à 10 000, et les coordonnées à
+±1 000 000. Le retour ne restaure pas la mise en forme, les commentaires ni
+les champs glTF absents du profil. Le rasteriseur J11 accepte une géométrie
+plus étroite : 256 triangles au plus et aucune face dégénérée après sa
+quantification. OBJ→glTF ne peut être rendu que si le mesh passe aussi ces
+contraintes. Voir le [guide Wavefront OBJ](docs/usage/wavefront-obj.md); toutes
+les validations fonctionnelles restent **`DEFERRED_USER`**.
+
 ## Démarrer
 
 Les commandes de checkout, d'installation prévue, d'initialisation d'un
@@ -160,6 +178,7 @@ La revue de code et de documentation est distincte de l'exécution réelle.
 Tous les tests, builds, imports, commandes, plugins, rendus et parcours médias
 restent **`DEFERRED_USER`** jusqu'à une demande ultérieure d'utilisation
 concrète. Consulte les grilles d'acceptation [J11](docs/acceptance/milestone11.md),
-[J12](docs/acceptance/milestone12.md), [J13](docs/acceptance/milestone13.md) et
-[J14](docs/acceptance/milestone14.md) pour le statut précis. Toutes les
+[J12](docs/acceptance/milestone12.md), [J13](docs/acceptance/milestone13.md),
+[J14](docs/acceptance/milestone14.md) et [J15](docs/acceptance/milestone15.md)
+pour le statut précis. Toutes les
 validations comportementales restent **`DEFERRED_USER`**.
