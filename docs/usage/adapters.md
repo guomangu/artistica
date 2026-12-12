@@ -140,3 +140,54 @@ Un nom de fichier tel que `clip.mp4` ne prouve pas qu'un fichier est une vidéo
 valide et n'ajoute pas de chemin de transformation. Sans signature ou contrat
 compatible, le fichier reste opaque. De même, voir `video/mp4` dans un manifeste
 ne veut pas dire que le noyau sait décoder ou rendre ce format.
+
+## Plugin vidéo FFmpeg de référence (facultatif)
+
+Le plugin de référence est fourni sous
+`examples/plugins/ffmpeg_reference/`, avec les deux contrats déclarés dans
+`examples/plugins/ffmpeg_reference/adapter.json` :
+
+| Contrat | Entrée → sorties | Opération |
+| --- | --- | --- |
+| `video.synthesize.png-sequence-to-mp4` | Port `frames` (1–120 PNG) → port `video` (MP4) | Assemblage à 24 fps en MPEG-4 Part 2; ne crée pas d'images. |
+| `video.analyze.metadata-and-frame` | Port `video` (MP4) → `metadata` (JSON), puis `sampled_frame` (PNG) | Extrait des métadonnées et une frame au milieu; sans transcription, OCR ni analyse sémantique. |
+
+Le plugin requiert les exécutables système `ffmpeg` et `ffprobe`; ils ne sont
+pas des dépendances Python du noyau et OWOW ne les installe ni ne les
+télécharge. Leurs chemins sont résolus à l'entrée du handler lors de `run`,
+après le consentement plugin : la synthèse exige `ffmpeg`, l'analyse exige
+`ffprobe` et `ffmpeg`. Si un exécutable manque, l'action est bloquée avant de
+lancer un sous-processus. Un codec absent peut faire échouer FFmpeg; aucun
+résultat incomplet ne doit être présenté comme réussi. La découverte,
+l'aperçu, l'inspection et l'activation n'exécutent aucun binaire.
+
+L'assemblage accepte au plus 120 images, 32 Mio par PNG et 128 Mio d'images
+cumulées; chaque dimension est limitée à 1920 × 1080, la vidéo à 256 Mio et
+5 secondes. L'analyse accepte un MP4 jusqu'à 128 Mio, 300 secondes,
+1920 × 1080 et 8 flux; elle limite les métadonnées JSON à 1 Mio et la frame
+PNG à 16 Mio. L'invocation FFmpeg est bornée à 60 secondes et un thread. Le
+profil déclare un minimum de 512 Mio de mémoire et une pointe estimée à
+1024 Mio; ces estimations ne sont pas des plafonds RSS imposés. Aucun GPU,
+réseau ou coût externe n'est requis. Le cache est désactivé car les exécutables
+système ne sont pas fingerprintés. Le timeout et le nombre de threads ne
+limitent pas le CPU/RSS du décodeur; aucune sandbox de processus système
+n'est promise.
+
+L'assemblage est une création avec pertes de représentation : la vidéo ne
+conserve pas nécessairement les octets PNG, métadonnées, palette ou détails
+hors du profil choisi. L'extraction est une analyse dérivée et ne permet pas
+de reconstituer les images originales, une séquence complète ou une scène 3D.
+Un parcours de retour possible est
+`MP4 → metadata + frame du milieu → nouvelle vidéo` : la frame extraite peut
+être fournie comme image unique à la synthèse. La nouvelle vidéo repose sur
+cette frame unique; elle ne restitue ni la durée/mouvement original, ni
+l'audio, ni les images omises. Ce n'est pas un
+inverse exact ou une récupération du fichier source. Ces opérations
+n'existent que lorsque le plugin est explicitement activé et que le plan est
+approuvé; aucun consentement, exécutable ou comportement n'est présumé par
+l'inventaire.
+
+Les détails de prérequis, de consentement et d'installation manuelle sont
+dans [Développer un adaptateur](plugin-development.md) et
+[Installation et premier projet](installation.md). Cette référence n'a pas
+été exécutée; toute validation fonctionnelle reste **`DEFERRED_USER`**.

@@ -19,6 +19,15 @@ pertes, dépendances, ressources, réseau/GPU et coût. Un format sans contrat
 compatible reste opaque. Le noyau n'installe ni ne télécharge ces dépendances
 et ne requiert aucun modèle d'IA, GPU ou service VastAI.
 
+Le jalon J9 prévoit un plugin vidéo FFmpeg facultatif sous
+`examples/plugins/ffmpeg_reference/` pour assembler des PNG en MP4 et extraire
+des métadonnées et une image d'une vidéo, lorsque `ffmpeg` et `ffprobe` sont
+installés séparément et que le plugin reçoit un consentement explicite. Il ne
+rend pas une scène 3D et ne promet aucun aller-retour exact. Aucun outil
+système ne sera installé automatiquement. Ses plafonds, pertes et limites
+d'isolation sont décrits dans le
+[guide des adaptateurs](docs/usage/adapters.md).
+
 ## Démarrer
 
 Les commandes de checkout, d'installation prévue, d'initialisation d'un
