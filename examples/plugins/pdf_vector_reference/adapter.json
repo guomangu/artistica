@@ -1,0 +1,350 @@
+{
+  "schema_version": "1.0.0",
+  "adapter_id": "owow.scene2d.pdf-vector-reference",
+  "version": "0.1.0",
+  "formats": [
+    "json",
+    "pdf-1.7-owow-vector-v1"
+  ],
+  "capabilities": [
+    "scene2d.synthesize.primitives-to-pdf",
+    "scene2d.analyze.pdf-to-primitives"
+  ],
+  "entrypoint": "pdf_vector_reference.plugin:handlers",
+  "description": "Plugin facultatif en bibliothèque standard Python pour échanger le profil JSON svg_primitive_spec avec une page PDF 1.7 canonique contenant uniquement des primitives vectorielles. Son lecteur inverse accepte exclusivement les PDF canoniques qu'il sait reconstruire; ce n'est pas un lecteur PDF général.",
+  "operations": [
+    {
+      "operation_id": "scene2d.synthesize.primitives-to-pdf",
+      "implementation_available": true,
+      "direction": "synthesize",
+      "formats": [
+        "json",
+        "pdf-1.7-owow-vector-v1"
+      ],
+      "capabilities": [
+        "scene2d.synthesize.primitives-to-pdf"
+      ],
+      "description": "Valide svg_primitive_spec puis produit une page PDF 1.7 vectorielle canonique et déterministe. L'ordre des éléments est conservé; les arcs de cercle et d'ellipse sont approchés par des courbes cubiques bornées. Aucun rendu ou outil externe n'est lancé.",
+      "input_mode": "bounded-buffer",
+      "max_input_bytes": 8388608,
+      "contract": {
+        "schema_version": "1.0.0",
+        "contract_id": "scene2d.synthesize.primitives-to-pdf",
+        "version": "1.0.0",
+        "plugin": {
+          "plugin_id": "owow.scene2d.pdf-vector-reference",
+          "version": "0.1.0",
+          "entrypoint": "pdf_vector_reference.plugin:handlers"
+        },
+        "direction": "synthesize",
+        "description": "Convertit exactement une svg_primitive_spec bornée en PDF 1.7 OWOW vector-v1 à une page. Les nombres et styles admis sont reportés dans un payload privé pour permettre le retour exact de l'IR; le contenu graphique reste une représentation de page vectorielle limitée.",
+        "inputs": [
+          {
+            "port_id": "scene",
+            "role": "native_svg_primitive_specification",
+            "kinds": [
+              "svg_primitive_spec"
+            ],
+            "media_types": [
+              "application/json"
+            ],
+            "formats": [
+              "json"
+            ],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          }
+        ],
+        "outputs": [
+          {
+            "port_id": "pdf",
+            "role": "canonical_owow_pdf_17_vector_page",
+            "kinds": [
+              "document"
+            ],
+            "media_types": [
+              "application/pdf"
+            ],
+            "formats": [
+              "pdf-1.7-owow-vector-v1"
+            ],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          }
+        ],
+        "capabilities": [
+          "scene2d.synthesize.primitives-to-pdf"
+        ],
+        "requirements": {
+          "network": "not_required",
+          "gpu": "not_required",
+          "minimum_memory_mb": 128,
+          "notes": [
+            "Python standard library uniquement; aucune dépendance PDF, subprocess, accès réseau, GPU, modèle, téléchargement ou binaire externe. Cette estimation mémoire n'est pas un confinement CPU/RSS.",
+            "L'entrée est un unique JSON UTF-8 strict limité à 8 MiB. La racine a exactement width, height et elements; chaque élément a exactement type et attributes. Les clés inconnues ou dupliquées, constantes JSON non finies, types inattendus, champs non déclarés, nombres non finis et valeurs sous-débordant vers zéro sont refusés.",
+            "width et height sont strictement positifs, finis et au plus 14400 points PDF. Unité de scène = point PDF; le repère JSON SVG (origine en haut à gauche, axe Y vers le bas) est converti au repère PDF. Les nombres de géométrie et points calculés sont bornés en valeur absolue à 1000000.",
+            "La liste elements contient au plus 1000 primitives. Seuls rect, circle, ellipse, line, polyline et polygon sont admis, dans l'ordre JSON. L'agrégat des points polygon/polyline est plafonné à 10000 paires. polygon demande au moins 3 paires; polyline au moins 2.",
+            "Les champs géométriques de chaque forme correspondent exactement au profil svg_primitive_spec du synthétiseur natif: rect x/y/width/height avec dimensions positives; circle cx/cy/r avec r positif; ellipse cx/cy/rx/ry avec rx/ry positifs; line x1/y1/x2/y2; polygon/polyline points sous forme de liste plate de paires [x,y]. Un rect n'accepte rx/ry que s'ils sont absents ou égaux à zéro. Les polylignes et polygones produits par les chemins SVG J27 sont acceptés sans interpréter leur source SVG.",
+            "Les seuls champs de style partagés sont fill, stroke, stroke-width et opacity. fill/stroke acceptent none, black, white, red, green, blue ou #RRGGBB; fill absent vaut black et stroke absent vaut none. Les noms utilisent les couleurs SVG/CSS black=#000000, white=#FFFFFF, red=#FF0000, green=#008000 et blue=#0000FF; #RRGGBB est interprété en sRGB 8 bits par canal, sans modifier la casse conservée dans le payload source. opacity est absente ou vaut exactement 1. Les couleurs sont opaques; transparent, autres noms/notations, gradients, patterns, styles hérités/CSS, groupes, clips, filtres, transforms et blend modes sont refusés. stroke-width, quand présent, est fini, strictement positif et de valeur absolue au plus 1000000.",
+            "Les couleurs et traits déclarés sont émis par les opérateurs de couleur et de tracé PDF du profil; none n'émet aucune peinture. L'ordre d'éléments est l'ordre de peinture. Les cercles et ellipses sont écrits comme quatre courbes cubiques utilisant le facteur kappa canonique; l'écart de rendu est borné et documenté, les paramètres d'origine restent dans le payload privé utilisé par le retour inverse.",
+            "La page suit le profil PDF 1.7 OWOW vector-v1: exactement une page, largeur/hauteur égales aux dimensions JSON et exactement cinq objets indirects (Catalog, Pages, Page, contenu et Info), sans texte, police, annotation, formulaire, image, fichier embarqué, flux XMP, compression, chiffrement, script, action, ressource ou référence externe. Le contenu n'est pas rasterisé.",
+            "La sortie PDF complète est limitée à 8 MiB après sérialisation; l'IR retenue sous forme hexadécimale dans l'objet Info peut donc faire échouer une entrée qui respecte seule le plafond JSON. Une limite atteinte provoque l'échec entier, sans artefact partiel. Les budgets ne constituent pas une limite dure de temps ou de RSS.",
+            "Le résultat est un nouvel artefact. Aucun octet de la source n'est modifié. Cette opération ne réalise ni mise en page de texte, ni cotation industrielle, ni export PDF/X, PDF/A ou PDF/UA, ni contrôle de rendu ou d'impression."
+          ]
+        },
+        "cost_profile": {
+          "estimated_seconds": 10,
+          "peak_memory_mb": 128,
+          "external_cost_minor_units": 0,
+          "currency": "EUR",
+          "estimate_basis": "Estimation locale non mesurée pour 8 MiB JSON, 1000 primitives, 10000 paires de points et un PDF final limité à 8 MiB; elle ne constitue pas un confinement CPU/RSS."
+        },
+        "reversibility": {
+          "reversible": true,
+          "inverse_contract_id": "scene2d.analyze.pdf-to-primitives",
+          "loss_profile": "known_loss",
+          "losses": [
+            "L'apparence des cercles et ellipses dans le flux graphique est une approximation cubique; l'IR exact est conservé dans le payload privé OWOW pour l'analyse inverse. Les métadonnées SVG, lexèmes, commentaires, structures documentaires et styles hors profil ne sont pas représentés.",
+            "Seuls les champs de style et primitives expressément admis sont acceptés. Le PDF généré n'est ni un document de dessin technique coté ni une garantie de conformité PDF/A, PDF/X, PDF/UA ou d'impression."
+          ],
+          "notes": "Réversible au niveau de svg_primitive_spec uniquement pour le profil canonique émis par ce plugin: l'analyse extrait le payload de scène puis reconstruit tout le PDF et exige l'égalité exacte des octets. L'opération ne préserve pas un SVG source lexical ni un PDF arbitraire."
+        },
+        "execution": {
+          "deterministic": true,
+          "output_policy": "new_artifact",
+          "side_effects": false,
+          "cacheable": true
+        },
+        "extensions": {
+          "owow.adapter": {
+            "input_mode": "bounded-buffer",
+            "max_input_bytes": 8388608
+          },
+          "owow.execution": {
+            "requires_human_approval": false,
+            "parameters": {
+              "required": [],
+              "additional_properties": false
+            }
+          },
+          "owow.pdf_vector_reference": {
+            "profile_id": "svg-primitive-spec-v1-to-canonical-pdf-17-vector-page",
+            "logical_schema": "svg-primitive-spec-v1",
+            "pdf_version": "1.7",
+            "pdf_format_id": "pdf-1.7-owow-vector-v1",
+            "maximum_input_bytes": 8388608,
+            "maximum_output_bytes": 8388608,
+            "maximum_pages": 1,
+            "exact_indirect_objects": 5,
+            "maximum_indirect_objects": 5,
+            "maximum_primitives": 1000,
+            "maximum_points_aggregate": 10000,
+            "maximum_absolute_coordinate": 1000000,
+            "maximum_page_dimension_points": 14400,
+            "maximum_absolute_stroke_width": 1000000,
+            "user_unit_to_pdf_points": 1,
+            "json_root_exact_keys": [
+              "width",
+              "height",
+              "elements"
+            ],
+            "element_exact_keys": [
+              "type",
+              "attributes"
+            ],
+            "supported_shapes": [
+              "rect",
+              "circle",
+              "ellipse",
+              "line",
+              "polyline",
+              "polygon"
+            ],
+            "supported_paints": [
+              "none",
+              "black",
+              "white",
+              "red",
+              "green",
+              "blue",
+              "#RRGGBB"
+            ],
+            "default_paints": {
+              "fill": "black",
+              "stroke": "none"
+            },
+            "named_paints_srgb_hex": {
+              "black": "#000000",
+              "white": "#FFFFFF",
+              "red": "#FF0000",
+              "green": "#008000",
+              "blue": "#0000FF"
+            },
+            "hex_paint_interpretation": "#RRGGBB sRGB 8-bit per channel; input letter case is preserved in source payload",
+            "opacity": "absent-or-exactly-1",
+            "unsupported_features": [
+              "arbitrary PDF documents or PDF versions",
+              "multipage documents",
+              "text and fonts",
+              "images and embedded files",
+              "gradients, patterns, transparency or color spaces outside the declared paints",
+              "annotations, forms, actions, scripts, encryption and external resources",
+              "rectangles with nonzero rx/ry",
+              "foreign SVG attributes, transforms, clipping and SVG document metadata"
+            ],
+            "source_payload": "Canonical svg_primitive_spec bytes are retained as hexadecimal data in the private Info key OWOWSourceHex; inverse requires exact canonical PDF reconstruction and byte equality.",
+            "inverse_acceptance": "Reject any file outside the five-object single-page writer profile; validate its marker and source JSON, rebuild the canonical PDF and require full input-byte equality.",
+            "roundtrip_scope": "exact svg_primitive_spec values and element order; not source SVG lexemes or arbitrary PDF content",
+            "circle_ellipse_rendering": "four cubic Bezier segments using kappa; source radii remain in OWOWSourceHex",
+            "human_file_policy": "input remains immutable; output is a new artifact",
+            "semantic_interpretation": false,
+            "rendering_performed": false
+          }
+        }
+      }
+    },
+    {
+      "operation_id": "scene2d.analyze.pdf-to-primitives",
+      "implementation_available": true,
+      "direction": "analyze",
+      "formats": [
+        "pdf-1.7-owow-vector-v1",
+        "json"
+      ],
+      "capabilities": [
+        "scene2d.analyze.pdf-to-primitives"
+      ],
+      "description": "Analyse uniquement un PDF OWOW vector-v1 créé par l'opération inverse correspondante et restitue le svg_primitive_spec retenu dans son payload privé. Aucun PDF général n'est lu, rendu, réparé ou interprété.",
+      "input_mode": "bounded-buffer",
+      "max_input_bytes": 8388608,
+      "contract": {
+        "schema_version": "1.0.0",
+        "contract_id": "scene2d.analyze.pdf-to-primitives",
+        "version": "1.0.0",
+        "plugin": {
+          "plugin_id": "owow.scene2d.pdf-vector-reference",
+          "version": "0.1.0",
+          "entrypoint": "pdf_vector_reference.plugin:handlers"
+        },
+        "direction": "analyze",
+        "description": "Accepte seulement la sérialisation canonique à une page PDF 1.7 émise par scene2d.synthesize.primitives-to-pdf. Après lecture du champ privé de scène, reconstruit le PDF complet et le compare octet pour octet avant de restituer un nouvel artefact JSON. Les PDF arbitraires sont refusés.",
+        "inputs": [
+          {
+            "port_id": "pdf",
+            "role": "canonical_owow_pdf_17_vector_page",
+            "kinds": [
+              "document"
+            ],
+            "media_types": [
+              "application/pdf"
+            ],
+            "formats": [
+              "pdf-1.7-owow-vector-v1"
+            ],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          }
+        ],
+        "outputs": [
+          {
+            "port_id": "scene",
+            "role": "native_svg_primitive_specification",
+            "kinds": [
+              "svg_primitive_spec"
+            ],
+            "media_types": [
+              "application/json"
+            ],
+            "formats": [
+              "json"
+            ],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          }
+        ],
+        "capabilities": [
+          "scene2d.analyze.pdf-to-primitives"
+        ],
+        "requirements": {
+          "network": "not_required",
+          "gpu": "not_required",
+          "minimum_memory_mb": 128,
+          "notes": [
+            "Python standard library uniquement; aucune dépendance PDF, subprocess, réseau, GPU, modèle, téléchargement, navigateur ou rendu n'est utilisé.",
+            "L'entrée binaire complète est plafonnée à 8 MiB. Seul un PDF 1.7 conforme au profil OWOW vector-v1 est admis: exactement une page et cinq objets indirects, sans chiffrement, action, script, annotation, image, police, ressource externe ou contenu hors profil.",
+            "Le lecteur ne parse pas les PDF généraux. Il requiert le marqueur privé OWOWProfile, décode le payload OWOWSourceHex strictement borné en JSON UTF-8, valide le schéma svg_primitive_spec, régénère le PDF canonique avec le sérialiseur associé et refuse si un seul octet ne correspond pas.",
+            "La scène extraite respecte les mêmes limites que l'opération de synthèse: au plus 1000 primitives, 10000 paires polygon/polyline, coordonnées absolues ≤1000000, dimensions de page positives ≤14400 points et nombres/strokes finis.",
+            "La sortie JSON canonique est limitée à 8 MiB et contient exactement width, height et elements. Les nombres, champs, éléments et leur ordre sont ceux du payload original; le retour n'infère aucune géométrie à partir du flux graphique.",
+            "Un PDF visuellement équivalent provenant d'un autre producteur, modifié après génération, portant des objets supplémentaires ou employant une autre version/profil est refusé. Cette limite empêche de présenter le handler comme extracteur PDF générique.",
+            "La source PDF demeure inchangée et la scène JSON est un nouvel artefact. Le parseur vérifie le profil canonique, mais n'effectue ni rendu ni validation visuelle externe."
+          ]
+        },
+        "cost_profile": {
+          "estimated_seconds": 10,
+          "peak_memory_mb": 128,
+          "external_cost_minor_units": 0,
+          "currency": "EUR",
+          "estimate_basis": "Estimation locale non mesurée pour un PDF complet ≤8 MiB, exactement cinq objets indirects, une scène ≤8 MiB et 10000 points; ce n'est pas un plafond CPU/RSS imposé."
+        },
+        "reversibility": {
+          "reversible": true,
+          "inverse_contract_id": "scene2d.synthesize.primitives-to-pdf",
+          "loss_profile": "none",
+          "losses": [],
+          "notes": "Restitue exactement l'IR du seul PDF canonique produit par le contrat inverse, avec contrôle du payload et reconstruction byte-for-byte. Aucun attribut documentaire externe au payload privé n'est conservé; les PDF arbitraires ne sont pas admis."
+        },
+        "execution": {
+          "deterministic": true,
+          "output_policy": "new_artifact",
+          "side_effects": false,
+          "cacheable": true
+        },
+        "extensions": {
+          "owow.adapter": {
+            "input_mode": "bounded-buffer",
+            "max_input_bytes": 8388608
+          },
+          "owow.execution": {
+            "requires_human_approval": false,
+            "parameters": {
+              "required": [],
+              "additional_properties": false
+            }
+          },
+          "owow.pdf_vector_reference": {
+            "profile_id": "canonical-pdf-17-vector-page-to-svg-primitive-spec-v1",
+            "logical_schema": "svg-primitive-spec-v1",
+            "pdf_version": "1.7",
+            "pdf_format_id": "pdf-1.7-owow-vector-v1",
+            "maximum_input_bytes": 8388608,
+            "maximum_output_bytes": 8388608,
+            "maximum_pages": 1,
+            "exact_indirect_objects": 5,
+            "maximum_indirect_objects": 5,
+            "maximum_primitives": 1000,
+            "maximum_points_aggregate": 10000,
+            "maximum_absolute_coordinate": 1000000,
+            "maximum_page_dimension_points": 14400,
+            "maximum_absolute_stroke_width": 1000000,
+            "supported_shapes": [
+              "rect",
+              "circle",
+              "ellipse",
+              "line",
+              "polyline",
+              "polygon"
+            ],
+            "source_payload": "OWOWSourceHex must contain the exact canonical source bytes; the complete regenerated PDF must equal the input bytes.",
+            "arbitrary_pdf_policy": "reject",
+            "text_extraction": false,
+            "geometry_inference_from_content_stream": false
+          }
+        }
+      }
+    }
+  ]
+}
