@@ -53,12 +53,14 @@ lus en blocs de 64 Kio dans une file de deux blocs, puis le total d’octets est
 contrôlé par sortie. Les commandes statiquement observées utilisent des listes
 d’arguments, `shell=False`, `stdin=DEVNULL`, `stderr=DEVNULL`, et une liste
 blanche de protocoles `file,pipe`; elles fixent les threads de codec et filtre
-à un. Le délai de 60 s couvre la préparation et les processus. À expiration,
-erreur ou fermeture d’un générateur, le handler termine le sous-processus et,
-sous POSIX, son groupe, puis nettoie ses répertoires temporaires. Ces garde-fous
-ne garantissent ni un plafond RSS ni une isolation CPU; aucun sandbox du
-décodeur multimédia n’est revendiqué. Les paramètres opérateur ne sont pas
-exposés comme options FFmpeg libres.
+à un. La deadline de 60 s est vérifiée entre les opérations et les chunks,
+ainsi qu’autour des processus. Elle ne peut pas interrompre un appel
+`ArtifactReader.read()` ou une écriture locale bloquée par ce contrôle
+in-process. À expiration détectée, erreur ou fermeture d’un générateur, le
+handler termine le sous-processus et, sous POSIX, son groupe, puis nettoie ses
+répertoires temporaires. Ces garde-fous ne garantissent ni un plafond RSS ni
+une isolation CPU; aucun sandbox du décodeur multimédia n’est revendiqué. Les
+paramètres opérateur ne sont pas exposés comme options FFmpeg libres.
 
 ## Grille des preuves et vérifications différées
 
@@ -68,7 +70,7 @@ exposés comme options FFmpeg libres.
 | Activation et consentement | Le code retourne seulement le mapping de handlers sans lookup au chargement du module. Le lookup `shutil.which` est appelé dans le handler, après le cycle de consentement du runtime. Plugin en processus, sans sandbox. | `DEFERRED_USER` — confirmer l’ordre réel consentement/import/processus et les invalidations du fingerprint. |
 | Binaire absent ou codec indisponible | `_resolve_binary` vérifie le fichier exécutable au début de chaque handler et avant tout `Popen`; une absence lève une erreur sûre avant le sous-processus. Le runtime traduit cette exception en `handler_failed`/`failed`. Le codec/muxer n’est pas sondé à la découverte : un échec FFmpeg renvoie un message système masqué. | `DEFERRED_USER` — vérifier les messages et états run avec binaire absent, encodeur/muxer incompatible et processus échoué. |
 | Invocation subprocess | Lecture statique : arguments sous forme de liste, `shell=False`, chemins et options contrôlés, `-protocol_whitelist file,pipe`, environnement enfant réduit, réseau/GPU non requis, aucun média fourni sur stdin. Un timeout global surveillé termine le processus (groupe POSIX si disponible). | `DEFERRED_USER` — vérifier arguments réels, restrictions protocolaires, réseau, chemins et arrêt du processus sur timeout/erreur. |
-| Entrées et signatures | Les readers `ArtifactReader` sont lus par blocs de 64 Kio et copiés dans un répertoire temporaire. Le handler contrôle signature/IHDR et tailles PNG, dimensions, cardinalité/ordre, taille et signature MP4 avant appel. | `DEFERRED_USER` — vérifier fichiers malformés, dépassements, changement de source, erreurs disque, annulation et nettoyage temporaires. |
+| Entrées et signatures | Les readers `ArtifactReader` sont lus par blocs de 64 Kio et copiés dans un répertoire temporaire. Le handler contrôle signature/IHDR et tailles PNG, dimensions, cardinalité/ordre, taille et signature MP4 avant appel. La deadline vérifiée entre chunks n’interrompt pas un `read()` ou un write local qui reste bloqué. | `DEFERRED_USER` — vérifier fichiers malformés, dépassements, changement de source, erreurs disque, annulation et nettoyage temporaires. |
 | Flux et sorties | stdout est drainé par blocs de 64 Kio vers une file plafonnée à deux blocs; le total est plafonné à 256 Mio MP4, 1 Mio JSON ou 16 Mio PNG. L’encodeur ne passe pas `-fs`: la limite exacte est appliquée par le reader; au dépassement, l’itération échoue et le processus/groupe est arrêté. Les sorties sont mises en stage avant leur publication; si le handler échoue, les stages non publiés sont nettoyés. Le runtime expose `outputs_final` et les ID d’outputs partiels; un crash pendant une publication multi-sorties peut néanmoins laisser des artefacts partiels identifiés et non finaux. | `DEFERRED_USER` — vérifier dépassements, fermeture anticipée, publication multi-sorties, statut non final, reprise et no-clobber. |
 | Ressources, réseau et cache | Le manifeste déclare cache désactivé; aucun binaire ni dépendance média Python n’est fourni. Codec/filter threads sont à un et `-max_pixels` vaut 2 073 600 pixels (1920×1080). Les tailles staging limitent les fichiers temporaires observés, mais aucun quota disque ou RSS/CPU système n’est revendiqué au-delà des caps applicatifs. | `DEFERRED_USER` — mesurer les consommations locales et confirmer l’interruption au dépassement; les mesures ne valent pas garantie de confinement. Vérifier qu’aucun cache n’est réutilisé. |
 | Exactitude et limites sémantiques | Vérifier que l’analyse n’annonce que des métadonnées structurelles et une frame médiane; aucun audio, OCR, transcription ou résumé n’est annoncé. Vérifier la mention des pertes, l’absence d’inverse exact, et qu’un chemin MP4→frame→nouvelle vidéo ne prétend pas restituer la vidéo source. | `DEFERRED_USER` — comparer visuellement les échantillons et inspecter les métadonnées pour quelques fichiers compatibles, uniquement après la demande de validation. |
