@@ -1,0 +1,288 @@
+{
+  "schema_version": "1.0.0",
+  "adapter_id": "owow.scene3d.gltf-reference",
+  "version": "0.1.0",
+  "formats": [
+    "gltf",
+    "json"
+  ],
+  "capabilities": [
+    "scene3d.mesh.analyze.gltf",
+    "scene3d.mesh.synthesize.gltf"
+  ],
+  "entrypoint": "gltf_reference.plugin:handlers",
+  "description": "Adaptateur facultatif et déterministe pour un sous-ensemble strict de glTF 2.0 autonome. Il crée un mesh de triangles depuis un JSON géométrique structuré et analyse un mesh embedded reconnu en rapport structurel. Il n'interprète pas de texte libre, ne réalise aucun rendu et ne prend pas en charge les scènes glTF arbitraires.",
+  "operations": [
+    {
+      "operation_id": "scene3d.synthesize.mesh-spec-to-gltf",
+      "implementation_available": true,
+      "direction": "synthesize",
+      "formats": [
+        "gltf",
+        "json"
+      ],
+      "capabilities": [
+        "scene3d.mesh.synthesize.gltf"
+      ],
+      "description": "Transforme un seul objet JSON structuré contenant schema_version, vertices XYZ et triangles en un nouveau fichier glTF 2.0 autonome à buffer base64 embedded. Le JSON doit respecter le profil documenté; aucune phrase, consigne en prose ou interprétation sémantique n'est acceptée.",
+      "input_mode": "bounded-buffer",
+      "max_input_bytes": 1048576,
+      "contract": {
+        "schema_version": "1.0.0",
+        "contract_id": "scene3d.synthesize.mesh-spec-to-gltf",
+        "version": "1.0.0",
+        "plugin": {
+          "plugin_id": "owow.scene3d.gltf-reference",
+          "version": "0.1.0",
+          "entrypoint": "gltf_reference.plugin:handlers"
+        },
+        "direction": "synthesize",
+        "description": "Crée une géométrie TRIANGLES à partir des champs JSON structurés vertices et triangles. Les coordonnées sont encodées en float32; le contrat n'infère aucun objet ou contenu à partir de texte. Les autres attributs de scène sont hors profil.",
+        "inputs": [
+          {
+            "port_id": "spec",
+            "role": "structured_mesh_specification",
+            "kinds": [
+              "scene3d.mesh_spec"
+            ],
+            "media_types": [
+              "application/json"
+            ],
+            "formats": [
+              "json"
+            ],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          }
+        ],
+        "outputs": [
+          {
+            "port_id": "gltf",
+            "role": "standalone_triangle_mesh_scene",
+            "kinds": [
+              "scene.3d"
+            ],
+            "media_types": [
+              "model/gltf+json"
+            ],
+            "formats": [
+              "gltf"
+            ],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          }
+        ],
+        "capabilities": [
+          "scene3d.mesh.synthesize.gltf"
+        ],
+        "requirements": {
+          "network": "not_required",
+          "gpu": "not_required",
+          "minimum_memory_mb": 128,
+          "notes": [
+            "Bibliothèque standard Python uniquement; aucun moteur 3D, codec, modèle, téléchargement ou binaire externe requis.",
+            "L'entrée est un objet JSON strict de version 1.0.0 avec schema_version, vertices et triangles, limité à 1 Mio, 3–10 000 vertices et 1–10 000 triangles. Chaque vertex est un triplet XYZ numérique; chaque triangle est un triplet d'indices entiers à base zéro. Les booléens ne sont pas des nombres; les coordonnées doivent être finies et représentables en float32; chaque indice doit référencer un vertex existant.",
+            "Le buffer généré est limité à 4 Mio et le document glTF JSON, base64 inclus, à 8 Mio. Un buffer URI data:application/octet-stream;base64 unique est intégré au glTF; toute ressource externe est hors profil."
+          ]
+        },
+        "cost_profile": {
+          "estimated_seconds": 5,
+          "peak_memory_mb": 256,
+          "external_cost_minor_units": 0,
+          "currency": "EUR",
+          "estimate_basis": "Estimation locale non mesurée pour un JSON de 1 Mio maximum, 10 000 vertices/triangles, un buffer de 4 Mio et un glTF embedded de 8 Mio. Ce n'est pas une limite RSS imposée."
+        },
+        "reversibility": {
+          "reversible": false,
+          "loss_profile": "known_loss",
+          "losses": [
+            "Les coordonnées sont sérialisées comme float32; une précision JSON supérieure à float32 peut être perdue.",
+            "Seuls vertices et triangles du profil sont représentés; aucun matériau, texture, caméra, animation, métadonnée libre ou autre sémantique n'est inféré ou transféré.",
+            "Aucun contrat inverse ne reconstruit la forme lexicale ou les autres champs d'un JSON source."
+          ],
+          "notes": "La source JSON reste un artefact séparé et immuable. Le résultat est une scène glTF géométrique minimale, pas un rendu ni une scène interprétée."
+        },
+        "execution": {
+          "deterministic": true,
+          "output_policy": "new_artifact",
+          "side_effects": false,
+          "cacheable": true
+        },
+        "extensions": {
+          "owow.adapter": {
+            "input_mode": "bounded-buffer",
+            "max_input_bytes": 1048576
+          },
+          "owow.gltf_reference": {
+            "profile_id": "embedded-triangle-mesh-v1",
+            "input_spec_schema_version": "1.0.0",
+            "input_spec_fields": [
+              "schema_version",
+              "vertices",
+              "triangles"
+            ],
+            "vertex_record": "triplet X,Y,Z de nombres finis convertibles en IEEE754 float32",
+            "triangle_record": "triplet d'indices entiers à base zéro",
+            "minimum_vertices": 3,
+            "maximum_vertices": 10000,
+            "minimum_triangles": 1,
+            "maximum_triangles": 10000,
+            "position_component_type": 5126,
+            "position_accessor_type": "VEC3",
+            "index_component_types": [
+              5123,
+              5125
+            ],
+            "index_accessor_type": "SCALAR",
+            "primitive_mode": 4,
+            "maximum_embedded_buffer_bytes": 4194304,
+            "maximum_gltf_json_bytes": 8388608,
+            "buffer_uri_policy": "single-data-application-octet-stream-base64",
+            "text_interpretation": false,
+            "unsupported": [
+              "GLB",
+              "external buffers or images",
+              "materials or textures",
+              "cameras or animations",
+              "glTF extensions",
+              "multiple meshes or primitives",
+              "sparse accessors",
+              "non-TRIANGLES primitive modes"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "operation_id": "scene3d.analyze.embedded-triangle-mesh",
+      "implementation_available": true,
+      "direction": "analyze",
+      "formats": [
+        "gltf",
+        "json"
+      ],
+      "capabilities": [
+        "scene3d.mesh.analyze.gltf"
+      ],
+      "description": "Analyse un seul glTF JSON autonome du profil embedded-triangle-mesh-v1 et produit un rapport JSON structurel borné. Tout champ, buffer, URI, accessor, extension ou primitif hors du sous-ensemble est refusé; aucune géométrie externe n'est chargée.",
+      "input_mode": "bounded-buffer",
+      "max_input_bytes": 8388608,
+      "contract": {
+        "schema_version": "1.0.0",
+        "contract_id": "scene3d.analyze.embedded-triangle-mesh",
+        "version": "1.0.0",
+        "plugin": {
+          "plugin_id": "owow.scene3d.gltf-reference",
+          "version": "0.1.0",
+          "entrypoint": "gltf_reference.plugin:handlers"
+        },
+        "direction": "analyze",
+        "description": "Valide structurellement un glTF autonome au profil embedded-triangle-mesh-v1, décode le seul buffer base64 borné et retourne un rapport JSON. Ce rapport n'est pas un inverse du glTF et ne présente pas d'interprétation visuelle ou sémantique.",
+        "inputs": [
+          {
+            "port_id": "gltf",
+            "role": "standalone_gltf_mesh",
+            "kinds": [
+              "scene.3d"
+            ],
+            "media_types": [
+              "model/gltf+json"
+            ],
+            "formats": [
+              "gltf"
+            ],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          }
+        ],
+        "outputs": [
+          {
+            "port_id": "report",
+            "role": "mesh_structure_report",
+            "kinds": [
+              "analysis_report"
+            ],
+            "media_types": [
+              "application/json"
+            ],
+            "formats": [
+              "json"
+            ],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          }
+        ],
+        "capabilities": [
+          "scene3d.mesh.analyze.gltf"
+        ],
+        "requirements": {
+          "network": "not_required",
+          "gpu": "not_required",
+          "minimum_memory_mb": 128,
+          "notes": [
+            "Bibliothèque standard Python uniquement; aucune dépendance 3D, moteur de rendu, ressource distante ou téléchargement requis.",
+            "Lecture bornée à 8 Mio de JSON glTF autonome et décodage d'un seul buffer embedded base64 de 4 Mio maximum. Les URI externes, dont data URI non reconnue, sont refusées sans accès au réseau ou au système de fichiers.",
+            "Le profil accepte un seul mesh, un seul node/scène et un seul primitive TRIANGLES; positions float32 VEC3, indices uint16/uint32 SCALAR, accessors et bufferViews continus et cohérents. Les extensions, sparse accessors et constructions non documentées sont refusés.",
+            "Le rapport expose uniquement les comptes et bornes géométriques du sous-ensemble; il ne charge ni matériaux, textures, animations, caméras, GLB ou autre contenu de scène."
+          ]
+        },
+        "cost_profile": {
+          "estimated_seconds": 5,
+          "peak_memory_mb": 256,
+          "external_cost_minor_units": 0,
+          "currency": "EUR",
+          "estimate_basis": "Estimation locale non mesurée pour un document de 8 Mio et un buffer décodé de 4 Mio avec 10 000 vertices/triangles. Ce n'est pas une limite RSS imposée."
+        },
+        "reversibility": {
+          "reversible": false,
+          "loss_profile": "known_loss",
+          "losses": [
+            "Le rapport garde les propriétés structurelles, comptes et bornes, mais ne restitue pas l'organisation lexicale originale du JSON.",
+            "Les sommets et indices ne sont pas reproduits comme un nouvel artefact géométrique dans le rapport.",
+            "Tout glTF qui utilise une construction hors profil est refusé, pas interprété ou converti."
+          ],
+          "notes": "L'analyse est une extraction bornée et plusieurs-à-un vers un rapport structurel; elle ne reconstitue pas le glTF ni une scène 3D visuelle."
+        },
+        "execution": {
+          "deterministic": true,
+          "output_policy": "new_artifact",
+          "side_effects": false,
+          "cacheable": true
+        },
+        "extensions": {
+          "owow.adapter": {
+            "input_mode": "bounded-buffer",
+            "max_input_bytes": 8388608
+          },
+          "owow.gltf_reference": {
+            "profile_id": "embedded-triangle-mesh-v1",
+            "maximum_input_gltf_json_bytes": 8388608,
+            "maximum_embedded_buffer_bytes": 4194304,
+            "maximum_report_json_bytes": 1048576,
+            "minimum_vertices": 3,
+            "maximum_vertices": 10000,
+            "minimum_triangles": 1,
+            "maximum_triangles": 10000,
+            "position_component_type": 5126,
+            "position_accessor_type": "VEC3",
+            "index_component_types": [
+              5123,
+              5125
+            ],
+            "index_accessor_type": "SCALAR",
+            "primitive_mode": 4,
+            "buffer_uri_policy": "single-data-application-octet-stream-base64",
+            "external_uris": "reject",
+            "extensions": "reject",
+            "sparse_accessors": "reject",
+            "non_finite_numbers": "reject"
+          }
+        }
+      }
+    }
+  ]
+}
