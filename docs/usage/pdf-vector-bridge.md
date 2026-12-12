@@ -71,6 +71,49 @@ ils ne sont ni ignorés ni convertis silencieusement. La sérialisation PDF ne
 conserve pas les octets, métadonnées ni choix lexicaux d'un autre document;
 la réversibilité couvre seulement l'IR canonique accepté par ce plugin.
 
+## Profil J29 : annotations textuelles
+
+J29 ajoute deux opérations au même plugin sans modifier les contrats ou les
+octets du profil J28. Le nouveau format
+`pdf-1.7-owow-annotated-vector-v1` contient une page PDF 1.7 vectorielle et
+des labels texte positionnés. Le trajet prend deux artefacts JSON en entrée :
+
+| Opération | Entrée → sortie | Résultat |
+| --- | --- | --- |
+| `scene2d.synthesize.annotated-primitives-to-pdf` | `scene` (`svg_primitive_spec`, format `json`) + `annotations` (`pdf_text_annotations`, format `pdf-text-annotations-v1`) → `pdf` (`document`, format `pdf-1.7-owow-annotated-vector-v1`) | Dessine la scène J28 puis les labels, dans l'ordre fourni. |
+| `scene2d.analyze.pdf-to-annotated-primitives` | `pdf` (`document`, format `pdf-1.7-owow-annotated-vector-v1`) → `scene` (`svg_primitive_spec`, format `json`) + `annotations` (`pdf_text_annotations`, format `pdf-text-annotations-v1`) | Restitue ces deux artefacts seulement depuis un PDF exact du profil J29. |
+
+L'artefact d'annotations a exactement cette structure racine :
+
+```json
+{"labels":[{"x":24,"y":24,"text":"Repère A","font_size":10}]}
+```
+
+Chaque label fournit `x`, `y`, `text` et `font_size`, avec `color` facultatif.
+`color` accepte les couleurs visibles de J28 (`black`, `white`, `red`,
+`green`, `blue` et `#RRGGBB`) et vaut `black` quand il est absent; `none` est
+refusé pour un label texte.
+L'origine des coordonnées JSON est en haut à gauche; `x` place le début du
+texte et `y` sa ligne de base. Le PDF place chaque label horizontalement, à
+gauche, après toutes les formes de la scène, dans l'ordre de `labels`.
+
+Le texte est encodé en CP1252/WinAnsi et rendu par la police Type 1 standard
+Helvetica, sans police embarquée. Un caractère non représentable, un texte
+vide, un caractère de contrôle ou un retour à la ligne provoque le refus du
+document. Les plafonds sont de 256 labels, 65 536 octets CP1252 agrégés,
+8 Mio par artefact JSON et 8 Mio pour le PDF. `x`/`y` doivent être finis et
+compris entre −1 000 000 et 1 000 000; la taille de police va de 1 à 72 points.
+La page unique et ses dimensions suivent le même profil J28.
+
+Le texte reste limité à des labels d'une seule ligne : pas de retour à la
+ligne automatique, de paragraphes, de tableaux, de rotation, d'alignement
+autre qu'à gauche, de polices embarquées ni de couverture Unicode complète.
+Le lecteur inverse accepte uniquement le PDF J29 canonique, vérifie le
+payload scène+annotations et reconstruit le fichier complet avant de comparer
+chaque octet. Il ne lit pas les PDF arbitraires. J29 ne revendique ni
+accessibilité balisée, ni PDF/A ou PDF/UA, ni conformité à un procédé
+d'impression.
+
 ## Découverte et activation explicite
 
 Le manifeste est
@@ -102,3 +145,16 @@ La revue de code et de documentation est statique. Aucun test, build, import,
 handler, export PDF, analyse PDF ou rendu n'a été exécuté pour J28. Les
 validations comportementales et visuelles restent
 **`DEFERRED_USER`** jusqu'à une demande ultérieure de l'utilisateur.
+
+Pour J29, la génération et l'analyse PDF, le rendu des glyphes, la
+composition du graphe et l'interopérabilité restent également
+**`DEFERRED_USER`**. Les références comparées sont
+[PDF Association — ISO 32000-1](https://pdfa.org/resource/iso-32000-1),
+[ReportLab — API texte et graphiques](https://docs.reportlab.com/reportlab/userguide/ch2_graphics/)
+et sa [licence BSD](https://docs.reportlab.com/developerfaqs/), ainsi que
+[fpdf2 — fonctionnalités](https://github.com/py-pdf/fpdf2/blob/master/docs/index.md)
+et sa [licence LGPL-3](https://github.com/py-pdf/fpdf2/blob/master/LICENSE).
+Le format PDF décrit ses polices Type 1 standard et codages simples dans la
+[référence Adobe PDF 1.7](https://opensource.adobe.com/dc-acrobat-sdk-docs/standards/pdfstandards/pdf/PDF32000_2008.pdf).
+Ces sources servent de benchmark seulement : aucun code, texte ou asset n'est
+repris et aucune dépendance n'est ajoutée.

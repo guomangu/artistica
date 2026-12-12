@@ -312,6 +312,16 @@ hors profil. Voir le [guide PDF ↔ primitives](docs/usage/pdf-vector-bridge.md)
 et la [grille J28](docs/acceptance/milestone28.md). La revue est statique;
 les validations comportementales restent **`DEFERRED_USER`**.
 
+J29 étend ce pont par des labels CP1252/WinAnsi positionnés sur la page PDF,
+avec la police Type 1 standard Helvetica. Il utilise un artefact
+`pdf_text_annotations` séparé et le format
+`pdf-1.7-owow-annotated-vector-v1`; l'analyse inverse restitue scène et labels
+uniquement depuis une sortie canonique J29. Le profil J28 reste inchangé. Les
+limites, glyphes refusés et pertes sont décrits dans le
+[guide PDF ↔ primitives](docs/usage/pdf-vector-bridge.md) et la
+[grille J29](docs/acceptance/milestone29.md). La revue est statique; les
+validations comportementales et visuelles restent **`DEFERRED_USER`**.
+
 L'extracteur vidéo J16, facultatif et livré dans le plugin FFmpeg, transforme
 une fenêtre MP4 explicite de cinq secondes en exactement 120 PNG ordonnés à
 24 fps. Le paramètre entier `window_start_ms` (0–295 000 inclus) choisit son
@@ -402,4 +412,7 @@ et [J23](docs/acceptance/milestone23.md), ainsi que
 [J24](docs/acceptance/milestone24.md), [J25](docs/acceptance/milestone25.md),
 [J26](docs/acceptance/milestone26.md) et
 [J27](docs/acceptance/milestone27.md), pour le statut précis. Toutes les
-validations comportementales restent **`DEFERRED_USER`**.
+validations comportementales restent **`DEFERRED_USER`**. La grille
+[J28](docs/acceptance/milestone28.md) et la grille
+[J29](docs/acceptance/milestone29.md) suivent les profils PDF vectoriel et
+PDF annoté.
