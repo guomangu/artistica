@@ -38,6 +38,11 @@ _CHUNK_BYTES = 64 * 1024
 _SHA256_RE = re.compile(r"^[a-f0-9]{64}$")
 _ARTIFACT_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$")
 _REPORT_LABEL_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+-]{0,99}(?:/[A-Za-z0-9][A-Za-z0-9._+-]{0,99})?$")
+_EXPORT_SUFFIXES = frozenset({
+    "aac", "csv", "flac", "glb", "gltf", "jpeg", "jpg", "json", "mp3",
+    "mp4", "obj", "png", "stl", "svg", "txt", "wav", "webm",
+})
+_CLOEXEC = getattr(os, "O_CLOEXEC", 0)
 _PROJECT_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 _PROJECT_ID_FALLBACK = "owow-project"
 _PROJECT_TITLE_FALLBACK = "Nouveau projet OWOW"
@@ -102,6 +107,93 @@ def _write_json_no_clobber(path: str | Path, value: Any) -> None:
         raise
     finally:
         os.close(fd)
+
+
+def _create_export_directory(output_dir: str | Path) -> tuple[int, int, str, tuple[int, int]]:
+    """Create a new export directory without following existing symlinks.
+
+    Existing parent directories are opened one component at a time with
+    ``O_NOFOLLOW``. Missing parents are created with owner-only permissions.
+    The final component is created with ``mkdirat`` semantics, so a preexisting
+    file, directory, or symlink is never replaced.
+    """
+
+    if not hasattr(os, "O_NOFOLLOW") or not hasattr(os, "O_DIRECTORY") or os.open not in os.supports_dir_fd:
+        raise ValueError("La création sécurisée du dossier d’export n’est pas prise en charge sur ce système.")
+    try:
+        raw_path = os.fspath(output_dir)
+        if not isinstance(raw_path, str) or not raw_path or "\x00" in raw_path or "\\" in raw_path:
+            raise ValueError("Chemin de dossier d’export invalide.")
+        requested = Path(raw_path).expanduser()
+        absolute = requested.is_absolute()
+        components = requested.parts[1:] if absolute else requested.parts
+        if not components or components[-1] in {"", ".", ".."}:
+            raise ValueError("Le chemin du dossier d’export est invalide.")
+    except (OSError, RuntimeError, TypeError) as exc:
+        raise ValueError("Le chemin du dossier d’export est invalide.") from exc
+
+    directory_flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | _CLOEXEC
+    current_fd = -1
+    target_fd = -1
+    target_created = False
+    target_identity: tuple[int, int] | None = None
+    target_name = components[-1]
+    try:
+        current_fd = os.open(requested.anchor if absolute else ".", directory_flags)
+        for component in components[:-1]:
+            if component == ".":
+                continue
+            if component == "..":
+                next_fd = os.open("..", directory_flags, dir_fd=current_fd)
+                os.close(current_fd)
+                current_fd = next_fd
+                continue
+            if component == "":
+                raise ValueError("Le chemin du dossier d’export contient un composant ambigu.")
+            try:
+                next_fd = os.open(component, directory_flags, dir_fd=current_fd)
+            except FileNotFoundError:
+                try:
+                    os.mkdir(component, 0o700, dir_fd=current_fd)
+                except FileExistsError:
+                    pass
+                next_fd = os.open(component, directory_flags, dir_fd=current_fd)
+            if not stat.S_ISDIR(os.fstat(next_fd).st_mode):
+                os.close(next_fd)
+                raise ValueError("Un parent du dossier d’export n’est pas un dossier régulier.")
+            os.close(current_fd)
+            current_fd = next_fd
+
+        os.mkdir(target_name, 0o700, dir_fd=current_fd)
+        target_created = True
+        created_stat = os.stat(target_name, dir_fd=current_fd, follow_symlinks=False)
+        if not stat.S_ISDIR(created_stat.st_mode):
+            raise ValueError("Le dossier d’export créé n’est pas un dossier régulier.")
+        target_identity = (created_stat.st_dev, created_stat.st_ino)
+        target_fd = os.open(target_name, directory_flags, dir_fd=current_fd)
+        opened_stat = os.fstat(target_fd)
+        if not stat.S_ISDIR(opened_stat.st_mode) or (opened_stat.st_dev, opened_stat.st_ino) != target_identity:
+            raise ValueError("Le dossier d’export a changé pendant sa création.")
+        return current_fd, target_fd, target_name, target_identity
+    except Exception as exc:
+        if target_created:
+            try:
+                current = os.stat(target_name, dir_fd=current_fd, follow_symlinks=False)
+                if (
+                    stat.S_ISDIR(current.st_mode)
+                    and target_identity is not None
+                    and (current.st_dev, current.st_ino) == target_identity
+                ):
+                    os.rmdir(target_name, dir_fd=current_fd)
+            except OSError:
+                pass
+        if target_fd >= 0:
+            os.close(target_fd)
+        if current_fd >= 0:
+            os.close(current_fd)
+        if isinstance(exc, ValueError):
+            raise
+        raise ValueError("Le dossier d’export est déjà présent ou inaccessible par un chemin sûr.") from exc
 
 
 class OperatorService:
@@ -490,6 +582,230 @@ class OperatorService:
             "output_written": True,
             "size_bytes": size,
             "sha256": verified_sha256,
+        }
+
+    def export_run(self, run_id: str, output_dir: str | Path) -> dict[str, Any]:
+        """Export every verified output of one successful transform run.
+
+        The destination directory is created exclusively after all run records
+        and artifacts pass preflight. Files are created relative to an open
+        directory descriptor with no-clobber flags; on failure, only names
+        created by this call are unlinked. Parent directories created while
+        resolving the destination may remain empty after a failure.
+        """
+
+        if not isinstance(run_id, str) or not _ARTIFACT_ID_RE.fullmatch(run_id):
+            raise ValueError("Identifiant de run invalide.")
+        run = self.store.get_run(run_id)
+        if not isinstance(run, Mapping) or run.get("run_id") != run_id:
+            raise ValueError("Le run demandé est absent.")
+        run_status = run.get("status")
+        if not isinstance(run_status, str) or run_status not in {"succeeded", "skipped_cache"}:
+            raise ValueError("Seuls les runs réussis ou réutilisés du cache peuvent être exportés.")
+        raw_output_ids = run.get("output_artifact_ids")
+        if (
+            not isinstance(raw_output_ids, (list, tuple))
+            or not raw_output_ids
+            or any(not isinstance(item, str) or not _ARTIFACT_ID_RE.fullmatch(item) for item in raw_output_ids)
+            or len(set(raw_output_ids)) != len(raw_output_ids)
+        ):
+            raise ValueError("Le run ne référence pas une liste de sorties exportable.")
+        contract_id = run.get("contract_id")
+        contract_version = run.get("contract_version")
+        if (
+            not isinstance(contract_id, str)
+            or not contract_id
+            or not isinstance(contract_version, str)
+            or not contract_version
+        ):
+            raise ValueError("Le run ne contient pas une identité de contrat exportable.")
+
+        expected_transform_run_id = run_id
+        cache_source_run_id: str | None = None
+        if run_status == "skipped_cache":
+            source_run_id = run.get("cached_from_run_id")
+            source_run = self.store.get_run(source_run_id) if isinstance(source_run_id, str) else None
+            if (
+                not isinstance(source_run, Mapping)
+                or source_run.get("status") != "succeeded"
+                or source_run.get("output_artifact_ids") != list(raw_output_ids)
+            ):
+                raise ValueError("La source du résultat en cache n’est plus vérifiable.")
+            expected_transform_run_id = source_run_id
+            cache_source_run_id = source_run_id
+
+        prepared_outputs: list[dict[str, Any]] = []
+        for index, artifact_id in enumerate(raw_output_ids, start=1):
+            artifact = self.store.get_artifact(artifact_id)
+            if artifact is None or self.store.artifact_is_stale(artifact_id):
+                raise ValueError("Une sortie du run est absente ou périmée.")
+            provenance = artifact.get("provenance", {})
+            if (
+                not isinstance(provenance, Mapping)
+                or provenance.get("transform_run_id") != expected_transform_run_id
+            ):
+                raise ValueError("La provenance d’une sortie ne correspond pas au run.")
+            uri = artifact.get("uri")
+            if not isinstance(uri, str) or self.store._local_path(uri) is None:
+                raise ValueError("L’export groupé ne prend en charge que les sorties locales vérifiables.")
+            verified_sha256 = self.store.verify_artifact(artifact_id)
+            size_bytes = artifact.get("size_bytes")
+            media_type = artifact.get("media_type")
+            format_value = artifact.get("format")
+            if (
+                not isinstance(verified_sha256, str)
+                or not _SHA256_RE.fullmatch(verified_sha256)
+                or artifact.get("sha256") != verified_sha256
+                or type(size_bytes) is not int
+                or size_bytes < 0
+                or not isinstance(media_type, str)
+                or not media_type
+                or not isinstance(format_value, str)
+                or not format_value
+            ):
+                raise ValueError("Une sortie du run ne possède pas de métadonnées vérifiables.")
+            suffix = format_value.rsplit("/", 1)[-1].lower()
+            if suffix not in _EXPORT_SUFFIXES:
+                media_suffix = media_type.rsplit("/", 1)[-1].split("+", 1)[0].lower()
+                suffix = media_suffix if media_suffix in _EXPORT_SUFFIXES else "bin"
+            prepared_outputs.append(
+                {
+                    "artifact_id": artifact_id,
+                    "relative_path": f"{index:04d}.{suffix}",
+                    "size_bytes": size_bytes,
+                    "sha256": verified_sha256,
+                    "media_type": media_type,
+                    "format": format_value,
+                }
+            )
+
+        manifest = {
+            "schema_version": "1.0.0",
+            "run_id": run_id,
+            "contract_id": contract_id,
+            "contract_version": contract_version,
+            "status": run_status,
+            "outputs": prepared_outputs,
+        }
+        manifest_bytes = canonical_json_bytes(manifest) + b"\n"
+        if len(manifest_bytes) > _MAX_JSON_BYTES:
+            raise ValueError("Le manifeste d’export dépasse la taille maximale autorisée.")
+
+        current_run = self.store.get_run(run_id)
+        if (
+            not isinstance(current_run, Mapping)
+            or current_run.get("status") != run_status
+            or current_run.get("output_artifact_ids") != list(raw_output_ids)
+            or current_run.get("contract_id") != contract_id
+            or current_run.get("contract_version") != contract_version
+            or (run_status == "skipped_cache" and current_run.get("cached_from_run_id") != cache_source_run_id)
+        ):
+            raise ValueError("Le run a changé pendant le précontrôle de l’export.")
+
+        parent_fd, target_fd, target_name, target_identity = _create_export_directory(output_dir)
+        created_entries: list[tuple[str, int, int]] = []
+        succeeded = False
+        try:
+            for entry in prepared_outputs:
+                artifact_id = entry["artifact_id"]
+                if self.store.artifact_is_stale(artifact_id):
+                    raise ValueError("Une sortie du run est devenue périmée pendant l’export.")
+                current_hash = self.store.verify_artifact(artifact_id)
+                if current_hash != entry["sha256"]:
+                    raise ValueError("Une sortie du run a changé pendant l’export.")
+                name = entry["relative_path"]
+                fd = os.open(
+                    name,
+                    os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0) | _CLOEXEC,
+                    0o600,
+                    dir_fd=target_fd,
+                )
+                created_stat = os.fstat(fd)
+                created_entries.append((name, created_stat.st_dev, created_stat.st_ino))
+                digest = hashlib.sha256()
+                size = 0
+                try:
+                    with os.fdopen(fd, "wb", closefd=False) as output:
+                        with self.store.open_artifact_reader(artifact_id, max_read_bytes=_CHUNK_BYTES) as source:
+                            while block := source.read(_CHUNK_BYTES):
+                                size += len(block)
+                                digest.update(block)
+                                output.write(block)
+                        output.flush()
+                        os.fsync(output.fileno())
+                    if digest.hexdigest() != entry["sha256"] or size != entry["size_bytes"]:
+                        raise ValueError("Le contenu exporté ne correspond pas au hash et à la taille vérifiés.")
+                    if (
+                        self.store.artifact_is_stale(artifact_id)
+                        or self.store.verify_artifact(artifact_id) != entry["sha256"]
+                    ):
+                        raise ValueError("Une sortie du run a changé pendant l’export.")
+                finally:
+                    os.close(fd)
+
+            current_run = self.store.get_run(run_id)
+            if (
+                not isinstance(current_run, Mapping)
+                or current_run.get("status") != run_status
+                or current_run.get("output_artifact_ids") != list(raw_output_ids)
+                or current_run.get("contract_id") != contract_id
+                or current_run.get("contract_version") != contract_version
+                or (run_status == "skipped_cache" and current_run.get("cached_from_run_id") != cache_source_run_id)
+            ):
+                raise ValueError("Le run a changé pendant l’export.")
+
+            manifest_fd = os.open(
+                "manifest.json",
+                os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0) | _CLOEXEC,
+                0o600,
+                dir_fd=target_fd,
+            )
+            manifest_stat = os.fstat(manifest_fd)
+            created_entries.append(("manifest.json", manifest_stat.st_dev, manifest_stat.st_ino))
+            try:
+                with os.fdopen(manifest_fd, "wb", closefd=False) as output:
+                    output.write(manifest_bytes)
+                    output.flush()
+                    os.fsync(output.fileno())
+            finally:
+                os.close(manifest_fd)
+            os.fsync(target_fd)
+            destination_stat = os.stat(target_name, dir_fd=parent_fd, follow_symlinks=False)
+            if (
+                not stat.S_ISDIR(destination_stat.st_mode)
+                or (destination_stat.st_dev, destination_stat.st_ino) != target_identity
+            ):
+                raise ValueError("Le dossier d’export a changé pendant l’écriture.")
+            succeeded = True
+        finally:
+            if not succeeded:
+                for name, created_device, created_inode in reversed(created_entries):
+                    try:
+                        current_entry = os.stat(name, dir_fd=target_fd, follow_symlinks=False)
+                        if (
+                            stat.S_ISREG(current_entry.st_mode)
+                            and (current_entry.st_dev, current_entry.st_ino) == (created_device, created_inode)
+                        ):
+                            os.unlink(name, dir_fd=target_fd)
+                    except OSError:
+                        pass
+                try:
+                    current = os.stat(target_name, dir_fd=parent_fd, follow_symlinks=False)
+                    if (current.st_dev, current.st_ino) == target_identity and stat.S_ISDIR(current.st_mode):
+                        os.rmdir(target_name, dir_fd=parent_fd)
+                except OSError:
+                    pass
+            os.close(target_fd)
+            os.close(parent_fd)
+
+        return {
+            "status": "exported",
+            "run_id": run_id,
+            "contract_id": contract_id,
+            "contract_version": contract_version,
+            "output_count": len(prepared_outputs),
+            "outputs": prepared_outputs,
+            "manifest_file": "manifest.json",
         }
 
     def scaffold_plugin(self, directory: str | Path, adapter_id: str, version: str) -> dict[str, Any]:
