@@ -8,10 +8,12 @@
   ],
   "capabilities": [
     "scene3d.mesh.synthesize.binary-stl-to-gltf",
-    "scene3d.mesh.analyze.gltf-to-binary-stl"
+    "scene3d.mesh.analyze.gltf-to-binary-stl",
+    "scene3d.mesh.synthesize.ascii-stl-to-gltf",
+    "scene3d.mesh.analyze.gltf-to-ascii-stl"
   ],
   "entrypoint": "stl_reference.plugin:handlers",
-  "description": "Plugin facultatif en bibliothèque standard pour un profil strict de STL binaire et le maillage glTF autonome embedded-triangle-mesh-v1 de J10. Il refuse le STL ASCII et les constructions hors profil, ne charge aucune ressource externe et ne prétend pas valider l'aptitude à l'impression.",
+  "description": "Plugin facultatif en bibliothèque standard pour des profils stricts de STL binaire ou ASCII et le maillage glTF autonome embedded-triangle-mesh-v1 de J10. Il refuse les constructions hors profil, ne charge aucune ressource externe et ne prétend pas valider l'aptitude à l'impression.",
   "operations": [
     {
       "operation_id": "scene3d.synthesize.binary-stl-to-gltf",
@@ -295,6 +297,290 @@
             ],
             "units": "unspecified-no-scaling",
             "normal_generation_cache_disabled_reason": "La fonction mathématique de normalisation peut dépendre de l'implémentation libm locale, absente de l'empreinte d'environnement du cache."
+          }
+        }
+      }
+    },
+    {
+      "operation_id": "scene3d.synthesize.ascii-stl-to-gltf",
+      "implementation_available": true,
+      "direction": "synthesize",
+      "formats": [
+        "stl",
+        "gltf"
+      ],
+      "capabilities": [
+        "scene3d.mesh.synthesize.ascii-stl-to-gltf"
+      ],
+      "description": "Parse un profil ASCII STL strict, quantifie les positions en float32, déduplique les sommets et crée un nouvel artefact glTF autonome J10. Les noms, normales de source, blancs, fins de ligne et précision textuelle d'origine ne sont pas conservés.",
+      "input_mode": "bounded-buffer",
+      "max_input_bytes": 8388608,
+      "contract": {
+        "schema_version": "1.0.0",
+        "contract_id": "scene3d.synthesize.ascii-stl-to-gltf",
+        "version": "1.0.0",
+        "plugin": {
+          "plugin_id": "owow.scene3d.stl-reference",
+          "version": "0.1.0",
+          "entrypoint": "stl_reference.plugin:handlers"
+        },
+        "direction": "synthesize",
+        "description": "Convertit uniquement le profil ASCII STL strict en maillage TRIANGLES glTF J10. Les coordonnées sont quantifiées en float32 avant déduplication bitwise; les sommets, l'ordre des facettes et leur winding sont conservés après cette quantification. Les noms de solid et normales de source sont perdus.",
+        "inputs": [
+          {
+            "port_id": "stl",
+            "role": "strict_ascii_stl_triangle_mesh",
+            "kinds": [
+              "scene.mesh"
+            ],
+            "media_types": [
+              "model/stl"
+            ],
+            "formats": [
+              "stl"
+            ],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          }
+        ],
+        "outputs": [
+          {
+            "port_id": "gltf",
+            "role": "standalone_embedded_triangle_mesh",
+            "kinds": [
+              "scene.3d"
+            ],
+            "media_types": [
+              "model/gltf+json"
+            ],
+            "formats": [
+              "gltf"
+            ],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          }
+        ],
+        "capabilities": [
+          "scene3d.mesh.synthesize.ascii-stl-to-gltf"
+        ],
+        "requirements": {
+          "network": "not_required",
+          "gpu": "not_required",
+          "minimum_memory_mb": 256,
+          "notes": [
+            "Bibliothèque standard Python uniquement; aucun package 3D, outil système, codec, slicer, CAD, modèle, téléchargement ou accès réseau n'est requis.",
+            "L'entrée ASCII est limitée à 8 MiB, 100000 lignes physiques et 65536 octets par contenu de ligne, hors terminateur. Seul ASCII 7-bit sans BOM est accepté. Les fins de ligne LF et CRLF sont acceptées; CR isolé est refusé. Un terminateur final est facultatif.",
+            "Les lignes vides ou ne contenant que SP/HT sont ignorées; l'indentation et les séparateurs structurels sont des espaces ASCII SP ou HT. Les mots-clés sont lowercase et sensibles à la casse. Les noms optionnels de solid contiennent uniquement des caractères imprimables ASCII; le nom d'endsolid est lui aussi facultatif. Un endsolid sans nom est accepté avec ou sans nom d'ouverture; si le nom final est fourni, il doit égaler le nom d'ouverture après retrait des espaces SP/HT extérieurs, et est refusé si aucun nom d'ouverture n'existait. Le caractère # est permis dans un nom et n'a pas de sens de commentaire.",
+            "La grammaire accepte solid [name], puis 1 à 10000 répétitions de facet normal x y z, outer loop, exactement trois vertex x y z, endloop, endfacet, puis endsolid [name]. Aucun commentaire, autre record, extension, loop ou token après endsolid n'est accepté.",
+            "Chaque token numérique doit correspondre au nombre décimal ASCII strict ^[-+]?(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)(?:[eE][-+]?[0-9]+)?$ et sa valeur doit être finie. Les trois normales sources sont validées puis perdues. Chaque coordonnée de sommet doit avoir une valeur absolue au plus 1000000 et rester finie après conversion float32.",
+            "Les sommets sont quantifiés en float32 little-endian avant déduplication, uniquement par égalité exacte des 12 octets du triplet; des tokens distincts peuvent s'arrondir vers le même triplet, sous-déborder ou se fusionner, et +0/-0 restent distincts. La première occurrence, l'ordre des triangles et leur winding après quantification sont conservés. Le maillage doit contenir 3–10000 sommets distincts et 1–10000 triangles.",
+            "La sortie respecte embedded-triangle-mesh-v1 de J10: une scène, node, mesh et primitive TRIANGLES; POSITION float32 VEC3, indices uint16 SCALAR, views/accessors cohérents, un unique buffer data:application/octet-stream;base64 embedded limité à 4 MiB et JSON limité à 8 MiB. URI externes, GLB, extensions, sparse accessors et champs hors profil sont refusés.",
+            "Le buffer de sortie est borné à 4 MiB et le document glTF à 8 MiB. Les unités ne sont pas déclarées, inférées ou mises à l'échelle; aucune garantie de manifoldness, d'étanchéité ou d'aptitude à imprimer n'est donnée. minimum_memory_mb est une estimation, pas une limite RSS imposée."
+          ]
+        },
+        "cost_profile": {
+          "estimated_seconds": 10,
+          "peak_memory_mb": 256,
+          "external_cost_minor_units": 0,
+          "currency": "EUR",
+          "estimate_basis": "Estimation locale non mesurée pour 8 MiB d'ASCII, au plus 100000 lignes, 10000 triangles et un résultat glTF JSON de 8 MiB avec buffer de 4 MiB. Les limites de taille ne garantissent pas le RSS ou le temps CPU réels."
+        },
+        "reversibility": {
+          "reversible": false,
+          "loss_profile": "known_loss",
+          "losses": [
+            "Les noms solid, la représentation textuelle, les espaces, lignes vides et fins de ligne sont remplacés par la structure géométrique glTF.",
+            "Les normales de facettes source sont vérifiées finies mais ne sont pas transférées. Les coordonnées décimales sont quantifiées en float32 avant déduplication; des valeurs textuelles distinctes peuvent s'arrondir ou se fusionner, et les valeurs trop petites peuvent sous-déborder.",
+            "Les unités implicites ne sont ni détectées ni converties. Le résultat ne garantit ni manifoldness, ni étanchéité, ni fabricabilité."
+          ],
+          "notes": "Le STL ASCII source reste un artefact séparé et immuable. Le glTF conserve la géométrie triangle après quantification float32, l'ordre et le winding; il ne restitue pas les noms ou octets source."
+        },
+        "execution": {
+          "deterministic": true,
+          "output_policy": "new_artifact",
+          "side_effects": false,
+          "cacheable": true
+        },
+        "extensions": {
+          "owow.adapter": {
+            "input_mode": "bounded-buffer",
+            "max_input_bytes": 8388608
+          },
+          "owow.execution": {
+            "requires_human_approval": true
+          },
+          "owow.stl_reference": {
+            "profile_id": "strict-ascii-stl-to-embedded-triangle-mesh-v1",
+            "encoding": "7-bit-ascii-no-bom",
+            "line_endings": "LF-or-CRLF; reject-bare-CR; optional-final-terminator",
+            "maximum_input_bytes": 8388608,
+            "maximum_physical_lines": 100000,
+            "maximum_line_content_bytes_excluding_terminator": 65536,
+            "blank_lines": "ignore",
+            "horizontal_whitespace": "ASCII-space-or-tab",
+            "keywords": "lowercase-case-sensitive",
+            "grammar": "solid [name]; repeat 1..10000(facet normal x y z; outer loop; exactly 3 vertex x y z; endloop; endfacet); endsolid [name]; no trailing tokens",
+            "solid_names": "opening-and-closing-names-optional-independently; closing-name-may-be-absent; if-closing-name-present-opening-name-must-be-present-and-equal-after-trimming-space-and-tab; printable-7-bit-ascii",
+            "comment_lines": "reject; hash-character-has-no-comment-meaning-and-is-allowed-only-as-part-of-a-solid-name",
+            "decimal_float_token_regex": "^[-+]?(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)(?:[eE][-+]?[0-9]+)?$",
+            "all_source_numbers": "must-be-finite",
+            "source_facet_normals": "validate-finite-then-discard",
+            "maximum_absolute_coordinate": 1000000,
+            "position_conversion": "quantize-float32-before-deduplication; reject-nonfinite-result",
+            "vertex_deduplication": "exact-12-byte-float32-triplet; signed-zero-distinct; preserves-first-occurrence-order",
+            "minimum_unique_vertices": 3,
+            "maximum_unique_vertices": 10000,
+            "minimum_triangles": 1,
+            "maximum_triangles": 10000,
+            "output_profile_id": "embedded-triangle-mesh-v1",
+            "maximum_embedded_buffer_bytes": 4194304,
+            "maximum_output_gltf_json_bytes": 8388608
+          }
+        }
+      }
+    },
+    {
+      "operation_id": "scene3d.analyze.embedded-gltf-to-ascii-stl",
+      "implementation_available": true,
+      "direction": "analyze",
+      "formats": [
+        "gltf",
+        "stl"
+      ],
+      "capabilities": [
+        "scene3d.mesh.analyze.gltf-to-ascii-stl"
+      ],
+      "description": "Valide le profil glTF embarqué J10 et écrit un nouvel artefact ASCII STL canonique avec normales de facettes recalculées.",
+      "input_mode": "bounded-buffer",
+      "max_input_bytes": 8388608,
+      "contract": {
+        "schema_version": "1.0.0",
+        "contract_id": "scene3d.analyze.embedded-gltf-to-ascii-stl",
+        "version": "1.0.0",
+        "plugin": {
+          "plugin_id": "owow.scene3d.stl-reference",
+          "version": "0.1.0",
+          "entrypoint": "stl_reference.plugin:handlers"
+        },
+        "direction": "analyze",
+        "description": "Valide uniquement le sous-ensemble glTF embarqué J10 et crée un ASCII STL canonique. Les normales de facettes sont recalculées depuis les sommets et leur winding; les nombres sont sérialisés avec neuf chiffres significatifs.",
+        "inputs": [
+          {
+            "port_id": "gltf",
+            "role": "standalone_embedded_triangle_mesh",
+            "kinds": [
+              "scene.3d"
+            ],
+            "media_types": [
+              "model/gltf+json"
+            ],
+            "formats": [
+              "gltf"
+            ],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          }
+        ],
+        "outputs": [
+          {
+            "port_id": "stl",
+            "role": "canonical_ascii_stl_triangle_mesh",
+            "kinds": [
+              "scene.mesh"
+            ],
+            "media_types": [
+              "model/stl"
+            ],
+            "formats": [
+              "stl"
+            ],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          }
+        ],
+        "capabilities": [
+          "scene3d.mesh.analyze.gltf-to-ascii-stl"
+        ],
+        "requirements": {
+          "network": "not_required",
+          "gpu": "not_required",
+          "minimum_memory_mb": 256,
+          "notes": [
+            "Bibliothèque standard Python uniquement; aucun package 3D, outil système, codec, slicer, CAD, modèle, téléchargement ou accès réseau n'est requis.",
+            "L'entrée est un document JSON glTF autonome d'au plus 8 MiB, avec un unique buffer data:application/octet-stream;base64 embarqué d'au plus 4 MiB, dans le profil strict embedded-triangle-mesh-v1 de J10. La scène, node, mesh, primitive TRIANGLES, positions float32 VEC3, indices uint16 SCALAR, accessors et bufferViews doivent correspondre exactement au profil; URI externes, GLB, extensions, sparse accessors et champs supplémentaires sont refusés.",
+            "Le maillage doit contenir 3–10000 sommets et 1–10000 triangles. Toute coordonnée doit être finie et de valeur absolue au plus 1000000. Les positions et indices glTF conservent l'ordre des triangles et leur winding.",
+            "La sortie est limitée à 8 MiB. Elle emploie la grammaire ASCII STL canonique lowercase avec LF, le nom fixe OWOW, trois vertex par triangle et neuf chiffres significatifs pour les nombres. Les normales de facettes sont recalculées depuis les positions float32; un triangle dégénéré reçoit une normale nulle. L'en-tête, les normales ou noms source ne sont pas reconstitués.",
+            "Les unités ne sont pas inférées ni converties; aucune garantie de manifoldness, d'étanchéité ou d'aptitude à imprimer n'est donnée. L'estimation mémoire de 256 MiB n'est pas une limite RSS imposée."
+          ]
+        },
+        "cost_profile": {
+          "estimated_seconds": 10,
+          "peak_memory_mb": 256,
+          "external_cost_minor_units": 0,
+          "currency": "EUR",
+          "estimate_basis": "Estimation locale non mesurée pour un document glTF JSON de 8 MiB et un buffer de 4 MiB, au plus 10000 triangles et une sortie ASCII limitée à 8 MiB. Le temps CPU et le RSS ne sont pas confinés par cette estimation."
+        },
+        "reversibility": {
+          "reversible": false,
+          "loss_profile": "known_loss",
+          "losses": [
+            "La scène, les métadonnées JSON, le buffer original, les octets du conteneur et tout champ glTF hors profil sont perdus.",
+            "Les normales sont recalculées depuis le winding et ne restituent aucune normale source; la sortie texte canonique ne restaure pas une représentation STL d'origine.",
+            "Les unités ne sont pas déclarées et ne sont ni détectées ni mises à l'échelle. La sortie ne prouve ni manifoldness, ni étanchéité, ni fabricabilité."
+          ],
+          "notes": "La source glTF reste distincte et immuable. Le résultat conserve la géométrie des triangles du profil, l'ordre et le winding sous forme ASCII float32 décimale, sans reproduire les octets du document source."
+        },
+        "execution": {
+          "deterministic": true,
+          "output_policy": "new_artifact",
+          "side_effects": false,
+          "cacheable": false
+        },
+        "extensions": {
+          "owow.adapter": {
+            "input_mode": "bounded-buffer",
+            "max_input_bytes": 8388608
+          },
+          "owow.execution": {
+            "requires_human_approval": true
+          },
+          "owow.stl_reference": {
+            "input_profile_id": "embedded-triangle-mesh-v1",
+            "maximum_input_gltf_json_bytes": 8388608,
+            "maximum_embedded_buffer_bytes": 4194304,
+            "minimum_vertices": 3,
+            "maximum_vertices": 10000,
+            "minimum_triangles": 1,
+            "maximum_triangles": 10000,
+            "maximum_absolute_input_coordinate": 1000000,
+            "position_component_type": 5126,
+            "position_accessor_type": "VEC3",
+            "index_component_type": 5123,
+            "index_accessor_type": "SCALAR",
+            "primitive_mode": 4,
+            "buffer_uri_policy": "single-data-application-octet-stream-base64",
+            "external_uris": "reject",
+            "glb": "reject",
+            "extensions": "reject",
+            "sparse_accessors": "reject",
+            "non_finite_numbers": "reject",
+            "output_profile_id": "canonical-ascii-stl-v1",
+            "maximum_output_ascii_bytes": 8388608,
+            "output_encoding": "7-bit-ascii-no-bom",
+            "output_line_ending": "LF",
+            "output_solid_name": "OWOW",
+            "output_float_significant_digits": 9,
+            "degenerate_triangle_normal": [
+              0,
+              0,
+              0
+            ],
+            "units": "unspecified-no-scaling",
+            "normal_generation_cache_disabled_reason": "Le calcul des normales utilise une normalisation mathématique pouvant dépendre de l'implémentation libm locale, absente de l'empreinte d'environnement du cache."
           }
         }
       }
