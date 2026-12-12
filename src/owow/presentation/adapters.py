@@ -424,11 +424,38 @@ def format_format_support(format_name: str, manifests: Iterable[object]) -> str:
                 and not any(_plugin_matches_format(plugin, format_name) for plugin in optional_plugins)
             ):
                 lines.append(f"  {adapter_id}: aucun décodeur/converteur déclaré pour ce format.")
-        elif matching_operations:
-            statuses = sorted({_implementation_status(operation) for operation in matching_operations})
-            lines.append(f"  {adapter_id}: " + "; ".join(statuses))
+        elif matching_operations or optional_operation_records:
+            reported: set[str] = set()
+            operation_records = [(operation, None) for operation in matching_operations]
+            operation_records.extend(optional_operation_records)
+            for operation, declared_plugin in operation_records:
+                operation_id = _operation_id(operation)
+                if operation_id in reported:
+                    continue
+                plugin = declared_plugin or _optional_plugin_for(operation, optional_plugins)
+                if _operation_is_unavailable(operation, plugin):
+                    detail = _unavailable_operation_summary(operation, plugin)
+                else:
+                    detail = f"{operation_id} : {_implementation_status(operation)}"
+                lines.append(f"  {adapter_id} — {detail}.")
+                reported.add(operation_id)
         else:
-            lines.append(f"  {adapter_id}: format catalogué, aucune opération de transformation ne le cite.")
+            unavailable_plugins = [
+                plugin
+                for plugin in optional_plugins
+                if _plugin_matches_format(plugin, format_name)
+                and _first(plugin, "available", "implementation_available") is False
+            ]
+            if unavailable_plugins:
+                for plugin in unavailable_plugins:
+                    plugin_name = _text(_first(plugin, "plugin_id", "name", "id"))
+                    dependencies = _requirements(plugin, plugin)
+                    dependency_note = "; dépendances : " + ", ".join(dependencies) if dependencies else ""
+                    lines.append(
+                        f"  {adapter_id} — plugin facultatif {plugin_name} indisponible{dependency_note}."
+                    )
+            else:
+                lines.append(f"  {adapter_id}: format catalogué, aucune opération de transformation ne le cite.")
     return "\n".join(lines)
 
 
