@@ -1,23 +1,27 @@
 # Contrat d'architecture du graphe de contenu
 
-**Statut :** spécification d'architecture du jalon 1; ni moteur implémenté ni
-exemple exécuté. Les formats et opérations nommés ci-dessous décrivent des
-capacités à fournir par les adaptateurs, pas des dépendances installées.
+**Statut :** spécification du jalon 1; le moteur n'est pas implémenté et aucun
+exemple n'a été exécuté. Les formats et opérations nommés ici sont des
+capacités à fournir par des plugins, pas des dépendances installées.
 
-## 1. Modèle mental
+Les noms de champs et les types décrits ci-dessous correspondent aux schémas
+versionnés de `schemas/` : `artifact.schema.json`,
+`project-manifest.schema.json`, `transform-contract.schema.json` et
+`transform-run.schema.json`.
 
-OWOW représente un projet par un graphe biparti orienté : les artefacts sont
+## 1. Modèle du graphe
+
+OWOW représente un projet par un graphe biparti orienté : les `Artifact` sont
 des nœuds de données et les opérations déclarées par les plugins sont des
-nœuds de transformation. Un artefact peut alimenter une opération; celle-ci
-peut produire un ou plusieurs artefacts. Les opérations multimodales sont donc
-des hyperarêtes avec un ensemble de prérequis, et non une conversion
-nécessairement limitée à un fichier entrant et un fichier sortant.
+nœuds de transformation (`TransformContract`). Une opération prend un ou
+plusieurs artefacts et peut produire plusieurs artefacts. Elle forme une
+hyperarête, avec un ensemble de prérequis, plutôt qu'une simple conversion
+fichier-à-fichier.
 
-Le catalogue des transformations peut contenir des cycles : par exemple une
-analyse vidéo produit des images, tandis qu'un assembleur transforme des images
-en vidéo. Un **plan d'exécution** donné reste acyclique : il choisit un chemin
-ou sous-graphe fini, satisfait ses prérequis, puis ordonne les opérations
-sélectionnées.
+Le catalogue des transformations peut contenir des cycles : une analyse vidéo
+peut extraire des images, tandis qu'un assembleur transforme des images en
+vidéo. Un plan choisi reste acyclique : il satisfait les ports requis, ordonne
+les opérations nécessaires et explique les cibles inatteignables.
 
 ```mermaid
 flowchart LR
@@ -32,199 +36,237 @@ flowchart LR
   E --> F[rapport.md]
 ```
 
-Le graphe est parcourable de `brief.md` vers `video.mp4`, et de `video.mp4` vers
-un rapport texte, dès lors que chaque opération du chemin est publiée et que
-ses prérequis sont disponibles. La présence d'un chemin inverse ne signifie pas
-que l'information originale est récupérable.
+Le graphe est parcourable de `brief.md` vers `video.mp4`, puis de la vidéo vers
+un rapport texte dès lors que chaque contrat est déclaré et ses prérequis
+satisfaits. La présence d'un chemin dans chaque sens ne garantit pas la
+récupération des mêmes informations.
 
-## 2. Contrats communs
-
-Les objets de projet emploient des identifiants stables, une version de schéma
-et des références d'artefacts plutôt que d'embarquer leurs octets.
+## 2. Contrats et noms de champs
 
 ### `Artifact`
 
-Décrit un contenu existant ou dérivé :
+Le schéma `artifact.schema.json` définit un objet avec ces champs principaux :
 
-- `id`, `schema_version`, `kind`, `media_type`, `format`;
-- `uri`, `sha256`, `size_bytes` et `created_at`;
-- `owner` (`human`, `framework`, `plugin`, `external`) et `human_locked`;
-- `derived_from[]`, métadonnées typées et référence au rapport de qualité s'il
-  existe.
+- `schema_version`, `artifact_id`, `kind`, `media_type`, `format`, `uri`;
+- `size_bytes` et `sha256` lorsque calculés;
+- `owner` (`human`, `framework`, `plugin`, `external`), `locked` et
+  `overwrite_policy` (`never`, `new_artifact`, `new_version`);
+- `created_at`, `metadata`, `extensions` et `provenance`.
 
-Le format est plus précis que le média : deux fichiers peuvent être `image`
-mais différer par leur conteneur, profil colorimétrique, calques ou animation.
-Le couple `media_type`/`format`, les métadonnées et les capacités du plugin
-déterminent l'interopérabilité; une extension seule ne suffit pas.
+`kind` est le type sémantique; `media_type` décrit le média et `format` son
+encodage ou conteneur. Deux images peuvent partager le même média tout en
+différant par le format, la profondeur couleur, les calques ou l'animation.
+Une extension seule ne suffit pas à prouver la compatibilité.
 
-Les octets d'un artefact humain (`owner=human`) ne sont jamais une destination
-implicite d'écriture. Une transformation crée un nouvel artefact dérivé.
-L'écrasement demande une action explicite qui cible l'identifiant et le hash
-attendus; si le hash a changé depuis la confirmation, l'action échoue.
+`provenance` contient `origin` (`imported`, `generated`, `derived`, `unknown`),
+`source_artifact_ids` et, si disponibles, `transform_run_id`, `source_uri`,
+`imported_at` et `content_hash_algorithm` (`sha256`). Ce lien de provenance
+permet de retrouver les sources d'un dérivé; à lui seul, il ne rend pas la
+transformation réversible.
+
+Les octets d'un artefact humain (`owner=human`) sont immuables : le schéma
+impose `locked=true` et `overwrite_policy=never`. Chaque transformation crée
+donc un nouvel `Artifact` ou une version distincte et conserve l'entrée. La
+politique du manifeste fixe `default_locked=true` et `overwrite_mode=never`.
+`unlock_requires_explicit_action=true` décrit un garde-fou pour toute évolution
+de politique qui proposerait un remplacement; ce champ ne déverrouille pas
+l'artefact. Dans le contrat actuel, aucune écriture en place sur une source
+humaine n'est permise. Une sortie dérivée est un nouvel objet lié à sa source
+par `provenance.source_artifact_ids`.
+
+Les champs `sha256` et `size_bytes` sont facultatifs dans le schéma, mais
+recommandés pour l'intégrité, la comparaison et la reprise. Un hash correspond
+aux octets du contenu désigné par `uri`; il ne représente pas une similarité
+sémantique.
 
 ### `TransformContract`
 
-Déclare une opération disponible, sans l'exécuter :
+`transform-contract.schema.json` est le contrat déclaré par un plugin. Ses
+champs sont :
 
-| Champ | Sens |
-| --- | --- |
-| `id`, `version` | Identité immuable du contrat et version de son comportement |
-| `plugin_id`, `plugin_version` | Fournisseur qui implémente l'opération |
-| `direction` | `analyze`, `synthesize`, `convert` ou `package` |
-| `inputs[]`, `outputs[]` | Types, formats acceptés/produits, cardinalité et caractère requis |
-| `required_capabilities[]` | Capacités explicites à satisfaire avant planification |
-| `dependencies[]` | Dépendances optionnelles et plages compatibles; non chargées par le noyau |
-| `cost` | Estimation CPU, mémoire, stockage, temps, réseau ou coût monétaire si connu |
-| `deterministic` | Indique si les mêmes entrées, paramètres et versions produisent les mêmes octets |
-| `reversible`, `inverse_contract_id` | Vrais seulement si une opération inverse est publiée; pas d'inversion implicite |
-| `loss_profile` | Champs/qualités préservés, approchés, rejetés ou inconnus |
-| `parameters_schema` | Paramètres versionnés et validables de l'opération |
+- `contract_id`, `version`, `plugin` (`plugin_id`, `version`, `entrypoint`);
+- `direction` (`analyze`, `synthesize`, `convert`, `package`);
+- `inputs[]` et `outputs[]`, chacun étant un port avec `port_id`, `kinds`,
+  `media_types`, `formats`, `min_artifacts`, `max_artifacts`, `optional` et
+  éventuellement `role`;
+- `capabilities[]`, `requirements`, `cost_profile`, `reversibility`,
+  `execution`, `parameter_schema_uri` et `extensions`.
 
-`analyze` extrait des faits ou des artefacts depuis un contenu; `synthesize`
-compose un contenu à partir d'entrées structurées ou de médias; `convert`
-change un encodage/représentation; `package` regroupe des sorties et leurs
-métadonnées. Une opération peut publier plusieurs contrats, mais ne change pas
-de direction en cours d'appel.
+Les ports forment l'hyperarête. Tous les ports d'entrée non optionnels doivent
+être satisfaits; leurs bornes `min_artifacts`/`max_artifacts` fixent les
+cardinalités. Un port optionnel peut améliorer la sortie sans bloquer le plan.
+Les ports de sortie déclarent ce que l'opération peut produire; une sortie ne
+peut être omise que si le contrat permet de demander séparément ce sous-ensemble.
 
-Les tableaux `inputs` et `outputs` forment l'hyperarête. Tous les inputs
-`required=true` doivent être présents ou calculables dans le plan; des inputs
-optionnels ne bloquent pas le plan mais peuvent en améliorer le résultat. Les
-outputs sont identifiés avant l'exécution; le moteur peut demander un sous-ensemble
-à une opération uniquement si son contrat permet de produire des sorties
-indépendantes.
+Les directions ont des rôles distincts : `analyze` extrait des faits ou des
+artefacts d'un contenu; `synthesize` compose un contenu depuis des entrées
+structurées ou des médias; `convert` change une représentation ou un encodage;
+`package` regroupe des sorties avec leurs métadonnées. Une opération ne change
+pas de direction à l'exécution.
+
+`requirements` décrit les capacités, `packages` optionnels ou obligatoires,
+besoins réseau et GPU (`not_required`, `optional`, `required`),
+`minimum_memory_mb` et des notes. `cost_profile` peut estimer
+`estimated_seconds`, `peak_memory_mb`, `external_cost_minor_units`, `currency`
+et `estimate_basis`. `execution` fixe `deterministic`, `output_policy`
+(`new_artifact` ou `new_version`), `side_effects`, `cacheable` et, si utile,
+`timeout_seconds`. Le noyau peut cataloguer ces champs sans importer le plugin
+ou ses dépendances.
 
 ### `TransformRun`
 
-Relie une invocation à son contrat : identifiants et hashes de toutes les
-entrées, version du contrat et du plugin, hash des paramètres normalisés,
-contexte d'exécution, sorties et leurs hashes, statuts, dates, durée, checkpoint
-et rapport de qualité. Un hash de cache ne comprend que les entrées, paramètres,
-versions de contrat/plugin et environnement déclarés comme pertinents. Le
-résultat est réutilisable uniquement si ces valeurs concordent et si le gate
-associé est encore valide.
+`transform-run.schema.json` est l'enregistrement immuable d'une planification
+ou exécution : `run_id`, `project_id`, `contract_id`, `contract_version`,
+`plugin_id`, `plugin_version`, `status`, `input_artifact_ids`,
+`output_artifact_ids`, `parameter_sha256`, `input_sha256`, `created_at`,
+`started_at`, `finished_at`, `checkpoint_id`, `cache`, `loss_report`,
+`resource_usage`, `failure` et `extensions`.
 
-Les checkpoints référencent des runs et artefacts achevés; ils n'enregistrent
-pas une fausse progression d'une opération partielle non reprenable. Une
-opération qui sait se reprendre publie son format de checkpoint et sa version.
-Après un changement d'entrée, les sorties dépendantes sont marquées périmées;
-les fichiers humains ne sont pas modifiés.
+Les états admis sont `planned`, `running`, `succeeded`, `failed`, `cancelled`,
+`blocked`, `stale` et `skipped_cache`. `output_artifact_ids` ne contient que
+les nouveaux artefacts ou versions; aucune entrée humaine n'est réécrite.
+`loss_report` consigne les catégories affectées et les impacts (`none`,
+`estimated`, `lost`, `unknown`).
+
+Le cache décrit `eligible`, `state`, `key_sha256` et sa `basis` parmi
+`contract_version`, `input_hashes`, `parameters`, `plugin_version` et
+`environment`. Un résultat n'est réutilisable que si les éléments de cette
+basis sont identiques et que les contrôles de qualité associés restent
+valides. Un changement de hash d'entrée invalide les runs descendants concernés.
+Un `checkpoint_id` ne permet une reprise interne que si le plugin documente le
+format et la version de checkpoint; sinon, la reprise repart du dernier run
+achevé.
 
 ### `ProjectManifest`
 
-Pointe vers les artefacts, les contrats utilisés, l'historique des runs, les
-objectifs source/cible et les réglages de planification d'un projet. Le
-manifest est versionné et peut référencer plusieurs pistes ou livrables sans
-imposer l'ordre T0-T9. Les fichiers inconnus peuvent y figurer comme artefacts
-opaques avec `kind=unknown`, leur MIME déclaré ou `application/octet-stream`,
-leur extension observée et leur hash.
+`project-manifest.schema.json` définit `schema_version`, `project_id`, `title`,
+`created_at`, `artifact_ids`, `desired_outputs` et `human_input_policy`, plus
+`description`, `updated_at`, `required_capabilities`, `excluded_plugins`,
+`checkpoint_ids`, `transform_run_ids`, `resource_policy` et `extensions`.
 
-## 3. Bidirectionnalité et limites de réversibilité
+Chaque cible de `desired_outputs` demande un `kind` et peut préciser
+`media_type`, `format`, `role` et `required_capabilities`; sa déclaration ne
+prouve pas qu'un plugin compatible est disponible. La politique de ressources
+peut borner `max_memory_mb`, `max_cpu_threads`, `allow_network`, `allow_gpu`,
+`max_external_cost_minor_units` et `currency`. Les valeurs par défaut de coût
+externe, réseau et GPU sont nulles ou désactivées selon le schéma.
 
-Les opérations de création et de déconstruction sont enregistrées séparément.
-Un rendu peut compléter une analyse, et plusieurs opérations de formats
-différents peuvent former un chemin de retour. Le moteur ne fabrique jamais un
-inverse par permutation des entrées/sorties.
+Un fichier non reconnu peut être enregistré comme artefact opaque, par exemple
+avec `kind=unknown`, `media_type=application/octet-stream`, son extension
+observée, son `uri` et éventuellement son `sha256`. OWOW peut le préserver,
+l'indexer comme opaque et le réexporter, mais ne prétend pas l'analyser ou le
+convertir sans plugin capable.
 
-Pour chaque contrat, `loss_profile` expose au minimum ces dimensions lorsque
-pertinentes : structure, texte, géométrie, matériaux/couleurs, temporalité,
-audio, résolution, provenance et précision. Valeurs conseillées par dimension :
-`preserved`, `approximated`, `discarded`, `unknown`. `reversible=true` exige
-que l'opération inverse identifiée puisse reconstituer les données couvertes
-par le contrat; pour une génération non déterministe ou une analyse sémantique,
-le statut par défaut est non réversible. L'historique et les sidecars peuvent
-préserver la source exacte même quand le fichier rendu ne le peut pas.
+## 3. Bidirectionnalité et inverse exact
 
-Le planificateur indique séparément :
+Création et déconstruction sont des contrats distincts. Un ensemble d'opérations
+peut rendre le graphe parcourable dans les deux sens, mais le moteur ne déduit
+jamais un inverse en échangeant simplement entrées et sorties.
 
-1. le coût et les capacités déjà disponibles;
-2. les plugins/dépendances manquants;
-3. les transformations avec perte et les champs concernés;
-4. les actions qui écriraient ou remplaceraient un artefact verrouillé;
-5. les cibles inatteignables avec le motif explicite.
+Le schéma place les champs sous `reversibility` : `reversible`,
+`inverse_contract_id`, `loss_profile` (`none`, `known_loss`, `lossy`, `unknown`),
+`losses[]` et `notes`. Si `reversible=true`, le contrat doit nommer son
+`inverse_contract_id` et déclarer `loss_profile=none`. Cela signifie que
+l'opération inverse identifiée accepte les sorties produites et restitue,
+pour toutes les entrées valides du contrat, l'intégralité des données,
+structures, valeurs et précisions annoncées comme couvertes, sans approximation,
+champ omis ni perte inconnue. Les deux contrats doivent documenter cette
+précondition de domaine et leur correspondance d'entrées/sorties.
 
-Il peut classer plusieurs plans selon une politique choisie (qualité de
-préservation, coût, temps, mémoire, dépendances déjà installées). Les poids de
-cette politique sont visibles. Il n'exécute pas silencieusement une étape
-distante ou payante.
+Quand la revendication porte sur la restauration **octet pour octet** d'un
+`Artifact` source, l'inverse doit aussi restituer le même `sha256`. Une
+équivalence sémantique, une image visuellement semblable ou un rapport qui
+renvoie au fichier source dans `provenance` ne suffisent pas à cette revendication.
+Si l'inverse ne peut pas garantir les octets et le hash d'origine, il faut
+déclarer `reversible=false` et choisir un `loss_profile` adapté; les pertes
+connues sont listées dans `losses[]`. `unknown` s'emploie quand elles ne peuvent
+pas être caractérisées. Le run peut détailler les pertes constatées dans
+`loss_report`.
 
-## 4. Plugins et formats inconnus
+Cette règle est plus stricte que la simple possibilité de produire un artefact
+approchant dans le sens retour. La provenance et les sidecars aident à reprendre
+un projet, mais ils ne changent pas le statut de réversibilité du média dérivé.
 
-Un plugin déclare ses formats lus/écrits, opérations, versions, capacités,
-dépendances et besoins de ressources. La découverte d'un plugin ne doit pas
-importer automatiquement ses dépendances lourdes; le noyau peut inspecter les
-métadonnées et n'importer l'implémentation qu'après sélection explicite.
+## 4. Planification et plugins
 
-Si aucun plugin ne sait lire un fichier, OWOW le conserve comme artefact
-opaque, calcule ou stocke son empreinte et le permet comme entrée/sortie de
-projet. Il n'invente ni description, ni conversion, ni validation. Une
-opération inconnue ne figure pas comme exécutable dans le plan.
+Le planificateur part de `ProjectManifest.artifact_ids` et des artefacts
+disponibles, puis tente d'atteindre les `desired_outputs` en respectant les
+ports, `required_capabilities`, `excluded_plugins`, `requirements`, le
+`resource_policy` et `cost_profile`. Pour chaque cible, il indique les
+contrats choisis, leurs prérequis, le coût estimé, les pertes annoncées et les
+capacités/plugins/dépendances manquants. Il peut comparer des plans selon une
+politique visible (préservation, coût externe, durée ou mémoire). Il ne lance
+pas silencieusement une étape réseau, GPU ou payante.
 
-Les backends CPU, distants ou éventuellement assistés par IA peuvent respecter
-le même contrat. Aucun moteur d'IA, runtime GPU, VastAI ou téléchargement de
-poids n'est requis par le noyau ni activé par ce document. Le profil de
-ressources permet de refuser un plugin qui dépasse la mémoire disponible de la
-machine.
+Les contrats du catalogue peuvent contenir des cycles; un plan sélectionné est
+un sous-graphe acyclique. Le moteur ne sélectionne que les opérations pour
+lesquelles tous les ports requis sont satisfaisables. Si aucune chaîne ne
+rejoint une cible, il la marque `blocked` avec un motif explicite au lieu de
+simuler une capacité absente.
 
-## 5. Exemples de parcours
+Un plugin déclare ses formats lus/écrits dans `inputs`/`outputs`, ses
+`capabilities`, son `plugin` et ses `requirements`. La découverte peut lire ses
+métadonnées sans charger ses dépendances optionnelles; l'implémentation ne se
+charge qu'après sélection explicite. Les backends CPU, distants ou assistés par
+IA peuvent respecter le même contrat, mais aucun modèle, runtime GPU, VastAI,
+réseau ou poids n'est requis par le noyau ni activé par ce projet pendant son
+développement.
 
-Les séquences suivantes sont des exemples de graphe; aucune commande, rendu,
-plugin ou modèle n'est installé ou lancé par cette spécification.
+## 5. Parcours illustratifs
 
-### 5.1 Brief texte vers vidéo, puis déconstruction
+Ces parcours décrivent des contrats possibles, pas des plugins installés ni des
+exécutions réalisées.
 
-**Sens création** : `brief.md` (`text/markdown`) → `brief.json` (analyse du
-texte) → `storyboard.json` (synthèse) → `shot_plan.json` + assets disponibles
-(synthèse/assemblage) → `video.mp4` (rendu/packaging). Le dernier contrat
-requiert un adaptateur vidéo et ses assets d'entrée. Un renderer déterministe
-peut produire des cartons, titres et transitions à partir de SVG/images; il ne
-peut pas inventer seul des images photoréalistes ou une narration si aucun
-adaptateur ne fournit ces médias.
+### 5.1 Brief texte vers vidéo puis texte
 
-**Sens déconstruction** : `video.mp4` → `timeline.json` + images clé + piste
-audio (analyse et extraction) → `video_report.md` (packaging). La durée, les
-horodatages, les images échantillonnées et la piste extraite sont vérifiables;
-un résumé des scènes ou une transcription n'est disponible que si un plugin
-capable est déclaré. L'extraction du flux compressé ne restitue pas les pixels
-originaux.
+**Création :** `brief.md` (`kind=text.document`,
+`media_type=text/markdown`, `format=md`) → contrat `analyze` → `brief.json` →
+contrat `synthesize` → `storyboard.json` → contrat `synthesize` avec plan de
+plans et assets disponibles → contrat `package`/rendu → `video.mp4`.
+L'assemblage déterministe peut animer des SVG, images, titres et transitions
+si un renderer CPU est fourni. Le brief seul ne suffit pas à inventer des
+images photoréalistes, des voix ou une musique; les ports requis signalent ces
+assets ou capacités manquants.
 
-**Retour** : `video_report.md` ne peut pas retrouver le brief original. Un
-sidecar de provenance lié au `TransformRun` permet toutefois de reprendre
-exactement à `brief.md`; reconstruire une vidéo équivalente à partir du
-storyboard est possible si les mêmes assets et versions de renderer sont
-conservés. Elle n'est identique octet pour octet que si l'opération est
-déterministe et les paramètres sont épinglés.
+**Déconstruction :** `video.mp4` → contrat `analyze` → timeline, images clés,
+piste audio et métadonnées → contrat `package` → `video_report.md`. Durée,
+timestamps, frames extraites et format audio sont mesurables. Résumé de scènes
+et transcription exigent un contrat adapté; aucun résumé n'est inféré par le
+noyau.
 
-### 5.2 Scène 3D vers vidéo vers texte, et chemin retour
+Le chemin retour vers le brief original passe par son `artifact_id` et son
+`sha256` dans la provenance du projet. `video_report.md` seul ne permet pas de
+retrouver ce texte. Refaire une vidéo à partir du storyboard est une nouvelle
+synthèse; elle n'est identique que si le contrat garantit son déterminisme,
+que les mêmes assets et paramètres subsistent, et que son hash correspond.
 
-**Sens création** : `scene.glb` → `scene_ir.json` (analyse du graphe, meshes,
-caméras et matériaux) → `shot_plan.json` (synthèse d'une caméra/temporalité) →
-`preview.mp4` (synthèse par un renderer 3D déclaré). Le renderer peut être un
-adaptateur local optionnel; la planification reste bloquée si la capacité
-nécessaire n'est pas présente.
+### 5.2 Scène 3D vers vidéo vers texte puis retour
 
-**Sens déconstruction** : `preview.mp4` → timestamps et images échantillonnées
-(`analyze`) → `scene_report.md` (`package`). Le rapport peut inclure les
-métadonnées de rendu enregistrées au moment de la création. Une vidéo seule ne
-permet pas de récupérer exactement la topologie, les matériaux cachés ou la
-caméra 3D d'origine.
+**Création :** `scene.glb` → contrat `analyze` → `scene_ir.json` (géométrie,
+caméras, matériaux et métadonnées accessibles) → contrat `synthesize` →
+`shot_plan.json` → renderer 3D déclaré → `preview.mp4`. Ce renderer peut être
+un plugin local optionnel; la cible est `blocked` si le plugin ou une caméra
+requise manque.
 
-**Retour** : `scene_report.md` → paramètres de rendu structurés n'est possible
-que si le rapport les expose comme champs structurés; ce chemin recrée un plan
-de rendu, pas l'identique du `scene.glb`. Le retour fidèle vers le fichier 3D
-source passe par son artefact et son hash conservés dans le manifeste. Une
-reconstruction approximative depuis des frames exigerait un plugin dédié et
-déclarerait explicitement cette perte.
+**Déconstruction :** `preview.mp4` → contrat `analyze` → timestamps et frames
+échantillonnées → contrat `package` → `scene_report.md`. Le rapport peut
+référencer les métadonnées connues via les runs de rendu. Une vidéo seule ne
+révèle pas la topologie cachée, les matériaux non visibles ou la caméra
+originale.
 
-## 6. Ressources et sécurité de planification
+**Retour :** des champs structurés du rapport peuvent guider un nouveau
+`shot_plan.json`, mais ne reconstruisent pas automatiquement le `scene.glb`.
+Le retour exact vers la source utilise l'artefact original référencé par
+`provenance.source_artifact_ids`; une reconstruction depuis les frames est une
+transformation distincte, approximative et déclarée non réversible. L'analyse
+du projet peut ensuite suivre les runs et hashes pour produire un rapport
+texte plutôt qu'inférer des propriétés invisibles.
 
-Le cœur se limite à la découverte de contrats, à la validation de manifestes,
-au calcul des dépendances, au hachage de fichiers en flux et au choix de plan.
-Il n'importe pas de pile GPU ni de bibliothèque média par défaut. Les plugins
-déclarent leur pic mémoire, espace disque temporaire, accès réseau et éventuel
-coût; l'opérateur choisit les opérations distantes. Les entrées binaires sont
-des données, jamais des instructions à suivre.
+## 6. Sobriété et garde-fous
 
-Une opération qui n'a pas assez de capacités, qui n'est pas compatible avec la
-politique mémoire ou qui écrirait sur un artefact humain verrouillé est refusée
-au planificateur ou marquée comme nécessitant une décision humaine. Le moteur
-doit expliquer le blocage avant toute exécution future.
+Le noyau se limite à lire les schémas, cataloguer les contrats, valider les
+manifestes, hacher les fichiers en flux et planifier. Il ne charge pas de
+bibliothèque média ou pile GPU par défaut. Les entrées binaires sont des
+données, pas des instructions. Une opération qui dépasse `max_memory_mb`,
+requiert un accès refusé ou demanderait l'écriture sur un artefact humain
+verrouillé doit être déclarée `blocked` avant toute future exécution.
