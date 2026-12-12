@@ -17,10 +17,13 @@ rend aucune scène et n'invente ni matériaux ni textures.
 
 ## Profil OBJ pris en charge
 
-L'artefact est du texte UTF-8/ASCII valide, sans marque BOM U+FEFF, et sa taille
-totale ne dépasse pas 8 Mio. Il est limité à 100 000 lignes physiques et
-chaque ligne à 64 Kio. Les lignes CRLF sont traitées comme une seule ligne; un
+L'artefact est du texte UTF-8/ASCII valide et sa taille totale ne dépasse pas
+8 Mio. Le caractère U+FEFF (BOM UTF-8) est refusé où qu'il se trouve dans le
+fichier. Le handler normalise CRLF en LF puis compte les lignes physiques
+produites par la lecture du texte; le maximum est de 100 000 lignes, vides et
+commentaires inclus. Une dernière ligne sans terminaison compte aussi; un
 saut de ligne terminal ne crée pas une ligne vide artificielle supplémentaire.
+Chaque ligne est limitée à 64 Kio.
 Les lignes vides et les commentaires qui commencent par `#` après les espaces
 de début sont ignorés; ils ne sont pas
 recopiés dans la sortie. Un commentaire ajouté après un enregistrement sur la

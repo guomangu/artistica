@@ -100,8 +100,9 @@ et ne comprend pas de texte libre. Les seuls éléments OBJ acceptés sont les
 sommets `v`, les faces triangulaires `f`, les lignes vides et les commentaires
 `#` autonomes. Les matériaux MTL, coordonnées UV/normales, groupes, quads,
 indices négatifs et directives non déclarées sont refusés. Le fichier est
-limité à 8 Mio, 100 000 lignes physiques et 64 Kio par ligne; le BOM UTF-8 est
-refusé. Sommets et triangles sont limités à 10 000, et les coordonnées à
+limité à 8 Mio, 100 000 lignes physiques et 64 Kio par ligne; U+FEFF (BOM
+UTF-8) est refusé partout dans le fichier. Sommets et triangles sont limités
+à 10 000, et les coordonnées à
 ±1 000 000. Le retour ne restaure pas la mise en forme, les commentaires ni
 les champs glTF absents du profil. Le rasteriseur J11 accepte une géométrie
 plus étroite : 256 triangles au plus et aucune face dégénérée après sa

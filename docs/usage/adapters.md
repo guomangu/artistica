@@ -157,7 +157,8 @@ qui occupent une ligne complète. MTL et ressources externes, `vt`, `vn`,
 couleurs, objets/groupes, faces non triangulaires, indices relatifs ou slashés,
 continuations et directives inconnues restent hors profil. Il n'interprète
 aucune phrase comme une description de forme; le fichier est limité à 8 Mio,
-100 000 lignes physiques, et 64 Kio par ligne. Le BOM UTF-8 est refusé.
+100 000 lignes physiques, et 64 Kio par ligne. U+FEFF (BOM UTF-8) est refusé
+partout dans le fichier.
 Consulte le
 [guide du profil Wavefront OBJ](wavefront-obj.md) pour ses limites, pertes,
 permis/refus, composition raster et statut différé.
