@@ -29,6 +29,7 @@ _MAX_TEXT_BYTES = 8 * 1024 * 1024
 _MAX_GLTF_BYTES = 8 * 1024 * 1024
 _MAX_BUFFER_BYTES = 4 * 1024 * 1024
 _MAX_LINE_BYTES = 64 * 1024
+_MAX_PHYSICAL_LINES = 100_000
 _MIN_VERTICES = 3
 _MAX_VERTICES = 10_000
 _MIN_TRIANGLES = 1
@@ -194,6 +195,8 @@ def _parse_obj(raw: bytes) -> tuple[list[tuple[float, float, float]], list[tuple
         text = raw.decode("utf-8", errors="strict")
     except UnicodeDecodeError as exc:
         raise WavefrontAdapterError("Le fichier OBJ doit être du texte UTF-8 valide.") from exc
+    if "\ufeff" in text:
+        raise WavefrontAdapterError("Les marques BOM UTF-8 ne font pas partie du profil OBJ strict.")
     text = text.replace("\r\n", "\n")
     if "\r" in text:
         raise WavefrontAdapterError("Les fins de ligne OBJ doivent être LF ou CRLF, sans CR isolé.")
@@ -201,6 +204,8 @@ def _parse_obj(raw: bytes) -> tuple[list[tuple[float, float, float]], list[tuple
     vertices: list[tuple[float, float, float]] = []
     faces: list[tuple[int, int, int]] = []
     for line_number, raw_line in enumerate(io.StringIO(text), start=1):
+        if line_number > _MAX_PHYSICAL_LINES:
+            raise WavefrontAdapterError("Le fichier OBJ dépasse 100 000 lignes physiques.")
         line = raw_line[:-1] if raw_line.endswith("\n") else raw_line
         line_bytes = len(line.encode("utf-8"))
         if line_bytes > _MAX_LINE_BYTES:
