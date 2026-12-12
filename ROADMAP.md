@@ -535,10 +535,38 @@
     validations comportementales restent `DEFERRED_USER`. Aucun test/build/
     import/CLI/runtime/handler/plugin, média, modèle, VastAI ou téléchargement
     n'a été lancé.
+- [ ] **Jalon 22 — Pont de cues karaoké ↔ ASS** (`IN_PROGRESS`)
+  - L'audit du white paper retrouve en T8 une sortie `*.ass` produite depuis
+    `timeline_sync.json`, sans chemin ASS dans OWOW. Ajouter un plugin Python
+    standard-library facultatif avec trois arêtes composables : projection des
+    mots de `timeline_sync.json` v2 vers un format canonique
+    `owow.karaoke-cues/1.0.0`, synthèse de ce format vers un profil ASS, puis
+    extraction du même profil ASS vers les cues. Le JSON canonique conserve le
+    texte, les débuts/fins et l'identifiant de voix, mais pas les phonèmes,
+    beats, sections, audio source ou plan de coupe. L'ASS utilise un dialogue
+    par mot et `\kf` pour le balayage karaoké; son profil strict refuse styles,
+    overrides, commentaires et commandes non générés par OWOW. Les temps ASS
+    sont au centième de seconde : projection `ROUND_HALF_UP`, écart maximal de
+    5 ms par borne, 10 ms par durée, et refus d'intervalles qui deviennent
+    nuls. Entrée ≤1 Mio, sortie ≤8 Mio, durée <100 h, ≤4096 mots, texte
+    ≤1 Kio par mot et ≤8 lignes de voix; les voix distinctes reçoivent des
+    lignes d'affichage déterministes. Aucun rendu, libass, FFmpeg, modèle, installation,
+    réseau ou GPU. Priorité audit : I=10, A=10, E=8, S=12,5. Aegisub documente
+    les tags karaoke `\k`/`\kf` avant chaque syllabe et leur durée en
+    centisecondes; le white paper ne fournit que des bornes au niveau mot, donc
+    OWOW n'invente aucune synchronisation phonémique. `pysubs2` confirme le
+    bénéfice d'un modèle de cues et d'une conversion ASS, mais sa portée
+    générale et sa dépendance sont écartées; licence MIT vérifiée, aucun code,
+    texte ou dépendance repris. Références :
+    [manuel Aegisub — tags ASS](https://aegisub.org/docs/latest/ass_tags/),
+    [documentation pysubs2](https://pysubs2.readthedocs.io/en/latest/).
+    Toutes validations comportementales restent `DEFERRED_USER`; aucun test,
+    build, import, CLI, runtime, handler, plugin, rendu ou conversion média ne
+    sera lancé pendant le développement.
 - [ ] **Validation comportementale après achèvement** (`DEFERRED_USER`)
   - Tests, exécution locale et intégrations de médias ne seront lancés qu'après
     la fin du développement et sur demande ultérieure de l'utilisateur.
-- [ ] **Cycle d'amélioration continue** (`IN_PROGRESS` — audit du prochain jalon)
+- [ ] **Cycle d'amélioration continue** (`IN_PROGRESS` — Jalon 22)
   - Cycle post-J6 : J7 bootstrap `init` (I=9, A=9, E=2, S=40,5), puis J8
     enregistrement local d'artefacts (I=10, A=10, E=5, S=20). Le dernier audit
     conserve le graphe bidirectionnel, la provenance, les verrous humains, le
@@ -597,8 +625,11 @@
     normalisations et pertes documentées. Il est intégré au SHA `f24936d` après
     revue statique; validations comportementales différées. Le prochain audit
     repart des autres besoins non couverts du white paper et de `CULTURE.md`.
-    ASS, le texte libre→géométrie sémantique, les matériaux, textures, CAD
-    précis, le rendu vidéo intégré et les autres codecs restent à évaluer.
+    J22 est en cours pour traiter le pont ASS manquant de T8 à partir de la
+    projection `timeline_sync.json` → cues canoniques → ASS, avec extraction
+    inverse du profil généré. L'audit ultérieur continuera à évaluer le texte
+    libre→géométrie sémantique, matériaux, textures, CAD précis, rendu vidéo
+    intégré et autres codecs utiles.
     Aucun code, cache, asset ou dépendance DVC n'est repris; l'inspiration
     locale Musicamical n'a pas de licence globale vérifiée.
 
