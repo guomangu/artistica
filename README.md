@@ -45,6 +45,18 @@ performance sont dans le [guide du rasteriseur glTF](docs/usage/gltf-rasterizer.
 Le rasteriseur n'a pas été exécuté; ses validations fonctionnelles et visuelles
 restent **`DEFERRED_USER`**.
 
+Le plugin audio PCM J12, facultatif et livré sous
+`examples/plugins/pcm_wav_reference/`, crée un WAV PCM 16 bits depuis un score
+JSON structuré, extrait les échantillons `pcm-s16le` d'un profil WAV RIFF/WAVE
+strict avec ses métadonnées, puis peut réassembler ces mêmes échantillons dans
+un conteneur WAV canonique. L'extraction et le réassemblage conservent les
+octets PCM; ils ne promettent pas de restituer les octets ou la forme lexicale
+du conteneur source. Le plugin n'écoute ni ne lit le son et ne comprend pas de
+prose, transcription ou intention musicale. Il rejette les WAV compressés,
+flottants, extensibles et les chunks hors profil. Voir le
+[guide du plugin WAV PCM](docs/usage/wav-pcm.md); toutes les validations
+fonctionnelles restent **`DEFERRED_USER`**.
+
 ## Démarrer
 
 Les commandes de checkout, d'installation prévue, d'initialisation d'un
@@ -86,6 +98,12 @@ omises. Les exemples et pertes sont documentés dans
 [Exemples opérateur bidirectionnels](docs/architecture/operator_examples.md)
 et [Parcours UX](docs/architecture/workflows_bidirectionnels.md).
 
+Pour l'audio, J12 compose aussi un aller-retour du contenu échantillonné : un
+score de cues JSON structuré produit un nouveau WAV PCM 16 bits; l'analyse
+extrait les mêmes octets d'échantillons avec leurs paramètres de lecture; le
+réassemblage écrit un conteneur WAV canonique depuis ces deux artefacts. La
+forme d'origine du header et des chunks RIFF n'est pas récupérée.
+
 Chaque sortie devient un nouvel artefact avec empreinte et provenance; les
 sources humaines restent verrouillées. Une opération inverse n'existe que si
 un contrat inverse explicite restaure les informations promises. Les pertes,
@@ -107,4 +125,5 @@ La revue de code et de documentation est distincte de l'exécution réelle.
 Tous les tests, builds, imports, commandes, plugins, rendus et parcours médias
 restent **`DEFERRED_USER`** jusqu'à une demande ultérieure d'utilisation
 concrète. Consulte [la grille d'acceptation J11](docs/acceptance/milestone11.md)
-pour le statut précis.
+et [la grille d'acceptation J12](docs/acceptance/milestone12.md) pour le statut
+précis.
