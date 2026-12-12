@@ -57,6 +57,18 @@ flottants, extensibles et les chunks hors profil. Voir le
 [guide du plugin WAV PCM](docs/usage/wav-pcm.md); toutes les validations
 fonctionnelles restent **`DEFERRED_USER`**.
 
+Le pont audiovisuel J13 ajoute au plugin FFmpeg facultatif deux opérations
+composables : des PNG ordonnés et un WAV PCM16 strict deviennent un MP4 avec
+audio AAC; un MP4 peut fournir la piste audio désignée par index dans un
+nouveau WAV PCM16. La durée du WAV doit correspondre exactement à celle des
+images à 24 fps; une piste sélectionnée de plus de 30 secondes est refusée.
+Le muxage AAC, le rééchantillonnage et les conversions de canaux sont avec
+pertes. Ces opérations exigent le consentement au plugin et une approbation
+par opération; FFmpeg/ffprobe doivent déjà être présents et ne sont jamais
+installés automatiquement. Voir le
+[guide du pont PNG/WAV/MP4](docs/usage/audiovisual-bridge.md); toutes ses
+validations comportementales restent **`DEFERRED_USER`**.
+
 ## Démarrer
 
 Les commandes de checkout, d'installation prévue, d'initialisation d'un

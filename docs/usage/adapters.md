@@ -151,6 +151,8 @@ Le plugin de référence est fourni sous
 | --- | --- | --- |
 | `video.synthesize.png-sequence-to-mp4` | Port `frames` (1–120 PNG) → port `video` (MP4) | Assemblage à 24 fps en MPEG-4 Part 2; ne crée pas d'images. |
 | `video.analyze.metadata-and-frame` | Port `video` (MP4) → `metadata` (JSON), puis `sampled_frame` (PNG) | Extrait des métadonnées et une frame au milieu; sans transcription, OCR ni analyse sémantique. |
+| `video.synthesize.png-sequence-wav-to-mp4` | `frames` (1–120 PNG) + `audio` (WAV PCM16 J12) → `video` (MP4) | Muxage explicite d'une séquence à 24 fps et d'une piste AAC; exige une durée exacte compatible. |
+| `audio.analyze.mp4-stream-to-pcm16-wav` | `video` (MP4), paramètres explicites `audio_stream_index`, `sample_rate`, `channels` → `wav` (WAV PCM16 J12) | Extrait uniquement le flux audio indexé; refuse le flux absent et la piste complète de plus de 30 s. |
 
 Le plugin requiert les exécutables système `ffmpeg` et `ffprobe`; ils ne sont
 pas des dépendances Python du noyau et OWOW ne les installe ni ne les
@@ -190,6 +192,18 @@ inverse exact ou une récupération du fichier source. Ces opérations
 n'existent que lorsque le plugin est explicitement activé et que le plan est
 approuvé; aucun consentement, exécutable ou comportement n'est présumé par
 l'inventaire.
+
+Le pont J13 réutilise ces mêmes exécutables sans modifier les contrats J9.
+Il exige également l'approbation de chaque opération. Le muxeur refuse avant
+FFmpeg toute séquence dont les images et le WAV PCM16 n'ont pas la même durée
+exacte; il ne coupe ni ne complète silencieusement l'audio. Le MP4 compresse la
+piste en AAC avec perte. L'extraction utilise l'index global du flux fourni
+explicitement par l'appelant, sans choisir le premier flux audio par défaut;
+elle rééchantillonne et convertit le nombre de canaux vers les valeurs
+explicitement demandées dans le profil PCM16. Une piste complète de plus de
+30 secondes n'est pas tronquée : l'opération échoue. Consulte le
+[guide du pont PNG/WAV/MP4](audiovisual-bridge.md) pour les ports, paramètres,
+plafonds, pertes et statuts différés.
 
 Les détails de prérequis, de consentement et d'installation manuelle sont
 dans [Développer un adaptateur](plugin-development.md) et

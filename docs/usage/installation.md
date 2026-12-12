@@ -263,6 +263,17 @@ externe et désactive le cache, faute de fingerprint des exécutables FFmpeg.
 Les limites de temps, taille et threads ne garantissent pas une borne ferme de
 CPU/RSS et ne sandboxent pas le décodeur multimédia.
 
+Le même plugin fournit aussi les ponts J13 PNG + WAV PCM16 → MP4 avec audio,
+et MP4 → WAV PCM16 depuis un index de piste audio choisi explicitement. Les
+deux exigent l'approbation par opération, en plus du consentement au
+fingerprint du plugin; leur cache est désactivé. Les outils et codecs doivent
+être disponibles localement au moment de l'usage; OWOW ne les installe ni ne
+les télécharge. Le muxage refuse si la durée du WAV ne correspond pas
+exactement à celle de la séquence à 24 fps. L'extraction refuse une piste
+complète supérieure à 30 secondes. Les limites, conversions avec pertes et
+validations différées figurent dans le
+[guide du pont audiovisuel](audiovisual-bridge.md).
+
 Quand l'utilisation concrète aura été demandée, inspecte le manifeste et le
 fingerprint, donne le consentement plugin explicite, puis active le plugin
 dans l'invocation `run` qui en a besoin. L'inspection, la planification et
