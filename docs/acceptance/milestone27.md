@@ -110,16 +110,19 @@ partagent le plafond agrégé.
 | Formes directes dans le document | 1 000 |
 | Lettres de commande path explicites | 10 000 (inclut le `M` initial et `Z/z`) |
 | Instances de segments source | 10 000 (groupes répétés et closepath inclus; le `M` initial seul exclu; paires `M/m` suivantes traitées comme segments `L/l`) |
-| Segments de sortie | 10 000 au total (lignes exactes, chords Bézier et fermetures) |
+| Segments de sortie des paths | 10 000 cumulés sur les paths du document (lignes `L/l`, `H/h`, `V/v`, chords Bézier et fermeture `Z/z`) |
 | Paires de points JSON `polygon`/`polyline` agrégées | 10 000, formes J26 comprises |
 | Segments par courbe Bézier | 256 |
 | Profondeur de subdivision Bézier | 16 |
 | Erreur géométrique maximale par chord | 0,25 unité utilisateur |
 | Valeurs géométriques sources et calculées | Finies, absolues ≤1 000 000 |
 
-Les plafonds sont vérifiés par le handler, mais ne sont pas un confinement dur
-de CPU/RSS ou un délai garanti. Les estimations de coût/mémoire ne sont pas
-des mesures comportementales.
+Le plafond de segments de sortie couvre les tracés `<path>`; les formes J26
+`line`, `polygon` et `polyline` restent couvertes par le plafond partagé de
+paires de points, pas par ce compteur de segments J27. Les plafonds sont
+vérifiés par le handler, mais ne sont pas un confinement dur de CPU/RSS ou un
+délai garanti. Les estimations de coût/mémoire ne sont pas des mesures
+comportementales.
 
 ## Pertes et refus
 
