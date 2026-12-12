@@ -64,7 +64,7 @@ de `0` à `1071`; toute paire non admise par le profil est refusée.
 | Limite | DXF et IR | Validation comportementale |
 | --- | --- | --- |
 | Octets | Entrée et sortie au plus 8 MiB. | `DEFERRED_USER` — seuil, troncature et sortie bornée. |
-| Lignes | Au plus 100 000 lignes physiques et 65 536 octets par ligne. | `DEFERRED_USER` — seuils exacts, CR/LF et lignes mal formées. |
+| Lignes DXF | Le DXF a au plus 100 000 lignes physiques et 65 536 octets par ligne. L’IR JSON n’a pas de limite de lignes ou de longueur de ligne; elle est bornée en octets, entités et sommets. | `DEFERRED_USER` — seuils DXF, CR/LF et lignes mal formées. |
 | Entités | De 0 à 10 000 entités; une POLYLINE compte comme une entité. | `DEFERRED_USER` — limite et état vide. |
 | Sommets de polylignes | De 0 à 10 000 au total dans le document; une POLYLINE ouverte exige 2 sommets, une fermée 3. | `DEFERRED_USER` — limites, cardinalités et somme multi-polylignes. |
 | Nombres | Les coordonnées X/Y/Z effectives et les rayons sont finis et leur valeur absolue ne dépasse pas 1 000 000; tout rayon est strictement positif. Les angles sont dans `[0, 360)`. Un sous-débordement décimal non nul vers zéro est refusé; les représentations explicites de zéro restent permises. | `DEFERRED_USER` — NaN/Inf, overflow, sous-débordement, zéro et bornes. |
