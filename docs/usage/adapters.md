@@ -208,8 +208,10 @@ L'extraction J16 exige un MP4 du profil accepté par le handler, limité à
 128 Mio, 300 secondes, huit flux et 1920 × 1080; il faut exactement un flux
 vidéo. Les durées mesurées du conteneur et du flux vidéo doivent toutes deux
 être finies, positives et dans la limite. Le paramètre entier obligatoire
-`window_start_ms` choisit une fenêtre de cinq secondes; la fin est calculée en
-ajoutant 5 000 ms et doit rester dans la durée disponible. Le contrat impose
+`window_start_ms` est un entier compris entre 0 et 295 000 inclus; il choisit
+le début d'une fenêtre de cinq secondes, dont la fin est calculée en ajoutant
+5 000 ms. La fenêtre doit rester dans les durées mesurées du conteneur et du
+flux vidéo. Le contrat impose
 une cadence fixe de 24/1 fps et exactement 120 artefacts PNG. Il ne permet ni
 une fenêtre plus courte ni une cadence différente. Le handler sélectionne
 explicitement `0:v:0`; il n'extrait aucun flux audio, autre vidéo ou sous-titre.
@@ -220,8 +222,11 @@ temporaire du plugin est plafonné à 256 Mio pour le MP4 copié et les images
 stagiées; le runtime utilise ensuite son propre staging lors de la publication,
 qui ajoute de l'espace disque temporaire. Une seule frame manquante,
 supplémentaire, tronquée ou hors profil fait échouer le handler avant le retour
-du batch, sans sortie finale partielle. Les frames sont validées puis lues en
-chunks bornés depuis le staging; les opérations de disque bloquées ne peuvent
+du batch, sans sortie finale partielle. Chaque PNG est vérifié structurellement
+(signature, IHDR et dimensions, limites et CRC des chunks, présence de données
+IDAT et d'un IEND terminal); le handler ne décompresse pas indépendamment les
+pixels PNG. Les frames sont ensuite lues en chunks bornés depuis le staging;
+les opérations de disque bloquées ne peuvent
 pas être interrompues par la deadline in-process. Un thread et une échéance de
 60 secondes sont déclarés, mais ne confinent pas le CPU ou le RSS du décodeur
 FFmpeg.
