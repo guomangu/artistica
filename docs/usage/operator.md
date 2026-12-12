@@ -16,9 +16,9 @@ python -m owow --project PATH plan --sources ID... --target-json JSON [--policy-
 python -m owow --project PATH plugin inspect --manifest FILE
 python -m owow --project PATH plugin activate --manifest FILE --consent-digest SHA256
 python -m owow --project PATH consent --digest SHA256 --decision approve|deny
-python -m owow --project PATH run --plan PLAN.json [--approval-digest SHA256 ...] [--activate-manifest FILE --plugin-consent-digest SHA256 ...]
+python -m owow --project PATH run --plan PLAN.json [--approval-digest SHA256 ...] [--activate-manifest FILE --plugin-consent-digest SHA256]...
 python -m owow --project PATH pause --plan-sha256 SHA256
-python -m owow --project PATH resume --plan PLAN.json [--approval-digest SHA256 ...] [--activate-manifest FILE --plugin-consent-digest SHA256]
+python -m owow --project PATH resume --plan PLAN.json [--approval-digest SHA256 ...] [--activate-manifest FILE --plugin-consent-digest SHA256]...
 python -m owow --project PATH export --artifact-id ID --output PATH
 ```
 
@@ -39,8 +39,9 @@ automatiquement l'action suivante.
    son entrypoint, ses opérations, dépendances facultatives, capacités,
    ressources, accès externes et pertes. L'inspection ne charge pas son code.
 4. **`consent`** enregistre `approve` ou `deny` pour le digest d'approbation
-   exact fourni par l'aperçu ou la demande d'exécution. Il s'agit du gate
-   métier d'un plan, distinct du consentement plugin.
+   exact fourni dans `approval_requests` par une première commande `run` qui
+   renvoie `status=awaiting_approval`. `preview` et `plan` ne calculent pas ces
+   digests. Il s'agit du gate métier d'un plan, distinct du consentement plugin.
 5. **`plugin activate`** exige `--consent-digest`, calculé comme
    `sha256_json({action: "activate_plugin", fingerprint_sha256})`. Le
    fingerprint couvre le manifeste, le chemin/hash de l'entrypoint, les
@@ -55,12 +56,15 @@ automatiquement l'action suivante.
    `{operation_id: callable}`. Un changement exige un nouveau digest et
    consentement. Pour chaque invocation via `run`, passe le manifeste et son
    digest avec
-   `--activate-manifest FILE --plugin-consent-digest SHA256`; le consentement
+   `--activate-manifest FILE --plugin-consent-digest SHA256`, en répétant la
+   paire pour chaque plugin requis dans le même ordre; le consentement
    ne s'étend pas aux versions, manifestes, fichiers ou dépendances qui
    changent. Chaque commande `python -m owow` est un nouveau processus :
    l'import et le binding de `plugin activate` ne persistent pas et aucun
-   consentement plugin n'est enregistré pour les prochaines commandes. `run`
-   doit donc refaire explicitement l'activation dans sa propre invocation.
+   consentement plugin n'est enregistré pour les prochaines commandes. Chaque
+   `run` ou `resume` doit donc fournir explicitement les manifestes et digests
+   des plugins requis dans sa propre invocation. Même un hit de cache exige
+   leurs bindings actifs et ne contourne pas ce consentement.
    OWOW n'installe ni ne télécharge automatiquement les dépendances.
    La découverte,
    l'aperçu, la planification et l'inspection n'importent jamais de plugin.
@@ -77,8 +81,8 @@ automatiquement l'action suivante.
 8. **`resume`** est une commande distincte de `run`; elle reprend uniquement
    à partir du fichier `--plan` et d'un checkpoint validé, associé au plan et
    aux hashes d'entrées, paramètres, versions et sorties. Si le plan exige un
-   plugin, passe aussi `--activate-manifest` et le digest courant avec
-   `--plugin-consent-digest`. Un run
+   plugin, passe aussi les paires répétées `--activate-manifest` et digest
+   courant `--plugin-consent-digest`. Un run
    partiellement publié ou non déterministe peut rester bloqué; le runtime ne
    rejoue pas un handler non déterministe pour compléter un résultat ambigu.
 9. **`export`** copie ou expose un artefact déjà enregistré, choisi par son
