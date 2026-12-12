@@ -96,8 +96,65 @@
               }
             }
           },
+          "resources": {
+            "properties": {
+              "selected_host": {
+                "properties": {
+                  "offer_id": { "type": "string", "minLength": 1 },
+                  "gpu_model": { "type": "string", "minLength": 1 },
+                  "gpu_count": { "type": "integer", "minimum": 1 },
+                  "gpu_vram_gb": { "type": "number", "exclusiveMinimum": 0 },
+                  "ram_gb": { "type": "number", "exclusiveMinimum": 0 },
+                  "disk_gb": { "type": "number", "exclusiveMinimum": 0 },
+                  "network_mbps": { "type": "number", "exclusiveMinimum": 0 },
+                  "reliability_score": { "type": "number", "minimum": 0, "maximum": 1 }
+                }
+              }
+            }
+          },
           "cost_plan": {
             "properties": {
+              "durations_hours": {
+                "properties": {
+                  "local_preparation": { "type": "number", "minimum": 0 },
+                  "remote_setup": { "type": "number", "minimum": 0 },
+                  "model_download": { "type": "number", "minimum": 0 },
+                  "ingress_transfer": { "type": "number", "minimum": 0 },
+                  "gpu_active": { "type": "number", "minimum": 0 },
+                  "remote_non_gpu_processing": { "type": "number", "minimum": 0 },
+                  "review": { "type": "number", "minimum": 0 },
+                  "corrections": { "type": "number", "minimum": 0 },
+                  "egress_transfer": { "type": "number", "minimum": 0 },
+                  "finalization": { "type": "number", "minimum": 0 },
+                  "instance_active": { "type": "number", "minimum": 0 },
+                  "storage_create_to_destroy": { "type": "number", "minimum": 0 }
+                }
+              },
+              "volumes": {
+                "properties": {
+                  "model_download_bytes": { "type": "integer", "minimum": 0 },
+                  "input_bytes": { "type": "integer", "minimum": 0 },
+                  "output_bytes": { "type": "integer", "minimum": 0 },
+                  "ingress_tb": { "type": "number", "minimum": 0 },
+                  "egress_tb": { "type": "number", "minimum": 0 }
+                }
+              },
+              "storage": {
+                "properties": {
+                  "allocation_gb": { "type": "number", "minimum": 0 },
+                  "duration_hours_create_to_destroy": { "type": "number", "minimum": 0 },
+                  "gb_hours": { "type": "number", "minimum": 0 }
+                }
+              },
+              "prior_confirmed_spend_usd": { "type": "number", "minimum": 0 },
+              "line_items_usd": {
+                "properties": {
+                  "compute_instance": { "type": "number", "minimum": 0 },
+                  "storage": { "type": "number", "minimum": 0 },
+                  "ingress": { "type": "number", "minimum": 0 },
+                  "egress": { "type": "number", "minimum": 0 }
+                }
+              },
               "hard_cap_usd": { "type": "number", "exclusiveMinimum": 0 },
               "subtotal_usd": { "type": "number", "minimum": 0 },
               "reserve_usd": { "type": "number", "minimum": 0 },
@@ -159,7 +216,7 @@
     "sessionPolicy": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["rental_mode", "session_mode", "pause_allowed", "stop_between_stages", "setup_and_download_once", "keep_models_warm", "checkpoint_before_budget_stop", "stop_only_after_final_verification"],
+      "required": ["rental_mode", "session_mode", "pause_allowed", "stop_between_stages", "setup_and_download_once", "keep_models_warm", "checkpoint_before_budget_destroy", "destroy_instance_after_final_verification"],
       "properties": {
         "rental_mode": { "const": "on_demand" },
         "session_mode": { "const": "continuous_single_session" },
@@ -167,8 +224,8 @@
         "stop_between_stages": { "const": false },
         "setup_and_download_once": { "const": true },
         "keep_models_warm": { "const": true },
-        "checkpoint_before_budget_stop": { "const": true },
-        "stop_only_after_final_verification": { "const": true },
+        "checkpoint_before_budget_destroy": { "const": true },
+        "destroy_instance_after_final_verification": { "const": true },
         "availability_note": {
           "type": "string",
           "description": "On-demand is chosen to avoid preemption, not to guarantee host or instance uptime."
@@ -208,8 +265,9 @@
         "selected_host": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["gpu_model", "gpu_count", "gpu_vram_gb", "ram_gb", "disk_gb", "network_mbps", "reliability_score"],
+          "required": ["offer_id", "gpu_model", "gpu_count", "gpu_vram_gb", "ram_gb", "disk_gb", "network_mbps", "reliability_score"],
           "properties": {
+            "offer_id": { "$ref": "#/$defs/nullableString" },
             "gpu_model": { "$ref": "#/$defs/nullableString" },
             "gpu_count": { "$ref": "#/$defs/nullableNonNegativeInteger" },
             "gpu_vram_gb": { "$ref": "#/$defs/nullableNumber" },
@@ -220,11 +278,15 @@
           }
         },
         "selection_basis": {
-          "type": "array",
-          "minItems": 1,
-          "items": { "enum": ["gpu_vram", "ram", "disk", "network", "reliability", "compute_rate", "storage_cost", "bandwidth_cost", "estimated_total_cost"] },
-          "uniqueItems": true,
-          "description": "Include capacity, reliability/network, and total estimated cost; do not select by GPU hourly rate alone."
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["include_total_cost", "include_storage_bandwidth", "include_reliability_network"],
+          "properties": {
+            "include_total_cost": { "const": true },
+            "include_storage_bandwidth": { "const": true },
+            "include_reliability_network": { "const": true }
+          },
+          "description": "Selection must include total estimated cost, storage/bandwidth rates, and reliability/network; do not select by GPU hourly rate alone."
         }
       }
     },
@@ -418,8 +480,8 @@
         "checkpoint_before_destroy": { "const": true },
         "on_budget_exhaustion": { "const": "checkpoint_local_then_destroy_before_cap" },
         "provider_failure_policy": {
-          "enum": ["checkpoint_local_then_requote_new_session", "checkpoint_local_then_stop_and_replan"],
-          "description": "On-demand reduces preemption risk but cannot guarantee provider/host uptime. Preserve local checkpoints; any recovery session requires a fresh quote and remaining cumulative budget."
+          "const": "checkpoint_local_then_destroy_before_cap",
+          "description": "On provider failure, preserve and verify local checkpoints, then destroy the remote instance before the cap. On-demand reduces preemption risk but cannot guarantee provider/host uptime; a later session requires a fresh quote and remaining cumulative budget."
         }
       }
     },
@@ -438,7 +500,7 @@
           "type": "array",
           "minItems": 1,
           "uniqueItems": true,
-          "items": { "enum": ["artifact_ids", "stage_id", "relative_paths", "sizes", "sha256", "media_types", "formats", "parameters", "prompts", "component_versions", "licenses", "logs", "checkpoints", "created_at"] },
+          "items": { "enum": ["plan_id", "schema_version", "artifact_ids", "stage_id", "relative_paths", "sizes", "sha256", "media_types", "formats", "parameters", "prompts", "component_versions", "licenses", "logs", "checkpoints", "created_at", "offer_id", "quote_id", "quoted_at", "valid_until", "revalidated_at", "copy_verification"] },
           "description": "Include enough metadata to reproduce/review work: outputs, parameters, prompts, tool/model versions and licenses, hashes, useful logs and checkpoints."
         }
       }
