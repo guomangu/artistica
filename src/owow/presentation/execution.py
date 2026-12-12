@@ -31,6 +31,13 @@ _APPROVAL_LABELS = {
     "stale": "accord périmé; nouveau plan à confirmer",
     "invalid": "accord non valide pour ce plan",
 }
+_APPROVAL_REASON_LABELS = {
+    "human_approval_required": "gate demandé par le contrat",
+    "external_cost": "coût externe positif",
+    "network_access": "accès réseau demandé",
+    "gpu_access": "GPU requis",
+    "side_effects": "effets de bord déclarés",
+}
 
 
 def _get(value: object, key: str, default: Any = None) -> Any:
@@ -157,10 +164,55 @@ def _format_reason(reason: object) -> str:
     missing = _first(reason, "missing", "missing_capabilities", "requirements")
     if _items(missing):
         text += (" — manquant : " if text else "manquant : ") + _describe(missing)
+    partial_output_notice = _partial_output_notice(reason)
     details = _get(reason, "details", {})
     if isinstance(details, Mapping) and details:
-        text += (" — détails : " if text else "détails : ") + _describe(details)
+        display_details = details
+        if partial_output_notice:
+            display_details = {
+                key: value
+                for key, value in details.items()
+                if key
+                not in {
+                    "partial_output_artifact_ids",
+                    "outputs_final",
+                    "retryable",
+                    "run_id",
+                }
+            }
+        if display_details:
+            text += (" — détails : " if text else "détails : ") + _describe(display_details)
+    if partial_output_notice:
+        text += (" — " if text else "") + partial_output_notice
     return text or _describe(reason)
+
+
+def _partial_output_notice(value: object) -> str:
+    """Describe non-final outputs left by a recoverable publication failure."""
+
+    details = _get(value, "details", {})
+    details = details if isinstance(details, Mapping) else {}
+    outputs_final = _first(value, "outputs_final", default=_get(details, "outputs_final"))
+    artifact_ids = _first(
+        value,
+        "partial_output_artifact_ids",
+        default=_get(details, "partial_output_artifact_ids"),
+    )
+    if outputs_final is not False and not _items(artifact_ids):
+        return ""
+
+    retryable = _first(value, "retryable", default=_get(details, "retryable"))
+    run_id = _first(value, "run_id", default=_get(details, "run_id"))
+    if retryable is True:
+        notice = "sorties partielles non finales, run récupérable"
+    else:
+        notice = "sorties partielles non finales"
+    if run_id is not None:
+        notice += f" (run={_text(run_id)})"
+    ids = _items(artifact_ids)
+    if ids:
+        notice += "; artefacts partiels : " + ", ".join(_text(item) for item in ids)
+    return notice
 
 
 def _format_failure(failure: object) -> str:
@@ -305,6 +357,14 @@ def _approval_details(
     lines = [f"   Gate humain : {label}."]
     if decision is not None:
         lines.append(f"   Décision : {_text(decision)}.")
+    approval_reasons = _first(approval, "approval_reasons", default=_get(step, "approval_reasons", []))
+    if _items(approval_reasons):
+        reasons = []
+        for reason in _items(approval_reasons):
+            code = _text(reason)
+            label = _APPROVAL_REASON_LABELS.get(code)
+            reasons.append(f"{code} ({label})" if label else code)
+        lines.append("   Motifs du gate : " + "; ".join(reasons))
     approval_id = _first(approval, "approval_id", "request_id")
     if approval_id is not None:
         lines.append(f"   Identifiant de demande : {_text(approval_id)}")
@@ -425,6 +485,13 @@ def _format_step(
 
     for blocker in _items(_get(step, "blockers", [])):
         lines.append("   Blocage : " + _format_reason(blocker))
+    step_partial_notice = _partial_output_notice(step)
+    has_partial_blocker = any(
+        _partial_output_notice(blocker)
+        for blocker in _items(_get(step, "blockers", []))
+    )
+    if step_partial_notice and not has_partial_blocker:
+        lines.append("   " + step_partial_notice.capitalize() + ".")
     failure = _format_failure(_get(step, "failure"))
     if failure:
         lines.append("   " + failure)
