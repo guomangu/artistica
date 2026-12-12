@@ -152,6 +152,14 @@ def _format_operation(operation: object, index: int) -> list[str]:
     description = _first(operation, "description", default=_get(contract, "description"))
     capabilities = _first(operation, "capabilities", default=_get(contract, "capabilities", []))
     reversibility = _first(operation, "reversibility", default=_get(contract, "reversibility", {}))
+    extensions = _get(contract, "extensions", {})
+    adapter_metadata = _get(extensions, "owow.adapter", {})
+    input_mode = _first(operation, "input_mode", default=_get(adapter_metadata, "input_mode"))
+    max_input_bytes = _first(
+        operation,
+        "max_input_bytes",
+        default=_get(adapter_metadata, "max_input_bytes"),
+    )
     loss_profile = _first(operation, "loss_profile", default=_get(reversibility, "loss_profile"))
     losses = _first(operation, "losses", default=_get(reversibility, "losses", []))
     inputs = _first(contract, "inputs", default=_get(operation, "inputs", []))
@@ -176,6 +184,13 @@ def _format_operation(operation: object, index: int) -> list[str]:
         f"    Entrées : {input_summary}",
         f"    Sorties : {output_summary}",
     ])
+    if input_mode is not None:
+        input_details = f"Mode d'entrée : {_text(input_mode)}"
+        if max_input_bytes is not None:
+            input_details += f" (plafond {max_input_bytes} octets)"
+        elif _text(input_mode) == "bounded-buffer":
+            input_details += " (plafond non déclaré)"
+        lines.append(f"    {input_details}")
     if _items(capabilities):
         lines.append(f"    Capacités : {_join(capabilities)}")
     if loss_profile is not None:
