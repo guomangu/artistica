@@ -39,11 +39,13 @@ strict du CPU ou du RSS d'un processus Python.
 ## Profil XML accepté
 
 L'entrée est un document XML UTF-8 strict de 8 Mio au plus. Un BOM UTF-8 et
-UTF-16 sont refusés; si une déclaration XML est présente, elle doit annoncer
-UTF-8. Les déclarations `DOCTYPE` et `ENTITY` sont refusées. Les références
-prédéfinies XML et numériques sont décodées par le parseur, puis la valeur
-résultante doit respecter les mêmes règles que toute autre valeur. Aucun accès
-externe n'est effectué.
+UTF-16 sont refusés. Seule une déclaration XML initiale est admise et elle doit
+annoncer UTF-8. Les instructions de traitement et les sections CDATA sont
+refusées; les commentaires XML bien formés sont admis puis perdus. Les
+déclarations `DOCTYPE` et `ENTITY` sont refusées. Les références prédéfinies
+XML et numériques sont décodées par le parseur, puis la valeur résultante doit
+respecter les mêmes règles que toute autre valeur. Aucun accès externe n'est
+effectué.
 
 La racine est `svg`, sans namespace ou dans le namespace SVG exact
 `http://www.w3.org/2000/svg`. Toutes les formes doivent utiliser le même choix
@@ -78,9 +80,9 @@ strictement positif; `opacity` appartient à `[0, 1]`.
 
 Tous les nombres sont des décimaux finis (notation signée ou exposant admise),
 avec valeur absolue ≤1 000 000. `NaN`, les infinis et un sous-débordement non
-nul vers zéro sont refusés. Les nombres de `points` sont séparés par un seul
-séparateur virgule ou par un espace XML (SP, TAB, LF ou CR); la virgule peut
-être entourée de ces espaces. Le total est plafonné à 10 000 paires de points.
+nul vers zéro sont refusés. Les nombres de `points` sont séparés par une ou
+plusieurs espaces XML (SP, TAB, LF ou CR), ou par une virgule éventuellement
+entourée de ces espaces. Le total est plafonné à 10 000 paires de points.
 Le document peut contenir au plus 1 000 formes et profondeur XML 16.
 
 Les blancs de formatage entre les formes sont ignorés. Un contenu textuel non
