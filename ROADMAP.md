@@ -614,7 +614,7 @@
     Toutes validations comportementales restent `DEFERRED_USER`; aucun test,
     build, install, import, CLI, runtime, handler, plugin, MIDI, audio, modèle,
     VastAI ou téléchargement n'a été exécuté.
-- [ ] **Jalon 24 — DXF R12 ↔ IR géométrique 2D** (`IN_PROGRESS`)
+- [x] **Jalon 24 — DXF R12 ↔ IR géométrique 2D** (`DONE` — SHA `5db4bb3`)
   - L'audit post-J23 confirme une lacune directement demandée par le white
     paper : T5B exige un export DXF pour les pièces CAD, et T9 produit
     `drawing.dxf`, alors qu'aucun adaptateur DXF n'est présent dans le graphe.
@@ -637,15 +637,20 @@
     [référence officielle Autodesk DXF R12](https://damassets.autodesk.net/content/dam/autodesk/www/developer-network/platform-technologies/autocad-dxf-archive/acad_r12_dxf.pdf),
     [documentation ezdxf R12 Writer](https://ezdxf.readthedocs.io/en/stable/addons/r12writer.html),
     [licence MIT ezdxf](https://github.com/mozman/ezdxf/blob/master/LICENSE).
-    Revue statique seulement; toutes validations comportementales restent
-    `DEFERRED_USER` jusqu'à l'achèvement du framework et la demande ultérieure.
-    Toutes validations comportementales restent `DEFERRED_USER`; aucun test,
-    build, install, import OWOW, CLI, runtime, handler, plugin, MIDI, audio,
-    modèle, VastAI ou téléchargement ne sera exécuté pendant le développement.
+    Intégré dans `examples/plugins/dxf_reference/` avec les contrats
+    `scene2d.analyze.dxf-r12-to-geometry-ir` et
+    `scene2d.synthesize.geometry-ir-to-dxf-r12`. 7 fichiers dans 5 dossiers
+    contenant des fichiers. La revue primaire statique confirme le handler,
+    les groupes/manifeste, les guides, la grille et les liens README; le contrat
+    d'analyse référence son opération partenaire tout en déclarant ses pertes,
+    et les limites d'extents/vue initiale sont documentées. `git diff --check`
+    est propre. Les validations comportementales restent `DEFERRED_USER`;
+    aucun test, build, install, import OWOW, CLI, runtime, handler, plugin,
+    conversion DXF/CAD, modèle, VastAI ou téléchargement n'a été exécuté.
 - [ ] **Validation comportementale après achèvement** (`DEFERRED_USER`)
   - Tests, exécution locale et intégrations de médias ne seront lancés qu'après
     la fin du développement et sur demande ultérieure de l'utilisateur.
-- [ ] **Cycle d'amélioration continue** (`IN_PROGRESS` — audit post-J23)
+- [ ] **Cycle d'amélioration continue** (`IN_PROGRESS` — audit post-J24)
   - Cycle post-J6 : J7 bootstrap `init` (I=9, A=9, E=2, S=40,5), puis J8
     enregistrement local d'artefacts (I=10, A=10, E=5, S=20). Le dernier audit
     conserve le graphe bidirectionnel, la provenance, les verrous humains, le
@@ -725,6 +730,11 @@
     configuré dans `.env`; le benchmark public ezdxf est consulté pour son
     modèle R12 Reader/Writer et sa licence MIT, sans reprendre de code. Le
     backlog suivant garde PDF/documents, PLY et STEP/IGES à réévaluer après J24.
+    J24 est intégré au SHA `5db4bb3`; les quatre worktrees sont propres et
+    synchronisés. La revue primaire a aligné la référence du contrat inverse
+    et documenté l'absence d'étendues/vue dans la sortie. Aucun test ou outil
+    CAD n'a été exécuté. Le cycle repart maintenant d'un audit post-J24 de
+    `CULTURE.md`, du white paper et du graphe multimodal existant.
     Le texte libre→géométrie sémantique, matériaux, textures, CAD précis,
     rendu vidéo intégré et autres codecs seront évalués avant toute sélection.
     Aucun code, cache, asset ou dépendance DVC n'est repris; l'inspiration
