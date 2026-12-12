@@ -77,7 +77,6 @@ _SAFE_METADATA_KEYS = {
     "media_type",
     "memory_enforcement",
     "minimum_memory_mb",
-    "name",
     "optional",
     "origin",
     "output_artifact_ids",
