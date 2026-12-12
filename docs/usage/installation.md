@@ -137,6 +137,43 @@ ou d'autres fichiers. Préserve l'arborescence et fais examiner/récupérer cet
 état prudemment avant toute nouvelle tentative; le comportement de reprise
 reste **`DEFERRED_USER`**.
 
+## Enregistrer un fichier source
+
+Après `init`, place d'abord un fichier régulier dans le dossier du projet,
+puis enregistre-le avec son chemin relatif et un `artifact-id` explicite :
+
+```sh
+# Depuis un checkout, après avoir défini PYTHONPATH=src
+python -m owow --project ./mon-projet artifact add --path assets/source.dat --artifact-id source-1
+
+# Après installation du paquet
+owow --project ./mon-projet artifact add --path assets/source.dat --artifact-id source-1
+```
+
+Par défaut, le fichier est catalogué comme opaque avec
+`kind=opaque_file`, `media_type=application/octet-stream` et `format=binary`.
+Si ses métadonnées sont connues, fournis-les explicitement :
+
+```sh
+owow --project ./mon-projet artifact add --path assets/brief.txt --artifact-id brief-1 --kind text_document --media-type text/plain --format utf-8
+```
+
+La commande accepte uniquement un chemin relatif à l'intérieur du projet.
+Elle refuse les URI distantes, chemins absolus, `..`, échappées, liens
+symboliques dans le chemin et fichiers spéciaux. Elle calcule taille et
+SHA-256 par lecture bornée, vérifie que le fichier reste stable pendant cette
+lecture et inscrit `owner=human`, `locked=true`, `overwrite_policy=never` et
+une provenance `imported`. Elle n'infère pas le format, ne décode rien,
+n'active pas de plugin et ne copie, déplace, modifie ni supprime les octets
+source. Les conflits d'identifiant ou d'URI et les erreurs de chemin donnent
+un rapport fixe sans chemin local.
+
+Après l'enregistrement, `discover` permet de vérifier la présence de l'ID;
+`preview` ou `plan` peut ensuite chercher un contrat compatible. Sans contrat
+et adaptateur correspondants, le fichier reste opaque. La commande et son
+rapport restent **`DEFERRED_USER`** tant qu'ils n'ont pas été vérifiés après
+une demande ultérieure.
+
 ## Capacités et parcours
 
 Les contrats natifs présents couvrent les transformations structurelles de
@@ -189,4 +226,4 @@ exact. Pour les formats et pertes, voir
 Tous les tests, builds, imports, commandes, plugins, médias et validations
 BrowserOS restent **`DEFERRED_USER`** jusqu'à la demande ultérieure. La grille
 de statut est dans
-[`docs/acceptance/milestone7.md`](../acceptance/milestone7.md).
+[`docs/acceptance/milestone8.md`](../acceptance/milestone8.md).
