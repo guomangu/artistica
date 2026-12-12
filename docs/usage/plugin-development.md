@@ -69,13 +69,36 @@ pas une limite d'exécution.
 
 ## Streaming et sorties
 
-Les handlers reçoivent des lecteurs d'artefacts et des paramètres; ils ne
-doivent pas ouvrir eux-mêmes les chemins du stockage. Une sortie est un mapping
-`port_id → AdapterOutput | AdapterOutputBatch`. Chaque port doit renvoyer
+Un handler respecte la signature suivante :
+
+```python
+handler(
+    inputs: Mapping[str, Sequence[ArtifactReader]],
+    parameters: Mapping[str, Any],
+    context: ExecutionContext,
+) -> Mapping[str, AdapterOutput]
+```
+
+`inputs` associe chaque `port_id` aux lecteurs des artefacts planifiés, dans
+l'ordre du plan. Les lecteurs exposent le contenu en flux; le handler ne doit
+pas ouvrir lui-même les chemins du stockage. `context` contient exactement
+`run_id`, `idempotency_key`, `plan_sha256`, `sequence`, `contract_id` et
+`contract_version`. La clé d'idempotence est stable lors des reprises du même
+travail; ne suppose pas de champs cachés ou supplémentaires. Une sortie est un
+mapping `port_id → AdapterOutput | AdapterOutputBatch`. Chaque port doit renvoyer
 exactement autant de flux que le plan prévoit d'artefacts; le planner courant
 produit `min_artifacts` éléments par port, même si `max_artifacts` est supérieur.
 `AdapterOutputBatch` est défini dans `owow.adapters.base` et contient un tuple
 de flux indépendants, ordonnés comme les `PlannedArtifact`.
+
+Une opération avec `side_effects=true` doit déclarer
+`supports_idempotency_key=true`. Le handler transmet `context.idempotency_key`
+aux services externes qui réalisent l'effet, et ne considère l'appel rejouable
+que si le service respecte réellement cette clé. Si le résultat d'un effet est
+incertain, le handler doit le résoudre avec cette clé ou exposer l'échec pour
+une résolution opérateur; il ne doit ni répéter aveuglément l'effet, ni
+affirmer qu'il n'a pas eu lieu. La clé fournit une identité de rejeu, pas une
+sandbox ni une isolation du plugin.
 
 Respecte `max_input_bytes_per_artifact`, `max_total_input_bytes_per_step`,
 `max_output_bytes_per_artifact`, `max_total_output_bytes_per_step`,

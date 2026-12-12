@@ -69,12 +69,15 @@ l'interdit; l'autoriser dans la politique ne remplace pas un gate humain
 requis. En J4, un plugin Python in-process n'est ni isolé ni confiné par ces
 permissions.
 
-`side_effects=true` génère un motif d'approbation, mais l'accord humain ne
-suffit pas à rendre l'opération exécutable en J4. L'API du handler ne fournit
-pas encore d'`ExecutionContext` avec un `run_id` stable ni de contrat
-d'idempotence; ces étapes restent bloquées avant le handler. J5 doit fournir
-ce contexte et les garanties de rejeu nécessaires. Les handlers natifs sans
-effet de bord restent exécutables selon leurs autres prérequis.
+`side_effects=true` génère un motif d'approbation. Après l'accord explicite et
+la validation de la politique, le contrat doit aussi déclarer
+`supports_idempotency_key=true`; sinon l'étape reste bloquée avant le handler.
+Le handler reçoit alors un `ExecutionContext` qui contient exactement
+`run_id`, `idempotency_key`, `plan_sha256`, `sequence`, `contract_id` et
+`contract_version`. Il doit utiliser cette clé stable pour rendre les appels
+externes idempotents. Si le résultat d'un effet reste incertain, il faut le
+résoudre à l'aide de cette identité au lieu de rejouer aveuglément. Ce contexte
+ne confine ni n'isole le plugin in-process.
 
 ## Rapport, artefacts et reprise
 
