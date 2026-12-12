@@ -256,10 +256,12 @@ valeur absolue à 1 000 000, puis converties en float32 et doivent rester
 finies. La normale texte source doit aussi être finie, mais elle est perdue.
 Le triplet quantifié est dédupliqué d'après ses 12 octets float32 exacts; la
 première occurrence, l'ordre des facettes et leur winding sont conservés.
-`+0` et `-0` restent distincts, mais des lexèmes numériques différents peuvent
-s'arrondir au même float32 puis être fusionnés. Le résultat doit contenir 3 à
-10 000 sommets distincts et 1 à 10 000 triangles; les autres nombres sont
-refusés pour rester compatible avec J10.
+`+0` et `-0` restent distincts; les valeurs décimales trop petites pour donner
+une valeur float32 non nulle peuvent sous-déborder vers `+0` ou `-0`. Des
+lexèmes numériques différents peuvent aussi s'arrondir au même float32 puis
+être fusionnés. Le résultat doit contenir 3 à 10 000 sommets distincts et 1 à
+10 000 triangles; les autres nombres sont refusés pour rester compatible avec
+J10.
 
 Le glTF entrant et produit suit uniquement `embedded-triangle-mesh-v1` de J10 :
 JSON au plus 8 Mio, buffer base64 embedded au plus 4 Mio, une scène, un node,

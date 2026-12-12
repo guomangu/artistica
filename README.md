@@ -131,21 +131,23 @@ Le plugin STL J18 ajoute des conversions ASCII STL ↔ glTF au même plugin,
 avec les contrats distincts `scene3d.synthesize.ascii-stl-to-gltf` et
 `scene3d.analyze.embedded-gltf-to-ascii-stl`. Il accepte uniquement le profil
 ASCII 7-bit strict documenté : grammaire triangulaire `solid`/`facet`/`vertex`,
-LF ou CRLF, sans BOM, commentaires ni directives supplémentaires; `#` reste
-littéral dans un nom. Le nom
-`solid` est optionnel, et le nom `endsolid` l'est aussi indépendamment. Si le
-nom final est présent, il doit correspondre au nom initial après retrait des
-espaces/tabs; un nom final sans nom initial est refusé. Les
-lignes blanches sont ignorées avant `solid`, entre les productions et après
-`endsolid` (elles comptent dans le plafond de lignes); aucun contenu non blanc
-ne peut suivre ce dernier. Les
-positions sont quantifiées en float32 avant déduplication; des lexèmes
-distincts peuvent s'arrondir au même triplet, tandis que `+0` et `-0` restent
-distincts. Le retour écrit un ASCII canonique aux normales recalculées et ne
-restitue pas les noms, normales source, lexèmes décimaux ou représentation du
-conteneur. Les unités ne sont ni inférées ni converties, et la géométrie n'est
-pas déclarée imprimable. Voir le [guide ASCII STL](docs/usage/ascii-stl.md);
-les validations fonctionnelles restent **`DEFERRED_USER`**.
+LF ou CRLF, sans BOM, commentaires ni directives supplémentaires. Le caractère
+`#` reste littéral dans un nom. `solid` est optionnel et `endsolid` l'est aussi
+indépendamment; si le nom final est fourni, il doit correspondre au nom initial
+après retrait des espaces/tabs. Un nom final sans nom initial est refusé.
+
+Les lignes blanches sont ignorées avant `solid`, entre les productions et
+après `endsolid`; elles comptent dans le plafond de lignes, et aucun contenu
+non blanc ne peut suivre `endsolid`. Les positions sont quantifiées en float32
+avant déduplication; les valeurs trop petites pour rester non nulles peuvent
+sous-déborder en `+0` ou `-0`, qui restent distincts. Des lexèmes différents
+peuvent aussi s'arrondir au même triplet et être fusionnés.
+
+Le retour écrit un ASCII canonique aux normales recalculées et ne restitue pas
+les noms, normales source, lexèmes décimaux ou représentation du conteneur.
+Les unités ne sont ni inférées ni converties, et la géométrie n'est pas
+déclarée imprimable. Voir le [guide ASCII STL](docs/usage/ascii-stl.md); les
+validations fonctionnelles restent **`DEFERRED_USER`**.
 
 L'extracteur vidéo J16, facultatif et livré dans le plugin FFmpeg, transforme
 une fenêtre MP4 explicite de cinq secondes en exactement 120 PNG ordonnés à

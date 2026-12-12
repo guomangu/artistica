@@ -87,9 +87,11 @@ convertisseur quantifie les trois coordonnées en float32; chaque valeur doit
 rester finie après cette conversion. Un triplet est ensuite dédupliqué à partir
 des 12 octets float32 exacts, en gardant la première occurrence. L'ordre des
 facettes et le winding sont conservés. `+0` et `-0` sont distincts au niveau
-des bits, tandis que des lexèmes textuels différents peuvent être arrondis au
-même triplet float32 puis dédupliqués. Un résultat avec moins de 3 ou plus de
-10 000 sommets distincts est refusé pour respecter le profil glTF J10.
+des bits. Les valeurs décimales trop petites pour donner une valeur float32
+non nulle peuvent sous-déborder vers `+0` ou `-0`; des lexèmes distincts
+peuvent aussi être arrondis au même triplet float32 puis dédupliqués. Un
+résultat avec moins de 3 ou plus de 10 000 sommets distincts est refusé pour
+respecter le profil glTF J10.
 
 ## Profil glTF, retour texte et pertes
 
@@ -111,7 +113,8 @@ sortie ASCII ne dépasse pas 8 Mio.
 
 Un aller-retour ne conserve pas les octets source. ASCII→glTF perd le nom, les
 lexèmes numériques originaux, la mise en page, les fins de ligne et les
-normales source; les positions sont quantifiées en float32 et les valeurs
+normales source; les positions sont quantifiées en float32, de sorte que les
+valeurs trop petites peuvent sous-déborder vers `+0` ou `-0` et que les valeurs
 distinctes qui s'arrondissent au même triplet peuvent être fusionnées. Le
 retour glTF→ASCII émet des décimaux canoniques et des normales recalculées.
 Les champs glTF hors profil sont refusés; les champs facultatifs admis mais
