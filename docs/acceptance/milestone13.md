@@ -137,7 +137,8 @@ bloquée.
 
 La revue statique finalisée couvre le manifeste intégré `c1b0f49`/`871ac40`,
 le handler `65e3e29`/`85f6e60` et les guides
-`32e068c`/`df95931`/`e2b7967`/`377efd1` (intégrés au main courant `acc911f`).
+`32e068c`/`df95931`/`e2b7967`/`377efd1`; les commits ci-dessus sont intégrés
+dans `main`.
 Elle compare les IDs, ports, paramètres, caps et pertes déclarés aux
 structures visibles, sans valider de JSON Schema. Aucun appel ffmpeg/ffprobe,
 import ou lancement OWOW, génération, extraction, consommation de ressources
