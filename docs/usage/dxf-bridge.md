@@ -70,14 +70,14 @@ Les données géométriques admises par entité sont les suivantes :
 | `LINE` | `10`/`20` début X/Y et `11`/`21` fin X/Y | `30`/`31` Z début/fin = 0 |
 | `CIRCLE` | `10`/`20` centre X/Y, `40` rayon (0, 1 000 000] | `30` Z = 0 |
 | `ARC` | `10`/`20` centre X/Y, `40` rayon (0, 1 000 000], `50` angle de départ, `51` angle de fin | `30` Z = 0 |
-| `POLYLINE` | `66` = 1, `70` = 0 (ouverte) ou 1 (fermée), puis les enregistrements de sommets et `SEQEND` | Coordonnées factices `10`/`20` facultatives, égales à 0 si présentes; élévation `30` = 0; chaque `VERTEX` exige `10`/`20`, avec `30`/`70`/`40`/`41`/`42` à 0 s'ils sont présents |
+| `POLYLINE` | `66` = 1, `70` = 0 (ouverte) ou 1 (fermée), puis les enregistrements de sommets et `SEQEND` | Groupes factices `10`/`20` et élévation `30` facultatifs, égaux à 0 s'ils sont présents; chaque `VERTEX` exige `10`/`20`, avec `30`/`70`/`40`/`41`/`42` à 0 s'ils sont présents |
 
 Pour `ARC`, les deux angles sont dans `[0,360)`, sont différents, et le sens
 est antihoraire; si la fin est inférieure au départ, l'arc passe par zéro.
 Une polyligne ouverte comporte au moins deux sommets et une polyligne fermée
 au moins trois. Son en-tête utilise `66=1`, `70` vaut 0 (ouverte) ou 1
-(fermée), ses coordonnées factices `10`/`20` peuvent être omises, mais valent
-zéro si elles sont présentes; son élévation `30` vaut zéro. Chaque `VERTEX`
+(fermée), les groupes factices `10`/`20` et l'élévation `30` peuvent être
+omis; chacun vaut zéro s'il est présent. Chaque `VERTEX`
 exige ses coordonnées `10`/`20`; les codes `30`, `70`,
 `40`, `41` et `42` sont facultatifs, mais valent zéro s'ils sont présents.
 Le group code `70` de la polyligne n'accepte que les valeurs
