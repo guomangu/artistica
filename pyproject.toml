@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools==75.8.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "owow-content-framework"
+version = "0.1.0"
+description = "Local, extensible framework for planning and transforming content artifacts."
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = []
+
+[project.scripts]
+owow = "owow.operator.cli:main"
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+include-package-data = true
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["owow*"]
+
+[tool.setuptools.package-data]
+owow = ["schemas/*.schema.json"]

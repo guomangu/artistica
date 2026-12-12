@@ -507,11 +507,24 @@ def load_adapter_manifest(path: str | Path) -> AdapterManifest:
     """Read and validate one JSON manifest without importing its entrypoint."""
 
     manifest_path = Path(path).expanduser()
+    payload: bytes
     try:
-        if not manifest_path.is_file():
-            raise AdapterManifestError(f"Manifeste absent ou non lisible : {manifest_path}.")
-        with manifest_path.open("rb") as source:
-            payload = source.read(_MAX_MANIFEST_BYTES + 1)
+        path_stat = os.lstat(manifest_path)
+        if not stat.S_ISREG(path_stat.st_mode):
+            raise AdapterManifestError("Le manifeste doit être un fichier régulier local.")
+        flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+        fd = os.open(manifest_path, flags)
+        try:
+            opened_stat = os.fstat(fd)
+            if (
+                not stat.S_ISREG(opened_stat.st_mode)
+                or (opened_stat.st_dev, opened_stat.st_ino) != (path_stat.st_dev, path_stat.st_ino)
+            ):
+                raise AdapterManifestError("Le manifeste doit être un fichier régulier local.")
+            with os.fdopen(fd, "rb", closefd=False) as source:
+                payload = source.read(_MAX_MANIFEST_BYTES + 1)
+        finally:
+            os.close(fd)
         if len(payload) > _MAX_MANIFEST_BYTES:
             raise AdapterManifestError("Le manifeste dépasse la limite de 1 Mio.")
         value = json.loads(payload.decode("utf-8", errors="strict"))
