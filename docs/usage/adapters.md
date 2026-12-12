@@ -1,0 +1,94 @@
+# Inspecter les adaptateurs OWOW
+
+OWOW distingue les formats déclarés, les opérations réellement fournies par
+le noyau et les fonctions qui nécessitent un adaptateur facultatif. Le
+formateur de présentation ne charge aucun module, ne vérifie pas quels paquets
+sont installés et ne lit pas les fichiers multimédias.
+
+## Inventaire déclaratif
+
+`format_adapter_inventory(manifests, requested_formats=...)` accepte des
+manifestes ou des objets de contrat par leur structure publique. Il affiche les
+formats, les directions (`analyze`, `synthesize`, `convert`), les ports, les
+capacités, les dépendances déclarées, la disponibilité déclarée de
+l'implémentation et les pertes. `format_format_support(format, manifests)`
+explique si un adaptateur cite ce format; en son absence, le format reste
+opaque. La comparaison porte sur les identifiants de format déclarés, jamais
+sur l'extension d'un nom de fichier.
+
+Exemple conceptuel, sans découverte ni exécution :
+
+```python
+from owow.presentation.adapters import format_adapter_inventory
+
+summary = format_adapter_inventory(
+    manifests,
+    requested_formats=("csv-rfc4180-utf8", "video/mp4", "vendor/unknown"),
+)
+```
+
+Les objets `manifests` doivent déjà avoir été fournis par l'appelant. Ce
+formateur ne les découvre pas et ne déclenche pas leur chargement. Une mention
+« implémentation déclarée » signifie qu'un handler est référencé dans le
+manifeste; elle n'affirme pas qu'une opération a été exécutée. Une dépendance
+facultative affichée n'est ni installée ni importée par l'inventaire.
+
+## Opérations textuelles natives
+
+Les adaptateurs déterministes natifs déclarent des contrats distincts. Ils
+appliquent des opérations structurelles ou de représentation; ce ne sont pas
+des modèles de compréhension sémantique.
+
+| Contrat | Direction et formats | Effet déclaré | Limite/perte déclarée |
+| --- | --- | --- | --- |
+| `text.analyze.statistics` | `analyze`, UTF-8 → JSON | Produit des statistiques textuelles déterministes. | Le rapport ne restitue pas le texte source. |
+| `text.synthesize.concat` | `synthesize`, fragments UTF-8 → UTF-8 | Concatène les fragments dans leur ordre d'entrée. | Les frontières entre fragments ne sont pas conservées. |
+| `json.analyze.structure` | `analyze`, JSON → JSON | Décrit la structure JSON. | Rapport structurel seulement; il ne conserve pas la forme lexicale d'origine. |
+| `json.synthesize.array` | `synthesize`, plusieurs valeurs JSON → tableau JSON | Assemble les valeurs en tableau. | L'assemblage n'est pas déclaré comme inverse exact. |
+| `json.convert.canonicalize` | `convert`, JSON → JSON canonique | Produit une représentation JSON déterministe. | Espaces, ordre/forme lexicale et autres choix de représentation peuvent changer. |
+| `csv.analyze.table` | `analyze`, CSV RFC 4180 UTF-8 → JSON | Produit un rapport sur la table. | Le rapport ne restitue pas le document CSV. |
+| `csv.convert.to-json-records` | `convert`, CSV → enregistrements JSON | Convertit les cellules en valeurs d'enregistrements. | Le quoting et les fins de ligne d'origine sont perdus. |
+| `csv.synthesize.from-json-records` | `synthesize`, enregistrements JSON → CSV | Sérialise des enregistrements selon le contrat. | La représentation JSON source n'est pas conservée. |
+| `svg.analyze.structure` | `analyze`, SVG → JSON | Extrait des éléments structurels déclarés. | L'analyse ne réalise pas le rendu; les pertes sont inconnues. |
+| `svg.synthesize.primitives` | `synthesize`, description JSON → SVG | Écrit les primitives documentées par le contrat. | Ne réalise aucun rendu et ne prend pas en charge les constructions non déclarées. |
+
+Ces directions ne s'inversent pas automatiquement. Le planner ne peut choisir
+qu'un contrat dont les formats et ports correspondent; une opération retour
+doit être explicitement déclarée. Les rapports d'analyse sont des dérivés, pas
+des copies réversibles de leur source.
+
+## Sondage des formats image, audio et 3D
+
+Le manifeste du sondage média marque `probe_only=true`. Il reconnaît les
+signatures et ne lit qu'une quantité bornée de données pour relever les
+métadonnées structurelles annoncées :
+
+| Format déclaré | Ce que le sondage peut signaler | Ce qu'il ne fait pas |
+| --- | --- | --- |
+| PNG | Signature et champs structurels de l'en-tête, comme dimensions et profondeur déclarées. | Aucun décodage de pixels, rendu, OCR ou interprétation des calques. |
+| JPEG | Marqueurs et dimensions structurelles quand un en-tête compatible est présent. | Aucun décodage d'image, OCR ni analyse sémantique. |
+| WAV | En-tête RIFF/WAVE et champs de format audio déclarés. | Aucun décodage des échantillons, lecture, transcription ou séparation de sources. |
+| glTF | Structure JSON et références déclarées si le document tient dans le budget de lecture. | Aucun chargement de textures, calcul de scène, rendu ou export. |
+| GLB | Signature, version, longueur et chunk JSON dans les limites de lecture. | Aucun rendu 3D, accès réseau aux dépendances ou interprétation visuelle. |
+| STL | Reconnaissance ASCII/binaire; l'ASCII est sondé sur un échantillon borné, le binaire via en-tête et longueur. | Aucun rendu, réparation de maillage, CAO ou déduction d'intention de conception. |
+
+Le budget du sondage est limité à 1 Mio par défaut, configurable jusqu'à 8 Mio
+par appel. Le sondage STL ASCII ne lit qu'un échantillon de 65 536 octets.
+Ces sondages peuvent indiquer qu'un fichier ressemble structurellement à un
+format connu; ils ne garantissent pas que le fichier est complet, valide pour
+toutes les variantes ni lisible par un décodeur. Un format non reconnu reste
+opaque et peut être conservé comme artefact sans prétendre le comprendre.
+
+## Formats sans adaptateur
+
+Le noyau ne décode ni n'encode vidéo. Il ne rend pas les scènes 3D, ne convertit
+pas la CAO et ne réalise pas d'analyse sémantique d'image, d'audio ou de vidéo.
+Ces opérations exigent un contrat distinct et un plugin qui déclare ses formats,
+capacités, pertes, dépendances, besoins réseau/GPU et coût. Les dépendances de
+codec ou de moteur externe restent optionnelles et sont chargées uniquement
+sur demande explicite. L'inventaire ne les installe ni ne les charge.
+
+Un nom de fichier tel que `clip.mp4` ne prouve pas qu'un fichier est une vidéo
+valide et n'ajoute pas de chemin de transformation. Sans signature ou contrat
+compatible, le fichier reste opaque. De même, voir `video/mp4` dans un manifeste
+ne veut pas dire que le noyau sait décoder ou rendre ce format.
