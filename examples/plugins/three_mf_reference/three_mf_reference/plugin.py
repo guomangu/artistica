@@ -428,6 +428,41 @@ def _zip_parts(data: bytes) -> dict[str, bytes]:
             raise ThreeMFAdapterError("Le package OPC doit contenir exactement les trois parties déclarées, sans doublon.")
         if archive.comment or archive.start_dir != cd_offset:
             raise ThreeMFAdapterError("Le répertoire central ZIP est hors profil.")
+        central_cursor = cd_offset
+        for info in infos:
+            if central_cursor + 46 > eocd:
+                raise ThreeMFAdapterError("Un enregistrement du répertoire central ZIP est tronqué.")
+            central = struct.unpack_from("<4s6H3I5H2I", data, central_cursor)
+            (
+                central_sig, _made_by, _needed, flags, method, _time, _date,
+                crc, comp_size, file_size, name_len, extra_len, comment_len,
+                disk_start, _internal_attr, _external_attr, local_offset,
+            ) = central
+            name_start = central_cursor + 46
+            name_end = name_start + name_len
+            record_end = name_end + extra_len + comment_len
+            try:
+                expected_name = info.filename.encode("ascii")
+            except UnicodeEncodeError as exc:
+                raise ThreeMFAdapterError("Les noms des membres ZIP doivent être ASCII.") from exc
+            if (
+                central_sig != b"PK\x01\x02"
+                or extra_len != 0
+                or comment_len != 0
+                or disk_start != 0
+                or record_end > eocd
+                or data[name_start:name_end] != expected_name
+                or flags != info.flag_bits
+                or method != info.compress_type
+                or crc != info.CRC
+                or comp_size != info.compress_size
+                or file_size != info.file_size
+                or local_offset != info.header_offset
+            ):
+                raise ThreeMFAdapterError("Un enregistrement central ZIP est incohérent ou contient des champs supplémentaires.")
+            central_cursor = record_end
+        if central_cursor != eocd or central_cursor - cd_offset != cd_size:
+            raise ThreeMFAdapterError("Le répertoire central ZIP contient du padding ou des données non indexées.")
         spans: list[tuple[int, int]] = []
         for info in infos:
             if info.is_dir() or info.flag_bits != 0 or info.compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED):
@@ -676,8 +711,12 @@ def _three_mf_to_gltf_mesh(
         meters = (-x * scale, z * scale, -y * scale)
         if any(not math.isfinite(v) or abs(v) > _MAX_METERS for v in meters):
             raise ThreeMFAdapterError("Une position convertie dépasse ±1 000 000 mètres.")
-        transformed.append(_float32(meters, "Une position 3MF"))
+        transformed.append(meters)
     reflected = [(face[0], face[2], face[1]) for face in faces]
+    # Validate signed volume and edge orientation before float32 rounding so a
+    # quantization cannot turn a rejected inward shell into an accepted one.
+    _validate_mesh(transformed, reflected)
+    transformed = [_float32(point, "Une position 3MF") for point in transformed]
     _validate_mesh(transformed, reflected)
     return transformed, reflected
 
