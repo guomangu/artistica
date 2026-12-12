@@ -32,6 +32,10 @@ les cues; `audio_source`, `bpm`, beats/downbeats, sections et grille de plans
 sont ignorés, pas transformés. Une clé racine inconnue ou dupliquée est
 refusée.
 
+Les deux entrées JSON — `timeline_sync` et l'IR des cues — tolèrent un BOM
+UTF-8 uniquement au début du fichier; il est retiré avant l'analyse. Un BOM
+dans une valeur texte reste refusé.
+
 Chaque entrée `words` contient uniquement `word`, `start`, `end` et les champs
 optionnels `phonemes` et `speaker`. Les phonèmes, lorsqu'ils existent, doivent
 être un tableau de 0 à 128 chaînes non vides, chacune de 64 octets UTF-8 au
