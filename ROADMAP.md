@@ -647,10 +647,43 @@
     est propre. Les validations comportementales restent `DEFERRED_USER`;
     aucun test, build, install, import OWOW, CLI, runtime, handler, plugin,
     conversion DXF/CAD, modèle, VastAI ou téléchargement n'a été exécuté.
+- [ ] **Jalon 25 — PLY ASCII ↔ Wavefront OBJ triangulaire** (`IN_PROGRESS`)
+  - L'audit post-J24 constate que le graphe sait déjà transformer un OBJ
+    triangulaire vers le glTF autonome J10 et l'inverse, puis que le rasteriseur
+    J11 peut relier certains meshes à des images et à la vidéo. Il manque un
+    pont depuis les maillages PLY courants. Ajouter un plugin facultatif
+    standard-library qui convertit un profil PLY ASCII 1.0 triangulaire vers
+    l'OBJ strict déjà accepté par J15 et le reconvertit vers un PLY ASCII
+    canonique. Les deux contrats réutilisent les formats `ply-ascii-1.0` et
+    `obj` afin de composer dans le graphe vers/depuis le glTF J10. Le profil
+    couvre seulement les positions X/Y/Z et indices de faces triangulaires;
+    versions binaires, nuages de points, faces non triangulaires, couleurs,
+    normales, autres propriétés/éléments, matériaux et unités ne sont pas
+    inférés. Les bornes doivent rester compatibles avec le mesh OBJ : 8 Mio,
+    100000 lignes physiques, 65536 octets par ligne, 10000 sommets et triangles,
+    coordonnées absolues ≤1 000 000. Aucun rendu n'est inclus; J11 garde son
+    plafond distinct de 256 triangles et ses contrôles de triangles dégénérés.
+    Aucun modèle, téléchargement ou dépendance tierce.
+  - Priorité post-audit : PLY ASCII↔OBJ I=8, A=10, E=5, S=16,0; SVG géométrique
+    ↔IR J24 I=8, A=9, E=7, S=10,3; PDF/documents I=9, A=10, E=9, S=10,0;
+    STEP/IGES B-Rep exacts I=9, A=10, E=10, S=9,0. PLY est retenu pour créer
+    un chemin de mesh 3D entrant et sortant qui compose avec OBJ→glTF J10 puis
+    le renderer J11, sans dupliquer l'adaptateur glTF. La Library of Congress
+    décrit PLY comme format de mesh/point cloud à éléments et propriétés, avec
+    encodages ASCII et binaires. Le benchmark `plyfile` Reader/Writer utilise
+    NumPy et sa licence est GPL-3.0-or-later; aucune dépendance ou code n'est
+    repris. La topologie indexée `POSITION`/triangles de glTF est le contrat de
+    composition retenu. Sources :
+    [Library of Congress — PLY](https://www.loc.gov/preservation/digital/formats/fdd/fdd000501.shtml),
+    [python-plyfile — dépôt et licence GPL-3.0-or-later](https://github.com/dranjan/python-plyfile),
+    [spécification Khronos glTF 2.0](https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html).
+    Validations comportementales `DEFERRED_USER`; aucun test, build, install,
+    import OWOW, CLI, runtime, handler, plugin, conversion de mesh, rendu,
+    modèle, VastAI ou téléchargement ne sera exécuté pendant le développement.
 - [ ] **Validation comportementale après achèvement** (`DEFERRED_USER`)
   - Tests, exécution locale et intégrations de médias ne seront lancés qu'après
     la fin du développement et sur demande ultérieure de l'utilisateur.
-- [ ] **Cycle d'amélioration continue** (`IN_PROGRESS` — audit post-J24)
+- [ ] **Cycle d'amélioration continue** (`IN_PROGRESS` — Jalon 25)
   - Cycle post-J6 : J7 bootstrap `init` (I=9, A=9, E=2, S=40,5), puis J8
     enregistrement local d'artefacts (I=10, A=10, E=5, S=20). Le dernier audit
     conserve le graphe bidirectionnel, la provenance, les verrous humains, le
@@ -735,6 +768,18 @@
     et documenté l'absence d'étendues/vue dans la sortie. Aucun test ou outil
     CAD n'a été exécuté. Le cycle repart maintenant d'un audit post-J24 de
     `CULTURE.md`, du white paper et du graphe multimodal existant.
+    L'audit post-J24 note une architecture de contrats plugin composables et
+    bornés, mais aucune opération géométrique n'extrait les vertex/face d'un
+    PLY; le SVG natif se limite à une sonde structurelle et à la synthèse de
+    formes. Le white paper demande des exports CAD/PDF, tandis que le cahier
+    des charges vise aussi les maillages 3D. Le détour PLY↔OBJ réutilise le
+    chemin J15↔J10↔J11 existant sans ajouter un parseur glTF concurrent.
+    Aucun `BENCHMARKS.md` ni dépôt benchmark n'est configuré dans `.env`.
+    La référence PLY de la Library of Congress confirme les éléments vertex et
+    face; `plyfile` est un benchmark généraliste GPL-3.0-or-later avec NumPy,
+    non retenu comme dépendance. I=8, A=10, E=5, S=16,0; PDF/documents
+    (9×10)/9=10,0; SVG (8×9)/7=10,3; STEP/IGES exacts (9×10)/10=9,0.
+    Aucun code ou texte de référence n'est repris.
     Le texte libre→géométrie sémantique, matériaux, textures, CAD précis,
     rendu vidéo intégré et autres codecs seront évalués avant toute sélection.
     Aucun code, cache, asset ou dépendance DVC n'est repris; l'inspiration
