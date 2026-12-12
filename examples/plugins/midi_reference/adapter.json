@@ -103,7 +103,7 @@
           "estimate_basis": "Estimation locale non mesurée pour un SMF de 8 MiB au plus, 16 pistes, 32768 événements IR et sorties bornées; aucune borne CPU/RSS dure n'est imposée."
         },
         "reversibility": {
-          "reversible": true,
+          "reversible": false,
           "inverse_contract_id": "audio.synthesize.event-ir-to-smf",
           "loss_profile": "known_loss",
           "losses": [
@@ -314,12 +314,9 @@
         "reversibility": {
           "reversible": true,
           "inverse_contract_id": "audio.analyze.smf-to-event-ir",
-          "loss_profile": "known_loss",
-          "losses": [
-            "La sérialisation canonise les chunks, VLQ et statuts; le SMF obtenu n'est pas identique octet par octet à un fichier d'entrée ayant d'autres encodages valides.",
-            "Les champs IR préservent file_type, PPQ, ordre exact (y compris à tick égal), données déclarées et end_tick; les champs supplémentaires ou variants hors profil sont refusés, pas ignorés."
-          ],
-          "notes": "L'aller-retour est exact sur la structure IR déclarée pour le profil accepté, non sur la représentation binaire source."
+          "loss_profile": "none",
+          "losses": [],
+          "notes": "La sortie utilise l'encodage binaire canonique et son analyse inverse restitue exactement les champs, ticks absolus, ordre, type de fichier, PPQ et end_tick de l'IR. Elle ne prétend pas reproduire les octets d'un autre SMF source éventuellement analysé vers cet IR."
         },
         "execution": {
           "deterministic": true,
