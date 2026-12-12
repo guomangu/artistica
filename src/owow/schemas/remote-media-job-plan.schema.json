@@ -82,6 +82,7 @@
           "provider_offer": {
             "properties": {
               "quote_status": { "const": "valid" },
+              "offer_id": { "type": "string", "minLength": 1 },
               "quote_id": { "$ref": "#/$defs/id" },
               "quoted_at": { "type": "string", "format": "date-time" },
               "valid_until": { "type": "string", "format": "date-time" },
