@@ -1,0 +1,360 @@
+{
+  "schema_version": "1.0.0",
+  "adapter_id": "owow.audio.midi-reference",
+  "version": "0.1.0",
+  "formats": [
+    "smf",
+    "owow-smf-events-v1"
+  ],
+  "capabilities": [
+    "audio.midi.smf.analyze",
+    "audio.midi.events.synthesize"
+  ],
+  "entrypoint": "midi_reference.plugin:handlers",
+  "description": "Plugin facultatif en bibliothèque standard Python pour analyser un sous-ensemble déclaré de Standard MIDI File vers un IR d'événements et le réémettre en SMF canonique. Il ne lit pas d'audio et n'utilise aucun port MIDI.",
+  "operations": [
+    {
+      "operation_id": "audio.analyze.smf-to-event-ir",
+      "implementation_available": true,
+      "direction": "analyze",
+      "formats": [
+        "smf",
+        "owow-smf-events-v1"
+      ],
+      "capabilities": [
+        "audio.midi.smf.analyze"
+      ],
+      "description": "Analyse un SMF Type 0/1 du profil borné et préserve ses événements déclarés en ticks absolus dans l'IR OWOW. Les encodages running-status et VLQ ne sont pas conservés octet par octet.",
+      "input_mode": "bounded-buffer",
+      "max_input_bytes": 8388608,
+      "contract": {
+        "schema_version": "1.0.0",
+        "contract_id": "audio.analyze.smf-to-event-ir",
+        "version": "1.0.0",
+        "plugin": {
+          "plugin_id": "owow.audio.midi-reference",
+          "version": "0.1.0",
+          "entrypoint": "midi_reference.plugin:handlers"
+        },
+        "direction": "analyze",
+        "description": "Lit un SMF strictement borné et renvoie un nouvel artefact JSON event IR. Le contenu structuré est conservé sur le profil accepté, mais pas la forme lexicale binaire du fichier.",
+        "inputs": [
+          {
+            "port_id": "smf",
+            "role": "strict_midi_1_0_standard_midi_file",
+            "kinds": [
+              "audio.midi_sequence"
+            ],
+            "media_types": [
+              "audio/midi"
+            ],
+            "formats": [
+              "smf"
+            ],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          }
+        ],
+        "outputs": [
+          {
+            "port_id": "events",
+            "role": "canonical_owow_smf_event_ir_v1",
+            "kinds": [
+              "audio.midi_events"
+            ],
+            "media_types": [
+              "application/json"
+            ],
+            "formats": [
+              "owow-smf-events-v1"
+            ],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          }
+        ],
+        "capabilities": [
+          "audio.midi.smf.analyze"
+        ],
+        "requirements": {
+          "network": "not_required",
+          "gpu": "not_required",
+          "minimum_memory_mb": 128,
+          "notes": [
+            "Python standard library seulement. Aucun lecteur audio, synthétiseur, port ou périphérique MIDI, pilote, codec, sous-processus, modèle, téléchargement, réseau ou GPU n'est utilisé. Aucun tempo temps réel ni contenu audio n'est produit.",
+            "Entrée binaire complète plafonnée à 8 MiB. Le fichier commence par un unique chunk MThd de longueur exactement 6, suivi uniquement du nombre annoncé de chunks MTrk. Les identifiants, longueurs, frontières et la consommation intégrale des chunks doivent être exacts; chunks supplémentaires ou inconnus, octets/trailing bytes et données après le dernier chunk sont refusés.",
+            "Seuls les formats SMF Type 0 et Type 1 sont admis. Type 0 exige exactement une piste; Type 1 exige de 1 à 16 pistes. Le champ division doit être PPQ non nul de 1 à 32767; Type 2, divisions SMPTE et toute autre valeur sont refusés. Le nombre de chunks MTrk doit correspondre exactement au nombre de pistes du header.",
+            "Chaque piste doit finir par un unique meta End-of-Track FF 2F 00 terminal, sans octet ni événement après. Son tick absolu est préservé dans tracks[].end_tick et le marqueur EOT n'est pas un event de l'IR. end_tick et chaque tick/delta sont compris entre 0 et 268435455; une piste ne peut finir avant son dernier événement.",
+            "Les VLQ delta sont lus sur 1 à 4 octets; VLQ tronquées, de plus de quatre octets ou représentant une valeur supérieure à 268435455 sont refusées. Une représentation VLQ non minimale valide est acceptée à la lecture puis réémise sous forme minimale par le writer. Le running-status channel légal est accepté; le statut est réinitialisé à la lecture d'un meta. Le writer émet toujours un statut complet pour chaque événement Channel Voice.",
+            "Les seuls statuts Channel Voice acceptés sont note_off, note_on, polyphonic_key_pressure, control_change, program_change, channel_pressure et pitch_bend. Chaque événement porte un channel 0..15 et un tableau data de valeurs 0..127, de longueur respectivement 2, 2, 2, 2, 1, 1 ou 2 selon le type. note_on de vélocité zéro reste note_on; aucune réécriture sémantique n'est effectuée. Status system, SysEx, événements incomplets, mauvais compte de données et octets de données avec bit supérieur sont refusés.",
+            "Les seuls meta supplémentaires sont tempo, time_signature, key_signature et text_meta. Tempo porte microseconds_per_quarter non nul dans 1..16777215. time_signature porte exactement numerator (1..255), denominator_exponent, clocks_per_click et thirty_seconds_per_quarter (ces trois derniers chacun 0..255), sans normalisation des octets. key_signature porte sharps_flats dans -7..7 et minor booléen. Ces trois méta-types tempo/time/key sont autorisés uniquement dans la piste 0.",
+            "text_meta porte meta_type de 1 à 15 et un texte strictement UTF-8 d'au plus 4096 octets UTF-8; les octets UTF-8 valides, y compris les caractères de contrôle et NUL, sont conservés sans normalisation. Les autres meta-types et payloads non déclarés, ainsi que tout autre événement, sont refusés. Les événements textuels peuvent notamment représenter track_name=3 et lyrics=5.",
+            "L'IR logique est owow.smf-events/1.0.0; payload schema_version='1.0.0', format d'artefact owow-smf-events-v1. JSON UTF-8 d'au plus 8 MiB, sans BOM; clés dupliquées/inconnues, valeurs non finies et champs hors profils sont refusés. Les champs entiers exigent de vrais entiers JSON; booléens et valeurs décimales ne sont jamais coercés. La racine contient exactement schema_version,file_type,ticks_per_quarter,tracks; chaque piste contient exactement end_tick,events. file_type vaut 0 ou 1 et ticks_per_quarter 1..32767.",
+            "Chaque event porte un tick absolu non négatif et un type. Les événements d'une piste doivent rester en ordre de tick non décroissant; à tick égal, l'ordre de la liste est préservé, sans tri. Les event objects ont exactement les champs correspondant à leur variante; l'ordre et les valeurs de toutes les données déclarées sont préservés.",
+            "La liste IR events est plafonnée à 4096 par piste et à 32768 au total; le marqueur EOT, porté par end_tick, est hors de ces quotas. L'IR JSON complet est sérialisé et borné avant exposition; aucune sortie partielle n'est publiée. Le formatage binaire original n'est pas restitué: running-status est développé, les VLQ sont minimisées et les chunks sont réémis canoniquement. Le retour préserve la structure déclarée, pas l'identité octet par octet du fichier source."
+          ]
+        },
+        "cost_profile": {
+          "estimated_seconds": 5,
+          "peak_memory_mb": 128,
+          "external_cost_minor_units": 0,
+          "currency": "EUR",
+          "estimate_basis": "Estimation locale non mesurée pour un SMF de 8 MiB au plus, 16 pistes, 32768 événements IR et sorties bornées; aucune borne CPU/RSS dure n'est imposée."
+        },
+        "reversibility": {
+          "reversible": true,
+          "inverse_contract_id": "audio.synthesize.event-ir-to-smf",
+          "loss_profile": "known_loss",
+          "losses": [
+            "Les octets source ne sont pas reproduits à l'identique: le running-status est développé en statuts complets, les VLQ valides non minimales sont réémises minimales et les chunks sont reconstruits canoniquement.",
+            "Seuls les événements Channel Voice, tempo, time_signature, key_signature et text_meta définis par ce profil sont représentés; les autres statuts/meta/SysEx sont refusés sans suppression silencieuse."
+          ],
+          "notes": "Le retour SMF conserve file_type, PPQ, ordre, ticks absolus, toutes les données déclarées et end_tick; la réversibilité est structurée, pas byte-for-byte."
+        },
+        "execution": {
+          "deterministic": true,
+          "output_policy": "new_artifact",
+          "side_effects": false,
+          "cacheable": false
+        },
+        "extensions": {
+          "owow.adapter": {
+            "input_mode": "bounded-buffer",
+            "max_input_bytes": 8388608
+          },
+          "owow.execution": {
+            "requires_human_approval": false,
+            "parameters": {
+              "required": [],
+              "additional_properties": false
+            }
+          },
+          "owow.smf": {
+            "profile_id": "owow.smf-events/1.0.0",
+            "operation_profile": "strict-smf-type-0-1-to-event-ir",
+            "maximum_input_bytes": 8388608,
+            "maximum_output_bytes": 8388608,
+            "accepted_file_types": [
+              0,
+              1
+            ],
+            "type_0_track_count": 1,
+            "type_1_track_count_range": [
+              1,
+              16
+            ],
+            "ppq_range": [
+              1,
+              32767
+            ],
+            "maximum_absolute_tick_and_delta": 268435455,
+            "maximum_events_per_track_excluding_eot": 4096,
+            "maximum_events_total_excluding_eot": 32768,
+            "maximum_text_meta_utf8_bytes": 4096,
+            "accepted_channel_voice_types": [
+              "note_off",
+              "note_on",
+              "polyphonic_key_pressure",
+              "control_change",
+              "program_change",
+              "channel_pressure",
+              "pitch_bend"
+            ],
+            "channel_voice_data_lengths": {
+              "note_off": 2,
+              "note_on": 2,
+              "polyphonic_key_pressure": 2,
+              "control_change": 2,
+              "program_change": 1,
+              "channel_pressure": 1,
+              "pitch_bend": 2
+            },
+            "accepted_meta_types": {
+              "text_meta": "meta_type 1..15, strict UTF-8; empty text and valid controls are preserved",
+              "tempo": "nonzero 24-bit microseconds_per_quarter; track 0 only",
+              "time_signature": "numerator 1..255, denominator_exponent/clocks_per_click/thirty_seconds_per_quarter each raw byte 0..255; track 0 only",
+              "key_signature": "sharps_flats -7..7, minor boolean; track 0 only",
+              "end_of_track": "exact FF 2F 00 terminal marker; represented by track.end_tick, not in events"
+            },
+            "running_status": "accept legal channel running-status input; writer emits full status per event",
+            "vlq_policy": "reader accepts valid 1..4-octet VLQ including non-minimal forms; writer emits minimal VLQ",
+            "event_order": "absolute ticks nondecreasing; stable source/list order at equal ticks; no sorting",
+            "ir_root_fields": [
+              "schema_version",
+              "file_type",
+              "ticks_per_quarter",
+              "tracks"
+            ],
+            "track_fields": [
+              "end_tick",
+              "events"
+            ],
+            "channel_event_fields": [
+              "tick",
+              "type",
+              "channel",
+              "data"
+            ],
+            "tempo_event_fields": [
+              "tick",
+              "type",
+              "microseconds_per_quarter"
+            ],
+            "time_signature_event_fields": [
+              "tick",
+              "type",
+              "numerator",
+              "denominator_exponent",
+              "clocks_per_click",
+              "thirty_seconds_per_quarter"
+            ],
+            "key_signature_event_fields": [
+              "tick",
+              "type",
+              "sharps_flats",
+              "minor"
+            ],
+            "text_meta_event_fields": [
+              "tick",
+              "type",
+              "meta_type",
+              "text"
+            ],
+            "eot_policy": "one terminal EOT per track; end_tick preserves its absolute tick; EOT excluded from IR event caps",
+            "cache_enabled": false
+          }
+        }
+      }
+    },
+    {
+      "operation_id": "audio.synthesize.event-ir-to-smf",
+      "implementation_available": true,
+      "direction": "synthesize",
+      "formats": [
+        "owow-smf-events-v1",
+        "smf"
+      ],
+      "capabilities": [
+        "audio.midi.events.synthesize"
+      ],
+      "description": "Sérialise l'IR SMF strict en nouveaux chunks MThd/MTrk canoniques, statuts Channel Voice complets et VLQ minimales; ne joue pas la séquence.",
+      "input_mode": "bounded-buffer",
+      "max_input_bytes": 8388608,
+      "contract": {
+        "schema_version": "1.0.0",
+        "contract_id": "audio.synthesize.event-ir-to-smf",
+        "version": "1.0.0",
+        "plugin": {
+          "plugin_id": "owow.audio.midi-reference",
+          "version": "0.1.0",
+          "entrypoint": "midi_reference.plugin:handlers"
+        },
+        "direction": "synthesize",
+        "description": "Valide un IR JSON complet puis sérialise un SMF Type 0/1 canonique avec une sortie entièrement bornée avant publication. Le fichier n'est ni lu ni joué.",
+        "inputs": [
+          {
+            "port_id": "events",
+            "role": "canonical_owow_smf_event_ir_v1",
+            "kinds": [
+              "audio.midi_events"
+            ],
+            "media_types": [
+              "application/json"
+            ],
+            "formats": [
+              "owow-smf-events-v1"
+            ],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          }
+        ],
+        "outputs": [
+          {
+            "port_id": "smf",
+            "role": "canonical_midi_1_0_smf_type_0_or_1",
+            "kinds": [
+              "audio.midi_sequence"
+            ],
+            "media_types": [
+              "audio/midi"
+            ],
+            "formats": [
+              "smf"
+            ],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          }
+        ],
+        "capabilities": [
+          "audio.midi.events.synthesize"
+        ],
+        "requirements": {
+          "network": "not_required",
+          "gpu": "not_required",
+          "minimum_memory_mb": 128,
+          "notes": [
+            "Entrée IR JSON UTF-8 stricte sans BOM, bornée à 8 MiB; clés dupliquées/inconnues, nombres non finis, champs variants en trop/absents et valeurs hors profil sont refusés.",
+            "La racine exige exactement schema_version='1.0.0', file_type, ticks_per_quarter et tracks. `owow.smf-events/1.0.0` est le nom logique du schéma; le format artefact est owow-smf-events-v1. Les champs entiers exigent des entiers JSON stricts, jamais des booléens ou valeurs décimales coercés. Les pistes et events sont des tableaux strictement bornés et le type/compte de pistes doivent correspondre à file_type.",
+            "Les ticks absolus d'événement doivent être non décroissants dans chaque piste; les égalités gardent l'ordre source. end_tick est non négatif, au plus 268435455 et supérieur ou égal au dernier tick événementiel. Chaque delta recalcule sans dépassement et chaque VLQ de sortie est la forme minimale sur 1..4 octets.",
+            "Chaque variante d'événement a exactement ses champs déclarés. Channel Voice exige channel 0..15 et data 7-bit de longueur exacte; tempo/time_signature/key_signature sont limités à la piste zéro; le contenu text_meta doit encoder strictement en UTF-8 dans 4096 octets maximum. Aucun événement non déclaré, meta inconnue, SysEx, Type 2 ou division SMPTE n'est émis.",
+            "SMF créé avec MThd longueur 6, nombre exact de chunks MTrk, données sans padding ni chunk inconnu, track chunks aux longueurs exactes et un seul EOT FF 2F 00 terminal dont le tick absolu égale end_tick. Statuts complets pour tous les Channel Voice; VLQ minimales; pas de running-status en sortie. Type 0 exige une piste, Type 1 de 1 à 16; PPQ dans 1..32767.",
+            "La taille JSON d'entrée et SMF de sortie est plafonnée à 8 MiB; 4096 events par piste et 32768 events au total, EOT hors quota; ticks et deltas au plus 268435455. Le SMF complet est construit et plafonné avant d'exposer le moindre octet. Le contenu structuré est préservé; bytes, running-status, VLQ et forme source ne le sont pas. Aucune lecture audio, sortie MIDI, horloge temps réel ou périphérique n'est accédé."
+          ]
+        },
+        "cost_profile": {
+          "estimated_seconds": 5,
+          "peak_memory_mb": 128,
+          "external_cost_minor_units": 0,
+          "currency": "EUR",
+          "estimate_basis": "Estimation locale non mesurée pour une entrée et sortie jusqu'à 8 MiB, 16 pistes et 32768 événements; CPU/RSS ne sont pas confinés."
+        },
+        "reversibility": {
+          "reversible": true,
+          "inverse_contract_id": "audio.analyze.smf-to-event-ir",
+          "loss_profile": "known_loss",
+          "losses": [
+            "La sérialisation canonise les chunks, VLQ et statuts; le SMF obtenu n'est pas identique octet par octet à un fichier d'entrée ayant d'autres encodages valides.",
+            "Les champs IR préservent file_type, PPQ, ordre exact (y compris à tick égal), données déclarées et end_tick; les champs supplémentaires ou variants hors profil sont refusés, pas ignorés."
+          ],
+          "notes": "L'aller-retour est exact sur la structure IR déclarée pour le profil accepté, non sur la représentation binaire source."
+        },
+        "execution": {
+          "deterministic": true,
+          "output_policy": "new_artifact",
+          "side_effects": false,
+          "cacheable": false
+        },
+        "extensions": {
+          "owow.adapter": {
+            "input_mode": "bounded-buffer",
+            "max_input_bytes": 8388608
+          },
+          "owow.execution": {
+            "requires_human_approval": false,
+            "parameters": {
+              "required": [],
+              "additional_properties": false
+            }
+          },
+          "owow.smf": {
+            "profile_id": "owow.smf-events/1.0.0",
+            "operation_profile": "canonical-event-ir-to-smf-type-0-1",
+            "maximum_input_bytes": 8388608,
+            "maximum_output_bytes": 8388608,
+            "maximum_events_per_track_excluding_eot": 4096,
+            "maximum_events_total_excluding_eot": 32768,
+            "maximum_absolute_tick_and_delta": 268435455,
+            "maximum_text_meta_utf8_bytes": 4096,
+            "eot_policy": "one exact terminal EOT per track, represented by end_tick and excluded from event lists/caps",
+            "output_status_policy": "write every complete Channel Voice status; never emit running-status",
+            "output_vlq_policy": "write minimal 1..4-octet VLQ, reject any delta above 268435455",
+            "cache_enabled": false
+          }
+        }
+      }
+    }
+  ]
+}
