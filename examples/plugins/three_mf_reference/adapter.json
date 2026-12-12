@@ -91,6 +91,7 @@
             "Le repère glTF (mètres, -X à droite, +Y en haut, +Z en avant) est transformé vers le repère 3MF (x à droite, y vers l'arrière, z vers le haut) par (x3,y3,z3)=1000×(-xg,-zg,yg). Le déterminant est négatif; les indices des sommets 2 et 3 sont échangés pour préserver le winding. L'export choisit explicitement l'unité millimeter et plafonne les coordonnées 3MF à ±1000000000 mm, équivalent à ±1000000 m.",
             "La sortie est un ZIP OPC minimal contenant exactement [Content_Types].xml, _rels/.rels et 3D/3dmodel.model; la taille ZIP totale est plafonnée à 8 MiB, le modèle XML à 8 MiB et chaque partie [Content_Types]/relations à 16 KiB. Le package complet doit aussi rester sous le plafond total de 8 MiB après sérialisation.",
             "Les parties OPC utilisent les namespaces Content Types http://schemas.openxmlformats.org/package/2006/content-types et Relationships http://schemas.openxmlformats.org/package/2006/relationships. L'unique relation de package est un StartPart de type http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel vers /3D/3dmodel.model; la partie modèle utilise le namespace Core 3MF http://schemas.microsoft.com/3dmanufacturing/core/2015/02, avec l'unité explicite millimeter.",
+            "L'archive ZIP produite a des general-purpose flag bits exactement égaux à zéro. Les noms des trois entrées sont ASCII; aucun bit UTF-8, encryption, data descriptor ou option de compression n'est utilisé.",
             "L'XML modèle canonique est UTF-8 et contient model(unit=millimeter) → resources → object(id=1,type=model) → mesh → vertices/triangles, puis build → item(objectid=1); les seules coordonnées vertex sont x/y/z et les seuls indices triangle v1/v2/v3. La partie Content Types a exactement deux Default (rels, model), sans Override; Relationships contient uniquement Id=rel0, la relation StartPart interne requise. L'export n'a aucun commentaire, PI, DTD, référence d'entité, texte libre, préfixe XML ou élément/attribut/namespace supplémentaire.",
             "L'objet 3MF unique (id=1, type=model) contient une ressource mesh et un seul item de build (objectid=1) sans transform. Le package émet uniquement la relation StartPart interne requise. Aucune métadonnée, matériau, composant, propriété, thumbnail, protection, relation supplémentaire ou ressource externe, extension, élément ou attribut hors sous-ensemble n'est émis. Aucune auto-intersection, cavité interne ni fabricabilité n'est évaluée ou garantie.",
             "Le cache est activé pour la sortie canonique ZIP_STORED: l'ordre des parties, timestamps et attributs ZIP sont fixes; le fingerprint d'environnement/plugin et la version runtime participent à la clé. Cette estimation mémoire n'est pas une limite RSS imposée."
@@ -227,6 +228,7 @@
             "vertex_link_manifoldness": "not-validated",
             "inner_cavity_shells_with_negative_signed_volume": "reject-not-preserve-or-repair",
             "output_zip_method": 0,
+            "output_zip_general_purpose_flag_bits": 0,
             "output_zip_part_order": [
               "[Content_Types].xml",
               "_rels/.rels",
@@ -371,6 +373,8 @@
               0,
               8
             ],
+            "input_zip_general_purpose_flag_bits_exact": 0,
+            "nonzero_input_zip_general_purpose_flag_bits": "reject-including-encryption-data-descriptor-compression-options-and-utf8-flag",
             "maximum_zip_bytes": 8388608,
             "maximum_decompressed_total_bytes": 8388608,
             "maximum_model_xml_bytes": 8388608,
