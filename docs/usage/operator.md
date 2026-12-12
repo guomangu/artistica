@@ -37,6 +37,7 @@ python -m owow --project PATH run --plan PLAN.json [--approval-digest SHA256 ...
 python -m owow --project PATH pause --plan-sha256 SHA256
 python -m owow --project PATH resume --plan PLAN.json [--approval-digest SHA256 ...] [--activate-manifest FILE --plugin-consent-digest SHA256]...
 python -m owow --project PATH export --artifact-id ID --output PATH
+python -m owow --project PATH export-run --run-id ID --output-dir PATH
 ```
 
 `--project PATH` désigne le répertoire du projet. `init` est la commande de
@@ -205,6 +206,11 @@ inventé. Ces commandes restent non vérifiées et `DEFERRED_USER`.
 9. **`export`** copie ou expose un artefact déjà enregistré, choisi par son
    identifiant, avec son empreinte et sa provenance. Un export ne transforme
    pas son format et ne remplace pas la source.
+10. **`export-run`** copie ensemble les sorties vérifiées d'un run dans un
+    nouveau dossier local. Un run correspond à une étape du plan; reprends son
+    `run_id` depuis `steps` dans le rapport de `run` ou `resume`. La commande
+    refuse un run absent, incomplet, en échec ou sans sortie, et accepte les
+    statuts `succeeded` et `skipped_cache`.
 
 Un refus de consentement ou une capacité manquante bloque le chemin; l'outil
 affiche le motif au lieu de sauter l'étape. L'activation d'un plugin et le
@@ -252,6 +258,41 @@ le contrat et le handler honorent une identité d'opération stable et si le
 runtime peut vérifier cette identité après reprise. Si le résultat d'un appel
 est incertain, l'étape reste bloquée pour revue au lieu d'être rejouée
 automatiquement.
+
+## Exporter les sorties d'une étape
+
+`export-run` reçoit le `run_id` d'une seule étape et un nouveau dossier de
+destination. Répète la commande pour les étapes dont tu veux garder les fichiers
+hors du registre, en choisissant des noms de dossiers ordonnés et explicites :
+avec un projet situé dans `workspace/uniw`, `../media` correspond à
+`workspace/media` depuis la racine de ce projet.
+
+```sh
+python -m owow --project . export-run \
+  --run-id RUN_ID_TRANSCRIPTION \
+  --output-dir ../media/01_transcription
+python -m owow --project . export-run \
+  --run-id RUN_ID_MONTAGE \
+  --output-dir ../media/02_montage
+```
+
+La destination doit être absente; aucun contenu existant n'est remplacé. Les
+sorties sont écrites dans l'ordre du run sous des noms relatifs sûrs et
+déterministes (par exemple `0001.wav`; `.bin` si aucun suffixe sûr n'est connu). Le
+`manifest.json` du dossier associe chaque fichier à son `artifact_id`, son type
+de média, son format, sa taille et son SHA-256, ainsi qu'au run et au contrat
+source. Le contenu de chaque artefact est vérifié avant et après sa copie.
+Le rapport JSON donne le manifeste et les fichiers exportés, sans révéler le
+chemin absolu du dossier.
+
+Une erreur détectée pendant l'opération déclenche le retrait des fichiers créés
+par cette commande; le dossier de destination est retiré s'il est encore vide.
+Les dossiers parents éventuellement créés sont conservés. L'écriture n'est pas
+atomique pour les lecteurs : les fichiers partiels sont visibles dans le
+nouveau dossier pendant l'opération. Une interruption brutale du processus ou
+de la machine peut laisser des fichiers partiels; inspecte le dossier avant de
+le nettoyer ou de relancer la commande. `export-run` ne transforme ni ne
+modifie les artefacts enregistrés.
 
 ## Rapport opérateur
 
