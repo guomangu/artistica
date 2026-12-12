@@ -723,20 +723,28 @@ def _parse_number(token: str, label: str, *, positive: bool = False, nonnegative
     return value
 
 
-def _parse_root_dimension(token: str, label: str) -> float:
-    """Parse a positive root viewport length and normalize absolute units to CSS px."""
+def _parse_length(
+    token: str,
+    label: str,
+    *,
+    positive: bool = False,
+    nonnegative: bool = False,
+) -> float:
+    """Parse an SVG unitless or absolute length, preserving the unitless path."""
 
     if not isinstance(token, str):
         raise SvgPrimitiveAdapterError(f"{label} doit être une longueur SVG admise.")
     match = _ROOT_LENGTH_TOKEN.fullmatch(token)
     if match is None:
         raise SvgPrimitiveAdapterError(
-            f"{label} doit être un nombre positif éventuellement suivi immédiatement d'une unité absolue admise."
+            f"{label} doit être un nombre éventuellement suivi immédiatement d'une unité absolue admise."
         )
 
     number_token = match.group("number")
     unit = match.group("unit").lower()
-    value = _parse_number(number_token, label, positive=True)
+    value = _parse_number(
+        number_token, label, positive=positive, nonnegative=nonnegative
+    )
     if not unit:
         # Preserve the established numeric path exactly for existing documents.
         return value
@@ -745,11 +753,25 @@ def _parse_root_dimension(token: str, label: str) -> float:
         raise SvgPrimitiveAdapterError(f"L'unité de {label} est hors du profil absolu pris en charge.")
 
     converted = value * factor
-    if not math.isfinite(converted) or converted <= 0.0 or converted > _MAX_ABSOLUTE_NUMBER:
+    if not math.isfinite(converted) or abs(converted) > _MAX_ABSOLUTE_NUMBER:
         raise SvgPrimitiveAdapterError(
-            f"{label} converti en px doit rester fini, strictement positif et inférieur ou égal à 1000000."
+            f"{label} converti en px doit rester fini et dans ±1000000."
+        )
+    if converted == 0.0 and value != 0.0:
+        raise SvgPrimitiveAdapterError(f"{label} sous-déborde vers zéro après conversion et est refusé.")
+    if positive and converted <= 0.0:
+        raise SvgPrimitiveAdapterError(f"{label} converti en px doit être strictement positif.")
+    if nonnegative and converted < 0.0:
+        raise SvgPrimitiveAdapterError(
+            f"{label} converti en px doit être positif ou nul."
         )
     return converted
+
+
+def _parse_root_dimension(token: str, label: str) -> float:
+    """Parse a positive root viewport length and normalize absolute units to CSS px."""
+
+    return _parse_length(token, label, positive=True)
 
 
 def _number_list(value: str, label: str, *, maximum_values: int) -> list[float]:
@@ -1099,9 +1121,12 @@ def _shape_attributes(
                 name in {"rx", "ry"} and shape == "ellipse"
             ) or name == "stroke-width"
             nonnegative = name in {"rx", "ry"} and shape == "rect"
-            number = _parse_number(value, name, positive=positive, nonnegative=nonnegative)
-            if name == "opacity" and not 0.0 <= number <= 1.0:
-                raise SvgPrimitiveAdapterError("opacity doit rester dans l'intervalle [0, 1].")
+            if name == "opacity":
+                number = _parse_number(value, name)
+                if not 0.0 <= number <= 1.0:
+                    raise SvgPrimitiveAdapterError("opacity doit rester dans l'intervalle [0, 1].")
+            else:
+                number = _parse_length(value, name, positive=positive, nonnegative=nonnegative)
             normalized[name] = number
     if shape == "path":
         points_total += len(normalized["points"]) // 2
