@@ -363,8 +363,9 @@ Le même parseur normalise `opacity` avant le contrôle du trait sous
 trait invisible pour ce garde, tandis qu'une valeur positive le laisse visible
 et donc refusée. J37 exige encore, pour plusieurs sous-chemins, une opacité
 absente ou exactement égale à `1` après normalisation; `100%` satisfait cette
-condition. Les attributs `style` et les autres propriétés CSS ne sont pas pris
-en charge; l'héritage de présentation, limité à J43/J44, est décrit plus haut.
+condition. Seul l'attribut `style` inline borné de J46 est admis; `class`, les
+feuilles de style et règles CSS, ainsi que l'héritage CSS général, restent
+refusés. L'héritage de présentation, limité à J43/J44, est décrit plus haut.
 Cette extension limitée s'aligne sur la
 forme number/percentage de
 [CSS Color Module Level 4](https://www.w3.org/TR/2026/CRD-css-color-4-20261204/#transparency);
@@ -581,12 +582,13 @@ Le support des longueurs SVG de [`svgelements`](https://github.com/meerk40t/svge
 ## Pertes et limites
 
 L'IR conserve les dimensions, les formes dans leur ordre source, leurs
-attributs géométriques et les présentations admises après héritage J43/J44. Pour
+attributs géométriques et les présentations admises après héritage J43/J44/J46. Pour
 `<path>`, elle conserve la géométrie linéarisée et non la liste de commandes; les Béziers et
 arcs sont approximés dans la tolérance déclarée. Elle ne conserve pas les
 commentaires, lexèmes d'origine, espaces XML, déclaration, préfixes ou ordre
-lexical des attributs. Les styles CSS hérités, autres héritages, références
-externes et formes hors profil sont refusés; ils ne sont pas supprimés
+lexical des attributs. Les feuilles de style et règles CSS, ainsi que l'héritage
+CSS général hors des propriétés bornées héritées par les groupes J43/J44/J46,
+les références externes et les formes hors profil sont refusés; ils ne sont pas supprimés
 silencieusement. La synthèse native écrit un nouveau document SVG et ne restitue pas la représentation
 XML source octet par octet. Aucun trajet ne promet de préserver des
 constructions qui ne figurent pas dans l'IR.
