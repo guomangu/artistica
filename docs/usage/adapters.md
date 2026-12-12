@@ -57,7 +57,7 @@ qu'un contrat dont les formats et ports correspondent; une opération retour
 doit être explicitement déclarée. Les rapports d'analyse sont des dérivés, pas
 des copies réversibles de leur source.
 
-## Plugin facultatif SVG simple → primitives (J26)
+## Plugin facultatif SVG simple → primitives (J26–J27)
 
 Le plugin standard-library `examples/plugins/svg_primitive_reference/`
 déclare `scene2d.analyze.svg-to-primitives`: un artefact
