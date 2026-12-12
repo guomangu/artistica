@@ -1167,17 +1167,19 @@ def _bounded_output_number(
 
 
 def _apply_element_transform(
-    shape: str, attributes: dict[str, Any], transform: tuple[float, float, float]
+    shape: str,
+    attributes: dict[str, Any],
+    transform: tuple[float, float, float, float],
 ) -> dict[str, Any]:
-    """Apply the profile's uniform scale and translation in user space."""
+    """Apply bounded axis scales and translation in user space."""
 
-    scale, translate_x, translate_y = transform
-    if scale == 1.0 and translate_x == 0.0 and translate_y == 0.0:
+    scale_x, scale_y, translate_x, translate_y = transform
+    if scale_x == 1.0 and scale_y == 1.0 and translate_x == 0.0 and translate_y == 0.0:
         return attributes
 
     result = dict(attributes)
 
-    def coordinate(name: str, offset: float) -> None:
+    def coordinate(name: str, scale: float, offset: float) -> None:
         scaled = attributes[name] * scale
         if not math.isfinite(scaled) or (attributes[name] != 0.0 and scaled == 0.0):
             raise SvgPrimitiveAdapterError(
@@ -1189,6 +1191,7 @@ def _apply_element_transform(
 
     def length(
         name: str,
+        scale: float,
         *,
         positive: bool = False,
         nonnegative: bool = False,
@@ -1206,13 +1209,14 @@ def _apply_element_transform(
         )
 
     if shape == "rect":
-        coordinate("x", translate_x)
-        coordinate("y", translate_y)
-        length("width", positive=True)
-        length("height", positive=True)
-        for name in ("rx", "ry"):
-            if name in attributes:
-                length(name, nonnegative=True)
+        coordinate("x", scale_x, translate_x)
+        coordinate("y", scale_y, translate_y)
+        length("width", scale_x, positive=True)
+        length("height", scale_y, positive=True)
+        if "rx" in attributes:
+            length("rx", scale_x, nonnegative=True)
+        if "ry" in attributes:
+            length("ry", scale_y, nonnegative=True)
         _bounded_output_number(
             result["x"] + result["width"], "Bord droit après transform"
         )
@@ -1220,9 +1224,13 @@ def _apply_element_transform(
             result["y"] + result["height"], "Bord inférieur après transform"
         )
     elif shape == "circle":
-        coordinate("cx", translate_x)
-        coordinate("cy", translate_y)
-        length("r", positive=True)
+        coordinate("cx", scale_x, translate_x)
+        coordinate("cy", scale_y, translate_y)
+        if scale_x != scale_y:
+            raise SvgPrimitiveAdapterError(
+                "Un cercle doit être converti en ellipse avant une échelle anisotrope."
+            )
+        length("r", scale_x, positive=True)
         for value, radius, label in (
             (result["cx"], result["r"], "Bord horizontal après transform"),
             (result["cy"], result["r"], "Bord vertical après transform"),
@@ -1230,10 +1238,10 @@ def _apply_element_transform(
             _bounded_output_number(value - radius, label)
             _bounded_output_number(value + radius, label)
     elif shape == "ellipse":
-        coordinate("cx", translate_x)
-        coordinate("cy", translate_y)
-        length("rx", positive=True)
-        length("ry", positive=True)
+        coordinate("cx", scale_x, translate_x)
+        coordinate("cy", scale_y, translate_y)
+        length("rx", scale_x, positive=True)
+        length("ry", scale_y, positive=True)
         for value, radius, label in (
             (result["cx"], result["rx"], "Bord horizontal après transform"),
             (result["cy"], result["ry"], "Bord vertical après transform"),
@@ -1242,14 +1250,15 @@ def _apply_element_transform(
             _bounded_output_number(value + radius, label)
     elif shape == "line":
         for name in ("x1", "x2"):
-            coordinate(name, translate_x)
+            coordinate(name, scale_x, translate_x)
         for name in ("y1", "y2"):
-            coordinate(name, translate_y)
+            coordinate(name, scale_y, translate_y)
 
     if "points" in attributes:
         points = attributes["points"]
         translated_points: list[float] = []
         for index, value in enumerate(points):
+            scale = scale_x if index % 2 == 0 else scale_y
             scaled = value * scale
             if not math.isfinite(scaled) or (value != 0.0 and scaled == 0.0):
                 raise SvgPrimitiveAdapterError(
@@ -1264,7 +1273,11 @@ def _apply_element_transform(
             )
         result["points"] = translated_points
     if "stroke-width" in attributes:
-        length("stroke-width", positive=True)
+        if scale_x != scale_y:
+            raise SvgPrimitiveAdapterError(
+                "stroke-width n'est pas représentable sous une échelle anisotrope."
+            )
+        length("stroke-width", scale_x, positive=True)
     return result
 
 
@@ -1535,8 +1548,8 @@ def _parse_inline_style(
     return parsed
 
 
-def _parse_svg_transform(value: str) -> tuple[float, float, float]:
-    """Parse one unitless translate() or positive uniform scale() function."""
+def _parse_svg_transform(value: str) -> tuple[float, float, float, float]:
+    """Parse one unitless translate() or positive axis-scale function."""
 
     if not value.isascii():
         raise SvgPrimitiveAdapterError("transform accepte uniquement une syntaxe ASCII.")
@@ -1551,31 +1564,40 @@ def _parse_svg_transform(value: str) -> tuple[float, float, float]:
         numbers = _number_list(argument_text, "translate()", maximum_values=2)
         if len(numbers) not in {1, 2}:
             raise SvgPrimitiveAdapterError("translate() exige un ou deux nombres sans unité.")
-        return (1.0, numbers[0], numbers[1] if len(numbers) == 2 else 0.0)
+        return (1.0, 1.0, numbers[0], numbers[1] if len(numbers) == 2 else 0.0)
     if function_name == "scale":
-        numbers = _number_list(argument_text, "scale()", maximum_values=1)
-        if len(numbers) != 1 or numbers[0] <= 0.0:
+        numbers = _number_list(argument_text, "scale()", maximum_values=2)
+        if len(numbers) not in {1, 2} or any(number <= 0.0 for number in numbers):
             raise SvgPrimitiveAdapterError(
-                "scale() exige un facteur uniforme unique, fini et strictement positif."
+                "scale() exige un ou deux facteurs finis et strictement positifs."
             )
-        return (numbers[0], 0.0, 0.0)
+        return (
+            numbers[0],
+            numbers[1] if len(numbers) == 2 else numbers[0],
+            0.0,
+            0.0,
+        )
     raise SvgPrimitiveAdapterError(
         "transform accepte uniquement une fonction scale() ou translate() simple."
     )
 
 
 def _combine_element_transforms(
-    inherited: tuple[float, float, float], local: tuple[float, float, float]
-) -> tuple[float, float, float]:
-    """Compose uniform-scale/translation CTMs as parent × local."""
+    inherited: tuple[float, float, float, float],
+    local: tuple[float, float, float, float],
+) -> tuple[float, float, float, float]:
+    """Compose axis-scale/translation CTMs as parent × local."""
 
-    inherited_scale, inherited_x, inherited_y = inherited
-    local_scale, local_x, local_y = local
-    combined_scale = _bounded_output_number(
-        inherited_scale * local_scale, "Échelle cumulée", positive=True
+    inherited_scale_x, inherited_scale_y, inherited_x, inherited_y = inherited
+    local_scale_x, local_scale_y, local_x, local_y = local
+    combined_scale_x = _bounded_output_number(
+        inherited_scale_x * local_scale_x, "Échelle cumulée X", positive=True
     )
-    scaled_local_x = inherited_scale * local_x
-    scaled_local_y = inherited_scale * local_y
+    combined_scale_y = _bounded_output_number(
+        inherited_scale_y * local_scale_y, "Échelle cumulée Y", positive=True
+    )
+    scaled_local_x = inherited_scale_x * local_x
+    scaled_local_y = inherited_scale_y * local_y
     if (local_x != 0.0 and scaled_local_x == 0.0) or (
         local_y != 0.0 and scaled_local_y == 0.0
     ):
@@ -1583,7 +1605,8 @@ def _combine_element_transforms(
             "Une translation enfant sous-déborde après composition avec scale()."
         )
     return (
-        combined_scale,
+        combined_scale_x,
+        combined_scale_y,
         _bounded_output_number(
             scaled_local_x + inherited_x, "Translation cumulée X"
         ),
@@ -1600,7 +1623,7 @@ def _shape_attributes(
     path_budget: _SvgPathBudget,
     path_tolerance: float,
     viewport_transform: tuple[float, float, float, float] | None,
-    element_transform: tuple[float, float, float],
+    element_transform: tuple[float, float, float, float],
 ) -> tuple[list[tuple[str, dict[str, Any]]], int]:
     geometry = _SVG_SHAPE_ATTRIBUTES[shape]
     allowed = geometry | _SVG_SHARED_ATTRIBUTES
@@ -1619,7 +1642,8 @@ def _shape_attributes(
     if not required.issubset(names):
         raise SvgPrimitiveAdapterError(f"La primitive {shape} omet un attribut géométrique requis.")
 
-    anisotropic = (
+    element_scale_x, element_scale_y = element_transform[:2]
+    anisotropic = element_scale_x != element_scale_y or (
         viewport_transform is not None
         and viewport_transform[0] != viewport_transform[1]
     )
@@ -1628,7 +1652,7 @@ def _shape_attributes(
     if anisotropic:
         if "stroke-width" in raw_attributes:
             raise SvgPrimitiveAdapterError(
-                "stroke-width explicite n'est pas représentable sous preserveAspectRatio none anisotrope."
+                "stroke-width explicite n'est pas représentable sous une transformation anisotrope."
             )
         stroke = raw_attributes.get("stroke")
         has_visible_stroke = stroke is not None and stroke not in {"none", "transparent"}
@@ -1638,15 +1662,14 @@ def _shape_attributes(
             has_visible_stroke = opacity_value != 0.0
         if has_visible_stroke:
             raise SvgPrimitiveAdapterError(
-                "Un trait visible n'est pas représentable sous preserveAspectRatio none anisotrope."
+                "Un trait visible n'est pas représentable sous une transformation anisotrope."
             )
 
     normalized: dict[str, Any] = {}
     output_shape = shape
     path_subpaths: list[tuple[str, list[float]]] = []
     if shape == "path":
-        element_scale = element_transform[0]
-        flattening_tolerance = path_tolerance / element_scale
+        flattening_tolerance = path_tolerance / max(element_scale_x, element_scale_y)
         if not math.isfinite(flattening_tolerance) or flattening_tolerance <= 0.0:
             raise SvgPrimitiveAdapterError(
                 "La tolérance d'aplatissement après scale() doit rester finie et positive."
@@ -1697,6 +1720,15 @@ def _shape_attributes(
             else:
                 number = _parse_length(value, name, positive=positive, nonnegative=nonnegative)
             normalized[name] = number
+    if shape == "circle" and anisotropic:
+        normalized = {
+            "cx": normalized["cx"],
+            "cy": normalized["cy"],
+            "rx": normalized["r"],
+            "ry": normalized["r"],
+            **{name: value for name, value in normalized.items() if name != "r"},
+        }
+        output_shape = "ellipse"
     if shape == "path":
         if len(path_subpaths) > 1:
             if raw_attributes.get("fill") != "none":
@@ -1720,17 +1752,8 @@ def _shape_attributes(
                 )
             output.append((path_shape, path_attributes))
         return output, points_total
-    if element_transform != (1.0, 0.0, 0.0):
-        normalized = _apply_element_transform(shape, normalized, element_transform)
-    if anisotropic and shape == "circle":
-        normalized = {
-            "cx": normalized["cx"],
-            "cy": normalized["cy"],
-            "rx": normalized["r"],
-            "ry": normalized["r"],
-            **{name: value for name, value in normalized.items() if name not in {"cx", "cy", "r"}},
-        }
-        output_shape = "ellipse"
+    if element_transform != (1.0, 1.0, 0.0, 0.0):
+        normalized = _apply_element_transform(output_shape, normalized, element_transform)
     if viewport_transform is not None:
         normalized = _apply_viewbox_transform(output_shape, normalized, viewport_transform)
     return [(output_shape, normalized)], points_total
@@ -1824,7 +1847,7 @@ def _parse_svg(payload: bytes) -> dict[str, Any]:
     def append_primitive(
         element: ET.Element,
         inherited_attributes: Mapping[str, str],
-        inherited_transform: tuple[float, float, float],
+        inherited_transform: tuple[float, float, float, float],
     ) -> None:
         nonlocal points_total
         shape, namespace = _local_name_and_namespace(element.tag)
@@ -1841,7 +1864,7 @@ def _parse_svg(payload: bytes) -> dict[str, Any]:
         local_transform = (
             _parse_svg_transform(element.attrib["transform"])
             if "transform" in element.attrib
-            else (1.0, 0.0, 0.0)
+            else (1.0, 1.0, 0.0, 0.0)
         )
         element_transform = _combine_element_transforms(inherited_transform, local_transform)
         raw_attributes = dict(inherited_attributes)
@@ -1874,7 +1897,7 @@ def _parse_svg(payload: bytes) -> dict[str, Any]:
     def append_group(
         element: ET.Element,
         inherited_attributes: Mapping[str, str],
-        inherited_transform: tuple[float, float, float],
+        inherited_transform: tuple[float, float, float, float],
     ) -> None:
         shape, namespace = _local_name_and_namespace(element.tag)
         if shape != "g" or namespace != root_namespace:
@@ -1912,7 +1935,7 @@ def _parse_svg(payload: bytes) -> dict[str, Any]:
         local_transform = (
             _parse_svg_transform(element.attrib["transform"])
             if "transform" in element.attrib
-            else (1.0, 0.0, 0.0)
+            else (1.0, 1.0, 0.0, 0.0)
         )
         resolved_transform = _combine_element_transforms(
             inherited_transform, local_transform
@@ -1931,9 +1954,9 @@ def _parse_svg(payload: bytes) -> dict[str, Any]:
         if namespace != root_namespace:
             raise SvgPrimitiveAdapterError("Les éléments doivent utiliser le namespace de la racine.")
         if shape == "g":
-            append_group(child, {}, (1.0, 0.0, 0.0))
+            append_group(child, {}, (1.0, 1.0, 0.0, 0.0))
         else:
-            append_primitive(child, {}, (1.0, 0.0, 0.0))
+            append_primitive(child, {}, (1.0, 1.0, 0.0, 0.0))
 
     return {"width": width, "height": height, "elements": elements}
 
