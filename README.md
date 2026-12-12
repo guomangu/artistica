@@ -161,7 +161,16 @@ orientation cohérente et un volume signé positif pour chaque composante. Les
 positions physiques sont bornées à ±1 000 000 m; l'export canonique déclare
 des millimètres et borne les coordonnées à ±1 000 000 000 mm. Le passage entre
 les repères glTF et 3MF reflète l'orientation et inverse donc le winding des
-faces.
+faces. L'entrée ZIP tolère tout ordre des trois membres requis, mais refuse
+les autres membres; les plages locales doivent être contiguës de l'octet zéro
+au répertoire central, sans préfixe, trou ni octet final non indexé. L'export
+est `ZIP_STORED` dans un ordre fixe. Le XML n'accepte que les namespaces OPC
+Content Types (`http://schemas.openxmlformats.org/package/2006/content-types`),
+OPC Relationships (`http://schemas.openxmlformats.org/package/2006/relationships`)
+et 3MF Core (`http://schemas.microsoft.com/3dmanufacturing/core/2015/02`); le
+préfixe lexical peut varier si l'URI est exacte. BOM, DTD, entités,
+commentaires, instructions de traitement, texte libre, éléments/attributs
+inconnus et profondeur supérieure à 16 sont refusés.
 Les coques négatives représentant des cavités internes sont hors profil; les
 contrôles ne garantissent pas la manifoldness complète, l'absence
 d'auto-intersections ou la fabricabilité. Voir le

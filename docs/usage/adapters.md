@@ -305,12 +305,26 @@ de texte libre :
 | `scene3d.analyze.3mf-core-to-embedded-gltf` | `model` (`scene.3d`, `model/3mf`, `3mf`) → `gltf` (`scene.3d`, `model/gltf+json`, `gltf`) | Valide le package et sa topologie, puis produit le glTF embedded J10. |
 
 Le package est un ZIP/OPC borné de 8 Mio au plus, contenant exactement
-`[Content_Types].xml`, `_rels/.rels` et `3D/3dmodel.model`. Seules les méthodes
-ZIP Store et Deflate sont acceptées. Le total décompressé, modèle XML inclus,
-est limité à 8 Mio; chacun des deux petits fichiers manifest/relations est
-limité à 16 Kio. Les entrées dupliquées, chiffrées, surnuméraires, mal formées
-ou dépassant ces budgets sont refusées. Le parseur XML refuse DTD, entités,
-références ou cibles externes, éléments/attributs non prévus et extensions.
+`[Content_Types].xml`, `_rels/.rels` et `3D/3dmodel.model`; l'ordre du
+répertoire central d'entrée est libre. Les étendues des fichiers locaux
+doivent toutefois être contiguës depuis l'octet zéro jusqu'au répertoire
+central, sans préfixe, trou ou octet final non indexé. L'export est écrit
+en `ZIP_STORED`, dans l'ordre canonique fixe `[Content_Types].xml`,
+`_rels/.rels`, `3D/3dmodel.model`. Seules les méthodes Store et Deflate sont
+acceptées en entrée. Le total décompressé, modèle XML inclus, est limité à
+8 Mio; chacun des deux petits fichiers manifest/relations est limité à 16 Kio.
+Les entrées dupliquées, chiffrées, surnuméraires, mal formées ou dépassant
+ces budgets sont refusées.
+
+Les seuls namespaces XML permis sont OPC Content Types
+(`http://schemas.openxmlformats.org/package/2006/content-types`), OPC
+Relationships (`http://schemas.openxmlformats.org/package/2006/relationships`)
+et 3MF Core (`http://schemas.microsoft.com/3dmanufacturing/core/2015/02`).
+Les préfixes XML peuvent varier si l'URI résolue est exactement celle prévue;
+tout namespace étranger ou additionnel est refusé. DTD, BOM, entités,
+commentaires, instructions de traitement y compris hors racine, texte libre,
+éléments/attributs/champs inconnus, cibles externes et profondeur supérieure
+à 16 sont refusés.
 
 Le modèle contient un objet `model`, un mesh triangulaire et un unique item de
 build sans transformation. Le profil exclut matériaux, composants, métadonnées,
