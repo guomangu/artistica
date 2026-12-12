@@ -15,9 +15,12 @@ artefact.
 | `scene2d.analyze.dxf-r12-to-geometry-ir` | `dxf` (`scene.2d`, `text/plain`, `dxf-r12`) → `geometry` (`scene.2d`, `application/json`, `owow-dxf-2d-v1`) | Parse le profil DXF et crée une représentation géométrique structurée. |
 | `scene2d.synthesize.geometry-ir-to-dxf-r12` | `geometry` (`scene.2d`, `application/json`, `owow-dxf-2d-v1`) → `dxf` (`scene.2d`, `text/plain`, `dxf-r12`) | Valide l'IR et écrit un DXF R12 canonique. |
 
-Le payload JSON d'IR a exactement les clés `schema_version` et `entities`;
-`schema_version` vaut exactement `1.0.0`. La liste `entities` peut être vide
-et garde l'ordre source :
+Le contrat nomme le schéma logique
+`owow.dxf-2d-geometry/1.0.0`; le format d'artefact reste
+`owow-dxf-2d-v1`. Le payload JSON a exactement les clés `schema_version` et
+`entities`; `schema_version` vaut exactement `1.0.0`. Ce champ de version du
+payload est distinct de l'identifiant du schéma logique. La liste `entities`
+peut être vide et garde l'ordre source :
 
 ```json
 {
@@ -74,9 +77,9 @@ est antihoraire; si la fin est inférieure au départ, l'arc passe par zéro.
 Une polyligne ouverte comporte au moins deux sommets et une polyligne fermée
 au moins trois. Son en-tête utilise `66=1`, `70` vaut 0 (ouverte) ou 1
 (fermée), ses coordonnées factices `10`/`20` et son élévation `30` valent
-zéro. Chaque `VERTEX` exige ses coordonnées `10`/`20`; `30` doit valoir zéro
-s'il est présent, et ses flags `70`, largeurs `40`/`41` et bulge `42` doivent
-être nuls. Le group code `70` de la polyligne n'accepte que les valeurs
+zéro. Chaque `VERTEX` exige ses coordonnées `10`/`20`; les codes `30`, `70`,
+`40`, `41` et `42` sont facultatifs, mais valent zéro s'ils sont présents.
+Le group code `70` de la polyligne n'accepte que les valeurs
 0 ou 1. Les propriétés communes facultatives ne sont admises qu'à leurs
 valeurs neutres : layer `8` = `0`, linetype `6` = `BYLAYER`, color `62` =
 `256`, thickness `39` = `0`, et extrusion `210`/`220`/`230` = `(0,0,1)`.
