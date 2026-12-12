@@ -90,11 +90,13 @@ peut suivre `none`; ces formes, `none` sans `viewBox` et toute valeur hors
 profil sont refusés.
 
 Si `sx != sy`, seule une scène sans trait visible est représentable : une
-valeur `stroke` autre que `none` ou `transparent`, ou tout `stroke-width`
-explicite, fait refuser le document. L'IR ne possède qu'une largeur de trait
-scalaire et ne peut donc pas conserver un contour déformé différemment sur les
-deux axes. Un `circle` devient une `ellipse` dont les deux rayons sont
-transformés séparément. Pour un `rect`, si un seul de `rx` ou `ry` est indiqué,
+valeur `stroke` autre que `none` ou `transparent` fait refuser le document si
+l'opacité globale effective est non nulle (lorsqu'elle est absente, elle vaut
+1). En revanche, tout `stroke-width` explicite est refusé, quelle que soit
+l'opacité. L'IR ne possède qu'une largeur de trait scalaire et ne peut donc pas
+conserver un contour déformé différemment sur les deux axes. Un `circle`
+devient une `ellipse` dont les deux rayons sont transformés séparément. Pour
+un `rect`, si un seul de `rx` ou `ry` est indiqué,
 sa valeur est d'abord reprise par le rayon manquant selon les règles SVG, puis
 chaque rayon est transformé sur son axe. Si `sx == sy`, le traitement et la
 prise en charge des traits restent ceux de l'échelle uniforme J33.
