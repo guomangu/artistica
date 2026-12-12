@@ -115,7 +115,14 @@ installés. Le mux copie l'unique flux vidéo et tous les flux audio mappés
 explicitement, rejette les sources avec plusieurs vidéos et
 encode les cues dans une piste `mov_text`. L'extraction requiert
 `subtitle_stream_index` global explicite (0–7) et un codec source `mov_text`.
-Les flux non mappés ne sont pas préservés.
+Les flux non mappés ne sont pas préservés. MP4 est vérifié à partir des
+métadonnées FFmpeg : `format_name` doit contenir le token `mp4`, un
+`major_brand` doit être présent et reconnu par l'allowlist de marques MP4/ISO
+BMFF; la marque QuickTime `qt` est refusée; le nom ou l'extension du fichier ne
+suffit pas. Pour les deux
+opérations, ffprobe doit fournir la durée finie, positive et ≤300 s du
+conteneur et de son unique flux vidéo; les cues doivent tenir dans la plus
+courte des deux durées et être triés, non chevauchants.
 
 Le profil refuse les cues invalides, les pistes textuelles hors profil et les
 flux bitmap/non pris en charge. Ces opérations ne font ni OCR, transcription,

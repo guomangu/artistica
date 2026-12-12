@@ -78,8 +78,14 @@ explicitement. Les contrats déclarent `webvtt` et le type d'artefact
 `text.subtitle_track` comme formats connus, non opaques; leur traitement exige
 cependant le plugin activé et des codecs FFmpeg compatibles. Le profil est
 limité aux sous-titres textuels : il ne fait ni OCR ni transcription et ne
-produit aucune interprétation sémantique. Il rejette les styles ou réglages non pris en
-charge; les changements entre WebVTT et `mov_text` peuvent perdre des
+produit aucune interprétation sémantique. Il exige des cues triés et sans
+chevauchement, et rejette leurs identifiants, styles, réglages ou balisages
+hors profil. Seuls les conteneurs MP4 reconnus par leur format et leur marque
+sont acceptés; le
+profil QuickTime MOV est refusé. Les durées du conteneur et de l'unique flux
+vidéo doivent être finies, positives et ≤300 s; chaque cue reste dans la plus
+courte des deux.
+Les changements entre WebVTT et `mov_text` peuvent perdre des
 informations, donc le chemin retour n'est pas exact. Le plugin et chaque
 opération exigent leurs consentements explicites; les codecs disponibles
 dépendent du build FFmpeg local et le cache reste désactivé. Voir le

@@ -142,18 +142,25 @@ disponible.
 ### Profil WebVTT vers MP4
 
 L'entrée WebVTT est limitée à 1 Mio, 4096 cues et 16 Kio de texte par cue.
-Le validateur accepte uniquement le profil de cues simples déclaré par le
-plugin; les styles `STYLE`, régions `REGION`, notes `NOTE`, réglages de
-positionnement et balisages non pris en charge sont refusés. L'encodage doit
-être UTF-8, les timestamps valides et les débuts/fins de cue doivent rester
-dans la durée du MP4. Une entrée ambiguë, mal formée, trop longue ou contenant
-des cues hors durée échoue avant le muxage. Ce traitement valide et transporte
-des cues déjà fournis : il ne transforme pas de prose en texte horodaté et ne
-produit pas de transcription.
+Le validateur accepte uniquement un profil strict : en-tête `WEBVTT` en UTF-8,
+cues sans identifiant, réglage, markup ou caractère de contrôle. Les styles
+`STYLE`, régions `REGION` et notes `NOTE` sont refusés. Les timestamps doivent
+être valides; les cues doivent être triés par leur début, ne pas se chevaucher
+et rester dans les durées permises. Une entrée ambiguë, mal formée, trop
+longue ou contenant des cues hors durée échoue avant le muxage. Ce traitement
+valide et transporte des cues déjà fournis : il ne transforme pas de prose en
+texte horodaté et ne produit pas de transcription.
 
 Le plugin exige exactement un flux vidéo source; plusieurs flux vidéo sont
-refusés. Il mappe explicitement `0:v:0`, tous les flux audio de la source MP4
-et `1:s:0` (la source WebVTT). La vidéo et les flux audio sont copiés sans
+refusés. Il vérifie la durée du conteneur et celle de ce flux vidéo : les deux
+doivent être présentes, finies, positives et d'au plus 300 secondes. Chaque
+cue doit se terminer au plus tard à la plus courte de ces deux durées. Le
+conteneur doit être un MP4 reconnu : `format_name` FFmpeg doit inclure le token
+`mp4`, un `major_brand` doit être présent et reconnu par l'allowlist de marques
+majeures/compatibles ISO MP4 du plugin. La marque QuickTime `qt` et les
+MOV QuickTime sont refusés; l'extension du fichier ne détermine pas son format.
+Il mappe explicitement `0:v:0`, tous les flux audio de la source MP4 et `1:s:0`
+(la source WebVTT). La vidéo et les flux audio sont copiés sans
 réencodage; seuls les cues sont encodés en piste `mov_text`. Le MP4 source est
 limité à 128 Mio, huit flux, 1920 × 1080 et 300 secondes; le résultat peut
 contenir jusqu'à neuf pistes (une vidéo, jusqu'à sept audio et une sous-titre)
@@ -167,14 +174,19 @@ artefacts source ne sont ni modifiés ni écrasés.
 
 L'extraction requiert `subtitle_stream_index`, index global entier compris
 entre 0 et 7. Le plugin ne choisit jamais automatiquement la première piste.
-L'index doit désigner un flux de sous-titres textuel dont le codec déclaré est
-`mov_text`; un flux absent, un index non entier/hors profil, les sous-titres
-bitmap ou tout autre codec sont refusés. Le conteneur doit respecter le profil
-MP4 J9 : jusqu'à 128 Mio, 8 flux, 1920 × 1080 et 300 secondes. Les informations
-de durée doivent être présentes, finies et dans leurs caps. Le plugin extrait
-en WebVTT brut, valide ensuite sa sortie, limitée à 1 Mio, 4096 cues et 16 Kio
-par cue, avant de l'exposer sous forme d'artefact `text.subtitle_track`,
-`text/vtt`, `webvtt`.
+Le conteneur MP4 doit inclure exactement un flux vidéo; les durées du conteneur
+et de ce flux vidéo doivent être présentes, finies, positives et d'au plus
+300 secondes. Il applique la même validation stricte du format MP4 et du brand
+que le mux ci-dessus; le profil MOV QuickTime est refusé. L'index doit désigner
+un flux de sous-titres textuel dont le codec déclaré est `mov_text`; un flux
+absent, un index non entier/hors profil, les sous-titres bitmap ou tout autre
+codec sont refusés. Le conteneur doit respecter le profil MP4 J9 : jusqu'à
+128 Mio, 8 flux et 1920 × 1080. Le plugin extrait
+en WebVTT brut, valide ensuite sa sortie avec le même profil strict : en-tête
+UTF-8, aucun identifiant/réglage/markup/caractère de contrôle, cues ordonnés et
+non chevauchants, bornés par la plus courte des durées finies du conteneur et
+du flux vidéo. La sortie est limitée à 1 Mio, 4096 cues et 16 Kio par cue avant
+de l'exposer sous forme d'artefact `text.subtitle_track`, `text/vtt`, `webvtt`.
 
 Il n'y a pas d'OCR, de transcription, de résumé ou d'interprétation
 sémantique. Les styles, positions, réglages, métadonnées de langue ou autres

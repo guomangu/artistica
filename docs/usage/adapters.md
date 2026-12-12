@@ -213,7 +213,11 @@ ou WAV J12. Ses contrats déclarent `webvtt`, `text/vtt` et le type d'artefact
 `text.subtitle_track` comme formats connus, non opaques. Cela ne signifie
 pas que le noyau sache analyser ou convertir les sous-titres : sans plugin
 explicitement activé et prérequis FFmpeg compatibles, ces opérations restent
-indisponibles. Voir le
+indisponibles. Le profil de cues refuse les identifiants, réglages, balisages et
+chevauchements. Les durées du conteneur et de l'unique flux vidéo doivent être
+finies, positives et ≤300 s; les cues sont bornés par la plus courte. Le plugin
+vérifie les identifiants de format et marques MP4 et refuse le profil QuickTime
+MOV. Voir le
 [guide du pont WebVTT/MP4](audiovisual-bridge.md) pour les limites, pertes et
 validations différées.
 
