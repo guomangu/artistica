@@ -394,6 +394,7 @@ Le plugin de référence est fourni sous
 | `audio.analyze.mp4-stream-to-pcm16-wav` | `video` (MP4), paramètres explicites `audio_stream_index`, `sample_rate`, `channels` → `wav` (WAV PCM16 J12) | Extrait uniquement le flux audio indexé; refuse le flux absent et la piste complète de plus de 30 s. |
 | `video.synthesize.webvtt-to-mp4` | `video` (MP4) + `captions` (WebVTT) → `video` (MP4) | Copie l'unique vidéo source et tous ses flux audio mappés; ajoute les cues en piste `mov_text`; ne crée ni ne comprend du texte. |
 | `video.analyze.mp4-subtitles-to-webvtt` | `video` (MP4), paramètre explicite `subtitle_stream_index` → `captions` (`text.subtitle_track`, `text/vtt`, `webvtt`) | Extrait un flux textuel `mov_text` choisi; refuse les flux bitmap, codecs non déclarés et indices absents. |
+| `video.synthesize.webvtt-to-burned-mp4` | `captions` (WebVTT strict) → `video` (MP4) | Crée une vidéo noire silencieuse de 640 × 360 à 24 fps, grave les cues avec `subtitles`/libass et ajoute une piste réextractible `mov_text`; aucune création sémantique. |
 
 Le plugin requiert les exécutables système `ffmpeg` et `ffprobe`; ils ne sont
 pas des dépendances Python du noyau et OWOW ne les installe ni ne les
@@ -496,6 +497,34 @@ vérifie les identifiants de format et marques MP4 et refuse le profil QuickTime
 MOV. Voir le
 [guide du pont WebVTT/MP4](audiovisual-bridge.md) pour les limites, pertes et
 validations différées.
+
+Le pont texte-seul→vidéo J20 est distinct de ces conversions :
+`video.synthesize.webvtt-to-burned-mp4` prend un WebVTT J14 strict et produit
+une vidéo silencieuse noire 640 × 360 à 24 fps, avec les mêmes cues gravés via
+le filtre FFmpeg `subtitles`/libass et conservés dans une piste `mov_text`.
+Zéro cue est refusé. La durée suit la fin du dernier cue, arrondie au nombre
+entier de frames nécessaire, pour une durée maximale de 30 secondes (720
+frames). Le handler n'insère aucun texte dans l'expression du filtre : le
+fichier temporaire utilise un nom relatif fixe dans le répertoire de travail
+isolé. Au moment de l'invocation, le précontrôle FFmpeg exige `ffmpeg`,
+`ffprobe`, le filtre `subtitles` construit avec libass, l'encodeur natif
+`mpeg4` (MPEG-4 Part 2) et le muxeur MP4. La piste `mov_text` doit également
+être produite et vérifiée; son indisponibilité fait échouer le traitement
+avant publication. Aucun binaire ou codec n'est installé automatiquement.
+L'initialisation du filtre peut échouer si les polices ou leur provider
+manquent localement; aucun résultat n'est publié et le fallback des glyphes
+varie selon le système. L'encodage vidéo est avec perte. L'opération
+nécessite l'approbation humaine, n'est pas éligible au cache et reste sujette
+aux limites de polices locales, CPU/RSS et E/S décrites dans le guide dédié;
+aucun réseau ni GPU n'est requis.
+
+L'entrée reste du texte horodaté déjà fourni. Ce n'est pas de la génération
+vidéo sémantique à partir de prose. La piste `mov_text` conserve les cues dans
+les limites du profil, mais le rendu brûlé, le choix/fallback des glyphes, le
+positionnement et l'arrondi du minutage aux frames ne sont pas exactement
+inversibles. Voir le
+[guide du pont audiovisuel](audiovisual-bridge.md); toutes les validations
+fonctionnelles restent **`DEFERRED_USER`**.
 
 Le parcours J16 MP4→PNG et ses limites sont détaillés dans le
 [guide d'extraction des frames vidéo](video-frame-extraction.md). Pour les
