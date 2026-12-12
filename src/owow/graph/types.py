@@ -1,0 +1,631 @@
+"""Typed, dependency-free objects used by the graph registry and planner.
+
+Serialized objects use the field names from ``schemas/*.schema.json``.  The
+planner's result types are intentionally separate from persisted schema
+objects: planned outputs have no URI or bytes until a later system creates
+them.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Any, Mapping
+
+SCHEMA_VERSION = "1.0.0"
+
+
+def _strings(value: Any) -> tuple[str, ...]:
+    if value is None:
+        return ()
+    if isinstance(value, str):
+        return (value,)
+    return tuple(str(item) for item in value)
+
+
+def _mapping(value: Any) -> dict[str, Any]:
+    return dict(value) if isinstance(value, Mapping) else {}
+
+
+@dataclass(frozen=True, slots=True)
+class Provenance:
+    origin: str = "unknown"
+    source_artifact_ids: tuple[str, ...] = ()
+    transform_run_id: str | None = None
+    source_uri: str | None = None
+    imported_at: str | None = None
+    content_hash_algorithm: str | None = None
+
+    @classmethod
+    def from_dict(cls, value: Mapping[str, Any] | None) -> "Provenance":
+        data = _mapping(value)
+        return cls(
+            origin=str(data.get("origin", "unknown")),
+            source_artifact_ids=_strings(data.get("source_artifact_ids")),
+            transform_run_id=data.get("transform_run_id"),
+            source_uri=data.get("source_uri"),
+            imported_at=data.get("imported_at"),
+            content_hash_algorithm=data.get("content_hash_algorithm"),
+        )
+
+    def to_dict(self) -> dict[str, Any]:
+        result: dict[str, Any] = {
+            "origin": self.origin,
+            "source_artifact_ids": list(self.source_artifact_ids),
+        }
+        for key in ("transform_run_id", "source_uri", "imported_at", "content_hash_algorithm"):
+            value = getattr(self, key)
+            if value is not None:
+                result[key] = value
+        return result
+
+
+@dataclass(frozen=True, slots=True)
+class Artifact:
+    schema_version: str
+    artifact_id: str
+    kind: str
+    media_type: str
+    format: str
+    uri: str
+    owner: str
+    locked: bool
+    overwrite_policy: str
+    created_at: str
+    provenance: Provenance
+    size_bytes: int | None = None
+    sha256: str | None = None
+    metadata: Mapping[str, Any] = field(default_factory=dict)
+    extensions: Mapping[str, Any] = field(default_factory=dict)
+
+    @classmethod
+    def from_dict(cls, value: Mapping[str, Any]) -> "Artifact":
+        return cls(
+            schema_version=str(value["schema_version"]),
+            artifact_id=str(value["artifact_id"]),
+            kind=str(value["kind"]),
+            media_type=str(value["media_type"]),
+            format=str(value["format"]),
+            uri=str(value["uri"]),
+            owner=str(value["owner"]),
+            locked=bool(value["locked"]),
+            overwrite_policy=str(value["overwrite_policy"]),
+            created_at=str(value["created_at"]),
+            provenance=Provenance.from_dict(value["provenance"]),
+            size_bytes=value.get("size_bytes"),
+            sha256=value.get("sha256"),
+            metadata=_mapping(value.get("metadata")),
+            extensions=_mapping(value.get("extensions")),
+        )
+
+    def to_dict(self) -> dict[str, Any]:
+        result: dict[str, Any] = {
+            "schema_version": self.schema_version,
+            "artifact_id": self.artifact_id,
+            "kind": self.kind,
+            "media_type": self.media_type,
+            "format": self.format,
+            "uri": self.uri,
+            "owner": self.owner,
+            "locked": self.locked,
+            "overwrite_policy": self.overwrite_policy,
+            "created_at": self.created_at,
+            "provenance": self.provenance.to_dict(),
+        }
+        for key in ("size_bytes", "sha256"):
+            value = getattr(self, key)
+            if value is not None:
+                result[key] = value
+        if self.metadata:
+            result["metadata"] = dict(self.metadata)
+        if self.extensions:
+            result["extensions"] = dict(self.extensions)
+        return result
+
+
+@dataclass(frozen=True, slots=True)
+class PluginRef:
+    plugin_id: str
+    version: str
+    entrypoint: str | None = None
+
+    @classmethod
+    def from_dict(cls, value: Mapping[str, Any]) -> "PluginRef":
+        return cls(
+            plugin_id=str(value["plugin_id"]),
+            version=str(value["version"]),
+            entrypoint=value.get("entrypoint"),
+        )
+
+    def to_dict(self) -> dict[str, Any]:
+        result = {"plugin_id": self.plugin_id, "version": self.version}
+        if self.entrypoint:
+            result["entrypoint"] = self.entrypoint
+        return result
+
+
+@dataclass(frozen=True, slots=True)
+class ArtifactPort:
+    port_id: str
+    kinds: tuple[str, ...]
+    role: str | None = None
+    media_types: tuple[str, ...] = ()
+    formats: tuple[str, ...] = ()
+    min_artifacts: int = 1
+    max_artifacts: int | None = None
+    optional: bool = False
+
+    @classmethod
+    def from_dict(cls, value: Mapping[str, Any]) -> "ArtifactPort":
+        maximum = value.get("max_artifacts")
+        return cls(
+            port_id=str(value["port_id"]),
+            kinds=_strings(value.get("kinds")),
+            role=value.get("role"),
+            media_types=_strings(value.get("media_types")),
+            formats=_strings(value.get("formats")),
+            min_artifacts=int(value.get("min_artifacts", 1)),
+            max_artifacts=int(maximum) if maximum is not None else None,
+            optional=bool(value.get("optional", False)),
+        )
+
+    def to_dict(self) -> dict[str, Any]:
+        result: dict[str, Any] = {
+            "port_id": self.port_id,
+            "kinds": list(self.kinds),
+            "min_artifacts": self.min_artifacts,
+            "optional": self.optional,
+        }
+        if self.role is not None:
+            result["role"] = self.role
+        if self.media_types:
+            result["media_types"] = list(self.media_types)
+        if self.formats:
+            result["formats"] = list(self.formats)
+        if self.max_artifacts is not None:
+            result["max_artifacts"] = self.max_artifacts
+        return result
+
+
+@dataclass(frozen=True, slots=True)
+class PluginRequirement:
+    name: str
+    version_constraint: str | None = None
+    optional: bool = False
+    purpose: str | None = None
+
+    @classmethod
+    def from_dict(cls, value: Mapping[str, Any]) -> "PluginRequirement":
+        return cls(
+            name=str(value["name"]),
+            version_constraint=value.get("version_constraint"),
+            optional=bool(value.get("optional", False)),
+            purpose=value.get("purpose"),
+        )
+
+    def to_dict(self) -> dict[str, Any]:
+        result: dict[str, Any] = {"name": self.name, "optional": self.optional}
+        if self.version_constraint:
+            result["version_constraint"] = self.version_constraint
+        if self.purpose:
+            result["purpose"] = self.purpose
+        return result
+
+
+@dataclass(frozen=True, slots=True)
+class Requirements:
+    capabilities: tuple[str, ...] = ()
+    packages: tuple[PluginRequirement, ...] = ()
+    network: str = "not_required"
+    gpu: str = "not_required"
+    minimum_memory_mb: int | None = None
+    notes: tuple[str, ...] = ()
+
+    @classmethod
+    def from_dict(cls, value: Mapping[str, Any] | None) -> "Requirements":
+        data = _mapping(value)
+        return cls(
+            capabilities=_strings(data.get("capabilities")),
+            packages=tuple(PluginRequirement.from_dict(item) for item in data.get("packages", ())),
+            network=str(data.get("network", "not_required")),
+            gpu=str(data.get("gpu", "not_required")),
+            minimum_memory_mb=data.get("minimum_memory_mb"),
+            notes=_strings(data.get("notes")),
+        )
+
+    def to_dict(self) -> dict[str, Any]:
+        result: dict[str, Any] = {
+            "capabilities": list(self.capabilities),
+            "packages": [package.to_dict() for package in self.packages],
+            "network": self.network,
+            "gpu": self.gpu,
+        }
+        if self.minimum_memory_mb is not None:
+            result["minimum_memory_mb"] = self.minimum_memory_mb
+        if self.notes:
+            result["notes"] = list(self.notes)
+        return result
+
+
+@dataclass(frozen=True, slots=True)
+class CostProfile:
+    estimated_seconds: float | None = None
+    peak_memory_mb: int | None = None
+    external_cost_minor_units: int | None = None
+    currency: str | None = None
+    estimate_basis: str | None = None
+
+    @classmethod
+    def from_dict(cls, value: Mapping[str, Any] | None) -> "CostProfile":
+        data = _mapping(value)
+        return cls(
+            estimated_seconds=data.get("estimated_seconds"),
+            peak_memory_mb=data.get("peak_memory_mb"),
+            external_cost_minor_units=data.get("external_cost_minor_units"),
+            currency=data.get("currency"),
+            estimate_basis=data.get("estimate_basis"),
+        )
+
+    def to_dict(self) -> dict[str, Any]:
+        result: dict[str, Any] = {}
+        for key in (
+            "estimated_seconds",
+            "peak_memory_mb",
+            "external_cost_minor_units",
+            "currency",
+            "estimate_basis",
+        ):
+            value = getattr(self, key)
+            if value is not None:
+                result[key] = value
+        return result
+
+
+@dataclass(frozen=True, slots=True)
+class Reversibility:
+    reversible: bool
+    loss_profile: str
+    inverse_contract_id: str | None = None
+    losses: tuple[str, ...] = ()
+    notes: str | None = None
+
+    @classmethod
+    def from_dict(cls, value: Mapping[str, Any]) -> "Reversibility":
+        return cls(
+            reversible=bool(value["reversible"]),
+            loss_profile=str(value["loss_profile"]),
+            inverse_contract_id=value.get("inverse_contract_id"),
+            losses=_strings(value.get("losses")),
+            notes=value.get("notes"),
+        )
+
+    def to_dict(self) -> dict[str, Any]:
+        result: dict[str, Any] = {
+            "reversible": self.reversible,
+            "loss_profile": self.loss_profile,
+        }
+        if self.inverse_contract_id:
+            result["inverse_contract_id"] = self.inverse_contract_id
+        if self.losses:
+            result["losses"] = list(self.losses)
+        if self.notes:
+            result["notes"] = self.notes
+        return result
+
+
+@dataclass(frozen=True, slots=True)
+class ExecutionProfile:
+    deterministic: bool
+    output_policy: str
+    side_effects: bool
+    cacheable: bool = False
+    timeout_seconds: int | None = None
+
+    @classmethod
+    def from_dict(cls, value: Mapping[str, Any]) -> "ExecutionProfile":
+        return cls(
+            deterministic=bool(value["deterministic"]),
+            output_policy=str(value["output_policy"]),
+            side_effects=bool(value["side_effects"]),
+            cacheable=bool(value.get("cacheable", False)),
+            timeout_seconds=value.get("timeout_seconds"),
+        )
+
+    def to_dict(self) -> dict[str, Any]:
+        result: dict[str, Any] = {
+            "deterministic": self.deterministic,
+            "output_policy": self.output_policy,
+            "side_effects": self.side_effects,
+            "cacheable": self.cacheable,
+        }
+        if self.timeout_seconds is not None:
+            result["timeout_seconds"] = self.timeout_seconds
+        return result
+
+
+@dataclass(frozen=True, slots=True)
+class TransformContract:
+    schema_version: str
+    contract_id: str
+    version: str
+    plugin: PluginRef
+    direction: str
+    inputs: tuple[ArtifactPort, ...]
+    outputs: tuple[ArtifactPort, ...]
+    capabilities: tuple[str, ...]
+    reversibility: Reversibility
+    execution: ExecutionProfile
+    description: str | None = None
+    requirements: Requirements = field(default_factory=Requirements)
+    cost_profile: CostProfile = field(default_factory=CostProfile)
+    parameter_schema_uri: str | None = None
+    extensions: Mapping[str, Any] = field(default_factory=dict)
+
+    @classmethod
+    def from_dict(cls, value: Mapping[str, Any]) -> "TransformContract":
+        return cls(
+            schema_version=str(value["schema_version"]),
+            contract_id=str(value["contract_id"]),
+            version=str(value["version"]),
+            plugin=PluginRef.from_dict(value["plugin"]),
+            direction=str(value["direction"]),
+            inputs=tuple(ArtifactPort.from_dict(item) for item in value["inputs"]),
+            outputs=tuple(ArtifactPort.from_dict(item) for item in value["outputs"]),
+            capabilities=_strings(value.get("capabilities")),
+            reversibility=Reversibility.from_dict(value["reversibility"]),
+            execution=ExecutionProfile.from_dict(value["execution"]),
+            description=value.get("description"),
+            requirements=Requirements.from_dict(value.get("requirements")),
+            cost_profile=CostProfile.from_dict(value.get("cost_profile")),
+            parameter_schema_uri=value.get("parameter_schema_uri"),
+            extensions=_mapping(value.get("extensions")),
+        )
+
+    @property
+    def plugin_id(self) -> str:
+        return self.plugin.plugin_id
+
+    @property
+    def plugin_version(self) -> str:
+        return self.plugin.version
+
+    def to_dict(self) -> dict[str, Any]:
+        result: dict[str, Any] = {
+            "schema_version": self.schema_version,
+            "contract_id": self.contract_id,
+            "version": self.version,
+            "plugin": self.plugin.to_dict(),
+            "direction": self.direction,
+            "inputs": [port.to_dict() for port in self.inputs],
+            "outputs": [port.to_dict() for port in self.outputs],
+            "capabilities": list(self.capabilities),
+            "requirements": self.requirements.to_dict(),
+            "cost_profile": self.cost_profile.to_dict(),
+            "reversibility": self.reversibility.to_dict(),
+            "execution": self.execution.to_dict(),
+        }
+        if self.description is not None:
+            result["description"] = self.description
+        if self.parameter_schema_uri is not None:
+            result["parameter_schema_uri"] = self.parameter_schema_uri
+        if self.extensions:
+            result["extensions"] = dict(self.extensions)
+        return result
+
+
+@dataclass(frozen=True, slots=True)
+class PluginDescriptor:
+    plugin_id: str
+    version: str
+    capabilities: tuple[str, ...] = ()
+    entrypoint: str | None = None
+    enabled: bool = True
+    metadata: Mapping[str, Any] = field(default_factory=dict)
+
+    @classmethod
+    def from_dict(cls, value: Mapping[str, Any]) -> "PluginDescriptor":
+        return cls(
+            plugin_id=str(value["plugin_id"]),
+            version=str(value["version"]),
+            capabilities=_strings(value.get("capabilities")),
+            entrypoint=value.get("entrypoint"),
+            enabled=bool(value.get("enabled", True)),
+            metadata=_mapping(value.get("metadata")),
+        )
+
+    def to_dict(self) -> dict[str, Any]:
+        result: dict[str, Any] = {
+            "plugin_id": self.plugin_id,
+            "version": self.version,
+            "capabilities": list(self.capabilities),
+            "enabled": self.enabled,
+        }
+        if self.entrypoint:
+            result["entrypoint"] = self.entrypoint
+        if self.metadata:
+            result["metadata"] = dict(self.metadata)
+        return result
+
+
+@dataclass(frozen=True, slots=True)
+class ResourcePolicy:
+    max_memory_mb: int = 8192
+    max_cpu_threads: int | None = None
+    allow_network: bool = False
+    allow_gpu: bool = False
+    max_external_cost_minor_units: int = 0
+    currency: str | None = None
+
+    @classmethod
+    def from_dict(cls, value: Mapping[str, Any] | None) -> "ResourcePolicy":
+        data = _mapping(value)
+        return cls(
+            max_memory_mb=int(data.get("max_memory_mb", 8192)),
+            max_cpu_threads=data.get("max_cpu_threads"),
+            allow_network=bool(data.get("allow_network", False)),
+            allow_gpu=bool(data.get("allow_gpu", False)),
+            max_external_cost_minor_units=int(data.get("max_external_cost_minor_units", 0)),
+            currency=data.get("currency"),
+        )
+
+    @classmethod
+    def from_manifest(cls, manifest: Mapping[str, Any]) -> "ResourcePolicy":
+        return cls.from_dict(manifest.get("resource_policy"))
+
+    def to_dict(self) -> dict[str, Any]:
+        result: dict[str, Any] = {
+            "max_memory_mb": self.max_memory_mb,
+            "allow_network": self.allow_network,
+            "allow_gpu": self.allow_gpu,
+            "max_external_cost_minor_units": self.max_external_cost_minor_units,
+        }
+        if self.max_cpu_threads is not None:
+            result["max_cpu_threads"] = self.max_cpu_threads
+        if self.currency is not None:
+            result["currency"] = self.currency
+        return result
+
+
+@dataclass(frozen=True, slots=True)
+class ArtifactTarget:
+    kind: str
+    media_type: str | None = None
+    format: str | None = None
+    role: str | None = None
+    required_capabilities: tuple[str, ...] = ()
+
+    @classmethod
+    def from_dict(cls, value: Mapping[str, Any]) -> "ArtifactTarget":
+        return cls(
+            kind=str(value["kind"]),
+            media_type=value.get("media_type"),
+            format=value.get("format"),
+            role=value.get("role"),
+            required_capabilities=_strings(value.get("required_capabilities")),
+        )
+
+    def to_dict(self) -> dict[str, Any]:
+        result: dict[str, Any] = {"kind": self.kind}
+        for key in ("media_type", "format", "role"):
+            value = getattr(self, key)
+            if value is not None:
+                result[key] = value
+        if self.required_capabilities:
+            result["required_capabilities"] = list(self.required_capabilities)
+        return result
+
+
+@dataclass(frozen=True, slots=True)
+class PortMatch:
+    port_id: str
+    artifact_ids: tuple[str, ...]
+
+    def to_dict(self) -> dict[str, Any]:
+        return {"port_id": self.port_id, "artifact_ids": list(self.artifact_ids)}
+
+
+@dataclass(frozen=True, slots=True)
+class PlannedArtifact:
+    artifact_id: str
+    kind: str
+    kind_options: tuple[str, ...]
+    media_type: str | None
+    format: str | None
+    media_type_options: tuple[str, ...]
+    format_options: tuple[str, ...]
+    port_id: str
+    source_contract_id: str
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "artifact_id": self.artifact_id,
+            "kind": self.kind,
+            "kind_options": list(self.kind_options),
+            "media_type": self.media_type,
+            "format": self.format,
+            "media_type_options": list(self.media_type_options),
+            "format_options": list(self.format_options),
+            "port_id": self.port_id,
+            "source_contract_id": self.source_contract_id,
+            "status": "planned",
+        }
+
+
+@dataclass(frozen=True, slots=True)
+class PlanBlocker:
+    code: str
+    message: str
+    contract_id: str | None = None
+    plugin_id: str | None = None
+    details: Mapping[str, Any] = field(default_factory=dict)
+
+    def to_dict(self) -> dict[str, Any]:
+        result: dict[str, Any] = {"code": self.code, "message": self.message}
+        if self.contract_id:
+            result["contract_id"] = self.contract_id
+        if self.plugin_id:
+            result["plugin_id"] = self.plugin_id
+        if self.details:
+            result["details"] = dict(self.details)
+        return result
+
+
+@dataclass(frozen=True, slots=True)
+class PlanStep:
+    sequence: int
+    contract_id: str
+    contract_version: str
+    plugin_id: str
+    plugin_version: str
+    direction: str
+    input_matches: tuple[PortMatch, ...]
+    outputs: tuple[PlannedArtifact, ...]
+    capabilities: tuple[str, ...]
+    requirements: Requirements
+    cost_profile: CostProfile
+    reversibility: Reversibility
+    execution: ExecutionProfile
+    blockers: tuple[PlanBlocker, ...] = ()
+    warnings: tuple[str, ...] = ()
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "sequence": self.sequence,
+            "contract_id": self.contract_id,
+            "contract_version": self.contract_version,
+            "plugin_id": self.plugin_id,
+            "plugin_version": self.plugin_version,
+            "direction": self.direction,
+            "input_matches": [match.to_dict() for match in self.input_matches],
+            "outputs": [item.to_dict() for item in self.outputs],
+            "capabilities": list(self.capabilities),
+            "requirements": self.requirements.to_dict(),
+            "cost_profile": self.cost_profile.to_dict(),
+            "reversibility": self.reversibility.to_dict(),
+            "execution": self.execution.to_dict(),
+            "blockers": [blocker.to_dict() for blocker in self.blockers],
+            "warnings": list(self.warnings),
+        }
+
+
+@dataclass(frozen=True, slots=True)
+class PlanResult:
+    status: str
+    target: ArtifactTarget
+    steps: tuple[PlanStep, ...]
+    blockers: tuple[PlanBlocker, ...] = ()
+    warnings: tuple[str, ...] = ()
+    source_artifact_ids: tuple[str, ...] = ()
+
+    @property
+    def ready(self) -> bool:
+        return self.status == "ready"
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "status": self.status,
+            "target": self.target.to_dict(),
+            "steps": [step.to_dict() for step in self.steps],
+            "blockers": [blocker.to_dict() for blocker in self.blockers],
+            "warnings": list(self.warnings),
+            "source_artifact_ids": list(self.source_artifact_ids),
+        }
