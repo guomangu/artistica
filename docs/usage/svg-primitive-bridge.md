@@ -8,7 +8,8 @@ arcs elliptiques J32. J33 mappe un `viewBox` borné avec `meet`; J34 ajoute le
 mapping non uniforme `preserveAspectRatio="none"`; J35 convertit les unités
 absolues des dimensions racine vers les pixels CSS; J36 étend ces unités aux
 longueurs des primitives et à `stroke-width`; J37 sépare les sous-chemins
-admis en primitives distinctes; J41 étend le profil borné de `opacity`. Le
+admis en primitives distinctes; J41 étend le profil borné de `opacity` et J42
+ajoute les canaux RGB en pourcentage. Le
 parcours reste explicite :
 
 ```text
@@ -239,13 +240,15 @@ mais aucun espace ne sépare le nom de fonction de `(`. Par exemple,
 `RGB(255, 0, 16)` devient `#ff0010`, sRGB opaque en hexadécimal minuscule. La
 syntaxe moderne sans virgules et l'alpha après slash ne sont pas admis.
 
-Les pourcentages, signes, décimales, entiers hors de `[0, 255]` (refusés sans
-clipping), `rgba()`, noms de couleur système, caractères inattendus et texte
-après la parenthèse sont refusés. Les formes numériques `#RGB`, `#RRGGBB` et
-`rgb()` sont émises en hexadécimal opaque à six chiffres, comme attendu par
-`svg.synthesize.primitives`. Les mots simples admis gardent leurs règles
-respectives : en particulier, `transparent` reste le mot `transparent` et
-conserve son alpha nul; les autres mots ne sont pas normalisés en hexadécimal.
+Dans cette forme entière, les pourcentages, signes et décimales restent
+refusés; les entiers hors de `[0, 255]` sont refusés sans clipping. J42 ajoute
+séparément les composantes en pourcentage. `rgba()`, noms de couleur système,
+caractères inattendus et texte après la parenthèse restent refusés. Les formes
+numériques `#RGB`, `#RRGGBB` et `rgb()` sont émises en hexadécimal opaque à six
+chiffres, comme attendu par `svg.synthesize.primitives`. Les mots simples
+admis gardent leurs règles respectives : en particulier, `transparent` reste
+le mot `transparent` et conserve son alpha nul; les autres mots ne sont pas
+normalisés en hexadécimal.
 
 ## Noms de couleurs CSS/SVG fixes J40
 
@@ -288,6 +291,36 @@ propriétés CSS ne sont pas introduits. Cette extension limitée s'aligne sur l
 forme number/percentage de
 [CSS Color Module Level 4](https://www.w3.org/TR/2026/CRD-css-color-4-20261204/#transparency);
 le profil du plugin refuse explicitement les valeurs hors plage.
+
+## Canaux RGB en pourcentage J42
+
+`fill` et `stroke` acceptent aussi la forme legacy homogène
+`rgb(r%,g%,b%)`, en complément de la forme entière de J39. Chaque canal est
+un nombre décimal ASCII à mantisse non signée, éventuellement suivi d'un
+exposant `e` ou `E` dont le signe peut être `+` ou `-`; `%` suit immédiatement
+le nombre. Les trois canaux doivent tous être des pourcentages séparés par des
+virgules. Les espaces CSS SP, TAB, CR ou LF peuvent entourer nombres et
+virgules. Le token numérique est limité à 64 caractères et la valeur absolue
+de son exposant à 323; le résultat doit rester fini, dans le budget ±1 000 000
+et ne pas sous-déborder vers zéro. Le parseur refuse aussi toute mantisse
+munie d'un signe unaire. Le nom de fonction reste insensible à la casse ASCII,
+sans espace avant `(`.
+
+Chaque pourcentage entre `0%` et `100%` est converti en octet sRGB par calcul
+décimal exact de `255 × valeur / 100`, arrondi vers `+∞`, puis normalisé en
+`#rrggbb` opaque minuscule. `RGB(0%, 50%, 100%)` donne donc `#0080ff`; les
+extrêmes produisent les octets 0 et 255. Le calcul évite les erreurs de
+précision binaire aux seuils d'arrondi.
+
+Les valeurs hors de `[0%, 100%]` sont refusées sans clamp; les signes unaires,
+canaux number/percentage mélangés, `rgb()` moderne sans virgules, slash/alpha,
+`rgba()`, unités, tokens mal formés, sous-débordés ou hors du profil numérique
+sont refusés. La forme `rgb(r,g,b)` entière, les couleurs existantes et le
+contrat de sortie restent inchangés. Références comparées:
+[CSS Color Module Level 3](https://www.w3.org/TR/css-color-3/),
+[CSS Color Module Level 4](https://www.w3.org/TR/css-color-4/) et
+[svgelements](https://github.com/meerk40t/svgelements) (MIT); aucune dépendance
+ni aucun code n'est repris.
 
 Les composantes numériques sont des décimaux finis (notation signée ou exposant
 admise), avec valeur absolue ≤1 000 000 avant et après conversion. `NaN`, les
@@ -446,5 +479,5 @@ constructions qui ne figurent pas dans l'IR.
 
 La revue de code et de documentation est statique. Aucune conversion SVG,
 opération native, validation fonctionnelle ou rendu n'a été exécuté pour les
-jalons J26, J27 et J32–J41. Les critères comportementaux et visuels restent
+jalons J26, J27 et J32–J42. Les critères comportementaux et visuels restent
 **`DEFERRED_USER`** jusqu'à une demande ultérieure de l'utilisateur.
