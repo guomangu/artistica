@@ -166,8 +166,11 @@ L'assemblage accepte au plus 120 images, 32 Mio par PNG et 128 Mio d'images
 cumulées; chaque dimension est limitée à 1920 × 1080, la vidéo à 256 Mio et
 5 secondes. L'analyse accepte un MP4 jusqu'à 128 Mio, 300 secondes,
 1920 × 1080 et 8 flux; elle limite les métadonnées JSON à 1 Mio et la frame
-PNG à 16 Mio. L'invocation FFmpeg est bornée à 60 secondes et un thread. Le
-profil déclare un minimum de 512 Mio de mémoire et une pointe estimée à
+PNG à 16 Mio. Une deadline de 60 secondes est contrôlée entre les opérations
+et les chunks, ainsi qu'autour des sous-processus; un `ArtifactReader.read()`
+ou une écriture disque qui bloque n'est pas interrompu par ce contrôle. Ce
+n'est pas une borne dure sur la durée totale du handler. Le plugin utilise un
+thread. Le profil déclare un minimum de 512 Mio de mémoire et une pointe estimée à
 1024 Mio; ces estimations ne sont pas des plafonds RSS imposés. Aucun GPU,
 réseau ou coût externe n'est requis. Le cache est désactivé car les exécutables
 système ne sont pas fingerprintés. Le timeout et le nombre de threads ne

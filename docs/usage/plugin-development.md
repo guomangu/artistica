@@ -68,12 +68,16 @@ vidéo sur le port `video`, à 24 fps en MPEG-4 Part 2. Il borne chaque PNG à
 à 256 Mio et la durée à 5 secondes. Le contrat d'analyse lit le port `video`
 (MP4) et produit le JSON `metadata` puis la frame PNG `sampled_frame`; il borne
 l'entrée à 128 Mio, 300 secondes, 1920 × 1080 et 8 flux, le JSON à 1 Mio et la
-frame à 16 Mio. L'invocation FFmpeg est bornée à 60 secondes et un thread.
+frame à 16 Mio. Une deadline de 60 secondes est contrôlée entre les opérations
+de lecture/écriture et les chunks, ainsi qu'autour des sous-processus; un
+`ArtifactReader.read()` ou une écriture disque locale qui bloque ne peut pas
+être interrompu par ce contrôle. Ce n'est pas une borne dure sur la durée
+totale du handler. Le plugin utilise un thread.
 Les estimations déclarées de mémoire sont 512 Mio minimum et 1024 Mio en
 pointe; ce ne sont pas des plafonds RSS imposés. Le code doit passer les
 arguments de sous-processus comme liste sans shell, lire/écrire par flux ou
-fichiers bornés plutôt que tamponner un média complet en mémoire, et arrêter
-le processus au timeout. Les limites de temps et de threads ne constituent
+fichiers bornés plutôt que tamponner un média complet en mémoire, et contrôler
+la deadline entre ces opérations. Les limites de temps et de threads ne constituent
 pas une isolation CPU/RSS ou une sandbox du décodeur. Aucun GPU, réseau ou
 coût externe n'est requis. Le cache est désactivé, car l'environnement ne
 fingerprint pas les exécutables système.
