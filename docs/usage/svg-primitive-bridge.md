@@ -211,8 +211,9 @@ au moins un attribut géométrique. Les seules présentations admises
 sont les attributs directs `fill`, `stroke`, `stroke-width` et `opacity`;
 `style`, `class`, l'héritage CSS et les feuilles de style ne sont pas pris en
 charge. `fill`/`stroke` acceptent seulement `none`, `black`, `white`, `red`,
-`green`, `blue`, `transparent` ou une couleur `#RRGGBB`. `stroke-width` est
-strictement positif; `opacity` appartient à `[0, 1]`.
+`green`, `blue`, `transparent` ou une couleur `#RRGGBB`; J38 et J39 étendent
+les syntaxes source comme décrit ci-dessous. `stroke-width` est strictement
+positif; `opacity` appartient à `[0, 1]`.
 
 ## Couleurs compactes J38 : `#RGB`
 
@@ -221,9 +222,26 @@ strictement positif; `opacity` appartient à `[0, 1]`.
 sur deux chiffres avant l'émission du JSON; par exemple `#fb0` devient
 `#ffbb00`. Les couleurs source `#RRGGBB` gardent leur graphie et leur casse.
 Les deux formes désignent des couleurs sRGB opaques sans canal alpha; les
-formes `#RGBA`, `#RRGGBBAA`, les fonctions `rgb()` et les couleurs système
-restent refusées. La sortie ne change pas de contrat: elle contient toujours
-`#RRGGBB`, directement accepté par `svg.synthesize.primitives`.
+formes `#RGBA`, `#RRGGBBAA` et les couleurs système restent refusées. La sortie
+ne change pas de contrat: elle contient toujours `#RRGGBB`, directement accepté
+par `svg.synthesize.primitives`.
+
+## Couleurs `rgb()` opaques bornées J39
+
+`fill` et `stroke` acceptent également `rgb(r,g,b)`, avec le nom de fonction
+insensible à la casse ASCII. La fonction doit contenir exactement trois
+entiers décimaux non signés ASCII entre 0 et 255, séparés par des virgules;
+les espaces CSS SP, TAB, CR ou LF peuvent entourer les valeurs et virgules,
+mais aucun espace ne sépare le nom de fonction de `(`. Par exemple,
+`RGB(255, 0, 16)` devient `#ff0010`, sRGB opaque en hexadécimal minuscule. La
+syntaxe moderne sans virgules et l'alpha après slash ne sont pas admis.
+
+Les pourcentages, signes, décimales, entiers hors de `[0, 255]` (refusés sans
+clipping), `rgba()`, noms de couleur système, caractères inattendus et texte
+après la parenthèse sont refusés. Les couleurs source `#RGB` et `#RRGGBB`, ainsi
+que les mots simples admis, gardent leurs règles respectives. Le JSON émis ne
+contient toujours que des couleurs hexadécimales opaques à six chiffres, comme
+attendu par `svg.synthesize.primitives`.
 
 Les composantes numériques sont des décimaux finis (notation signée ou exposant
 admise), avec valeur absolue ≤1 000 000 avant et après conversion. `NaN`, les
