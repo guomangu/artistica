@@ -19,7 +19,7 @@ limite à la revue statique, à la lecture JSON et à `git diff --check`.
 | Cas | Attendu statique | Validation comportementale |
 | --- | --- | --- |
 | Nom de fonction | Accepter `hsl` insensible à la casse ASCII (`hsl`, `HSL`, ou mélange de casse). | `DEFERRED_USER` |
-| Séparateurs | Exiger exactement trois composantes séparées par deux virgules; permettre les espaces CSS facultatifs autour des virgules et des composantes. | `DEFERRED_USER` |
+| Séparateurs | Exiger exactement trois composantes séparées par deux virgules; permettre facultativement, autour des virgules et des composantes, les espaces CSS ASCII SP (U+0020), TAB (U+0009), CR (U+000D), LF (U+000A) et FF (U+000C). | `DEFERRED_USER` |
 | Hue | Accepter un nombre décimal ASCII sans unité, avec signe `+` ou `-` facultatif; interpréter la valeur en degrés puis la normaliser modulo 360. | `DEFERRED_USER` |
 | Saturation et lumière | Exiger chacune un nombre décimal ASCII à mantisse non signée, suivi immédiatement de `%`; accepter une notation décimale ou exponentielle `e`/`E`, avec signe d’exposant facultatif. | `DEFERRED_USER` |
 | Bornes HSL | Exiger saturation et lumière dans `[0,100]` inclusivement. Refuser toute valeur hors plage sans clamp ni normalisation. | `DEFERRED_USER` |
