@@ -103,7 +103,7 @@
           "inverse_contract_id": "scene3d.convert.wavefront-obj-to-ascii-ply",
           "loss_profile": "known_loss",
           "losses": [
-            "Les commentaires PLY, lignes vides éventuelles, espaces, fins de ligne et ordre/lexèmes du header ne sont pas représentés par OBJ et sont perdus.",
+            "Les commentaires PLY, espaces, fins de ligne et ordre/lexèmes du header ne sont pas représentés par OBJ et sont perdus.",
             "La sortie OBJ ne porte pas de déclaration de type scalaire. Les valeurs PLY float/float32 sont converties en binary32; les valeurs PLY double/float64 restent binary64 dans la sortie décimale, sous réserve de la plage de coordonnées.",
             "Les champs, propriétés et éléments hors du sous-ensemble ne sont pas convertis; ils sont refusés plutôt que supprimés silencieusement."
           ],
@@ -260,7 +260,7 @@
           "minimum_memory_mb": 128,
           "notes": [
             "Python standard library uniquement; aucun package externe, fichier secondaire, outil système, rendu, modèle, téléchargement ou réseau n'est requis.",
-            "L'entrée suit strictement le profil de parsing J15 : UTF-8 sans BOM, fins LF/CRLF; seules les directives ASCII `v X Y Z` et `f i j k` sont acceptées. Lignes blanches et commentaires `#` autonomes sont ignorés; commentaires Unicode sont admis seulement sur ces lignes complètes, y compris si elles contiennent une barre oblique inverse. Les commentaires inline, continuations sur les lignes géométriques, autres directives, quads/n-gons, slash, indices négatifs ou références à des sommets futurs sont refusés. Les indices OBJ sont positifs, globaux et one-based; les zéros en tête des tokens d'index sont admis.",
+            "L'entrée suit le sous-ensemble géométrique OBJ de J15, avec un garde-fou strict sur les contrôles : UTF-8 sans BOM, fins LF/CRLF; seules les directives géométriques ASCII `v X Y Z` et `f i j k` sont acceptées. Lignes blanches composées de SP/HT et commentaires `#` complets sont ignorés avant le contrôle des caractères; les commentaires UTF-8 peuvent contenir des caractères de contrôle et une barre oblique inverse, mais le BOM reste interdit. Sur les lignes géométriques, les contrôles U+0000..U+001F sont refusés sauf TAB, ainsi que DEL U+007F; une ligne géométrique sans tokens est aussi refusée. Les commentaires inline, continuations sur les lignes géométriques, autres directives, quads/n-gons, slash, indices négatifs ou références à des sommets futurs sont refusés. Les indices OBJ sont positifs, globaux et one-based; les zéros en tête des tokens d'index sont admis.",
             "Le fichier OBJ est limité à 8 MiB, 100000 lignes physiques (lignes vides/commentaires et fragment final inclus) et 65536 octets UTF-8 par ligne. Les sommets et triangles sont chacun limités à 10000 avec au moins 3 sommets et 1 triangle; les coordonnées décimales doivent être finies et de valeur absolue ≤1000000. Comme dans J15, un token décimal non nul qui sous-déborde vers zéro en binary64 est accepté comme la valeur parsée zéro et cette perte est documentée.",
             "Les tokens de coordonnées OBJ sont parsés en binary64 et conservés comme valeurs binary64; ce handler n'effectue pas la quantification binary32 du convertisseur OBJ→glTF de J15. Le fichier PLY produit est entièrement nouveau, canonique, ASCII et borné à 8 MiB, 100000 lignes physiques et 65536 octets par ligne; il déclare les propriétés `double x`, `double y`, `double z`, puis `list uchar int vertex_indices`.",
             "Le writer émet d'abord les sommets, puis les triangles; il convertit les indices one-based OBJ en indices zero-based PLY sans changer l'ordre ni le winding. Les commentaires, lignes blanches, lexèmes et styles d'écriture OBJ sont perdus. Les nombres sont rendus en décimales binary64 shortest-roundtrip; aucune représentation octet par octet n'est promise.",
@@ -315,7 +315,7 @@
             "minimum_triangles": 1,
             "maximum_triangles": 10000,
             "maximum_absolute_coordinate": 1000000,
-            "obj_profile": "strict-wavefront-triangle-mesh-v1 from J15",
+            "obj_profile": "J15 strict-wavefront-triangle-mesh-v1 with stricter control rejection on geometry lines",
             "obj_encoding": "utf-8",
             "obj_bom": "reject-anywhere",
             "obj_line_endings": [
@@ -326,8 +326,9 @@
               "v exactly three finite coordinates",
               "f exactly three positive global one-based indices to prior vertices"
             ],
-            "obj_blank_lines_and_full_line_comments": "ignore",
-            "obj_full_line_comment_encoding": "valid UTF-8; Unicode permitted",
+            "obj_blank_lines_and_full_line_comments": "ignore blank SP/HT lines and full-line comments before geometry control filtering",
+            "obj_full_line_comment_encoding": "valid UTF-8; Unicode and controls permitted except BOM; comments are skipped",
+            "obj_geometry_line_controls": "reject C0 U+0000..U+001F except TAB, and DEL U+007F; reject token-empty geometry lines",
             "obj_inline_comments_and_unknown_records": "reject",
             "obj_line_continuations": "reject on geometry records; full-line comments are skipped first and may contain a backslash",
             "obj_index_lexical_form": "ASCII positive decimal digits; leading zeroes permitted; no sign or slash",
