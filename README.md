@@ -294,8 +294,13 @@ de correction des rayons; le centre, les rayons corrigés et les points
 calculés restent finis et bornés à ±1 000 000. Un rayon nul donne une ligne;
 des extrémités identiques omettent l'arc.
 Les chemins sans arc gardent le comportement et les sérialisations J27.
-Ce n'est pas un lecteur général ni un moteur de rendu: les sous-chemins
-multiples, transforms, `fill-rule`, trous, CSS, texte, groupes, références
+J37 accepte aussi plusieurs sous-chemins dans un même `<path>`, dans leur ordre
+source, et émet un `polygon` ou une `polyline` par sous-chemin. Le cas à
+sous-chemin unique conserve sa sérialisation antérieure. La décomposition
+multiple exige `fill="none"` explicite et une opacité absente ou égale à 1;
+les remplissages composés, contours avec trous et opacités de groupe
+semi-transparentes restent refusés. Ce n'est pas un lecteur général ni un
+moteur de rendu: transforms, `fill-rule`, CSS, texte, groupes, références
 externes, unités relatives/contextuelles et constructions inconnues restent
 refusés. J35 accepte pour `width` et `height` de la racine les dimensions
 unitless existantes et les unités absolues CSS `px`, `in`, `cm`, `mm`, `Q`,
@@ -311,9 +316,12 @@ entre nombre et unité et unités inconnues sont refusés. La limite ±1 000 000
 est appliquée aux valeurs source et converties. J36 ne lève pas la restriction
 J34: lorsque les échelles `sx` et `sy` diffèrent, tout trait visible et tout
 `stroke-width` explicite restent refusés, même avec une unité absolue.
-Le document source UTF-8 strict sans BOM reste borné à 8 Mio, 1 000 formes et
-10 000 points de sortie; les plafonds incluent 10 000 lettres de commande,
-10 000 segments d'entrée, 10 000 segments de sortie et 10 000 paires de points.
+Le document source UTF-8 strict sans BOM et le JSON de sortie restent bornés
+à 8 Mio chacun et 1 000 formes XML source. Après expansion des chemins, le
+JSON contient au plus 1 000 primitives; le plafond agrégé reste aussi de
+10 000 paires de points. Les budgets limitent
+à 10 000 lettres de commande, 10 000 segments d'entrée et 10 000 segments de
+sortie. Une limite dépassée fait échouer toute l'analyse, sans artefact partiel.
 J33 mappe un `viewBox` borné vers le viewport `width`/`height` avec une échelle
 uniforme `meet` et un alignement `preserveAspectRatio` explicite ou par défaut
 `xMidYMid meet`. J34 ajoute `preserveAspectRatio="none"`, qui applique les
@@ -338,7 +346,8 @@ Voir le
 [J33](docs/acceptance/milestone33.md) et
 [J34](docs/acceptance/milestone34.md) et
 [J35](docs/acceptance/milestone35.md) et
-[J36](docs/acceptance/milestone36.md); les validations restent
+[J36](docs/acceptance/milestone36.md) et
+[J37](docs/acceptance/milestone37.md); les validations restent
 **`DEFERRED_USER`**.
 
 Le plugin facultatif `examples/plugins/pdf_vector_reference/` relie le même
