@@ -28,6 +28,13 @@ système ne sera installé automatiquement. Ses plafonds, pertes et limites
 d'isolation sont décrits dans le
 [guide des adaptateurs](docs/usage/adapters.md).
 
+Le jalon J10 prévoit le plugin `examples/plugins/gltf_reference/` : création
+d'un mesh glTF autonome à partir d'une spécification JSON structurée bornée et
+analyse d'un sous-ensemble strict de glTF 2.0. Il ne transforme pas du texte
+libre en géométrie et ne rend aucune scène. Les limites, refus et pertes sont
+décrits dans le [guide glTF](docs/usage/gltf-adapter.md); son exécution reste
+**`DEFERRED_USER`**.
+
 ## Démarrer
 
 Les commandes de checkout, d'installation prévue, d'initialisation d'un
