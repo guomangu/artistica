@@ -95,11 +95,20 @@ cost_plan.launch_gate.launch_allowed = cost_plan.prior_confirmed_spend_usd
                                       <= cost_plan.hard_cap_usd
 ```
 
-Dans le JSON, `cost_plan.durations_hours.instance_active` fournit la durée
-compute totale prévue. Les durées détaillées sont `local_preparation`,
-`remote_setup`, `model_download`, `ingress_transfer`, `gpu_active`,
-`remote_non_gpu_processing`, `review`, `corrections`, `egress_transfer`,
-`finalization`, `instance_active` et `storage_create_to_destroy`.
+Dans le JSON, `cost_plan.durations_hours.instance_active` est l'unique durée
+utilisée pour calculer les frais compute. Elle couvre toute la location pendant
+laquelle l'instance est active/`Running`, pas seulement les kernels GPU : elle
+inclut l'attente ainsi que setup, téléchargements, transferts,
+revue/corrections, traitements et finalisation quand ils ont lieu pendant
+`Running`. Une finalisation CPU locale faite pendant que l'instance reste
+`Running` compte aussi. `cost_plan.durations_hours.local_preparation` décrit
+au contraire le travail local effectué avant la création/allocation distante;
+il est exclu de `instance_active` et des frais compute. Les durées détaillées
+sont `local_preparation`, `remote_setup`, `model_download`,
+`ingress_transfer`, `gpu_active`, `remote_non_gpu_processing`, `review`,
+`corrections`, `egress_transfer`, `finalization`, `instance_active` et
+`storage_create_to_destroy`. Elles décrivent les phases, mais ne s'ajoutent pas
+une seconde fois à la durée unique `instance_active` pour le calcul compute.
 Le prévol valide sémantiquement que
 `cost_plan.durations_hours.review <= human_review.max_wait_hours`,
 `cost_plan.durations_hours.corrections <= human_review.correction_hours` et
