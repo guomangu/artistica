@@ -99,8 +99,9 @@ gauche, après toutes les formes de la scène, dans l'ordre de `labels`.
 
 Le texte est encodé en CP1252/WinAnsi et rendu par la police Type 1 standard
 Helvetica, sans police embarquée. Un caractère non représentable, un texte
-vide, un caractère de contrôle ou un retour à la ligne provoque le refus du
-document. Les plafonds sont de 256 labels, 65 536 octets CP1252 agrégés,
+vide, un caractère Unicode de contrôle (`Cc`), de formatage invisible (`Cf`),
+un substitut (`Cs`) ou un retour à la ligne provoque le refus du document.
+Les plafonds sont de 256 labels, 65 536 octets CP1252 agrégés,
 8 Mio par artefact JSON et 8 Mio pour le PDF. `x`/`y` doivent être finis et
 compris entre −1 000 000 et 1 000 000; la taille de police va de 1 à 72 points.
 La page unique et ses dimensions suivent le même profil J28.
