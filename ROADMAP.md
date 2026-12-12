@@ -1,6 +1,6 @@
 # Roadmap Autonome — uniw
 
-_Dernière mise à jour : 2026-12-12T20:17:35+01:00_
+_Dernière mise à jour : 2026-12-12T20:27:31+01:00_
 
 - [x] **Jalon 1 — Architecture bidirectionnelle & contrats** (`DONE` — 2026-12-12T02:53:42+01:00)
   - Contrats du graphe bidirectionnel, exemples UX, grille d’acceptation statique et quatre schémas JSON intégrés. Revue statique propre; aucune exécution ni aucun test du projet.
@@ -104,7 +104,7 @@ _Dernière mise à jour : 2026-12-12T20:17:35+01:00_
   - J39 étend les couleurs SVG à un rgb() entier borné et opaque. CSS Color 3/4 et svgelements (MIT) ont été revus; aucun code ni dépendance repris. Revue statique achevée; validations comportementales différées selon le cahier des charges.
 - [x] **Jalon 39 — couleurs SVG rgb() opaques bornées** (`DONE` — 2026-12-12T20:15:48+01:00)
   - J39 intégré au SHA 873ade6: fill/stroke acceptent rgb(r,g,b) ASCII insensible à la casse, trois entiers de 0 à 255 et espaces CSS optionnels; normalisation sRGB opaque en #rrggbb. Formes hex existantes inchangées; transparent conserve sa sémantique alpha 0. Pourcentages, signes, décimales, valeurs hors plage, rgba et syntaxe moderne refusés. Cinq fichiers dans cinq répertoires; dépôt et quatre worktrees propres/synchronisés; manifeste JSON valide et git diff --check propre. Aucun test/build/import/runtime/conversion SVG/rendu exécuté; validations comportementales DEFERRED_USER.
-- [ ] **Cycle d’amélioration continue — noms de couleurs SVG** (`IN_PROGRESS` — 2026-12-12T20:17:35+01:00)
-  - Audit interne après J39: fill/stroke acceptent les mots de base existants, #RGB/#RRGGBB et rgb() entier borné, mais les noms étendus SVG/CSS fixes sont refusés. Aucun BENCHMARKS.md/.env configuré; CSS Color 3 Recommendation présente les valeurs sRGB étendues et établit qu’elles correspondent aux noms SVG 1.0; svgelements (MIT) prend en charge les mots couleur, sans code ni dépendance repris. Scores: noms sRGB CSS3 normalisés vers #rrggbb I=9,A=10,E=5,S=18; rgb(percent) avec quantification I=7,A=10,E=5,S=14; groupes directs avec héritage I=9,A=10,E=8,S≈11,3. J40 choisit la palette standard statique, en gardant transparent alpha 0 et les mots existants.
-- [ ] **Jalon 40 — noms CSS/SVG de couleurs fixes** (`IN_PROGRESS` — 2026-12-12T20:17:35+01:00)
-  - Étendre fill/stroke à l’ensemble des noms de couleurs CSS Color 3 fixes (couleurs sRGB opaques), insensibles à la casse ASCII, normalisés en #RRGGBB minuscule avant le contrat natif; maintenir les mots déjà pris en charge inchangés quand ils sont écrits en forme historique, et garder transparent distinct avec alpha 0. Exclure currentColor, les couleurs système et constructions contextuelles. Les formats hex #RGB/#RRGGBB et rgb() J38–J39 restent inchangés. Aligner handler, manifeste, README, guide et grille statique; aucune dépendance. Revue statique seulement, exécution différée.
+- [x] **Cycle d’amélioration continue — noms de couleurs SVG** (`DONE` — 2026-12-12T20:27:31+01:00)
+  - J40 étend la palette aux noms sRGB fixes CSS Color 3/SVG 1.0. CSS Color 3 et svgelements (MIT) ont été comparés; aucune dépendance ni code repris. Revue statique achevée; validations comportementales différées selon le cahier des charges.
+- [x] **Jalon 40 — noms CSS/SVG de couleurs fixes** (`DONE` — 2026-12-12T20:27:31+01:00)
+  - J40 intégré au SHA c7f2d64: 147 noms CSS Color 3/SVG 1.0 insensibles à la casse ASCII, normalisés en #rrggbb minuscule; mots historiques inchangés et transparent reste alpha 0. currentColor, système, alpha et hors profil refusés. Cinq fichiers dans cinq répertoires; dépôt et quatre worktrees propres/synchronisés; git diff --check et JSON valides. Aucun test/build/import/runtime/conversion SVG/rendu exécuté; validations comportementales DEFERRED_USER.
