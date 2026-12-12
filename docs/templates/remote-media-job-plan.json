@@ -323,6 +323,7 @@
         "Record prior confirmed spend for this job.",
         "Select a host whose GPU VRAM, RAM, disk, network, and reliability meet the job requirements.",
         "Record a current quote with all compute, storage, ingress, and egress rates, then revalidate it immediately before launch.",
+        "Set cost_plan.provider_quote_id equal to provider_offer.quote_id and semantically validate that the referenced quote belongs to this provider offer.",
         "Estimate setup, model download, transfer, processing, bounded review and corrections, finalization, allocated storage, and storage duration.",
         "Check review <= human_review.max_wait_hours, corrections <= human_review.correction_hours, and review + corrections <= human_review.total_hours; count each duration once within instance_active.",
         "Record input, model, output, ingress, and egress volumes and calculate every cost line item, subtotal, reserve, and cumulative estimate.",
