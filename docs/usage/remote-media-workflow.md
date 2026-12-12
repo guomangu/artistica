@@ -142,9 +142,9 @@ Pour ce travail, renseigner dans `session_policy` `rental_mode=on_demand`,
 `session_mode=continuous_single_session`,
 `setup_and_download_once=true`, `keep_models_warm=true`,
 `pause_allowed=false`, `stop_between_stages=false`,
-`checkpoint_before_budget_stop=true` et
-`stop_only_after_final_verification=true`. Ces règles s'appliquent jusqu'à la
-fin du rush. Le mode on-demand est choisi pour éviter la
+`checkpoint_before_budget_destroy=true` et
+`destroy_instance_after_final_verification=true`. Ces règles s'appliquent
+jusqu'à la fin du rush. Le mode on-demand est choisi pour éviter la
 préemption des instances interruptibles; il ne garantit pas l'absence de panne
 ou d'indisponibilité de l'hôte. L'instance reste active pendant tout le rush :
 setup et téléchargement des modèles une fois, traitement du DAG,
@@ -160,7 +160,7 @@ finalisation : ne lancer aucun traitement supplémentaire, créer le checkpoint,
 copier les artefacts requis sur le PC, vérifier leurs tailles et SHA-256, puis
 utiliser `Destroy` avant de dépasser le plafond. Ne pas utiliser `Stop` pour
 ce checkpoint; réserver du budget au transfert et à la vérification avant la
-session, comme l'exige `checkpoint_before_budget_stop`.
+session, comme l'exige `checkpoint_before_budget_destroy`.
 
 Prévoir dans `human_review` une durée maximale, un nombre maximal de rondes de
 correction et le coût réservé. Fixer la fenêtre de réponse de l'utilisateur et
