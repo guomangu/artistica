@@ -5,10 +5,12 @@
     aller/retour, provenance, immutabilité humaine et limites de réversibilité.
     Livré : contrat de graphe, workflows et 4 schémas JSON; contrôle statique
     propre. Les validations d'exécution restent différées jusqu'à la fin.
-- [ ] **Jalon 2 — Noyau du graphe & registre de projets** (`IN_PROGRESS`)
+- [x] **Jalon 2 — Noyau du graphe & registre de projets** (`DONE`)
   - Planification de chemins, manifestes, checkpoints, cache et reprise à toute
-    étape; aucun lancement du projet pendant le développement.
-- [ ] **Jalon 3 — Adaptateurs déterministes multimodaux** (`PENDING`)
+    étape; aucun lancement du projet pendant le développement. Livré : moteur
+    de planification, registre de plugins, stockage JSON/SQLite et formateur;
+    revue statique propre, exécutions différées.
+- [ ] **Jalon 3 — Adaptateurs déterministes multimodaux** (`IN_PROGRESS`)
   - Construire un socle utile pour texte, images, audio, vidéo, 3D/CAO et
     documents, avec dépendances optionnelles et extraction/création déclarées.
 - [ ] **Jalon 4 — Interface opérateur & expérience de plugin** (`PENDING`)
