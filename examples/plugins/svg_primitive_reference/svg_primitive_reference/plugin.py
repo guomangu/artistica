@@ -804,9 +804,9 @@ def _view_box_transform(
     if not math.isfinite(scale_x) or not math.isfinite(scale_y):
         raise SvgPrimitiveAdapterError("Les échelles viewBox calculées doivent être finies.")
     scale = min(scale_x, scale_y)
-    if not math.isfinite(scale) or scale <= 0.0:
+    if not math.isfinite(scale) or scale <= 0.0 or scale > _MAX_ABSOLUTE_NUMBER:
         raise SvgPrimitiveAdapterError(
-            "L'échelle viewBox calculée doit être finie et strictement positive."
+            "L'échelle viewBox calculée doit être finie, positive et dans ±1000000."
         )
     remaining_width = width - viewbox_width * scale
     remaining_height = height - viewbox_height * scale
@@ -818,6 +818,8 @@ def _view_box_transform(
     translate_y = -min_y * scale + offset_y
     if not all(math.isfinite(value) for value in (translate_x, translate_y)):
         raise SvgPrimitiveAdapterError("La translation viewBox calculée n'est pas finie.")
+    if abs(translate_x) > _MAX_ABSOLUTE_NUMBER or abs(translate_y) > _MAX_ABSOLUTE_NUMBER:
+        raise SvgPrimitiveAdapterError("La translation viewBox calculée dépasse ±1000000.")
 
     if scale == 1.0 and translate_x == 0.0 and translate_y == 0.0:
         return None, _CURVE_TOLERANCE
