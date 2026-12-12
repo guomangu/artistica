@@ -26,7 +26,7 @@ comportements listés ci-dessous restent reportés.
 | Plan prêt à examiner, exécution explicite | API distincte entre `PlanResult` et `ExecutionRequest`/runtime; un état planifié ne lance aucun handler. La présentation est pure et ne déclenche pas l'exécution. | Présentation inspectée; code runtime en attente de fusion. | Un plan seul ne lit/écrit aucun artefact et n'appelle aucun handler. |
 | Correspondance planifié → réel | Les sorties `planned:*` restent symboliques; le rapport conserve leur correspondance avec de nouveaux IDs d'artefacts uniquement après réussite. | Présentation inspectée; production et publication de la correspondance en attente. | Sorties publiées uniquement après succès, aucune correspondance vers une entrée humaine. |
 | Handlers enregistrés, aucun import implicite | Le runtime ne charge pas/import pas de plugins; les appels ciblent seulement les handlers déjà enregistrés. Le chargement tiers explicite est séparé du run. | Contrat d'usage consulté; implémentation backend en attente de fusion. | Aucune importation indirecte, découverte ne déclenchant aucun plugin, et absence de handler bloquant avant son appel. |
-| Quotas et absence de sortie partielle | Plafonds distincts par artefact/étape/plan et par chunk; le chemin d'écriture n'expose aucune sortie provisoire avant réussite complète de l'étape. | Présentation affiche les plafonds déclarés; application runtime et stockage en attente. | Dépassement en entrée/sortie arrête proprement l'étape et ne publie aucun artefact partiel. |
+| Quotas et publication progressive | Plafonds distincts par artefact/étape/plan et par chunk. Les flux sont complétés en staging avant leur publication séquentielle. Un échec du handler ne publie pas de sous-ensemble, mais une panne/crash pendant la publication multi-sortie peut laisser des artefacts partiels attachés à un run `running`; le rapport doit alors exposer `partial_output_artifact_ids`, `outputs_final=false`, `retryable` et `run_id`, et la présentation doit marquer ces sorties comme non finales. | Présentation des plafonds inspectée; implémentation backend de staging, publication/récupération et rendu final en attente de fusion. Aucune garantie all-or-none n'est revendiquée. | Dépassement avant publication ne publie aucune sortie; crash entre publications laisse un rapport récupérable et non final sans présenter le sous-ensemble comme résultat complet; une reprise ne duplique pas les artefacts déjà publiés. |
 | Provenance, run events et checkpoints | Runs et événements persistés distinguent préparation, début, fin, blocage et échec; les checkpoints réfèrent au run, contrat/version, format/version et hash de l'état. | Schémas et contrat documentaire consultés; code final DB/runtime en attente. | Enchaînement cohérent des événements, persistance/relecture et checkpoint réellement vérifié avant reprise. |
 | Idempotence, cache et reprise | Le digest doit engager plan, versions, paramètres et empreintes des entrées; le cache exige sa base complète. Une reprise contrôle digest, hashes et versions du run/checkpoint avant de reprendre. | Documentation d'usage consultée; clés et contrôles de l'implémentation fusionnée en attente. | Réutilisation seulement avec correspondance exacte; entrée/checkpoint/version modifié invalide ou bloque la reprise. |
 | Coûts et budgets | Coût absent reste inconnu; politique projet borne coût externe et ressources. Le runtime bloque avant handler si un plafond obligatoire est inconnu ou dépassé. | Présentation expose les champs disponibles; décision backend/DB en attente. | Aucun coût inconnu présenté comme nul; dépassement/budget non vérifiable bloque avant opération. |
@@ -41,11 +41,12 @@ comportements listés ci-dessous restent reportés.
 
 Après intégration et achèvement du framework, vérifier les cas d'approbation
 valide/périmée/refusée, handler absent, seuils d'entrée et de sortie,
-publication atomique des sorties, échecs au milieu d'un plan, cohérence des
-événements, checkpoint altéré, cache hit/miss après changements d'entrées,
-paramètres ou versions, budgets connus/inconnus et artefact humain verrouillé.
-Vérifier également la présentation du rapport sans la confondre avec une
-preuve de l'état runtime.
+échec de handler avant publication, panne au milieu d'une publication
+multi-sortie, marqueurs non final/récupérable et idempotence de reprise,
+échecs au milieu d'un plan, cohérence des événements, checkpoint altéré,
+cache hit/miss après changements d'entrées, paramètres ou versions, budgets
+connus/inconnus et artefact humain verrouillé. Vérifier également la
+présentation du rapport sans la confondre avec une preuve de l'état runtime.
 
 Toutes ces validations sont différées. Une revue de code et de schémas ne
 prouve ni le comportement des handlers ni le confinement des ressources d'un
