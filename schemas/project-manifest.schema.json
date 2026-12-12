@@ -1,0 +1,101 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://owow.local/schemas/project-manifest.schema.json",
+  "title": "OWOW Project Manifest",
+  "description": "Project-level graph goals, known artifacts, plugin constraints, and resumable checkpoints.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "project_id", "title", "created_at", "artifact_ids", "desired_outputs", "human_input_policy"],
+  "properties": {
+    "schema_version": { "const": "1.0.0" },
+    "project_id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$" },
+    "title": { "type": "string", "minLength": 1, "maxLength": 240 },
+    "description": { "type": "string", "maxLength": 20000 },
+    "created_at": { "type": "string", "format": "date-time" },
+    "updated_at": { "type": "string", "format": "date-time" },
+    "artifact_ids": {
+      "type": "array",
+      "description": "References to registered artifacts. Unknown formats may be catalogued as opaque artifacts.",
+      "items": { "type": "string", "minLength": 1, "maxLength": 200 },
+      "uniqueItems": true
+    },
+    "desired_outputs": {
+      "type": "array",
+      "description": "Targets for graph planning; a target does not assert that a capable plugin is installed.",
+      "items": { "$ref": "#/$defs/artifactTarget" }
+    },
+    "required_capabilities": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1, "maxLength": 160 },
+      "uniqueItems": true,
+      "default": []
+    },
+    "excluded_plugins": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1, "maxLength": 160 },
+      "uniqueItems": true,
+      "default": []
+    },
+    "human_input_policy": { "$ref": "#/$defs/humanInputPolicy" },
+    "checkpoint_ids": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1, "maxLength": 200 },
+      "uniqueItems": true,
+      "default": []
+    },
+    "transform_run_ids": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1, "maxLength": 200 },
+      "uniqueItems": true,
+      "default": []
+    },
+    "resource_policy": { "$ref": "#/$defs/resourcePolicy" },
+    "extensions": {
+      "type": "object",
+      "description": "Namespaced extension data owned by plugins; core fields remain closed to accidental misspellings.",
+      "propertyNames": { "pattern": "^[a-z][a-z0-9_-]*(\\.[a-z][a-z0-9_-]*)+$" },
+      "additionalProperties": { "type": "object" }
+    }
+  },
+  "$defs": {
+    "artifactTarget": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind"],
+      "properties": {
+        "kind": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "media_type": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "format": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "role": { "type": "string", "maxLength": 160 },
+        "required_capabilities": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1, "maxLength": 160 },
+          "uniqueItems": true,
+          "default": []
+        }
+      }
+    },
+    "humanInputPolicy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["default_locked", "overwrite_mode"],
+      "properties": {
+        "default_locked": { "const": true },
+        "overwrite_mode": { "const": "never" },
+        "unlock_requires_explicit_action": { "const": true }
+      }
+    },
+    "resourcePolicy": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "max_memory_mb": { "type": "integer", "minimum": 128 },
+        "max_cpu_threads": { "type": "integer", "minimum": 1, "maximum": 128 },
+        "allow_network": { "type": "boolean", "default": false },
+        "allow_gpu": { "type": "boolean", "default": false },
+        "max_external_cost_minor_units": { "type": "integer", "minimum": 0, "default": 0 },
+        "currency": { "type": "string", "pattern": "^[A-Z]{3}$" }
+      }
+    }
+  }
+}

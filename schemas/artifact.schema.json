@@ -1,0 +1,68 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://owow.local/schemas/artifact.schema.json",
+  "title": "OWOW Artifact",
+  "description": "A typed, immutable-by-default content item registered in a project graph.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "artifact_id", "kind", "media_type", "format", "uri", "owner", "locked", "overwrite_policy", "created_at", "provenance"],
+  "properties": {
+    "schema_version": { "const": "1.0.0" },
+    "artifact_id": { "type": "string", "minLength": 1, "maxLength": 200 },
+    "kind": { "type": "string", "minLength": 1, "maxLength": 160, "description": "Namespaced semantic type, e.g. text.document, video.clip, scene.mesh." },
+    "media_type": { "type": "string", "minLength": 1, "maxLength": 200, "description": "IANA media type or plugin-namespaced opaque type." },
+    "format": { "type": "string", "minLength": 1, "maxLength": 80, "description": "Canonical format label or opaque extension reported by the importer." },
+    "uri": { "type": "string", "minLength": 1, "format": "uri-reference" },
+    "size_bytes": { "type": "integer", "minimum": 0 },
+    "sha256": { "type": "string", "pattern": "^[a-fA-F0-9]{64}$" },
+    "owner": { "enum": ["human", "framework", "plugin", "external"] },
+    "locked": { "type": "boolean" },
+    "overwrite_policy": { "enum": ["never", "new_artifact", "new_version"] },
+    "created_at": { "type": "string", "format": "date-time" },
+    "metadata": {
+      "type": "object",
+      "description": "Small format-specific metadata; payload bytes stay at uri.",
+      "additionalProperties": true
+    },
+    "provenance": { "$ref": "#/$defs/provenance" },
+    "extensions": {
+      "type": "object",
+      "propertyNames": { "pattern": "^[a-z][a-z0-9_-]*(\\.[a-z][a-z0-9_-]*)+$" },
+      "additionalProperties": { "type": "object" }
+    }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "owner": { "const": "human" } }, "required": ["owner"] },
+      "then": {
+        "properties": {
+          "locked": { "const": true },
+          "overwrite_policy": { "const": "never" }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "owner": { "enum": ["framework", "plugin", "external"] } }, "required": ["owner"] },
+      "then": { "properties": { "overwrite_policy": { "enum": ["new_artifact", "new_version", "never"] } } }
+    }
+  ],
+  "$defs": {
+    "provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["origin", "source_artifact_ids"],
+      "properties": {
+        "origin": { "enum": ["imported", "generated", "derived", "unknown"] },
+        "source_artifact_ids": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1, "maxLength": 200 },
+          "uniqueItems": true
+        },
+        "transform_run_id": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "source_uri": { "type": "string", "minLength": 1, "format": "uri-reference" },
+        "imported_at": { "type": "string", "format": "date-time" },
+        "content_hash_algorithm": { "const": "sha256" }
+      }
+    }
+  }
+}
