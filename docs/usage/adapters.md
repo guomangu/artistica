@@ -156,9 +156,10 @@ Le plugin requiert les exécutables système `ffmpeg` et `ffprobe`; ils ne sont
 pas des dépendances Python du noyau et OWOW ne les installe ni ne les
 télécharge. Leurs chemins sont résolus à l'entrée du handler lors de `run`,
 après le consentement plugin : la synthèse exige `ffmpeg`, l'analyse exige
-`ffprobe` et `ffmpeg`. Si un exécutable manque, l'action est bloquée avant de
-lancer un sous-processus. Un codec absent peut faire échouer FFmpeg; aucun
-résultat incomplet ne doit être présenté comme réussi. La découverte,
+`ffprobe` et `ffmpeg`. Si un exécutable manque, le handler échoue fermé avant
+tout sous-processus; `RuntimeEngine` marque l'étape et le run en échec
+(`handler_failed`). Un codec absent peut faire échouer FFmpeg; aucun résultat
+incomplet ne doit être présenté comme réussi. La découverte,
 l'aperçu, l'inspection et l'activation n'exécutent aucun binaire.
 
 L'assemblage accepte au plus 120 images, 32 Mio par PNG et 128 Mio d'images
