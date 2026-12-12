@@ -680,7 +680,7 @@
     Validations comportementales `DEFERRED_USER`; aucun test, build, install,
     import OWOW, CLI, runtime, handler, plugin, conversion de mesh, rendu,
     modèle, VastAI ou téléchargement ne sera exécuté pendant le développement.
-- [ ] **Jalon 26 — SVG → JSON de primitives** (`IN_PROGRESS`)
+- [x] **Jalon 26 — SVG → JSON de primitives** (`DONE` — SHA `37a99a4`)
   - L'audit post-J25 constate que le noyau sait synthétiser six formes SVG
     depuis `svg_primitive_spec` et sonder la structure XML, mais ne décompose
     aucune forme dessinée. Ajouter un plugin facultatif en bibliothèque
@@ -718,10 +718,43 @@
     test, build, install, import OWOW, CLI, runtime, handler, plugin,
     conversion SVG, rendu, modèle, VastAI ou téléchargement ne sera lancé
     pendant le développement.
+- [ ] **Jalon 27 — Chemins SVG vers polylignes** (`IN_PROGRESS`)
+  - L'audit post-J26 constate que le parcours SVG→primitives→SVG couvre les
+    six éléments de base du synthétiseur natif, mais exclut `<path>`, forme
+    centrale pour les logos et dessins vectoriels. Étendre l'analyse SVG avec
+    un profil borné des commandes M/m, L/l, H/h, V/v, C/c, S/s, Q/q, T/t et
+    Z/z; émettre des `polyline`/`polygon` compatibles avec le JSON natif.
+  - Aplatir les courbes Bézier cubiques et quadratiques de façon déterministe
+    avec une tolérance géométrique maximale documentée de 0,25 unité du
+    `viewBox`, une profondeur de subdivision au plus 16, au plus 256 segments
+    par courbe, 10000 commandes/segments de chemin et 10000 points agrégés.
+    Refuser les arcs elliptiques A/a,
+    sous-chemins multiples, commandes inconnues, transformations, unités,
+    styles et entités hors du profil J26. Limiter le nombre de commandes et
+    les nombres aux caps existants; toutes les sorties restent des artefacts
+    neufs, sans texte sémantique ou rendu.
+  - Priorité post-audit : chemins SVG M/L/H/V/C/S/Q/T/Z I=10, A=10, E=9,
+    S=11,1; PDF/documents I=9, A=10, E=9, S=10,0; STEP/IGES B-Rep exacts
+    I=9, A=10, E=10, S=9,0. Le chemin SVG est retenu pour traiter la primitive
+    `path` que J26 exclut; les courbes Bézier deviennent explicitement des
+    segments approchés, sans ajout de moteur ou dépendance. W3C SVG 2 décrit
+    la grammaire des commandes; `svgpathtools` (MIT) offre un benchmark plus
+    général de chemins et Bézier mais requiert NumPy, svgwrite et SciPy, et
+    n'est pas ajouté. Aucun code, texte ou asset n'est repris. Sources :
+    [W3C SVG 2 — chemins](https://www.w3.org/TR/SVG2/paths.html),
+    [svgpathtools — dépôt et licence MIT](https://github.com/mathandy/svgpathtools),
+    [dépendances de svgpathtools](https://github.com/mathandy/svgpathtools/blob/master/setup.py).
+  - Contrat prévu `scene2d.analyze.svg-to-primitives` enrichi avec le profil
+    `path`; sortie `svg_primitive_spec` consommée par
+    `svg.synthesize.primitives`. Aucun changement de contrat préexistant au
+    noyau n'est nécessaire. Toutes les validations comportementales restent
+    `DEFERRED_USER`; aucun test, build, install, import OWOW, CLI, runtime,
+    handler, plugin, conversion SVG, rendu, modèle, VastAI ou téléchargement
+    ne sera exécuté pendant le développement.
 - [ ] **Validation comportementale après achèvement** (`DEFERRED_USER`)
   - Tests, exécution locale et intégrations de médias ne seront lancés qu'après
     la fin du développement et sur demande ultérieure de l'utilisateur.
-- [ ] **Cycle d'amélioration continue** (`IN_PROGRESS` — Jalon 26)
+- [ ] **Cycle d'amélioration continue** (`IN_PROGRESS` — Jalon 27)
   - Cycle post-J6 : J7 bootstrap `init` (I=9, A=9, E=2, S=40,5), puis J8
     enregistrement local d'artefacts (I=10, A=10, E=5, S=20). Le dernier audit
     conserve le graphe bidirectionnel, la provenance, les verrous humains, le
@@ -835,6 +868,21 @@
     générale des chemins mais ajoute NumPy, svgwrite et SciPy. I=9, A=10,
     E=6, S=15,0; PDF/documents=10,0 et STEP/IGES exacts=9,0. Aucun code,
     texte, asset ou dépendance benchmark n'est repris.
+    J26 est intégré au SHA `37a99a4`; l'analyse SVG vers
+    `svg_primitive_spec` est raccordée au synthétiseur natif pour un trajet
+    bidirectionnel borné. 7 fichiers sont intégrés dans 5 dossiers contenant
+    des fichiers; dépôt et quatre worktrees propres/synchronisés; revue
+    statique primaire et `git diff --check` propres. Les validations
+    comportementales restent `DEFERRED_USER`; aucun test, build, import,
+    runtime, handler, plugin, conversion ou rendu n'a été exécuté. L'audit
+    post-J26 note que les chemins SVG (`<path>`) restent exclus, alors que le
+    cahier des charges et le white paper demandent des workflows vectoriels.
+    J27 sélectionne les lignes et courbes Bézier vers polylignes, avec
+    approximation géométrique, tolérance, profondeur et budget de points
+    explicites. Le benchmark W3C SVG 2 fournit la grammaire; `svgpathtools`
+    MIT confirme l'étendue générale mais ajoute NumPy, svgwrite et SciPy.
+    I=10, A=10, E=9, S=11,1; PDF/documents=10,0; STEP/IGES exacts=9,0.
+    Aucun code, texte, asset ou dépendance benchmark n'est repris.
 
 ## Contraintes permanentes
 
