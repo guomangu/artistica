@@ -113,6 +113,20 @@ quantification. OBJ→glTF ne peut être rendu que si le mesh passe aussi ces
 contraintes. Voir le [guide Wavefront OBJ](docs/usage/wavefront-obj.md); toutes
 les validations fonctionnelles restent **`DEFERRED_USER`**.
 
+Le plugin STL J17, facultatif et livré sous `examples/plugins/stl_reference/`,
+relie un sous-ensemble binaire strict de triangles STL au glTF autonome J10 :
+`scene3d.synthesize.binary-stl-to-gltf` crée le glTF et
+`scene3d.analyze.embedded-gltf-to-binary-stl` écrit un STL binaire canonique.
+Il refuse les fichiers ASCII, les records hors profil, les attribut counts non
+nuls et les en-têtes contenant `COLOR=` ou `MATERIAL=` (sans distinction de
+casse). Il déduplique seulement les triplets float32 aux bits identiques
+(`+0` et `-0` restent distincts) et préserve l'ordre des premières occurrences
+et des triangles. Il ne déduit ni unités ni aptitude à l'impression.
+Le retour recalcule les normales et remplace l'en-tête; il ne restitue donc pas
+les octets source. Le plugin n'ajoute aucune dépendance et n'inclut aucun slicer
+ou logiciel de CAO. Voir le [guide STL binaire](docs/usage/binary-stl.md);
+toutes les validations fonctionnelles restent **`DEFERRED_USER`**.
+
 L'extracteur vidéo J16, facultatif et livré dans le plugin FFmpeg, transforme
 une fenêtre MP4 explicite de cinq secondes en exactement 120 PNG ordonnés à
 24 fps. Le paramètre entier `window_start_ms` (0–295 000 inclus) choisit son
