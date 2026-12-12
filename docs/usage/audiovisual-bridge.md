@@ -59,13 +59,16 @@ absent, invalide ou non-audio échoue. L'opération extrait la piste sélectionn
 en entier; elle n'accepte pas d'offset ni de segment partiel. Si la durée
 complète de cette piste dépasse 30 secondes, elle échoue avant l'extraction.
 Les champs ffprobe `sample_rate`, `channels` et `duration` de la piste ainsi
-que `format.duration` du conteneur doivent être présents, numériques, finis
-et cohérents avant le décodage. La piste source est limitée à une fréquence
-positive d'au plus 192 000 Hz et à 1–8 canaux. Un champ absent, non numérique,
-non fini ou hors profil est refusé. La sortie reste limitée à 8–48 kHz et un
-ou deux canaux selon les paramètres explicites.
-Les MP4 source gardent les plafonds J9 : 128 Mio, durée de conteneur jusqu'à
-300 secondes, dimensions jusqu'à 1920 × 1080 et au plus 8 flux. La sortie WAV
+que `format.duration` du conteneur doivent être présents et numériques; les
+deux durées doivent être positives et finies. Elles sont vérifiées
+indépendamment : la durée du conteneur est au plus 300 secondes et celle de
+la piste sélectionnée au plus 30 secondes; aucune égalité entre ces durées
+n'est exigée. La piste source est limitée à une fréquence positive d'au plus
+192 000 Hz et à 1–8 canaux. Un champ absent, non numérique, non fini ou hors
+profil est refusé. La sortie reste limitée à 8–48 kHz et un ou deux canaux
+selon les paramètres explicites.
+Les MP4 source gardent les plafonds J9 : 128 Mio, dimensions jusqu'à
+1920 × 1080 et au plus 8 flux. La sortie WAV
 doit rester sous 8 Mio et le PCM sous 5 760 000 octets; les caps sont
 revérifiés avant que l'artefact soit considéré final. Le MP4 d'entrée (128
 Mio au maximum) et la sortie WAV (8 Mio au maximum), soit 136 Mio cumulés
