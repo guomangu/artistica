@@ -905,8 +905,11 @@ def _validate_extraction_parameters(parameters: Mapping[str, Any]) -> tuple[int,
     channels = parameters["channels"]
     if (
         not isinstance(stream_index, int) or isinstance(stream_index, bool)
-        or not 0 <= stream_index <= 255
-        or not isinstance(sample_rate, int) or isinstance(sample_rate, bool)
+        or not 0 <= stream_index < _MAX_STREAMS
+    ):
+        raise FFmpegAdapterError("L'index audio explicite doit être compris entre 0 et 7.")
+    if (
+        not isinstance(sample_rate, int) or isinstance(sample_rate, bool)
         or not _MIN_AUDIO_SAMPLE_RATE <= sample_rate <= _MAX_AUDIO_SAMPLE_RATE
         or not isinstance(channels, int) or isinstance(channels, bool)
         or channels not in (1, 2)
