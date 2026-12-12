@@ -17,16 +17,23 @@
     PNG/JPEG/WAV/glTF/GLB/STL et inventaire lazy des plugins. Les codecs,
     rendus vidéo et décodages 3D restent des plugins facultatifs indisponibles.
     Revue statique propre; aucun test ni lancement.
-- [ ] **Jalon 4 — Moteur d'exécution multimodal borné et reprise** (`PENDING`)
+- [x] **Jalon 4 — Moteur d'exécution multimodal borné et reprise** (`DONE`)
   - Exécuter explicitement les étapes planifiées, relier les ports aux artefacts,
     écrire sorties et provenance, enregistrer chaque étape et reprendre un plan
-    depuis un checkpoint. Appliquer quotas, budgets et blocages aux opérations
-    absentes; ne charger aucun plugin sans demande explicite. Aucun lancement
-    du projet pendant le développement.
-- [ ] **Jalon 5 — Interface opérateur & kit de plugins** (`PENDING`)
+    depuis un checkpoint. Livré : runtime explicite, batches multi-sorties,
+    quotas, approbations par digest, checkpoints vérifiés, publication no-clobber
+    progressive et reprise sûre des runs interrompus. Revue statique achevée;
+    aucun test, import ou lancement. Limites en attente : lifecycle d'activation
+    des plugins, contexte d'idempotence pour effets de bord, et cache inter-runs.
+- [ ] **Jalon 5 — Interface opérateur, lifecycle plugins & réutilisation** (`IN_PROGRESS`)
   - Fournir les commandes de découverte, aperçu, planification, consentement,
-    exécution, pause/reprise et export, avec aide à la création de plugins et
-    exemples bidirectionnels couvrant texte, vidéo et 3D via le graphe.
+    exécution, pause/reprise et export, avec kit de création de plugins et
+    exemples bidirectionnels couvrant texte, vidéo et 3D via le graphe. Relier
+    explicitement les entrypoints consentis aux handlers; fournir un
+    `ExecutionContext` et une clé d'idempotence stable avant d'autoriser les
+    effets de bord; intégrer le cache inter-runs uniquement lorsque hashes,
+    versions, provenance et sorties vérifiées concordent. Les codecs/IA restent
+    optionnels et désactivés pendant le développement.
 - [ ] **Jalon 6 — Sécurité, documentation & préparation à la livraison** (`PENDING`)
   - Auditer les frontières d'import, chemins, fichiers, limites mémoire, coûts,
     provenance et extensions; compléter les guides, l'inventaire des capacités
@@ -36,7 +43,8 @@
     la fin du développement et sur demande ultérieure de l'utilisateur.
 - [ ] **Cycle d'amélioration continue** (`PENDING`)
   - Après chaque version complète, auditer les défauts et améliorer seulement
-    les points utiles; ne pas ajouter de fonctionnalités décoratives.
+    les points utiles; inclure les lacunes réelles de cache, sécurité, accès
+    plugins, accessibilité et DX; ne pas ajouter de fonctionnalités décoratives.
 
 ## Contraintes permanentes
 
