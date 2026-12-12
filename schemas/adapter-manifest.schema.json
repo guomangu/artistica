@@ -1,0 +1,106 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://owow.local/schemas/adapter-manifest.schema.json",
+  "title": "OWOW Adapter Manifest",
+  "description": "Bounded declarative metadata for one versioned adapter. Reading a manifest does not load or execute its entrypoint.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "adapter_id", "version", "formats", "capabilities", "operations"],
+  "properties": {
+    "schema_version": { "const": "1.0.0" },
+    "adapter_id": { "type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]{0,159}$" },
+    "version": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+(?:[-+][0-9A-Za-z.-]+)?$" },
+    "formats": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "type": "string", "minLength": 1, "maxLength": 200 }
+    },
+    "capabilities": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "type": "string", "minLength": 1, "maxLength": 200 }
+    },
+    "operations": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/operation" }
+    },
+    "entrypoint": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 300,
+      "pattern": "^.+:.+$"
+    },
+    "description": { "type": "string", "maxLength": 10000 }
+  },
+  "$defs": {
+    "operation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["operation_id", "contract", "implementation_available"],
+      "properties": {
+        "operation_id": { "type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]{0,159}$" },
+        "contract": { "$ref": "transform-contract.schema.json" },
+        "implementation_available": { "type": "boolean" },
+        "dependencies": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/dependency" },
+          "default": []
+        },
+        "description": { "type": "string", "maxLength": 2000 },
+        "direction": { "enum": ["analyze", "synthesize", "convert", "package"] },
+        "formats": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1, "maxLength": 200 }
+        },
+        "capabilities": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1, "maxLength": 200 }
+        },
+        "input_mode": {
+          "enum": ["stream", "bounded-buffer"],
+          "default": "stream"
+        },
+        "max_input_bytes": { "type": "integer", "minimum": 1 },
+        "supports_idempotency_key": {
+          "type": "boolean",
+          "default": false,
+          "description": "True only when the operation handler honors the runtime-provided ExecutionContext.idempotency_key so retry or resume can safely identify the same side effect. Omission means false; this declaration does not define a separate handler signature."
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": { "input_mode": { "const": "bounded-buffer" } },
+            "required": ["input_mode"]
+          },
+          "then": { "required": ["max_input_bytes"] }
+        },
+        {
+          "if": {
+            "required": ["max_input_bytes"]
+          },
+          "then": {
+            "properties": { "input_mode": { "const": "bounded-buffer" } },
+            "required": ["input_mode"]
+          }
+        }
+      ]
+    },
+    "dependency": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "version_constraint": { "type": "string", "maxLength": 200 },
+        "optional": { "type": "boolean", "default": false },
+        "purpose": { "type": "string", "maxLength": 1000 }
+      }
+    }
+  }
+}
