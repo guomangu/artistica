@@ -12,8 +12,9 @@ admis en primitives distinctes; J41 étend le profil borné de `opacity`, J42
 ajoute les canaux RGB en pourcentage, J43 permet un niveau de groupes `<g>`,
 J44 étend l'héritage de présentation limité aux groupes imbriqués, J46
 accepte des déclarations `style` inline strictement bornées, J47 ajoute une
-translation `translate()` bornée et J48 une mise à l'échelle `scale(s)` uniforme
-positive sur les groupes et primitives. Le
+translation `translate()` bornée, J48 une mise à l'échelle `scale(s)` uniforme
+positive et J49 son extension anisotrope `scale(sx,sy)` sur les groupes et
+primitives. Le
 parcours reste explicite :
 
 ```text
@@ -131,12 +132,11 @@ La valeur source et sa conversion doivent rester finies et bornées à
 pourcentages dans les longueurs géométriques, unités relatives/contextuelles
 (`em`, `rem`, `ex`, unités de viewport), `calc()`, espaces entre nombre et
 unité et suffixes inconnus sont refusés. L'exception `opacity` est limitée à
-J41. Les transformations locales J47/J48 agissent sur les valeurs normalisées
+J41. Les transformations locales J47–J49 agissent sur les valeurs normalisées
 en espace utilisateur avant le mapping `viewBox`. La translation déplace les
-coordonnées; l'échelle J48 multiplie les coordonnées, dimensions, rayons et
-`stroke-width` par son facteur cumulé. J34 continue de refuser un
-`stroke-width` explicite sous échelle anisotrope, même s'il porte une unité
-absolue.
+coordonnées; les échelles J48/J49 multiplient coordonnées, dimensions, rayons
+et traits par axe. J34/J49 refusent tout `stroke-width` explicite sous échelle
+anisotrope, même s'il porte une unité absolue.
 
 ## Mapping J33–J36 : `viewBox` vers viewport
 
@@ -170,23 +170,27 @@ sur X utilisent `sx`; ceux sur Y utilisent `sy`. Le viewport de sortie garde
 peut suivre `none`; ces formes, `none` sans `viewBox` et toute valeur hors
 profil sont refusés.
 
-Si `sx != sy`, seule une scène sans trait visible est représentable : une
-valeur `stroke` autre que `none` ou `transparent` fait refuser le document si
+Si l'échelle du viewBox est anisotrope, seule une scène sans trait visible
+est représentable : une valeur `stroke` autre que `none` ou `transparent`
+fait refuser le document si
 l'opacité globale effective est non nulle (lorsqu'elle est absente, elle vaut
 1). En revanche, tout `stroke-width` explicite est refusé, quelle que soit
 l'opacité, même si sa valeur comporte une unité J36. L'IR ne possède qu'une
 largeur de trait scalaire et ne peut donc pas
 conserver un contour déformé différemment sur les deux axes. Un `circle`
-devient une `ellipse` dont les deux rayons sont transformés séparément. Pour
+devient une `ellipse` dont les deux rayons sont transformés séparément. Cette
+conversion vaut aussi pour les échelles locales anisotropes ajoutées par J49.
+Pour
 un `rect`, si un seul de `rx` ou `ry` est indiqué,
 sa valeur est d'abord reprise par le rayon manquant selon les règles SVG, puis
 chaque rayon est transformé sur son axe. Si `sx == sy`, le traitement et la
 prise en charge des traits restent ceux de l'échelle uniforme J33.
 
 Pour les paths J27/J32, la tolérance de flattening dans les coordonnées source
-est `0.25 / max(sx, sy)`; l'erreur après mapping reste ainsi ≤ 0,25 unité du
-viewport. Les plafonds de courbes, segments, points et formes restent
-applicables. Les échelles, translations, coordonnées, dimensions, rayons et
+est divisée par le facteur maximal d'échelle cumulée X/Y, en plus du facteur
+du viewBox; l'erreur après tous les mappings reste ≤ 0,25 unité du viewport.
+Les plafonds de courbes, segments, points et formes restent applicables. Les
+échelles, translations, coordonnées, dimensions, rayons et
 épaisseurs de trait calculées doivent rester finies et bornées à ±1 000 000;
 sinon toute l'opération est refusée.
 
@@ -197,11 +201,13 @@ unitless. Ces entrées conservent leurs sorties JSON octet pour octet. Sans
 `0 0 width height`, les dimensions déjà converties restent le viewport de
 sortie. Le profil ne prend pas en charge les unités relatives/contextuelles
 sur les formes enfants, `slice`, les feuilles de style et règles CSS,
-`clipPath`, transformations SVG autres que `translate()` J47 et `scale(s)` J48,
-groupes hors du sous-ensemble J43/J44 ou autres viewports imbriqués. J47/J48
-permettent un seul `translate()` ou `scale(s)` uniforme positif par attribut
-sur une primitive ou un groupe, avant le mapping du viewBox; les autres
-fonctions de transformation SVG restent hors profil.
+`clipPath`, transformations SVG autres que `translate()` J47 et `scale()`
+J48/J49,
+groupes hors du sous-ensemble J43/J44 ou autres viewports imbriqués. Chaque
+attribut `transform` de primitive ou de groupe contient un seul `translate()`
+ou `scale()` positif (uniforme `scale(s)` ou anisotrope `scale(sx,sy)`), avant
+le mapping du viewBox; les autres fonctions de transformation SVG restent hors
+profil.
 
 Les formes prises en charge peuvent être enfants directs de `svg` ou
 descendants de groupes J43/J44. Une forme ne contient jamais d'enfant propre :
@@ -224,7 +230,8 @@ ou les primitives du tableau ci-dessus. Toute la hiérarchie respecte la
 profondeur XML maximale de 16, racine comprise; les groupes vides sont refusés.
 Un groupe peut porter comme attributs de présentation uniquement `fill`,
 `stroke` et `stroke-width`; il peut aussi porter un seul `transform` avec le
-`translate()` J47 ou `scale(s)` J48. Ces valeurs sont héritées à chaque niveau: un groupe
+`translate()` J47 ou `scale()` J48/J49. Ces valeurs sont héritées à chaque
+niveau: un groupe
 descendant remplace les valeurs correspondantes de ses ancêtres, puis ses
 attributs et déclarations inline les remplacent dans cet ordre. À la primitive,
 les attributs remplacent les valeurs héritées, puis son style inline a priorité.
@@ -249,7 +256,8 @@ plafonné à 1 000 primitives.
 L'attribut `opacity` de groupe est refusé: l'opacité de groupe est appliquée au
 rendu composé et ne peut pas être remplacée par la même opacité sur chaque
 forme séparément. Les transformations de groupe autres que le `translate()`
-J47 et le `scale(s)` J48, les classes, autres attributs et références restent refusés. Les
+J47 et le `scale()` J48/J49, les classes, autres attributs et références
+restent refusés. Les
 commentaires sont perdus; seuls les blancs XML de formatage sont admis entre les enfants; tout texte non blanc est
 refusé. Un groupe sans attribut de présentation autorisé peut contenir des
 groupes ou formes et est simplement aplati.
@@ -302,7 +310,8 @@ sont les seuls espaces permis dans cette grammaire. Deux arguments sont
 séparés par une virgule, éventuellement entourée de ces espaces, ou par un ou
 plusieurs espaces XML. La grammaire reprend les nombres décimaux signés et
 exposants admis par le profil géométrique. Plusieurs fonctions dans un même
-attribut, `rotate()`, `scale(sx,sy)`, `matrix()`, `skewX()`/`skewY()`, valeurs
+attribut, `rotate()`, `scale(sx,sy)` (hors profil antérieur à J49),
+`matrix()`, `skewX()`/`skewY()`, valeurs
 avec unités et la propriété CSS `transform` dans `style` restent refusés;
 `transform` est également refusé sur la racine `svg`.
 
@@ -326,8 +335,9 @@ avec `(` immédiatement après; `Scale` ou un espace avant la parenthèse sont
 refusés. L'attribut peut être entouré des espaces XML SP, TAB, CR et LF; ces
 mêmes espaces sont permis autour de l'argument. L'unique argument est un nombre
 ASCII sans unité, fini, strictement positif et ≤1 000 000. La forme
-`scale(sx,sy)`, zéro, les valeurs négatives/hors plage, unités, listes de
-fonctions et toute fonction autre que `translate()`/`scale()` sont refusés.
+`scale(sx,sy)` n'était pas admis dans le profil initial J48 (il est ajouté par
+J49); zéro, les valeurs négatives/hors plage, unités, listes de fonctions et
+toute fonction autre que `translate()`/`scale()` sont refusés.
 Un attribut `transform` ne contient qu'un seul appel; la propriété CSS
 `transform` dans `style` et l'attribut sur la racine `svg` restent refusés.
 
@@ -349,6 +359,45 @@ Sans `transform`, les sorties antérieures sont inchangées; un `translate()` J4
 seul garde son comportement. Le payload `svg_primitive_spec` n'ajoute aucun
 attribut : transformations acceptées sont absorbées dans les nombres de
 géométrie consommés par le synthétiseur natif et le pont PDF.
+
+## Mise à l'échelle anisotrope bornée J49
+
+Sur une primitive prise en charge ou un groupe `<g>`, `transform` peut contenir
+un seul appel `scale(sx,sy)`. Le nom ASCII minuscule est exactement `scale` et
+est immédiatement suivi de `(`. Les facteurs sont des nombres ASCII sans
+unité, finis, strictement positifs et ≤1 000 000. Un seul facteur `scale(s)`
+reste admis et équivaut à `sx=sy`. Deux facteurs sont séparés par une virgule
+ou un ou plusieurs blancs XML SP, TAB, CR ou LF; ces blancs peuvent aussi
+entourer l'appel et les arguments. Il n'y a qu'un appel par attribut. Le
+`transform` sur la racine, les listes, valeurs nulles ou négatives, unités,
+rotations, matrices, cisaillements et la propriété CSS `transform` restent
+refusés.
+
+Les transformations des ancêtres et l'appel local se composent dans l'ordre
+CTM parent × transform local. Les échelles de chaque axe se multiplient; elles
+multiplient aussi les translations descendantes sur leur axe. Avant le mapping
+du `viewBox`, `x`, `width` et `rx` utilisent l'échelle X, tandis que `y`,
+`height` et `ry` utilisent l'échelle Y. Les points et chemins sont transformés
+axe par axe. Un cercle devient une ellipse si l'échelle cumulée de l'élément
+ou celle du `viewBox` est anisotrope. Les rectangles reprennent d'abord le
+rayon manquant selon les règles SVG, puis appliquent chaque facteur au rayon
+de son axe.
+
+Les chemins sont aplatis avec une tolérance divisée par l'échelle cumulée
+maximale X/Y, en plus du facteur du `viewBox`, pour garder une erreur finale
+≤0,25 unité du viewport. Si l'échelle cumulée de l'élément ou celle du
+`viewBox` est anisotrope, toute peinture de trait visible est refusée, et tout
+`stroke-width` explicite est refusé même si la peinture est invisible. Une
+opacité effective égale à zéro rend la peinture invisible pour le premier
+contrôle, sans lever le refus d'un `stroke-width` explicite. Les paints et
+opacités admis sont préservés.
+
+Les facteurs, coordonnées, dimensions, rayons et bords calculés doivent rester
+finis et dans les bornes existantes; aucune valeur géométrique requise positive
+ne peut devenir nulle par sous-débordement. Les budgets de document, groupes,
+formes, points et segments restent inchangés. Les résultats uniformes de J48
+et ceux de translation J47 restent inchangés; le contrat
+`svg_primitive_spec` et ses consommateurs natif/PDF ne changent pas.
 
 `width`, `height` du rectangle et `r` du cercle doivent être strictement
 positifs; `rx`/`ry` de rectangle, quand ils sont présents, doivent être ≥0.
@@ -516,7 +565,7 @@ Les blancs de formatage entre les formes sont ignorés. Un contenu textuel non
 blanc, les tags ou attributs inconnus, les unités relatives/contextuelles ou
 hors des attributs J35/J36, namespaces étrangers, groupes hors du sous-ensemble
 J43/J44, profondeur XML des groupes dépassée, texte visible, script,
-transformations hors des profils `translate()` J47 et `scale(s)` J48, filtre,
+transformations hors des profils `translate()` J47 et `scale()` J48/J49, filtre,
 animation et autre construction SVG non déclarée sont refusés. `path` est admis
 uniquement selon le profil J27/J32/J37 ci-dessous.
 Les commentaires et les
@@ -664,12 +713,13 @@ arcs sont approximés dans la tolérance déclarée. Elle ne conserve pas les
 commentaires, lexèmes d'origine, espaces XML, déclaration, préfixes ou ordre
 lexical des attributs. Les feuilles de style et règles CSS, ainsi que l'héritage
 CSS général hors des propriétés bornées héritées par les groupes J43/J44/J46,
-les transformations autres que `translate()` J47 et `scale(s)` J48, les références externes et les
+les transformations autres que `translate()` J47 et `scale()` J48/J49,
+les références externes et les
 formes hors profil sont refusés; ils ne sont pas supprimés silencieusement. La synthèse native écrit un nouveau document SVG et ne restitue pas la représentation
 XML source octet par octet. Aucun trajet ne promet de préserver des
 constructions qui ne figurent pas dans l'IR.
 
 La revue de code et de documentation est statique. Aucune conversion SVG,
 opération native, validation fonctionnelle ou rendu n'a été exécuté pour les
-jalons J26, J27 et J32–J48. Les critères comportementaux et visuels restent
+jalons J26, J27 et J32–J49. Les critères comportementaux et visuels restent
 **`DEFERRED_USER`** jusqu'à une demande ultérieure de l'utilisateur.
