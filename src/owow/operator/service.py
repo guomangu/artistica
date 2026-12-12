@@ -36,6 +36,8 @@ _MAX_PLAN_BYTES = 8 * 1024 * 1024
 _MAX_JSON_BYTES = 1 * 1024 * 1024
 _CHUNK_BYTES = 64 * 1024
 _SHA256_RE = re.compile(r"^[a-f0-9]{64}$")
+_ARTIFACT_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$")
+_REPORT_LABEL_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+-]{0,99}(?:/[A-Za-z0-9][A-Za-z0-9._+-]{0,99})?$")
 _PROJECT_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 _PROJECT_ID_FALLBACK = "owow-project"
 _PROJECT_TITLE_FALLBACK = "Nouveau projet OWOW"
@@ -233,6 +235,64 @@ class OperatorService:
             "registered_contracts": [
                 contract.to_dict() for contract in transforms.all()
             ],
+        }
+
+    def add_artifact(
+        self,
+        relative_path: str,
+        *,
+        artifact_id: str,
+        kind: str = "opaque_file",
+        media_type: str = "application/octet-stream",
+        format: str = "binary",
+    ) -> dict[str, Any]:
+        """Register an existing in-project file as a protected human artifact.
+
+        Path validation, stable bounded hashing, and persistence are delegated
+        to the storage API. The operator report intentionally omits the local
+        URI and arbitrary metadata.
+        """
+
+        if not isinstance(artifact_id, str) or not _ARTIFACT_ID_RE.fullmatch(artifact_id):
+            raise ValueError("Identifiant d'artefact invalide.")
+        for field, value, maximum in (
+            ("kind", kind, 160),
+            ("media_type", media_type, 200),
+            ("format", format, 80),
+        ):
+            if (
+                not isinstance(value, str)
+                or not value
+                or len(value) > maximum
+                or not _REPORT_LABEL_RE.fullmatch(value)
+            ):
+                raise ValueError(f"Métadonnée d'artefact invalide : {field}.")
+
+        artifact = self.store.register_human_file(
+            relative_path,
+            artifact_id=artifact_id,
+            kind=kind,
+            media_type=media_type,
+            format=format,
+        )
+        provenance = artifact.get("provenance", {})
+        safe_provenance = {
+            key: provenance[key]
+            for key in ("origin", "content_hash_algorithm")
+            if key in provenance
+        }
+        return {
+            "status": "registered",
+            "artifact_id": artifact["artifact_id"],
+            "kind": artifact["kind"],
+            "media_type": artifact["media_type"],
+            "format": artifact["format"],
+            "size_bytes": artifact["size_bytes"],
+            "sha256": artifact["sha256"],
+            "owner": artifact["owner"],
+            "locked": artifact["locked"],
+            "overwrite_policy": artifact["overwrite_policy"],
+            "provenance": safe_provenance,
         }
 
     def inspect_plugin(self, manifest_path: str | Path) -> dict[str, Any]:
