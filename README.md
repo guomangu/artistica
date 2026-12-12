@@ -631,7 +631,10 @@ projet et leurs limites sont décrites dans
 [Installation et premier projet](docs/usage/installation.md). Le parcours
 opérateur est détaillé dans [Utiliser OWOW](docs/usage/operator.md); les
 capacités natives et plugins sont inventoriés dans
-[Inspecter les adaptateurs](docs/usage/adapters.md).
+[Inspecter les adaptateurs](docs/usage/adapters.md). Le prévol et l'archivage
+d'un travail multimédia distant sont décrits dans le
+[runbook multimédia distant](docs/usage/remote-media-workflow.md); ce plan
+n'autorise pas de lancement à lui seul.
 
 Pour créer un premier projet, utilise `python -m owow --project ./mon-projet init`
 depuis le checkout, ou `owow --project ./mon-projet init` après installation.
