@@ -217,12 +217,13 @@
     "sessionPolicy": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["rental_mode", "session_mode", "pause_allowed", "stop_between_stages", "setup_and_download_once", "keep_models_warm", "checkpoint_before_budget_destroy", "destroy_instance_after_final_verification"],
+      "required": ["rental_mode", "session_mode", "pause_allowed", "stop_between_stages", "stop_allowed_during_rush", "setup_and_download_once", "keep_models_warm", "checkpoint_before_budget_destroy", "destroy_instance_after_final_verification"],
       "properties": {
         "rental_mode": { "const": "on_demand" },
         "session_mode": { "const": "continuous_single_session" },
         "pause_allowed": { "const": false },
         "stop_between_stages": { "const": false },
+        "stop_allowed_during_rush": { "const": false },
         "setup_and_download_once": { "const": true },
         "keep_models_warm": { "const": true },
         "checkpoint_before_budget_destroy": { "const": true },
@@ -400,7 +401,7 @@
             "instance_active": { "$ref": "#/$defs/nullableNumber" },
             "storage_create_to_destroy": { "$ref": "#/$defs/nullableNumber" }
           },
-          "description": "Include setup and model downloads while the instance is Running, transfer time, active GPU work, human review/corrections, and full instance/storage lifetime."
+          "description": "Include setup and model downloads while the instance is Running, transfer time, active GPU work, human review/corrections, and full instance/storage lifetime. review and corrections are subsets of the continuous active session duration, not additional durations to add on top of it. human_review.total_hours and human_review.correction_hours bound their cumulative durations. Semantic preflight must reconcile these values with the session/storage totals without double-counting."
         },
         "volumes": {
           "type": "object",
