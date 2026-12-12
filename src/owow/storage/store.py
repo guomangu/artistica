@@ -1207,6 +1207,341 @@ class ProjectStore:
             raise ArtifactConflictError("Cet artifact_id existe déjà avec un enregistrement différent.")
         return self._register_normalized_artifact(value, uri_key)
 
+    def import_human_file(
+        self,
+        source_path: str | Path,
+        relative_copy_to: str,
+        *,
+        artifact_id: str,
+        kind: str,
+        media_type: str,
+        format: str,
+    ) -> dict[str, Any]:
+        """Copy a stable external local file into this project and register it.
+
+        Source and destination components are opened relative to directory file
+        descriptors with no-follow flags. The source is never modified. The
+        destination must be new; only the file created by this call is removed
+        on failure, and only while its device/inode identity still matches.
+        Newly created destination parent directories may remain empty after an
+        error.
+        """
+
+        if not hasattr(os, "O_NOFOLLOW") or not hasattr(os, "O_DIRECTORY"):
+            raise InvalidRecordError("L’import local sûr n’est pas pris en charge sur ce système.")
+        if any(
+            operation not in os.supports_dir_fd
+            for operation in (os.open, os.stat, os.mkdir, os.unlink)
+        ):
+            raise InvalidRecordError("L’import local sûr exige les opérations de fichiers relatives à un dossier.")
+
+        artifact_id = _check_id(artifact_id, "artifact_id")
+        kind = _check_id(kind, "kind", max_length=160)
+        media_type = _check_id(media_type, "media_type", max_length=200)
+        format = _check_id(format, "format", max_length=80)
+        destination_parts = self._human_relative_parts(relative_copy_to)
+        if self.get_artifact(artifact_id) is not None:
+            raise ArtifactConflictError("Cet artifact_id existe déjà.")
+        self.load_manifest()
+
+        try:
+            raw_source = os.fspath(source_path)
+        except (TypeError, ValueError) as exc:
+            raise InvalidRecordError("La source doit être un chemin local valide.") from exc
+        if (
+            not isinstance(raw_source, str)
+            or not raw_source
+            or raw_source != raw_source.strip()
+            or len(raw_source) > 4096
+            or any(character in raw_source for character in ("\\", "%", ":", "?", "#", "\x00"))
+            or any(unicodedata.category(character).startswith("C") for character in raw_source)
+            or "://" in raw_source
+        ):
+            raise InvalidRecordError("La source doit être un chemin local non ambigu, sans URI distante.")
+        parsed_source = urlsplit(raw_source)
+        if parsed_source.scheme or parsed_source.netloc:
+            raise InvalidRecordError("Les URI et sources distantes ne peuvent pas être importées.")
+        expanded_source = os.path.expanduser(raw_source)
+        if not expanded_source or len(expanded_source) > 4096 or expanded_source.startswith("//"):
+            raise InvalidRecordError("Le chemin de source est invalide ou ambigu.")
+        source_is_absolute = expanded_source.startswith("/")
+        source_components = expanded_source.split("/")
+        if source_is_absolute:
+            source_components = source_components[1:]
+        if not source_components or any(component in {"", "."} for component in source_components):
+            raise InvalidRecordError("Le chemin source contient un composant vide ou ambigu.")
+        source_components_tuple = tuple(source_components)
+        source_for_uri = Path(os.path.abspath(expanded_source))
+        try:
+            source_uri = source_for_uri.as_uri()
+            _check_id(source_uri, "provenance.source_uri", max_length=4096)
+        except (OSError, RuntimeError, ValueError) as exc:
+            raise InvalidRecordError("Le chemin source ne peut pas être enregistré comme URI locale.") from exc
+
+        destination_uri = PurePosixPath(*destination_parts).as_posix()
+        destination_path = self.project_dir.joinpath(*destination_parts)
+        for existing in self.list_artifacts():
+            existing_uri = existing.get("uri")
+            if not isinstance(existing_uri, str):
+                continue
+            try:
+                existing_local = self._local_path(existing_uri)
+            except InvalidRecordError:
+                continue
+            if existing_local == destination_path:
+                raise ArtifactConflictError("Le chemin de destination est déjà associé à un artefact.")
+
+        nofollow = os.O_NOFOLLOW
+        cloexec = getattr(os, "O_CLOEXEC", 0)
+        directory_flags = os.O_RDONLY | os.O_DIRECTORY | nofollow | cloexec
+        source_flags = os.O_RDONLY | nofollow | getattr(os, "O_NONBLOCK", 0) | cloexec | getattr(os, "O_BINARY", 0)
+        destination_flags = os.O_RDWR | os.O_CREAT | os.O_EXCL | nofollow | cloexec | getattr(os, "O_BINARY", 0)
+
+        source_directories: list[int] = []
+        destination_directories: list[int] = []
+        source_fd: int | None = None
+        destination_fd: int | None = None
+        created_destination: os.stat_result | None = None
+        destination_parent_fd: int | None = None
+        artifact_record: dict[str, Any] | None = None
+        try:
+            source_root_fd = os.open("/" if source_is_absolute else ".", directory_flags)
+            source_directories.append(source_root_fd)
+            source_directory_infos: list[os.stat_result] = [os.fstat(source_root_fd)]
+            for component in source_components_tuple[:-1]:
+                parent_fd = source_directories[-1]
+                before_directory: os.stat_result | None = None
+                if component != "..":
+                    before_directory = os.stat(component, dir_fd=parent_fd, follow_symlinks=False)
+                    if not stat.S_ISDIR(before_directory.st_mode) or stat.S_ISLNK(before_directory.st_mode):
+                        raise InvalidRecordError("Chaque dossier source doit être un dossier régulier sans lien symbolique.")
+                next_fd = os.open(component, directory_flags, dir_fd=parent_fd)
+                opened_directory = os.fstat(next_fd)
+                if (
+                    not stat.S_ISDIR(opened_directory.st_mode)
+                    or (before_directory is not None and self._directory_identity(opened_directory) != self._directory_identity(before_directory))
+                ):
+                    os.close(next_fd)
+                    raise ArtifactIntegrityError("Un dossier source a changé pendant son ouverture.")
+                source_directories.append(next_fd)
+                source_directory_infos.append(opened_directory)
+
+            source_parent_fd = source_directories[-1]
+            source_name = source_components_tuple[-1]
+            source_path_info = os.stat(source_name, dir_fd=source_parent_fd, follow_symlinks=False)
+            if not stat.S_ISREG(source_path_info.st_mode) or stat.S_ISLNK(source_path_info.st_mode):
+                raise InvalidRecordError("La source doit être un fichier régulier sans lien symbolique.")
+            self._reject_managed_state_alias(source_path_info)
+            source_fd = os.open(source_name, source_flags, dir_fd=source_parent_fd)
+            source_before = os.fstat(source_fd)
+            if (
+                not stat.S_ISREG(source_before.st_mode)
+                or self._file_stability_signature(source_before) != self._file_stability_signature(source_path_info)
+            ):
+                raise ArtifactIntegrityError("La source a changé pendant son ouverture.")
+            self._reject_managed_state_alias(source_before)
+
+            root_info = self.project_dir.lstat()
+            if not stat.S_ISDIR(root_info.st_mode) or stat.S_ISLNK(root_info.st_mode):
+                raise InvalidRecordError("La racine du projet doit être un dossier régulier.")
+            root_fd = os.open(self.project_dir, directory_flags)
+            destination_directories.append(root_fd)
+            destination_directory_infos: list[os.stat_result] = [os.fstat(root_fd)]
+            if self._directory_identity(destination_directory_infos[0]) != self._directory_identity(root_info):
+                raise ArtifactIntegrityError("La racine du projet a changé pendant l’ouverture.")
+            for component in destination_parts[:-1]:
+                parent_fd = destination_directories[-1]
+                try:
+                    before_directory = os.stat(component, dir_fd=parent_fd, follow_symlinks=False)
+                except FileNotFoundError:
+                    try:
+                        os.mkdir(component, 0o700, dir_fd=parent_fd)
+                    except FileExistsError:
+                        pass
+                    before_directory = os.stat(component, dir_fd=parent_fd, follow_symlinks=False)
+                if not stat.S_ISDIR(before_directory.st_mode) or stat.S_ISLNK(before_directory.st_mode):
+                    raise InvalidRecordError("Chaque dossier de destination doit être un dossier régulier sans lien symbolique.")
+                next_fd = os.open(component, directory_flags, dir_fd=parent_fd)
+                opened_directory = os.fstat(next_fd)
+                if self._directory_identity(opened_directory) != self._directory_identity(before_directory):
+                    os.close(next_fd)
+                    raise ArtifactIntegrityError("Un dossier de destination a changé pendant son ouverture.")
+                destination_directories.append(next_fd)
+                destination_directory_infos.append(opened_directory)
+
+            destination_parent_fd = destination_directories[-1]
+            destination_name = destination_parts[-1]
+            try:
+                os.stat(destination_name, dir_fd=destination_parent_fd, follow_symlinks=False)
+            except FileNotFoundError:
+                pass
+            else:
+                raise ArtifactConflictError("Le fichier de destination existe déjà.")
+            destination_fd = os.open(destination_name, destination_flags, 0o600, dir_fd=destination_parent_fd)
+            created_destination = os.fstat(destination_fd)
+            if not stat.S_ISREG(created_destination.st_mode):
+                raise ArtifactIntegrityError("Le fichier de destination créé n’est pas régulier.")
+
+            digest = hashlib.sha256()
+            copied_size = 0
+            while True:
+                block = os.read(source_fd, _HUMAN_IMPORT_CHUNK_BYTES)
+                if not block:
+                    break
+                digest.update(block)
+                copied_size += len(block)
+                view = memoryview(block)
+                while view:
+                    written = os.write(destination_fd, view)
+                    if written <= 0:
+                        raise OSError("Écriture locale incomplète.")
+                    view = view[written:]
+            os.fsync(destination_fd)
+            copied_hash = digest.hexdigest()
+
+            source_after = os.fstat(source_fd)
+            if (
+                self._file_stability_signature(source_before) != self._file_stability_signature(source_after)
+                or copied_size != source_after.st_size
+            ):
+                raise ArtifactIntegrityError("La source a changé pendant sa copie.")
+
+            def recheck_source_path() -> None:
+                current_fd = os.dup(source_directories[0])
+                try:
+                    for index, component in enumerate(source_components_tuple[:-1], start=1):
+                        parent_fd = current_fd
+                        if component != "..":
+                            before_directory = os.stat(component, dir_fd=parent_fd, follow_symlinks=False)
+                            if not stat.S_ISDIR(before_directory.st_mode) or stat.S_ISLNK(before_directory.st_mode):
+                                raise ArtifactIntegrityError("Un dossier source a changé pendant la copie.")
+                        next_fd = os.open(component, directory_flags, dir_fd=parent_fd)
+                        opened_directory = os.fstat(next_fd)
+                        if self._directory_identity(opened_directory) != self._directory_identity(source_directory_infos[index]):
+                            os.close(next_fd)
+                            raise ArtifactIntegrityError("Un dossier source a changé pendant la copie.")
+                        os.close(current_fd)
+                        current_fd = next_fd
+                    path_after = os.stat(source_name, dir_fd=current_fd, follow_symlinks=False)
+                    if (
+                        not stat.S_ISREG(path_after.st_mode)
+                        or stat.S_ISLNK(path_after.st_mode)
+                        or self._file_stability_signature(path_after) != self._file_stability_signature(source_after)
+                    ):
+                        raise ArtifactIntegrityError("Le chemin source a changé pendant la copie.")
+                except (ArtifactIntegrityError, InvalidRecordError):
+                    raise
+                except OSError as exc:
+                    raise ArtifactIntegrityError("Le chemin source a changé pendant la copie.") from exc
+                finally:
+                    os.close(current_fd)
+
+            recheck_source_path()
+
+            destination_after_write = os.fstat(destination_fd)
+            if (
+                not stat.S_ISREG(destination_after_write.st_mode)
+                or destination_after_write.st_size != copied_size
+                or (destination_after_write.st_dev, destination_after_write.st_ino)
+                != (created_destination.st_dev, created_destination.st_ino)
+            ):
+                raise ArtifactIntegrityError("La copie locale a changé pendant l’écriture.")
+            os.lseek(destination_fd, 0, os.SEEK_SET)
+            copied_digest = hashlib.sha256()
+            verified_size = 0
+            while True:
+                block = os.read(destination_fd, _HUMAN_IMPORT_CHUNK_BYTES)
+                if not block:
+                    break
+                copied_digest.update(block)
+                verified_size += len(block)
+            destination_after_read = os.fstat(destination_fd)
+            if (
+                self._file_stability_signature(destination_after_write)
+                != self._file_stability_signature(destination_after_read)
+                or verified_size != copied_size
+                or copied_digest.hexdigest() != copied_hash
+            ):
+                raise ArtifactIntegrityError("La copie locale ne correspond pas à la source vérifiée.")
+
+            destination_path_info = os.stat(destination_name, dir_fd=destination_parent_fd, follow_symlinks=False)
+            if self._file_stability_signature(destination_path_info) != self._file_stability_signature(destination_after_read):
+                raise ArtifactIntegrityError("Le chemin de destination a changé pendant sa copie.")
+            self._assert_human_path_snapshot(
+                destination_parts,
+                tuple(destination_directory_infos),
+                destination_after_read,
+            )
+
+            imported_at = _utc_now()
+            artifact = {
+                "schema_version": _JSON_SCHEMA_VERSION,
+                "artifact_id": artifact_id,
+                "kind": kind,
+                "media_type": media_type,
+                "format": format,
+                "uri": destination_uri,
+                "size_bytes": copied_size,
+                "sha256": copied_hash,
+                "owner": "human",
+                "locked": True,
+                "overwrite_policy": "never",
+                "created_at": imported_at,
+                "metadata": {},
+                "provenance": {
+                    "origin": "imported",
+                    "source_artifact_ids": [],
+                    "source_uri": source_uri,
+                    "imported_at": imported_at,
+                    "content_hash_algorithm": "sha256",
+                },
+            }
+            artifact_record, uri_key = self._normalize_artifact(
+                artifact,
+                verified_local=(destination_path, copied_hash, copied_size),
+            )
+            self._register_normalized_artifact(artifact_record, uri_key)
+            return artifact_record
+        except BaseException:
+            preserve_copy = False
+            if artifact_record is not None:
+                try:
+                    preserve_copy = self.get_artifact(artifact_id) == artifact_record
+                except Exception:
+                    # The registry commit state is uncertain; preserve the
+                    # copy rather than risk leaving a committed record broken.
+                    preserve_copy = True
+            if (
+                not preserve_copy
+                and destination_fd is not None
+                and created_destination is not None
+                and destination_parent_fd is not None
+            ):
+                try:
+                    current_destination = os.stat(
+                        destination_parts[-1],
+                        dir_fd=destination_parent_fd,
+                        follow_symlinks=False,
+                    )
+                    if (
+                        stat.S_ISREG(current_destination.st_mode)
+                        and (current_destination.st_dev, current_destination.st_ino)
+                        == (created_destination.st_dev, created_destination.st_ino)
+                    ):
+                        os.unlink(destination_parts[-1], dir_fd=destination_parent_fd)
+                except OSError:
+                    pass
+            raise
+        finally:
+            if destination_fd is not None:
+                os.close(destination_fd)
+            if source_fd is not None:
+                os.close(source_fd)
+            for descriptor in reversed(destination_directories):
+                os.close(descriptor)
+            for descriptor in reversed(source_directories):
+                os.close(descriptor)
+
     def _register_normalized_artifact(self, value: dict[str, Any], uri_key: str) -> dict[str, Any]:
         """Persist a validated artifact record and its lineage transactionally."""
         artifact_id = value["artifact_id"]
