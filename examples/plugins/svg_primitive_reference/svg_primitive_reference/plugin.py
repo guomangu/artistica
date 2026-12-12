@@ -1166,6 +1166,70 @@ def _bounded_output_number(
     return value
 
 
+def _apply_translation(
+    shape: str, attributes: dict[str, Any], translation: tuple[float, float]
+) -> dict[str, Any]:
+    """Apply a bounded user-space translation without changing shape dimensions."""
+
+    translate_x, translate_y = translation
+    if translate_x == 0.0 and translate_y == 0.0:
+        return attributes
+
+    result = dict(attributes)
+
+    def coordinate(name: str, offset: float) -> None:
+        result[name] = _bounded_output_number(
+            attributes[name] + offset, f"Coordonnée {name} après translate()"
+        )
+
+    if shape == "rect":
+        coordinate("x", translate_x)
+        coordinate("y", translate_y)
+        _bounded_output_number(
+            result["x"] + result["width"], "Bord droit après translate()"
+        )
+        _bounded_output_number(
+            result["y"] + result["height"], "Bord inférieur après translate()"
+        )
+    elif shape == "circle":
+        coordinate("cx", translate_x)
+        coordinate("cy", translate_y)
+        for value, radius, label in (
+            (result["cx"], result["r"], "Bord horizontal après translate()"),
+            (result["cy"], result["r"], "Bord vertical après translate()"),
+        ):
+            _bounded_output_number(value - radius, label)
+            _bounded_output_number(value + radius, label)
+    elif shape == "ellipse":
+        coordinate("cx", translate_x)
+        coordinate("cy", translate_y)
+        for value, radius, label in (
+            (result["cx"], result["rx"], "Bord horizontal après translate()"),
+            (result["cy"], result["ry"], "Bord vertical après translate()"),
+        ):
+            _bounded_output_number(value - radius, label)
+            _bounded_output_number(value + radius, label)
+    elif shape == "line":
+        for name in ("x1", "x2"):
+            coordinate(name, translate_x)
+        for name in ("y1", "y2"):
+            coordinate(name, translate_y)
+
+    if "points" in attributes:
+        points = attributes["points"]
+        result["points"] = [
+            _bounded_output_number(
+                points[index] + translate_x, "Coordonnée X après translate()"
+            )
+            if index % 2 == 0
+            else _bounded_output_number(
+                points[index] + translate_y, "Coordonnée Y après translate()"
+            )
+            for index in range(len(points))
+        ]
+    return result
+
+
 def _apply_viewbox_transform(
     shape: str,
     attributes: dict[str, Any],
@@ -1433,6 +1497,34 @@ def _parse_inline_style(
     return parsed
 
 
+def _parse_svg_translation(value: str) -> tuple[float, float]:
+    """Parse one unitless translate() function from the supported SVG subset."""
+
+    if not value.isascii():
+        raise SvgPrimitiveAdapterError("translate() accepte uniquement une syntaxe ASCII.")
+    normalized = value.strip(_XML_WHITESPACE)
+    match = re.fullmatch(r"translate\(([^()]*)\)", normalized, re.ASCII)
+    if match is None:
+        raise SvgPrimitiveAdapterError(
+            "transform accepte uniquement une fonction translate() simple."
+        )
+    numbers = _number_list(match.group(1), "translate()", maximum_values=2)
+    if len(numbers) not in {1, 2}:
+        raise SvgPrimitiveAdapterError("translate() exige un ou deux nombres sans unité.")
+    return numbers[0], numbers[1] if len(numbers) == 2 else 0.0
+
+
+def _combine_translations(
+    inherited: tuple[float, float], local: tuple[float, float]
+) -> tuple[float, float]:
+    """Compose the profile's translation-only transforms by addition."""
+
+    return (
+        _bounded_output_number(inherited[0] + local[0], "Translation cumulée X"),
+        _bounded_output_number(inherited[1] + local[1], "Translation cumulée Y"),
+    )
+
+
 def _shape_attributes(
     shape: str,
     raw_attributes: Mapping[str, str],
@@ -1440,6 +1532,7 @@ def _shape_attributes(
     path_budget: _SvgPathBudget,
     path_tolerance: float,
     viewport_transform: tuple[float, float, float, float] | None,
+    translation: tuple[float, float],
 ) -> tuple[list[tuple[str, dict[str, Any]]], int]:
     geometry = _SVG_SHAPE_ATTRIBUTES[shape]
     allowed = geometry | _SVG_SHARED_ATTRIBUTES
@@ -1541,6 +1634,10 @@ def _shape_attributes(
         for path_shape, path_points in path_subpaths:
             path_attributes = dict(normalized)
             path_attributes["points"] = path_points
+            if translation != (0.0, 0.0):
+                path_attributes = _apply_translation(
+                    path_shape, path_attributes, translation
+                )
             if viewport_transform is not None:
                 path_attributes = _apply_viewbox_transform(
                     path_shape, path_attributes, viewport_transform
@@ -1556,6 +1653,8 @@ def _shape_attributes(
             **{name: value for name, value in normalized.items() if name not in {"cx", "cy", "r"}},
         }
         output_shape = "ellipse"
+    if translation != (0.0, 0.0):
+        normalized = _apply_translation(output_shape, normalized, translation)
     if viewport_transform is not None:
         normalized = _apply_viewbox_transform(output_shape, normalized, viewport_transform)
     return [(output_shape, normalized)], points_total
@@ -1646,7 +1745,11 @@ def _parse_svg(payload: bytes) -> dict[str, Any]:
     points_total = 0
     path_budget = _SvgPathBudget()
 
-    def append_primitive(element: ET.Element, inherited_attributes: Mapping[str, str]) -> None:
+    def append_primitive(
+        element: ET.Element,
+        inherited_attributes: Mapping[str, str],
+        inherited_translation: tuple[float, float],
+    ) -> None:
         nonlocal points_total
         shape, namespace = _local_name_and_namespace(element.tag)
         if namespace != root_namespace:
@@ -1659,10 +1762,18 @@ def _parse_svg(payload: bytes) -> dict[str, Any]:
             raise SvgPrimitiveAdapterError("Les primitives ne peuvent contenir que des attributs, sans texte.")
         if any(name.startswith("{") for name in element.attrib):
             raise SvgPrimitiveAdapterError("Les attributs XML namespacés sont refusés.")
+        local_translation = (
+            _parse_svg_translation(element.attrib["transform"])
+            if "transform" in element.attrib
+            else (0.0, 0.0)
+        )
+        translation = _combine_translations(inherited_translation, local_translation)
         raw_attributes = dict(inherited_attributes)
         style_value = element.attrib.get("style")
         raw_attributes.update(
-            (name, value) for name, value in element.attrib.items() if name != "style"
+            (name, value)
+            for name, value in element.attrib.items()
+            if name not in {"style", "transform"}
         )
         if style_value is not None:
             raw_attributes.update(_parse_inline_style(style_value, group=False))
@@ -1673,6 +1784,7 @@ def _parse_svg(payload: bytes) -> dict[str, Any]:
             path_budget,
             path_tolerance,
             viewport_transform,
+            translation,
         )
         if not output_shapes:
             raise SvgPrimitiveAdapterError("Une primitive doit produire au moins une géométrie.")
@@ -1683,16 +1795,22 @@ def _parse_svg(payload: bytes) -> dict[str, Any]:
                 raise SvgPrimitiveAdapterError("Une primitive doit contenir au moins un attribut.")
             elements.append({"type": output_shape, "attributes": normalized_attributes})
 
-    def append_group(element: ET.Element, inherited_attributes: Mapping[str, str]) -> None:
+    def append_group(
+        element: ET.Element,
+        inherited_attributes: Mapping[str, str],
+        inherited_translation: tuple[float, float],
+    ) -> None:
         shape, namespace = _local_name_and_namespace(element.tag)
         if shape != "g" or namespace != root_namespace:
             raise SvgPrimitiveAdapterError("Les groupes doivent utiliser le namespace de la racine.")
         if any(name.startswith("{") for name in element.attrib):
             raise SvgPrimitiveAdapterError("Les attributs XML namespacés sont refusés.")
         group_attribute_names = set(element.attrib)
-        if not group_attribute_names.issubset({"fill", "stroke", "stroke-width", "style"}):
+        if not group_attribute_names.issubset(
+            {"fill", "stroke", "stroke-width", "style", "transform"}
+        ):
             raise SvgPrimitiveAdapterError(
-                "Un groupe SVG accepte uniquement fill, stroke, stroke-width et style."
+                "Un groupe SVG accepte uniquement fill, stroke, stroke-width, style et transform."
             )
         if not _xml_whitespace_only(element.text) or not _xml_whitespace_only(element.tail):
             raise SvgPrimitiveAdapterError("Les groupes ne peuvent contenir que des primitives, sans texte.")
@@ -1701,7 +1819,9 @@ def _parse_svg(payload: bytes) -> dict[str, Any]:
             raise SvgPrimitiveAdapterError("Un groupe SVG doit contenir au moins une primitive.")
 
         presentation_attributes = {
-            name: value for name, value in element.attrib.items() if name != "style"
+            name: value
+            for name, value in element.attrib.items()
+            if name not in {"style", "transform"}
         }
         for name, value in presentation_attributes.items():
             if name in {"fill", "stroke"}:
@@ -1713,23 +1833,31 @@ def _parse_svg(payload: bytes) -> dict[str, Any]:
         resolved_attributes.update(presentation_attributes)
         if "style" in element.attrib:
             resolved_attributes.update(_parse_inline_style(element.attrib["style"], group=True))
+        local_translation = (
+            _parse_svg_translation(element.attrib["transform"])
+            if "transform" in element.attrib
+            else (0.0, 0.0)
+        )
+        resolved_translation = _combine_translations(
+            inherited_translation, local_translation
+        )
         for group_child in group_children:
             child_name, child_namespace = _local_name_and_namespace(group_child.tag)
             if child_namespace != root_namespace:
                 raise SvgPrimitiveAdapterError("Les éléments doivent utiliser le namespace de la racine.")
             if child_name == "g":
-                append_group(group_child, resolved_attributes)
+                append_group(group_child, resolved_attributes, resolved_translation)
             else:
-                append_primitive(group_child, resolved_attributes)
+                append_primitive(group_child, resolved_attributes, resolved_translation)
 
     for child in list(root):
         shape, namespace = _local_name_and_namespace(child.tag)
         if namespace != root_namespace:
             raise SvgPrimitiveAdapterError("Les éléments doivent utiliser le namespace de la racine.")
         if shape == "g":
-            append_group(child, {})
+            append_group(child, {}, (0.0, 0.0))
         else:
-            append_primitive(child, {})
+            append_primitive(child, {}, (0.0, 0.0))
 
     return {"width": width, "height": height, "elements": elements}
 
