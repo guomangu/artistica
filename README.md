@@ -341,9 +341,17 @@ admises par J26–J37; l'absence de `viewBox` ou un viewBox identique à
 J38 accepte aussi les couleurs source `#RGB`, normalisées en `#RRGGBB` par
 répétition de chaque chiffre (`#fb0` devient `#ffbb00`). Les couleurs `#RRGGBB`
 existantes conservent leur graphie et leur casse; les couleurs restent opaques
-en sRGB. Les formes avec alpha, `rgb()`, les couleurs système et autres formats
-hors profil restent refusés. Le JSON émis garde le format six chiffres déjà
-consommé par le synthétiseur natif.
+en sRGB.
+J39 accepte aussi `rgb(r,g,b)` avec exactement trois entiers décimaux non
+signés ASCII de 0 à 255, séparés par des virgules; les espaces CSS SP, TAB,
+CR et LF sont facultatifs autour des nombres et virgules, sans espace entre le
+nom de fonction et `(`. Le nom de fonction est insensible à la casse ASCII.
+La couleur devient un hexadécimal sRGB opaque `#rrggbb` en minuscules. Les
+pourcentages, signes, décimales, valeurs hors
+plage (refusées sans clipping), `rgba()`, syntaxe moderne sans virgules,
+alpha après slash, couleurs système et autres formats hors profil restent
+refusés. Le JSON émis garde le format six chiffres déjà consommé par le
+synthétiseur natif.
 Voir le
 [guide SVG ↔ primitives](docs/usage/svg-primitive-bridge.md) et les
 [grilles J26](docs/acceptance/milestone26.md),
@@ -354,7 +362,8 @@ Voir le
 [J35](docs/acceptance/milestone35.md) et
 [J36](docs/acceptance/milestone36.md) et
 [J37](docs/acceptance/milestone37.md) et
-[J38](docs/acceptance/milestone38.md); les validations restent
+[J38](docs/acceptance/milestone38.md) et
+[J39](docs/acceptance/milestone39.md); les validations restent
 **`DEFERRED_USER`**.
 
 Le plugin facultatif `examples/plugins/pdf_vector_reference/` relie le même
