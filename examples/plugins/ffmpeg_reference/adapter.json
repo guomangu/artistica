@@ -1,0 +1,307 @@
+{
+  "schema_version": "1.0.0",
+  "adapter_id": "owow.media.ffmpeg-reference",
+  "version": "0.1.0",
+  "formats": [
+    "png",
+    "mp4",
+    "json"
+  ],
+  "capabilities": [
+    "video.encode.image-sequence",
+    "video.probe.metadata",
+    "video.sample.frame"
+  ],
+  "entrypoint": "ffmpeg_reference.plugin:handlers",
+  "description": "Plugin local facultatif. Il assemble une séquence bornée de PNG en MP4 et inspecte un MP4 pour produire un rapport JSON et une seule frame échantillonnée. Il ne rend pas une scène 3D, ne décode pas l'audio, ne transcrit pas et n'infère pas le contenu. Aucun binaire n'est fourni, installé ou lancé par la découverte du manifeste.",
+  "operations": [
+    {
+      "operation_id": "video.synthesize.png-sequence-to-mp4",
+      "implementation_available": true,
+      "direction": "synthesize",
+      "formats": [
+        "mp4",
+        "png"
+      ],
+      "capabilities": [
+        "video.encode.image-sequence"
+      ],
+      "description": "Assemble de 1 à 120 PNG compatibles, en ordre fourni et à cadence fixe de 24 images/s, dans un nouveau conteneur MP4. Exige le binaire système ffmpeg et un encodeur/muxer compatibles. Vérification du chemin du binaire à l'activation explicite; contrôle à nouveau avant l'appel. Le manifeste ne garantit pas la disponibilité du binaire ni de l'encodeur.",
+      "input_mode": "stream",
+      "contract": {
+        "schema_version": "1.0.0",
+        "contract_id": "video.synthesize.png-sequence-to-mp4",
+        "version": "1.0.0",
+        "plugin": {
+          "plugin_id": "owow.media.ffmpeg-reference",
+          "version": "0.1.0",
+          "entrypoint": "ffmpeg_reference.plugin:handlers"
+        },
+        "direction": "synthesize",
+        "description": "La source image reste intacte. La nouvelle vidéo ne conserve ni les octets PNG d'origine comme vidéo, ni un audio absent, ni des timings sources absents. Aucune opération inverse exacte n'est déclarée.",
+        "inputs": [
+          {
+            "port_id": "frames",
+            "role": "frames_in_order",
+            "kinds": [
+              "image.raster"
+            ],
+            "media_types": [
+              "image/png"
+            ],
+            "formats": [
+              "png"
+            ],
+            "min_artifacts": 1,
+            "max_artifacts": 120,
+            "optional": false
+          }
+        ],
+        "outputs": [
+          {
+            "port_id": "video",
+            "role": "assembled_video",
+            "kinds": [
+              "video.clip"
+            ],
+            "media_types": [
+              "video/mp4"
+            ],
+            "formats": [
+              "mp4"
+            ],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          }
+        ],
+        "capabilities": [
+          "video.encode.image-sequence"
+        ],
+        "requirements": {
+          "network": "not_required",
+          "gpu": "not_required",
+          "minimum_memory_mb": 512,
+          "notes": [
+            "Prérequis système facultatif à fournir par l'opérateur: exécutable ffmpeg déjà installé et accessible sur PATH; l'encodeur MPEG-4 Part 2 et le muxer MP4 doivent être présents dans cette compilation. Ce n'est pas un package Python et aucune installation automatique n'a lieu.",
+            "Le provider vérifie la présence du chemin après activation explicite sans lancer le binaire; le handler vérifie de nouveau avant chaque processus. Si le binaire ou l'encodeur est absent, l'opération échoue fermé.",
+            "Le processus FFmpeg s'exécute localement avec un thread au plus, sans réseau ni GPU. Le plafond mémoire est une estimation, pas une limite RSS ou un sandbox de décodeur."
+          ]
+        },
+        "cost_profile": {
+          "estimated_seconds": 60,
+          "peak_memory_mb": 1024,
+          "external_cost_minor_units": 0,
+          "currency": "EUR",
+          "estimate_basis": "Estimation locale indicative pour au plus 120 images 1920x1080 et un thread; timeout de processus déclaré à 60 s. La mémoire du processus externe n'est pas confinée."
+        },
+        "reversibility": {
+          "reversible": false,
+          "loss_profile": "known_loss",
+          "losses": [
+            "Le MP4 contient une seule cadence fixe de 24 images/s; les timestamps ou durées propres aux images source ne sont pas représentés.",
+            "L'encodage vidéo MPEG-4 Part 2 est avec perte; les octets et la représentation des PNG d'origine ne sont pas récupérables depuis la vidéo.",
+            "Aucune piste audio ni métadonnée source non déclarée n'est ajoutée à la vidéo."
+          ],
+          "notes": "Aucun contrat inverse ne restitue les PNG d'entrée octet pour octet. La provenance du run peut référencer les sources, mais ne rend pas la vidéo réversible."
+        },
+        "execution": {
+          "deterministic": false,
+          "output_policy": "new_artifact",
+          "side_effects": false,
+          "cacheable": false,
+          "timeout_seconds": 60
+        },
+        "extensions": {
+          "owow.adapter": {
+            "input_mode": "stream"
+          },
+          "owow.execution": {
+            "requires_human_approval": true
+          },
+          "owow.ffmpeg": {
+            "system_binaries": [
+              {
+                "command": "ffmpeg",
+                "purpose": "encode PNG sequence and mux MP4",
+                "checked_after_explicit_consent": true
+              }
+            ],
+            "resource_limits": {
+              "max_frames": 120,
+              "max_input_bytes_per_frame": 33554432,
+              "max_total_input_bytes": 134217728,
+              "max_width_px": 1920,
+              "max_height_px": 1080,
+              "frame_rate_num": 24,
+              "frame_rate_den": 1,
+              "max_duration_seconds": 5,
+              "max_output_bytes": 268435456,
+              "max_output_streams": 1,
+              "max_threads": 1,
+              "operation_timeout_seconds": 60,
+              "temporary_disk_bytes_maximum": 402653184
+            },
+            "cache_disabled_reason": "La version, les codecs et la configuration système de FFmpeg ne sont pas fingerprintés par le cache OWOW.",
+            "enforcement_notes": "Les plafonds de bytes et de flux sont vérifiés par le handler; l'enfant doit être terminé si le délai ou le plafond de fichier temporaire est dépassé. La déclaration ne garantit pas une limite RSS/CPU système."
+          }
+        }
+      }
+    },
+    {
+      "operation_id": "video.analyze.metadata-and-frame",
+      "implementation_available": true,
+      "direction": "analyze",
+      "formats": [
+        "json",
+        "mp4",
+        "png"
+      ],
+      "capabilities": [
+        "video.probe.metadata",
+        "video.sample.frame"
+      ],
+      "description": "Inspecte les métadonnées structurelles d'un MP4 et extrait une seule frame à un timestamp fixe. Exige les exécutables système ffprobe et ffmpeg. Vérification des chemins à l'activation explicite; chaque appel est contrôlé à nouveau. Aucun décodage audio, OCR, transcription ou résumé sémantique.",
+      "input_mode": "stream",
+      "contract": {
+        "schema_version": "1.0.0",
+        "contract_id": "video.analyze.metadata-and-frame",
+        "version": "1.0.0",
+        "plugin": {
+          "plugin_id": "owow.media.ffmpeg-reference",
+          "version": "0.1.0",
+          "entrypoint": "ffmpeg_reference.plugin:handlers"
+        },
+        "direction": "analyze",
+        "description": "Produit un rapport JSON structurel et une unique image échantillonnée. Ces sorties ne permettent pas de reconstruire la vidéo, son audio, ses frames non sélectionnées ou son encodage original.",
+        "inputs": [
+          {
+            "port_id": "video",
+            "role": "video_to_inspect",
+            "kinds": [
+              "video.clip"
+            ],
+            "media_types": [
+              "video/mp4"
+            ],
+            "formats": [
+              "mp4"
+            ],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          }
+        ],
+        "outputs": [
+          {
+            "port_id": "metadata",
+            "role": "structural_metadata_report",
+            "kinds": [
+              "analysis_report"
+            ],
+            "media_types": [
+              "application/json"
+            ],
+            "formats": [
+              "json"
+            ],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          },
+          {
+            "port_id": "sampled_frame",
+            "role": "sampled_image_at_midpoint",
+            "kinds": [
+              "image.raster"
+            ],
+            "media_types": [
+              "image/png"
+            ],
+            "formats": [
+              "png"
+            ],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          }
+        ],
+        "capabilities": [
+          "video.probe.metadata",
+          "video.sample.frame"
+        ],
+        "requirements": {
+          "network": "not_required",
+          "gpu": "not_required",
+          "minimum_memory_mb": 512,
+          "notes": [
+            "Prérequis système facultatifs à fournir par l'opérateur: exécutables ffprobe et ffmpeg déjà installés et accessibles sur PATH. Ce ne sont pas des packages Python; aucune installation automatique n'a lieu.",
+            "Le provider vérifie les chemins après activation explicite sans lancer les exécutables; le handler vérifie de nouveau avant chaque processus. Si l'un manque, l'opération échoue fermé.",
+            "Les processus locaux utilisent au plus un thread, sans réseau ni GPU. La mémoire du décodeur externe n'est ni confinée ni strictement limitée par le budget estimé."
+          ]
+        },
+        "cost_profile": {
+          "estimated_seconds": 60,
+          "peak_memory_mb": 1024,
+          "external_cost_minor_units": 0,
+          "currency": "EUR",
+          "estimate_basis": "Estimation indicative pour un fichier MP4 local jusqu'à 128 MiB, 300 s, 1920x1080 et huit flux; une frame médiane est décodée avec un thread. Timeout opération déclaré à 60 s; RSS non confinée."
+        },
+        "reversibility": {
+          "reversible": false,
+          "loss_profile": "known_loss",
+          "losses": [
+            "Le rapport ne conserve qu'un sous-ensemble déclaré des métadonnées structurelles; les métadonnées non sélectionnées ou non reconnues sont absentes.",
+            "Une seule frame au milieu de la durée est extraite; le mouvement, les timestamps des autres frames et les images restantes sont perdus dans les sorties.",
+            "Aucun échantillon ou détail audio, transcription ou résumé sémantique n'est produit; l'original vidéo n'est pas recréable depuis ces sorties."
+          ],
+          "notes": "Le fichier source demeure disponible comme artefact d'entrée, mais l'analyse n'est pas un inverse de la synthèse ou du conteneur vidéo."
+        },
+        "execution": {
+          "deterministic": false,
+          "output_policy": "new_artifact",
+          "side_effects": false,
+          "cacheable": false,
+          "timeout_seconds": 60
+        },
+        "extensions": {
+          "owow.adapter": {
+            "input_mode": "stream"
+          },
+          "owow.execution": {
+            "requires_human_approval": true
+          },
+          "owow.ffmpeg": {
+            "system_binaries": [
+              {
+                "command": "ffprobe",
+                "purpose": "inspect bounded MP4 metadata",
+                "checked_after_explicit_consent": true
+              },
+              {
+                "command": "ffmpeg",
+                "purpose": "extract one sampled PNG frame",
+                "checked_after_explicit_consent": true
+              }
+            ],
+            "resource_limits": {
+              "max_input_bytes": 134217728,
+              "max_duration_seconds": 300,
+              "max_width_px": 1920,
+              "max_height_px": 1080,
+              "max_streams": 8,
+              "metadata_json_bytes_maximum": 1048576,
+              "sampled_frame_bytes_maximum": 16777216,
+              "sample_timestamp": "duration_midpoint",
+              "max_threads": 1,
+              "operation_timeout_seconds": 60,
+              "temporary_disk_bytes_maximum": 167772160
+            },
+            "cache_disabled_reason": "La version, les codecs et la configuration système de FFmpeg/ffprobe ne sont pas fingerprintés par le cache OWOW.",
+            "enforcement_notes": "Le handler borne le staging d'entrée, la sortie JSON, la frame et la durée des processus; l'enfant doit être terminé si le délai ou un plafond de fichier temporaire est dépassé. La déclaration ne garantit pas une limite RSS/CPU système."
+          }
+        }
+      }
+    }
+  ]
+}
