@@ -1,0 +1,479 @@
+{
+  "schema_version": "1.0.0",
+  "adapter_id": "owow.scene3d.3mf-reference",
+  "version": "0.1.0",
+  "formats": [
+    "gltf",
+    "3mf"
+  ],
+  "capabilities": [
+    "scene3d.mesh.synthesize.embedded-gltf-to-3mf-core",
+    "scene3d.mesh.analyze.3mf-core-to-embedded-gltf"
+  ],
+  "entrypoint": "three_mf_reference.plugin:handlers",
+  "description": "Plugin facultatif en bibliothèque standard pour échanger le maillage triangulaire strict glTF J10 et un package 3MF Core mesh borné. Il refuse extensions, composants, métadonnées et géométries incompatibles avec un objet fermé de type model; il ne promet pas la fabricabilité réelle.",
+  "operations": [
+    {
+      "operation_id": "scene3d.synthesize.embedded-gltf-to-3mf-core",
+      "implementation_available": true,
+      "direction": "synthesize",
+      "formats": [
+        "gltf",
+        "3mf"
+      ],
+      "capabilities": [
+        "scene3d.mesh.synthesize.embedded-gltf-to-3mf-core"
+      ],
+      "description": "Valide un maillage glTF embedded-triangle-mesh-v1 J10 fermé et orienté, convertit mètres/axes glTF vers millimètres/axes 3MF, puis crée un package ZIP OPC minimal avec un objet model et un seul item de build.",
+      "input_mode": "bounded-buffer",
+      "max_input_bytes": 8388608,
+      "contract": {
+        "schema_version": "1.0.0",
+        "contract_id": "scene3d.synthesize.embedded-gltf-to-3mf-core",
+        "version": "1.0.0",
+        "plugin": {
+          "plugin_id": "owow.scene3d.3mf-reference",
+          "version": "0.1.0",
+          "entrypoint": "three_mf_reference.plugin:handlers"
+        },
+        "direction": "synthesize",
+        "description": "Convertit uniquement le profil glTF J10 en 3MF Core minimal avec un unique mesh triangulaire et item de build. L'export est canonique, explicite en millimètres, et inverse l'ordre des indices après la réflexion d'axes afin de préserver l'orientation des faces.",
+        "inputs": [
+          {
+            "port_id": "gltf",
+            "role": "embedded_triangle_mesh_j10",
+            "kinds": [
+              "scene.3d"
+            ],
+            "media_types": [
+              "model/gltf+json"
+            ],
+            "formats": [
+              "gltf"
+            ],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          }
+        ],
+        "outputs": [
+          {
+            "port_id": "3mf",
+            "role": "bounded_3mf_core_mesh_package",
+            "kinds": [
+              "scene.3d"
+            ],
+            "media_types": [
+              "model/3mf"
+            ],
+            "formats": [
+              "3mf"
+            ],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          }
+        ],
+        "capabilities": [
+          "scene3d.mesh.synthesize.embedded-gltf-to-3mf-core"
+        ],
+        "requirements": {
+          "network": "not_required",
+          "gpu": "not_required",
+          "minimum_memory_mb": 512,
+          "notes": [
+            "Bibliothèque standard Python uniquement (zipfile, XML et collections standard); aucune bibliothèque native, dépendance, modèle, téléchargement, CAD ou slicer n'est requis.",
+            "L'entrée glTF JSON est limitée à 8 MiB et son unique buffer base64 embedded à 4 MiB. Seul embedded-triangle-mesh-v1 de J10 est accepté: une scène, node, mesh et primitive TRIANGLES, positions float32 VEC3, indices uint16 SCALAR, accessors et bufferViews exacts; GLB, URI externes, extensions, sparse accessors et champs hors profil sont refusés.",
+            "Le maillage glTF doit contenir 4 à 10000 sommets et 4 à 10000 triangles pour être représentable comme un unique objet 3MF de type model. Toute coordonnée doit être finie et avoir une valeur absolue au plus 1000000 mètres.",
+            "La topologie doit être fermée et orientée: chaque arête non orientée est incidente à exactement deux faces, les directions sur l'arête partagée sont opposées, les triangles dégénérés sont refusés et chaque composante connexe doit avoir un volume signé fini strictement positif.",
+            "Une composante connexe est définie par adjacency de faces via leurs arêtes partagées (edge-connected), pas par le seul partage d'un sommet. Le profil n'effectue pas de test indépendant du lien autour des sommets et ne garantit donc pas la manifoldness aux sommets ni l'absence d'auto-intersections.",
+            "Les coques négatives qui représenteraient des cavités internes sont refusées; aucune cavité, surface interne ou géométrie à trous n'est préservée ou réparée.",
+            "Le repère glTF (mètres, -X à droite, +Y en haut, +Z en avant) est transformé vers le repère 3MF (x à droite, y vers l'arrière, z vers le haut) par (x3,y3,z3)=1000×(-xg,-zg,yg). Le déterminant est négatif; les indices des sommets 2 et 3 sont échangés pour préserver le winding. L'export choisit explicitement l'unité millimeter et plafonne les coordonnées 3MF à ±1000000000 mm, équivalent à ±1000000 m.",
+            "La sortie est un ZIP OPC minimal contenant exactement [Content_Types].xml, _rels/.rels et 3D/3dmodel.model; la taille ZIP totale est plafonnée à 8 MiB, le modèle XML à 8 MiB et chaque partie [Content_Types]/relations à 16 KiB. Le package complet doit aussi rester sous le plafond total de 8 MiB après sérialisation.",
+            "Les parties OPC utilisent les namespaces Content Types http://schemas.openxmlformats.org/package/2006/content-types et Relationships http://schemas.openxmlformats.org/package/2006/relationships. L'unique relation de package est un StartPart de type http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel vers /3D/3dmodel.model; la partie modèle utilise le namespace Core 3MF http://schemas.microsoft.com/3dmanufacturing/core/2015/02, avec l'unité explicite millimeter.",
+            "L'XML modèle canonique est UTF-8 et contient model(unit=millimeter) → resources → object(id=1,type=model) → mesh → vertices/triangles, puis build → item(objectid=1); les seules coordonnées vertex sont x/y/z et les seuls indices triangle v1/v2/v3. La partie Content Types a exactement deux Default (rels, model), sans Override; Relationships contient uniquement Id=rel0, la relation StartPart interne requise. L'export n'a aucun commentaire, PI, DTD, référence d'entité, texte libre, préfixe XML ou élément/attribut/namespace supplémentaire.",
+            "L'objet 3MF unique (id=1, type=model) contient une ressource mesh et un seul item de build (objectid=1) sans transform. Le package émet uniquement la relation StartPart interne requise. Aucune métadonnée, matériau, composant, propriété, thumbnail, protection, relation supplémentaire ou ressource externe, extension, élément ou attribut hors sous-ensemble n'est émis. Aucune auto-intersection, cavité interne ni fabricabilité n'est évaluée ou garantie.",
+            "Le cache est activé pour la sortie canonique ZIP_STORED: l'ordre des parties, timestamps et attributs ZIP sont fixes; le fingerprint d'environnement/plugin et la version runtime participent à la clé. Cette estimation mémoire n'est pas une limite RSS imposée."
+          ]
+        },
+        "cost_profile": {
+          "estimated_seconds": 15,
+          "peak_memory_mb": 512,
+          "external_cost_minor_units": 0,
+          "currency": "EUR",
+          "estimate_basis": "Estimation locale non mesurée pour un document glTF JSON de 8 MiB, jusqu'à 10000 sommets et triangles, validation topologique en mémoire et package OPC plafonné à 8 MiB. Les estimations ne sont pas un confinement CPU/RSS."
+        },
+        "reversibility": {
+          "reversible": false,
+          "loss_profile": "known_loss",
+          "losses": [
+            "La scène et les champs JSON glTF non liés aux positions/indices, sa représentation base64 et ses limites lexicales ne sont pas reproduits dans le package 3MF.",
+            "Les positions sont converties des mètres glTF en millimètres 3MF et du repère Y-up glTF au repère 3MF; les indices de faces sont réordonnés pour compenser le déterminant négatif.",
+            "Le package ZIP, XML, relations, métadonnées et conventions hors profil glTF ne sont pas préservés; l'export émet une structure canonique sans métadonnées.",
+            "La validation de volume positif par composante rejette les coques négatives représentant des cavités internes; le profil ne préserve ni ne répare les cavités, surfaces internes ou trous. Un mesh fermé et manifold par arêtes n'est pas une preuve d'absence d'auto-intersections, ni d'imprimabilité ou de fabricabilité."
+          ],
+          "notes": "La source glTF demeure un artefact séparé et immuable. Seule la géométrie triangulaire fermée du profil est convertie; aucune garantie d'interopérabilité d'extensions ou de fabrication réelle n'est donnée."
+        },
+        "execution": {
+          "deterministic": true,
+          "output_policy": "new_artifact",
+          "side_effects": false,
+          "cacheable": true
+        },
+        "extensions": {
+          "owow.adapter": {
+            "input_mode": "bounded-buffer",
+            "max_input_bytes": 8388608
+          },
+          "owow.execution": {
+            "requires_human_approval": true
+          },
+          "owow.three_mf_reference": {
+            "operation_profile": "embedded-triangle-mesh-v1-to-3mf-core-mesh-v1",
+            "input_max_json_bytes": 8388608,
+            "input_max_embedded_buffer_bytes": 4194304,
+            "input_min_vertices": 4,
+            "input_max_vertices": 10000,
+            "input_min_triangles": 4,
+            "input_max_triangles": 10000,
+            "maximum_absolute_input_coordinate_meters": 1000000,
+            "target_coordinate_system": "3MF-right-handed-x-right-y-back-z-up",
+            "target_unit": "millimeter",
+            "axis_transform": "(x3,y3,z3)=1000*(-xg,-zg,yg)",
+            "negative_determinant_winding_policy": "swap-second-and-third-index",
+            "maximum_absolute_output_coordinate_mm": 1000000000,
+            "package_entries_exact": [
+              "[Content_Types].xml",
+              "_rels/.rels",
+              "3D/3dmodel.model"
+            ],
+            "allowed_zip_compression_methods": [
+              0,
+              8
+            ],
+            "maximum_zip_bytes": 8388608,
+            "maximum_decompressed_total_bytes": 8388608,
+            "maximum_model_xml_bytes": 8388608,
+            "maximum_content_types_xml_bytes": 16384,
+            "maximum_relationships_xml_bytes": 16384,
+            "content_types_xml_namespace": "http://schemas.openxmlformats.org/package/2006/content-types",
+            "relationships_xml_namespace": "http://schemas.openxmlformats.org/package/2006/relationships",
+            "model_xml_core_namespace": "http://schemas.microsoft.com/3dmanufacturing/core/2015/02",
+            "model_part_content_type": "application/vnd.ms-package.3dmanufacturing-3dmodel+xml",
+            "relationships_part_content_type": "application/vnd.openxmlformats-package.relationships+xml",
+            "required_content_type_defaults": {
+              "rels": "application/vnd.openxmlformats-package.relationships+xml",
+              "model": "application/vnd.ms-package.3dmanufacturing-3dmodel+xml"
+            },
+            "content_type_default_entries_exact": [
+              "rels",
+              "model"
+            ],
+            "content_type_override_entries": "reject",
+            "start_part_relationship_type": "http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel",
+            "start_part_target": "/3D/3dmodel.model",
+            "start_part_relationship_count": 1,
+            "other_package_relationships": "reject",
+            "zip_duplicate_entries": "reject",
+            "zip_encryption": "reject",
+            "external_relationships_or_targets": "reject",
+            "xml_dtd_entity_declarations_and_references": "reject",
+            "unknown_xml_elements_attributes_extensions": "reject",
+            "three_mf_object_count": 1,
+            "three_mf_object_id": 1,
+            "three_mf_object_type": "model",
+            "three_mf_mesh_count": 1,
+            "three_mf_build_item_count": 1,
+            "three_mf_build_object_id": 1,
+            "model_xml_encoding": "UTF-8",
+            "model_xml_declaration": true,
+            "model_xml_root_attributes": {
+              "unit": "millimeter"
+            },
+            "model_xml_children_order": [
+              "resources/object/mesh/vertices/triangles",
+              "build/item"
+            ],
+            "model_xml_structure": "model -> resources -> object -> mesh -> vertices puis triangles; model -> build -> item",
+            "model_xml_object_attributes": {
+              "id": 1,
+              "type": "model"
+            },
+            "model_xml_item_attributes": {
+              "objectid": 1
+            },
+            "model_xml_vertex_attributes": [
+              "x",
+              "y",
+              "z"
+            ],
+            "model_xml_triangle_attributes": [
+              "v1",
+              "v2",
+              "v3"
+            ],
+            "output_relationship_id": "rel0",
+            "output_xml_comments_processing_instructions_and_free_text": "absent",
+            "maximum_xml_depth": 16,
+            "output_xml_namespace_prefix_policy": "canonical-default-namespace-only",
+            "output_start_part_relationship_target_mode": "absent",
+            "three_mf_components_transforms_materials_metadata_thumbnails_protection": "reject",
+            "edge_incidence": 2,
+            "shared_edge_orientation": "opposite-directed-incidence-required",
+            "degenerate_triangles": "reject",
+            "component_signed_volume": "finite-and-strictly-positive",
+            "face_component_connectivity": "edge-connected-by-shared-undirected-edges",
+            "vertex_only_connectivity": "does-not-join-components",
+            "vertex_link_manifoldness": "not-validated",
+            "inner_cavity_shells_with_negative_signed_volume": "reject-not-preserve-or-repair",
+            "output_zip_method": 0,
+            "output_zip_part_order": [
+              "[Content_Types].xml",
+              "_rels/.rels",
+              "3D/3dmodel.model"
+            ],
+            "output_zip_deterministic_metadata": "fixed-order-timestamp-and-attributes",
+            "output_zip_comment_and_entry_extra_fields": "absent",
+            "output_content_type_defaults": {
+              "rels": "application/vnd.openxmlformats-package.relationships+xml",
+              "model": "application/vnd.ms-package.3dmanufacturing-3dmodel+xml"
+            },
+            "output_content_type_override_entries": "absent",
+            "output_start_part_relationship_type": "http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel",
+            "output_start_part_target": "/3D/3dmodel.model",
+            "output_start_part_relationship_id": "rel0",
+            "output_model_core_namespace": "http://schemas.microsoft.com/3dmanufacturing/core/2015/02",
+            "output_model_unit": "millimeter"
+          }
+        }
+      }
+    },
+    {
+      "operation_id": "scene3d.analyze.3mf-core-to-embedded-gltf",
+      "implementation_available": true,
+      "direction": "analyze",
+      "formats": [
+        "3mf",
+        "gltf"
+      ],
+      "capabilities": [
+        "scene3d.mesh.analyze.3mf-core-to-embedded-gltf"
+      ],
+      "description": "Vérifie le package 3MF Core mesh minimal et sa topologie d'objet model, convertit les unités/axes vers les mètres et axes glTF, puis produit un glTF embedded-triangle-mesh-v1 J10.",
+      "input_mode": "bounded-buffer",
+      "max_input_bytes": 8388608,
+      "contract": {
+        "schema_version": "1.0.0",
+        "contract_id": "scene3d.analyze.3mf-core-to-embedded-gltf",
+        "version": "1.0.0",
+        "plugin": {
+          "plugin_id": "owow.scene3d.3mf-reference",
+          "version": "0.1.0",
+          "entrypoint": "three_mf_reference.plugin:handlers"
+        },
+        "direction": "analyze",
+        "description": "Accepte seulement un package OPC ZIP borné au 3MF Core mesh v1, valide un objet model triangulaire fermé, oriente et à volume positif, convertit en mètres/repère glTF puis sérialise le strict profil J10.",
+        "inputs": [
+          {
+            "port_id": "3mf",
+            "role": "bounded_3mf_core_mesh_package",
+            "kinds": [
+              "scene.3d"
+            ],
+            "media_types": [
+              "model/3mf"
+            ],
+            "formats": [
+              "3mf"
+            ],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          }
+        ],
+        "outputs": [
+          {
+            "port_id": "gltf",
+            "role": "embedded_triangle_mesh_j10",
+            "kinds": [
+              "scene.3d"
+            ],
+            "media_types": [
+              "model/gltf+json"
+            ],
+            "formats": [
+              "gltf"
+            ],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          }
+        ],
+        "capabilities": [
+          "scene3d.mesh.analyze.3mf-core-to-embedded-gltf"
+        ],
+        "requirements": {
+          "network": "not_required",
+          "gpu": "not_required",
+          "minimum_memory_mb": 512,
+          "notes": [
+            "Bibliothèque standard Python uniquement; aucun package 3D, outil système, codec, modèle, téléchargement, CAD ou slicer n'est requis.",
+            "Le package ZIP total ne dépasse pas 8 MiB; les tailles décompressées cumulées ne dépassent pas 8 MiB, la partie modèle XML 8 MiB, et chaque partie [Content_Types].xml/_rels/.rels 16 KiB. Exactement les trois noms de parties canoniques sont acceptés; doublons, parties supplémentaires, chiffrement et méthodes autres que ZIP Store/Deflate sont refusés.",
+            "La lecture ZIP décompressée est bornée en blocs et n'extrait aucun chemin sur disque. Le 3MF doit utiliser une relation StartPart interne unique vers 3D/3dmodel.model, sans relation/cible externe; seuls les URI de namespaces OPC Content Types, OPC Relationships et Core 3MF sont admis à leurs parties respectives. Tout préfixe lié à l'une de ces URI exactes est permis; les URI étrangères/déclarations supplémentaires, DTD, déclarations/références d'entité, extensions, éléments ou attributs inconnus, commentaires, PI et texte libre sont refusés. La profondeur XML maximale est 16. Metadata, composants, transforms, matériaux, thumbnails et protection sont également refusés.",
+            "Le modèle contient un objet type=model, une ressource mesh, exactement une instance d'objet dans build, sans transform, au moins 4 et au plus 10000 sommets et triangles; la grille topologique et le volume par composante doivent être validés avant conversion. Les triangles dégénérés, arêtes hors incidence exactement deux faces, orientations d'arête incohérentes et volumes non positifs sont refusés.",
+            "Les composantes de faces sont calculées par partage d'arêtes non orientées; le partage d'un sommet seul ne relie pas deux composantes. Chaque composante doit avoir un volume signé fini strictement positif. Les coques négatives qui représenteraient des cavités internes sont refusées, non préservées ou réparées; le profil ne promet pas la prise en charge des cavités ou surfaces internes.",
+            "Le profil ne teste pas séparément la manifoldness du lien autour des sommets; un contact ou singularité vertex-only peut ne pas être détecté par le contrôle edge-manifold. Aucune garantie d'absence d'auto-intersections n'est fournie.",
+            "L'unité 3MF peut être micron, millimeter, centimeter, inch, foot ou meter; si l'attribut unit est absent, millimeter est supposé. Les coordonnées sont converties en mètres, contrôlées à ±1000000 m, puis quantifiées en float32 pour J10. Le repère 3MF x-droite/y-arrière/z-haut vers glTF est (xg,yg,zg)=(-x3,z3,-y3)×factor_3mf_to_meters; le déterminant est négatif, donc les indices 2 et 3 sont échangés.",
+            "Le modèle XML doit suivre la structure exacte model(unit facultatif) → resources → object(id=1,type=model) → mesh → vertices/triangles et build → item(objectid=1); resources, build, mesh, vertices, triangles et item n'ont pas d'attribut supplémentaire. Les vertex portent seulement x/y/z et les triangles seulement v1/v2/v3. Seuls les URI de namespaces OPC Content Types, OPC Relationships et Core 3MF sont admis à leurs parties respectives; tout préfixe lié à l'une de ces URI exactes est permis. Les URI étrangères/déclarations supplémentaires, commentaires, PI (y compris avant/après la racine), DTD, entités/références, texte libre, éléments ou attributs supplémentaires sont refusés; profondeur XML maximale 16.",
+            "La sortie glTF JSON est au plus 8 MiB et son buffer base64 embedded au plus 4 MiB; elle contient le seul profil J10 scene/node/mesh/primitive TRIANGLES, POSITION float32 VEC3 et indices uint16 SCALAR. Les valeurs sont finies, le mesh a 4 à 10000 sommets et 4 à 10000 triangles et ses coordonnées restent bornées après conversion.",
+            "Un volume positif obligatoire par composante exclut les coques négatives qui coderaient des cavités internes; ce profil ne préserve ni ne répare les cavités, surfaces internes ou trous. La topologie fermée/manifold par arêtes ne prouve pas l'absence d'auto-intersections ni l'aptitude à imprimer. L'estimation mémoire n'est pas une limite RSS imposée."
+          ]
+        },
+        "cost_profile": {
+          "estimated_seconds": 15,
+          "peak_memory_mb": 512,
+          "external_cost_minor_units": 0,
+          "currency": "EUR",
+          "estimate_basis": "Estimation locale non mesurée pour un package ZIP/XML décompressé de 8 MiB maximum et une géométrie de 10000 faces; parsing XML et validation topologique utilisent la mémoire du processus. Aucune limite CPU/RSS dure n'est imposée."
+        },
+        "reversibility": {
+          "reversible": false,
+          "loss_profile": "known_loss",
+          "losses": [
+            "Les parties OPC/ZIP, relations, unités textuelles, ordre XML, attributs lexicaux, métadonnées et champs 3MF hors profil ne sont pas reproduits; la sortie glTF est un document canonique minimal.",
+            "Les coordonnées passent de l'unité 3MF déclarée (ou millimètre par défaut) aux mètres glTF puis sont quantifiées en float32; la conversion d'axes et l'échange d'indices compensent la réflexion du repère.",
+            "Les coques négatives de cavités internes, surfaces internes et trous ne satisfont pas l'obligation de volume positif par composante et sont rejetés, pas réparés. La validation topologique ne détecte pas/garantit pas l'absence d'auto-intersections, l'impression ou la fabricabilité."
+          ],
+          "notes": "La source 3MF reste un artefact distinct et immuable. Seul un objet fermé du sous-ensemble 3MF Core décrit est converti en un unique mesh triangulaire glTF J10; aucune extension ni intention de fabrication n'est inférée."
+        },
+        "execution": {
+          "deterministic": true,
+          "output_policy": "new_artifact",
+          "side_effects": false,
+          "cacheable": true
+        },
+        "extensions": {
+          "owow.adapter": {
+            "input_mode": "bounded-buffer",
+            "max_input_bytes": 8388608
+          },
+          "owow.execution": {
+            "requires_human_approval": true
+          },
+          "owow.three_mf_reference": {
+            "operation_profile": "3mf-core-mesh-v1-to-embedded-triangle-mesh-v1",
+            "exact_package_entries": [
+              "[Content_Types].xml",
+              "_rels/.rels",
+              "3D/3dmodel.model"
+            ],
+            "allowed_zip_compression_methods": [
+              0,
+              8
+            ],
+            "maximum_zip_bytes": 8388608,
+            "maximum_decompressed_total_bytes": 8388608,
+            "maximum_model_xml_bytes": 8388608,
+            "maximum_content_types_xml_bytes": 16384,
+            "maximum_relationships_xml_bytes": 16384,
+            "content_types_xml_namespace": "http://schemas.openxmlformats.org/package/2006/content-types",
+            "relationships_xml_namespace": "http://schemas.openxmlformats.org/package/2006/relationships",
+            "model_xml_core_namespace": "http://schemas.microsoft.com/3dmanufacturing/core/2015/02",
+            "model_part_content_type": "application/vnd.ms-package.3dmanufacturing-3dmodel+xml",
+            "relationships_part_content_type": "application/vnd.openxmlformats-package.relationships+xml",
+            "required_content_type_defaults": {
+              "rels": "application/vnd.openxmlformats-package.relationships+xml",
+              "model": "application/vnd.ms-package.3dmanufacturing-3dmodel+xml"
+            },
+            "content_type_default_entries_exact": [
+              "rels",
+              "model"
+            ],
+            "content_type_override_entries": "reject",
+            "start_part_relationship_type": "http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel",
+            "start_part_target": "/3D/3dmodel.model",
+            "start_part_relationship_count": 1,
+            "start_part_relationship_id": "rel0",
+            "start_part_relationship_target_mode": "absent",
+            "input_model_xml_encoding": "UTF-8",
+            "input_xml_declaration": "optional-but-UTF-8-if-present",
+            "input_xml_bom": "reject",
+            "input_zip_entry_order": "arbitrary",
+            "input_zip_member_set": "exactly-the-three-declared-package-entries",
+            "input_zip_local_member_offsets": "contiguous-from-byte-zero-to-central-directory-offset",
+            "input_zip_prefix_gaps_and_trailing_bytes": "reject",
+            "maximum_xml_depth": 16,
+            "other_package_relationships": "reject",
+            "zip_duplicate_entries": "reject",
+            "zip_encryption": "reject",
+            "xml_external_targets": "reject",
+            "xml_dtd_entities_and_references": "reject",
+            "unknown_elements_attributes_extensions": "reject",
+            "input_unit_values": [
+              "micron",
+              "millimeter",
+              "centimeter",
+              "inch",
+              "foot",
+              "meter"
+            ],
+            "unit_default_if_absent": "millimeter",
+            "maximum_absolute_converted_coordinate_meters": 1000000,
+            "minimum_vertices": 4,
+            "maximum_vertices": 10000,
+            "minimum_triangles": 4,
+            "maximum_triangles": 10000,
+            "component_type": "model",
+            "object_count": 1,
+            "object_id": 1,
+            "mesh_count": 1,
+            "build_item_count": 1,
+            "build_item_object_id": 1,
+            "model_root_unit_policy": "one_of_declared_input_units_or-absent-default-millimeter",
+            "model_root_other_attributes": "reject",
+            "model_xml_structure": "model -> resources -> object -> mesh -> vertices puis triangles; model -> build -> item",
+            "allowed_xml_namespaces_by_part": {
+              "content_types": "http://schemas.openxmlformats.org/package/2006/content-types",
+              "relationships": "http://schemas.openxmlformats.org/package/2006/relationships",
+              "model": "http://schemas.microsoft.com/3dmanufacturing/core/2015/02"
+            },
+            "xml_namespace_prefix_policy": "any-prefix-bound-to-exact-allowed-namespace-uri",
+            "resources_build_mesh_vertices_triangles_item_other_attributes": "reject",
+            "vertex_coordinate_attributes_exact": [
+              "x",
+              "y",
+              "z"
+            ],
+            "triangle_index_attributes_exact": [
+              "v1",
+              "v2",
+              "v3"
+            ],
+            "xml_comments_processing_instructions_and_free_text": "reject",
+            "transform_policy": "reject",
+            "edge_incidence": 2,
+            "shared_edge_orientation": "opposite-directed-incidence-required",
+            "component_signed_volume": "finite-and-strictly-positive",
+            "face_component_connectivity": "edge-connected-by-shared-undirected-edges",
+            "vertex_only_connectivity": "does-not-join-components",
+            "vertex_link_manifoldness": "not-validated",
+            "inner_cavity_shells_with_negative_signed_volume": "reject-not-preserve-or-repair",
+            "degenerate_triangles": "reject",
+            "source_coordinate_system": "3MF-right-handed-x-right-y-back-z-up",
+            "target_coordinate_system": "glTF-right-handed-minus-x-right-y-up-z-forward",
+            "axis_transform_to_gltf": "(xg,yg,zg)=(-x3,z3,-y3)*factor_3mf_to_meters",
+            "negative_determinant_winding_policy": "swap-second-and-third-index",
+            "target_gltf_profile_id": "embedded-triangle-mesh-v1",
+            "maximum_output_gltf_json_bytes": 8388608,
+            "maximum_output_embedded_buffer_bytes": 4194304,
+            "output_position_component_type": 5126,
+            "output_position_accessor_type": "VEC3",
+            "output_index_component_type": 5123,
+            "output_index_accessor_type": "SCALAR",
+            "output_primitive_mode": 4
+          }
+        }
+      }
+    }
+  ]
+}
