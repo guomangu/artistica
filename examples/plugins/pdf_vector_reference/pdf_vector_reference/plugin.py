@@ -440,7 +440,7 @@ def _parse_text_annotations(payload: bytes) -> dict[str, Any]:
         if not isinstance(text, str) or not text:
             raise PdfVectorAdapterError(f"labels[{index}].text doit être une chaîne non vide.")
         if any(unicodedata.category(character) in {"Cc", "Cf", "Cs"} for character in text):
-            raise PdfVectorAdapterError("Les retours de ligne et caractères de contrôle sont refusés.")
+            raise PdfVectorAdapterError("Les caractères de contrôle ou de formatage sont refusés.")
         try:
             encoded = text.encode("cp1252", errors="strict")
         except UnicodeEncodeError as exc:
