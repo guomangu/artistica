@@ -8,7 +8,9 @@
     "pdf-1.7-owow-annotated-vector-v1",
     "pdf-text-annotations-v1",
     "pdf-1.7-owow-multipage-vector-v1",
-    "pdf-vector-document-v1"
+    "pdf-vector-document-v1",
+    "pdf-1.7-owow-report-v1",
+    "pdf-report-v1"
   ],
   "capabilities": [
     "scene2d.synthesize.primitives-to-pdf",
@@ -16,10 +18,12 @@
     "scene2d.synthesize.annotated-primitives-to-pdf",
     "scene2d.analyze.pdf-to-annotated-primitives",
     "scene2d.synthesize.multipage-vector-to-pdf",
-    "scene2d.analyze.pdf-to-multipage-vector"
+    "scene2d.analyze.pdf-to-multipage-vector",
+    "scene2d.synthesize.report-to-pdf",
+    "scene2d.analyze.pdf-to-report"
   ],
   "entrypoint": "pdf_vector_reference.plugin:handlers",
-  "description": "Plugin facultatif standard-library pour convertir svg_primitive_spec et des annotations WinAnsi positionnées en pages PDF 1.7 vectorielles canoniques, incluant un profil multipage borné. Les lecteurs inverses acceptent exclusivement les PDF canoniques qu’ils peuvent reconstruire; ce n’est pas un lecteur PDF général.",
+  "description": "Plugin facultatif standard-library pour convertir des scènes 2D, annotations et grilles tabulaires fixes en documents PDF 1.7 canoniques bornés. Les lecteurs inverses acceptent exclusivement les profils PDF canoniques qu’ils peuvent reconstruire; ce n’est pas un lecteur PDF général.",
   "operations": [
     {
       "operation_id": "scene2d.synthesize.primitives-to-pdf",
@@ -1012,6 +1016,435 @@
             "human_file_policy": "input remains immutable; output is a new artifact",
             "semantic_interpretation": false,
             "rendering_performed": false
+          }
+        }
+      }
+    },
+    {
+      "operation_id": "scene2d.synthesize.report-to-pdf",
+      "implementation_available": true,
+      "direction": "synthesize",
+      "formats": [
+        "pdf-report-v1",
+        "pdf-1.7-owow-report-v1"
+      ],
+      "capabilities": [
+        "scene2d.synthesize.report-to-pdf"
+      ],
+      "description": "Valide un pdf_report_spec borné puis produit un PDF 1.7 canonique multipage avec scènes, labels et grilles tabulaires explicites.",
+      "input_mode": "bounded-buffer",
+      "max_input_bytes": 8388608,
+      "contract": {
+        "schema_version": "1.0.0",
+        "contract_id": "scene2d.synthesize.report-to-pdf",
+        "version": "1.0.0",
+        "plugin": {
+          "plugin_id": "owow.scene2d.pdf-vector-reference",
+          "version": "0.2.0",
+          "entrypoint": "pdf_vector_reference.plugin:handlers"
+        },
+        "direction": "synthesize",
+        "description": "Convertit exactement un pdf_report_spec/pdf-report-v1 borné en rapport PDF 1.7 canonique. Le payload privé conserve le document source complet pour le lecteur inverse strict.",
+        "inputs": [
+          {
+            "port_id": "document",
+            "role": "native_pdf_report_specification",
+            "kinds": [
+              "pdf_report_spec"
+            ],
+            "media_types": [
+              "application/json"
+            ],
+            "formats": [
+              "pdf-report-v1"
+            ],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          }
+        ],
+        "outputs": [
+          {
+            "port_id": "pdf",
+            "role": "canonical_owow_pdf_17_report_document",
+            "kinds": [
+              "document"
+            ],
+            "media_types": [
+              "application/pdf"
+            ],
+            "formats": [
+              "pdf-1.7-owow-report-v1"
+            ],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          }
+        ],
+        "capabilities": [
+          "scene2d.synthesize.report-to-pdf"
+        ],
+        "requirements": {
+          "network": "not_required",
+          "gpu": "not_required",
+          "minimum_memory_mb": 128,
+          "notes": [
+            "Python standard library uniquement; aucune dépendance ajoutée, subprocess, accès réseau, GPU, navigateur, modèle, téléchargement ou binaire externe. Les plafonds ne sont pas un confinement CPU/RSS.",
+            "Le document JSON UTF-8 strict est plafonné à 8388608 octets; le PDF final est lui aussi plafonné à 8388608 octets. Un dépassement fait échouer entièrement l’opération sans artefact partiel.",
+            "La racine pdf_report_spec/pdf-report-v1 contient exactement pages; 2 à 32 pages ordonnées. Chaque page contient exactement scene, annotations et tables. Les scènes suivent J28, les annotations suivent J29; toutes les pages ont les mêmes dimensions width et height, positives et ≤14400 points PDF.",
+            "Chaque scène conserve les caps J28/J30: au plus 1000 primitives et 10000 paires polygon/polyline par page; 8000 primitives et 100000 paires au total. Seules les primitives et styles déclarés par J28 sont admis.",
+            "Les labels suivent J29: au plus 256 dans le document; textes CP1252/WinAnsi, dimensions, couleurs et coordonnées déclarées. Le budget CP1252 commun des labels et cellules de tables est de 65536 octets; les caractères non encodables ou Cc, Cf et Cs sont refusés.",
+            "Chaque page porte au plus 4 tables et le document au plus 128. Une table a exactement x,y,column_widths,row_heights,cells,header_rows,font_size,alignments; la matrice cells est rectangulaire, de 1–128 lignes et 1–16 colonnes, avec au plus 16384 cellules au total.",
+            "Les tables ont une position haut-gauche et des largeurs de colonnes/hauteurs de lignes positives explicites; la grille entière doit tenir sur la page. Les alignements par colonne sont left, center ou right. Une hauteur de ligne doit être au moins font_size + 4 points.",
+            "Le texte des cellules est une seule ligne CP1252/WinAnsi. Courier et Courier-Bold Type 1 standard-14 non embarquées ont des caractères de largeur fixe 0.6 em; chaque cellule doit respecter column_width - 4 points (padding horizontal de 2 points par côté). Les tabulations, sauts de ligne, Cc, Cf, Cs et texte non encodable sont refusés.",
+            "Le dessin est déterministe: scènes puis labels, puis tables dans leur ordre; tables à fond blanc et grille noire; en-tête initial optionnel (0 ou 1 ligne) en Courier-Bold, corps Courier. Pas de cellules fusionnées, wrapping, tableau fractionné, pagination automatique, image, texte riche ou mise en page de paragraphes.",
+            "Le page tree et les flux de contenu sont canoniques. Les références Type1 standard-14 Helvetica/Courier/Courier-Bold en WinAnsi sont déclarées sans polices embarquées; les objets indirects suivent 2 * page_count + 6.",
+            "Le lecteur inverse ne lit aucun PDF général. Il valide le payload privé, revalide le rapport, reconstruit l’intégralité du PDF canonique et exige l’égalité octet par octet avant d’émettre un nouvel artefact JSON. Ni structure PDF balisée, ni conformité PDF/A/PDF/UA ou contrôle indépendant de rendu ne sont affirmés."
+          ]
+        },
+        "cost_profile": {
+          "estimated_seconds": 30,
+          "peak_memory_mb": 128,
+          "external_cost_minor_units": 0,
+          "currency": "EUR",
+          "estimate_basis": "Estimation locale non mesurée pour un document ≤8 MiB, 32 pages, 8000 primitives, 100000 paires, 256 labels et 16384 cellules; ce n’est pas un plafond CPU/RSS."
+        },
+        "reversibility": {
+          "reversible": true,
+          "inverse_contract_id": "scene2d.analyze.pdf-to-report",
+          "loss_profile": "known_loss",
+          "losses": [
+            "Les cercles et ellipses gardent l’approximation vectorielle J28; les valeurs exactes de scène et annotations sont dans le payload privé canonique.",
+            "Le profil conserve les textes des tables dans le payload mais ne fournit pas de balisage PDF de tableau ou de sémantique PDF accessible; un PDF arbitraire et son contenu extérieur sont hors profil."
+          ],
+          "notes": "Réversible au niveau exact du pdf_report_spec conservé dans le payload privé; seules les sorties canoniques de ce profil sont admises après reconstruction et égalité octet par octet."
+        },
+        "execution": {
+          "deterministic": true,
+          "output_policy": "new_artifact",
+          "side_effects": false,
+          "cacheable": true
+        },
+        "extensions": {
+          "owow.adapter": {
+            "input_mode": "bounded-buffer",
+            "max_input_bytes": 8388608
+          },
+          "owow.execution": {
+            "requires_human_approval": false,
+            "parameters": {
+              "required": [],
+              "additional_properties": false
+            }
+          },
+          "owow.pdf_vector_reference": {
+            "profile_id": "pdf-1.7-owow-report-v1",
+            "logical_schema": "pdf-report-v1",
+            "document_kind": "pdf_report_spec",
+            "pdf_version": "1.7",
+            "pdf_format_id": "pdf-1.7-owow-report-v1",
+            "maximum_input_bytes": 8388608,
+            "maximum_json_bytes": 8388608,
+            "maximum_source_json_bytes": 8388608,
+            "maximum_output_bytes": 8388608,
+            "minimum_pages": 2,
+            "maximum_pages": 32,
+            "minimum_indirect_objects": 10,
+            "indirect_objects_formula": "2 * page_count + 6",
+            "maximum_indirect_objects": 70,
+            "maximum_primitives_per_page": 1000,
+            "maximum_primitives_document": 8000,
+            "maximum_points_per_page": 10000,
+            "maximum_points_document": 100000,
+            "maximum_labels_document": 256,
+            "maximum_tables_per_page": 4,
+            "maximum_tables_document": 128,
+            "minimum_rows_per_table": 1,
+            "maximum_rows_per_table": 128,
+            "minimum_columns_per_table": 1,
+            "maximum_columns_per_table": 16,
+            "maximum_cells_document": 16384,
+            "maximum_text_bytes_cp1252_document": 65536,
+            "text_budget_scope": "annotation labels and all table cells combined",
+            "maximum_absolute_coordinate": 1000000,
+            "maximum_page_dimension_points": 14400,
+            "maximum_absolute_stroke_width": 1000000,
+            "table_font_size_points": {
+              "minimum": 4,
+              "maximum": 24
+            },
+            "annotation_font_size_points": {
+              "minimum": 1,
+              "maximum": 72
+            },
+            "header_rows_allowed_values": [0, 1],
+            "alignment_allowed_values": ["left", "center", "right"],
+            "json_root_exact_keys": [
+              "pages"
+            ],
+            "page_exact_keys": [
+              "scene",
+              "annotations",
+              "tables"
+            ],
+            "table_exact_keys": [
+              "x",
+              "y",
+              "column_widths",
+              "row_heights",
+              "cells",
+              "header_rows",
+              "font_size",
+              "alignments"
+            ],
+            "scene_schema": "svg-primitive-spec-v1",
+            "annotation_schema": "pdf-text-annotations-v1",
+            "same_dimensions_required": true,
+            "page_order": "input pages array order is preserved in PDF page tree Kids",
+            "content_paint_order": "scene primitives in JSON order, then page labels in JSON order, then tables in JSON order",
+            "table_cell_shape": "cells is a rectangular rows-by-columns matrix; row_heights count equals rows; column_widths and alignments count equals columns",
+            "table_layout": "x and y are finite nonnegative top-left page coordinates; column widths and row heights are finite, positive, and <=1000000 points; sums plus origin must keep the entire grid within the page",
+            "table_text": "one CP1252/WinAnsi single-line string per cell; Cc, Cf, Cs, tab, CR, LF and unencodable strings are rejected; wrapping, spans and embedded images are unsupported",
+            "table_text_fit": "Courier fixed width 0.6 em per encoded byte; each cell string width must be <= column width - 4 pt, with 2 pt horizontal padding on each side",
+            "table_row_fit": "each row height must be at least font size + 4 pt; baseline is centered deterministically within each row",
+            "table_styles": "white cell backgrounds, deterministic black grid lines; first header_rows rows (0 or 1) use Courier-Bold; body uses Courier; per-column alignment is left, center or right",
+            "font_resources": "Helvetica, Courier, Courier-Bold Type1 standard-14 fonts with WinAnsiEncoding, not embedded; all are shared in page resources",
+            "page_tree": "canonical Pages node with exact Count and ordered Kids; one Page and one content stream per input page",
+            "source_payload": "Canonical pdf_report_spec bytes retained as hexadecimal private source data for strict inverse validation",
+            "inverse_acceptance": "Accept only this canonical 2-32-page writer profile; validate the report payload, rebuild the complete PDF and require byte-for-byte equality",
+            "unsupported_features": [
+              "arbitrary PDF documents",
+              "paragraph flow",
+              "automatic pagination",
+              "table wrapping",
+              "merged cells",
+              "split tables",
+              "images",
+              "rich text",
+              "embedded fonts",
+              "general Unicode shaping",
+              "tagged PDF semantics",
+              "other formats"
+            ],
+            "human_file_policy": "input remains immutable; output is a new artifact",
+            "semantic_interpretation": false,
+            "rendering_performed": false,
+            "operation_direction": "synthesize",
+            "inverse_direction": false
+          }
+        }
+      }
+    },
+    {
+      "operation_id": "scene2d.analyze.pdf-to-report",
+      "implementation_available": true,
+      "direction": "analyze",
+      "formats": [
+        "pdf-1.7-owow-report-v1",
+        "pdf-report-v1"
+      ],
+      "capabilities": [
+        "scene2d.analyze.pdf-to-report"
+      ],
+      "description": "Accepte uniquement un PDF 1.7 canonique du profil report, valide le payload, reconstruit tout le document et compare chaque octet avant de restituer le pdf_report_spec.",
+      "input_mode": "bounded-buffer",
+      "max_input_bytes": 8388608,
+      "contract": {
+        "schema_version": "1.0.0",
+        "contract_id": "scene2d.analyze.pdf-to-report",
+        "version": "1.0.0",
+        "plugin": {
+          "plugin_id": "owow.scene2d.pdf-vector-reference",
+          "version": "0.2.0",
+          "entrypoint": "pdf_vector_reference.plugin:handlers"
+        },
+        "direction": "analyze",
+        "description": "Accepte seulement le PDF 1.7 canonique report-v1 de 2 à 32 pages, valide son payload de rapport et exige une reconstruction octet pour octet avant de restituer le JSON source.",
+        "inputs": [
+          {
+            "port_id": "pdf",
+            "role": "canonical_owow_pdf_17_report_document",
+            "kinds": [
+              "document"
+            ],
+            "media_types": [
+              "application/pdf"
+            ],
+            "formats": [
+              "pdf-1.7-owow-report-v1"
+            ],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          }
+        ],
+        "outputs": [
+          {
+            "port_id": "document",
+            "role": "native_pdf_report_specification",
+            "kinds": [
+              "pdf_report_spec"
+            ],
+            "media_types": [
+              "application/json"
+            ],
+            "formats": [
+              "pdf-report-v1"
+            ],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          }
+        ],
+        "capabilities": [
+          "scene2d.analyze.pdf-to-report"
+        ],
+        "requirements": {
+          "network": "not_required",
+          "gpu": "not_required",
+          "minimum_memory_mb": 128,
+          "notes": [
+            "Python standard library uniquement; aucune dépendance ajoutée, subprocess, accès réseau, GPU, navigateur, modèle, téléchargement ou binaire externe. Les plafonds ne sont pas un confinement CPU/RSS.",
+            "Le document JSON UTF-8 strict est plafonné à 8388608 octets; le PDF final est lui aussi plafonné à 8388608 octets. Un dépassement fait échouer entièrement l’opération sans artefact partiel.",
+            "La racine pdf_report_spec/pdf-report-v1 contient exactement pages; 2 à 32 pages ordonnées. Chaque page contient exactement scene, annotations et tables. Les scènes suivent J28, les annotations suivent J29; toutes les pages ont les mêmes dimensions width et height, positives et ≤14400 points PDF.",
+            "Chaque scène conserve les caps J28/J30: au plus 1000 primitives et 10000 paires polygon/polyline par page; 8000 primitives et 100000 paires au total. Seules les primitives et styles déclarés par J28 sont admis.",
+            "Les labels suivent J29: au plus 256 dans le document; textes CP1252/WinAnsi, dimensions, couleurs et coordonnées déclarées. Le budget CP1252 commun des labels et cellules de tables est de 65536 octets; les caractères non encodables ou Cc, Cf et Cs sont refusés.",
+            "Chaque page porte au plus 4 tables et le document au plus 128. Une table a exactement x,y,column_widths,row_heights,cells,header_rows,font_size,alignments; la matrice cells est rectangulaire, de 1–128 lignes et 1–16 colonnes, avec au plus 16384 cellules au total.",
+            "Les tables ont une position haut-gauche et des largeurs de colonnes/hauteurs de lignes positives explicites; la grille entière doit tenir sur la page. Les alignements par colonne sont left, center ou right. Une hauteur de ligne doit être au moins font_size + 4 points.",
+            "Le texte des cellules est une seule ligne CP1252/WinAnsi. Courier et Courier-Bold Type 1 standard-14 non embarquées ont des caractères de largeur fixe 0.6 em; chaque cellule doit respecter column_width - 4 points (padding horizontal de 2 points par côté). Les tabulations, sauts de ligne, Cc, Cf, Cs et texte non encodable sont refusés.",
+            "Le dessin est déterministe: scènes puis labels, puis tables dans leur ordre; tables à fond blanc et grille noire; en-tête initial optionnel (0 ou 1 ligne) en Courier-Bold, corps Courier. Pas de cellules fusionnées, wrapping, tableau fractionné, pagination automatique, image, texte riche ou mise en page de paragraphes.",
+            "Le page tree et les flux de contenu sont canoniques. Les références Type1 standard-14 Helvetica/Courier/Courier-Bold en WinAnsi sont déclarées sans polices embarquées; les objets indirects suivent 2 * page_count + 6.",
+            "Le lecteur inverse ne lit aucun PDF général. Il valide le payload privé, revalide le rapport, reconstruit l’intégralité du PDF canonique et exige l’égalité octet par octet avant d’émettre un nouvel artefact JSON. Ni structure PDF balisée, ni conformité PDF/A/PDF/UA ou contrôle indépendant de rendu ne sont affirmés."
+          ]
+        },
+        "cost_profile": {
+          "estimated_seconds": 30,
+          "peak_memory_mb": 128,
+          "external_cost_minor_units": 0,
+          "currency": "EUR",
+          "estimate_basis": "Estimation locale non mesurée pour un document ≤8 MiB, 32 pages, 8000 primitives, 100000 paires, 256 labels et 16384 cellules; ce n’est pas un plafond CPU/RSS."
+        },
+        "reversibility": {
+          "reversible": true,
+          "inverse_contract_id": "scene2d.synthesize.report-to-pdf",
+          "loss_profile": "known_loss",
+          "losses": [
+            "Les informations extérieures au payload privé canonique, le balisage sémantique absent et le contenu de tout PDF arbitraire ne sont pas restitués."
+          ],
+          "notes": "Restitue exactement le report source uniquement depuis un PDF canonique de ce profil, après reconstruction complète et comparaison de tous les octets."
+        },
+        "execution": {
+          "deterministic": true,
+          "output_policy": "new_artifact",
+          "side_effects": false,
+          "cacheable": true
+        },
+        "extensions": {
+          "owow.adapter": {
+            "input_mode": "bounded-buffer",
+            "max_input_bytes": 8388608
+          },
+          "owow.execution": {
+            "requires_human_approval": false,
+            "parameters": {
+              "required": [],
+              "additional_properties": false
+            }
+          },
+          "owow.pdf_vector_reference": {
+            "profile_id": "pdf-1.7-owow-report-v1",
+            "logical_schema": "pdf-report-v1",
+            "document_kind": "pdf_report_spec",
+            "pdf_version": "1.7",
+            "pdf_format_id": "pdf-1.7-owow-report-v1",
+            "maximum_input_bytes": 8388608,
+            "maximum_json_bytes": 8388608,
+            "maximum_source_json_bytes": 8388608,
+            "maximum_output_bytes": 8388608,
+            "minimum_pages": 2,
+            "maximum_pages": 32,
+            "minimum_indirect_objects": 10,
+            "indirect_objects_formula": "2 * page_count + 6",
+            "maximum_indirect_objects": 70,
+            "maximum_primitives_per_page": 1000,
+            "maximum_primitives_document": 8000,
+            "maximum_points_per_page": 10000,
+            "maximum_points_document": 100000,
+            "maximum_labels_document": 256,
+            "maximum_tables_per_page": 4,
+            "maximum_tables_document": 128,
+            "minimum_rows_per_table": 1,
+            "maximum_rows_per_table": 128,
+            "minimum_columns_per_table": 1,
+            "maximum_columns_per_table": 16,
+            "maximum_cells_document": 16384,
+            "maximum_text_bytes_cp1252_document": 65536,
+            "text_budget_scope": "annotation labels and all table cells combined",
+            "maximum_absolute_coordinate": 1000000,
+            "maximum_page_dimension_points": 14400,
+            "maximum_absolute_stroke_width": 1000000,
+            "table_font_size_points": {
+              "minimum": 4,
+              "maximum": 24
+            },
+            "annotation_font_size_points": {
+              "minimum": 1,
+              "maximum": 72
+            },
+            "header_rows_allowed_values": [0, 1],
+            "alignment_allowed_values": ["left", "center", "right"],
+            "json_root_exact_keys": [
+              "pages"
+            ],
+            "page_exact_keys": [
+              "scene",
+              "annotations",
+              "tables"
+            ],
+            "table_exact_keys": [
+              "x",
+              "y",
+              "column_widths",
+              "row_heights",
+              "cells",
+              "header_rows",
+              "font_size",
+              "alignments"
+            ],
+            "scene_schema": "svg-primitive-spec-v1",
+            "annotation_schema": "pdf-text-annotations-v1",
+            "same_dimensions_required": true,
+            "page_order": "input pages array order is preserved in PDF page tree Kids",
+            "content_paint_order": "scene primitives in JSON order, then page labels in JSON order, then tables in JSON order",
+            "table_cell_shape": "cells is a rectangular rows-by-columns matrix; row_heights count equals rows; column_widths and alignments count equals columns",
+            "table_layout": "x and y are finite nonnegative top-left page coordinates; column widths and row heights are finite, positive, and <=1000000 points; sums plus origin must keep the entire grid within the page",
+            "table_text": "one CP1252/WinAnsi single-line string per cell; Cc, Cf, Cs, tab, CR, LF and unencodable strings are rejected; wrapping, spans and embedded images are unsupported",
+            "table_text_fit": "Courier fixed width 0.6 em per encoded byte; each cell string width must be <= column width - 4 pt, with 2 pt horizontal padding on each side",
+            "table_row_fit": "each row height must be at least font size + 4 pt; baseline is centered deterministically within each row",
+            "table_styles": "white cell backgrounds, deterministic black grid lines; first header_rows rows (0 or 1) use Courier-Bold; body uses Courier; per-column alignment is left, center or right",
+            "font_resources": "Helvetica, Courier, Courier-Bold Type1 standard-14 fonts with WinAnsiEncoding, not embedded; all are shared in page resources",
+            "page_tree": "canonical Pages node with exact Count and ordered Kids; one Page and one content stream per input page",
+            "source_payload": "Canonical pdf_report_spec bytes retained as hexadecimal private source data for strict inverse validation",
+            "inverse_acceptance": "Accept only this canonical 2-32-page writer profile; validate the report payload, rebuild the complete PDF and require byte-for-byte equality",
+            "unsupported_features": [
+              "arbitrary PDF documents",
+              "paragraph flow",
+              "automatic pagination",
+              "table wrapping",
+              "merged cells",
+              "split tables",
+              "images",
+              "rich text",
+              "embedded fonts",
+              "general Unicode shaping",
+              "tagged PDF semantics",
+              "other formats"
+            ],
+            "human_file_policy": "input remains immutable; output is a new artifact",
+            "semantic_interpretation": false,
+            "rendering_performed": false,
+            "operation_direction": "analyze",
+            "inverse_direction": true
           }
         }
       }
