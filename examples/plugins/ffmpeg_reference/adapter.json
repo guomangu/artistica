@@ -540,7 +540,7 @@
           "minimum_memory_mb": 512,
           "notes": [
             "Prérequis système facultatifs: ffprobe et ffmpeg préinstallés, avec démultiplexeur MP4 et décodeur audio du flux disponibles. Les binaires ne sont vérifiés qu'à l'entrée du handler après consentement plugin et approbation par opération; planification et découverte ne les exécutent pas.",
-            "L'unique piste est choisie par le paramètre audio_stream_index, index global rapporté par ffprobe. Les paramètres obligatoires sont exactement audio_stream_index (entier non négatif), sample_rate (entier de 8 000 à 48 000 Hz) et channels (1 ou 2); aucun stream par défaut ou première piste implicite n'est choisi.",
+            "L'unique piste est choisie par le paramètre audio_stream_index, index global rapporté par ffprobe, entre 0 et 7. Les paramètres obligatoires sont exactement audio_stream_index (entier de 0 à 7), sample_rate (entier de 8 000 à 48 000 Hz) et channels (1 ou 2); aucun stream par défaut ou première piste implicite n'est choisi.",
             "L'extraction porte sur la piste complète. Le handler rejette une piste absente, invalide, de durée inconnue ou de plus de 30 s avant de publier; il ne découpe pas une piste pour faire rentrer le résultat dans les caps. Le WAV final doit rester ≤8 MiB et ≤5 760 000 bytes PCM après conversion, sinon l'opération échoue sans sortie.",
             "L'entrée MP4 conserve les plafonds J9 de 128 MiB, 300 s, 1920 × 1080 et huit flux. ffprobe doit confirmer une durée finie du conteneur et de la piste choisie; cette piste source doit annoncer une fréquence de 1 à 192 000 Hz et de 1 à 8 canaux avant décodage. La sortie cible reste limitée à 8–48 kHz et un ou deux canaux. Les opérations utilisent un thread au plus, protocoles locaux file/pipe uniquement, un timeout de 60 s et au plus 160 MiB de disque temporaire; le processus externe n'est pas isolé par une borne RSS/CPU.",
             "La sortie WAV est RIFF/WAVE PCM entier tag 1, 16 bits, fmt 16 bytes puis data, mono ou stéréo, et fréquence cible dans le profil J12. Le décodage du codec source, le rééchantillonnage, le changement de canaux et la quantification PCM16 perdent de l'information; les bytes et métadonnées de la piste ou du conteneur MP4 d'origine ne sont pas restaurés."
@@ -588,7 +588,7 @@
               "audio_stream_index": {
                 "type": "integer",
                 "minimum": 0,
-                "maximum": 255,
+                "maximum": 7,
                 "meaning": "ffprobe global stream index; passed explicitly to ffmpeg -map 0:<index>"
               },
               "sample_rate": {
