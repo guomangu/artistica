@@ -96,6 +96,14 @@ compute totale prévue. Les durées détaillées sont `local_preparation`,
 `remote_setup`, `model_download`, `ingress_transfer`, `gpu_active`,
 `remote_non_gpu_processing`, `review`, `corrections`, `egress_transfer`,
 `finalization`, `instance_active` et `storage_create_to_destroy`.
+Le prévol valide sémantiquement que
+`cost_plan.durations_hours.review <= human_review.max_wait_hours`,
+`cost_plan.durations_hours.corrections <= human_review.correction_hours` et
+`cost_plan.durations_hours.review + cost_plan.durations_hours.corrections
+<= human_review.total_hours`. Ces deux durées sont déjà incluses une seule
+fois dans `cost_plan.durations_hours.instance_active`; ne pas les additionner
+une deuxième fois au total facturé. JSON Schema ne peut pas vérifier ces
+relations ni le total sans risque de double comptage.
 `cost_plan.storage` distingue `allocation_gb`,
 `duration_hours_create_to_destroy` et les `gb_hours` facturés.
 `cost_plan.volumes` déclare `model_download_bytes`, `input_bytes`,
@@ -142,6 +150,7 @@ Pour ce travail, renseigner dans `session_policy` `rental_mode=on_demand`,
 `session_mode=continuous_single_session`,
 `setup_and_download_once=true`, `keep_models_warm=true`,
 `pause_allowed=false`, `stop_between_stages=false`,
+`stop_allowed_during_rush=false`,
 `checkpoint_before_budget_destroy=true` et
 `destroy_instance_after_final_verification=true`. Ces règles s'appliquent
 jusqu'à la fin du rush. Le mode on-demand est choisi pour éviter la
