@@ -31,14 +31,15 @@ constituent pas un confinement dur CPU/RSS.
 ## Profil XML/SVG strict
 
 L’entrée est un buffer d’au plus 8 Mio, décodé en UTF-8 strict. Le BOM UTF-8
-et les encodages UTF-16 sont refusés; si une déclaration XML est présente,
-elle doit annoncer UTF-8. Les déclarations `DOCTYPE` et `ENTITY` ainsi que
+et les encodages UTF-16 sont refusés. Une déclaration XML initiale peut
+omettre `encoding`; si l’attribut est présent, il doit annoncer UTF-8. Les
+déclarations `DOCTYPE` et `ENTITY` ainsi que
 les références externes sont refusées. Les références XML prédéfinies et
 numériques peuvent être décodées, mais la valeur obtenue doit respecter les
 règles de l’attribut concerné. Les commentaires XML sont ignorés et perdus;
 la seule instruction de traitement admise est la déclaration XML initiale,
-qui doit annoncer UTF-8. Les sections CDATA et toute autre instruction de
-traitement ou déclaration sont refusées.
+avec la même règle d’encodage (attribut omis ou valeur UTF-8). Les sections
+CDATA et toute autre instruction de traitement ou déclaration sont refusées.
 
 La racine est `svg` sans namespace ou dans le namespace SVG exact
 `http://www.w3.org/2000/svg`. Tous les éléments enfants ont le même choix de
