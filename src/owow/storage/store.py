@@ -35,7 +35,7 @@ from .errors import (
 )
 from .hashing import canonical_json_bytes, sha256_file, sha256_json
 
-_SCHEMA_VERSION = 1
+_SCHEMA_VERSION = 2
 _JSON_SCHEMA_VERSION = "1.0.0"
 _PROJECT_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 _SHA256_RE = re.compile(r"^[a-fA-F0-9]{64}$")
@@ -334,7 +334,18 @@ class ProjectStore:
             "checkpoint_version TEXT NOT NULL, state_uri TEXT NOT NULL, state_sha256 TEXT NOT NULL, "
             "payload_json TEXT NOT NULL, created_at TEXT NOT NULL)"
         )
-        connection.execute("PRAGMA user_version = 1")
+        # A pause request is a one-shot control marker keyed by the exact plan
+        # digest. It contains no command payload, user text, or artifact data.
+        connection.execute(
+            "CREATE TABLE IF NOT EXISTS plan_pause_requests ("
+            "project_id TEXT NOT NULL, "
+            "plan_sha256 TEXT NOT NULL CHECK(length(plan_sha256)=64 AND plan_sha256 NOT GLOB '*[^0-9a-f]*'), "
+            "requested_at TEXT NOT NULL, "
+            "PRIMARY KEY(project_id, plan_sha256))"
+        )
+        connection.execute("CREATE INDEX IF NOT EXISTS plan_pause_requested_idx "
+                           "ON plan_pause_requests(project_id, requested_at)")
+        connection.execute("PRAGMA user_version = 2")
         connection.commit()
 
     def initialize(self, manifest: Mapping[str, Any] | None = None) -> dict[str, Any]:
@@ -540,6 +551,30 @@ class ProjectStore:
             resolved.relative_to(self.project_dir)
         except ValueError as exc:
             raise InvalidRecordError("Les URI de fichiers locaux doivent rester dans le dossier du projet.") from exc
+        return resolved
+
+    def _cache_local_regular_file(self, uri: str) -> Path | None:
+        """Resolve a local cache file only when its directory entry is regular.
+
+        Unlike `_local_path`, this rejects a final-component symlink. Cache
+        reuse must not silently follow a mutable alias to different bytes.
+        """
+        parsed = urlsplit(uri)
+        if parsed.scheme and parsed.scheme != "file":
+            return None
+        if parsed.scheme == "file" and parsed.netloc not in ("", "localhost"):
+            return None
+        candidate = Path(unquote(parsed.path))
+        if not candidate.is_absolute():
+            candidate = self.project_dir / candidate
+        try:
+            entry = candidate.lstat()
+            if not stat.S_ISREG(entry.st_mode):
+                return None
+            resolved = candidate.resolve(strict=True)
+            resolved.relative_to(self.project_dir)
+        except (OSError, ValueError, RuntimeError):
+            return None
         return resolved
 
     def _normalize_artifact(self, artifact: Mapping[str, Any]) -> tuple[dict[str, Any], str]:
@@ -816,8 +851,9 @@ class ProjectStore:
     def verify_artifact(self, artifact_id: str) -> str | None:
         """Verify a local artifact's stored hash; invalidate derivations on drift.
 
-        A remote/opaque URI is never fetched. Its recorded hash may still be used
-        as a cache key only when the caller can guarantee that the URI is stable.
+        A remote/opaque URI is never fetched. Its recorded hash is informational;
+        J5 cache eligibility excludes remote URIs until a trusted content-addressed
+        storage contract can validate the URI against its digest.
         """
         project_id = self.load_manifest()["project_id"]
         with self._connection() as connection:
@@ -882,8 +918,11 @@ class ProjectStore:
             cache,
             label="TransformRun.cache",
             required={"eligible", "state"},
-            allowed={"eligible", "state", "key_sha256", "basis"},
+            allowed={"eligible", "state", "key_sha256", "basis", "key_version"},
         )
+        key_version = cache.get("key_version", 1)
+        if not isinstance(key_version, int) or isinstance(key_version, bool) or key_version not in {1, 2}:
+            raise InvalidRecordError("TransformRun.cache.key_version n'est pas prise en charge.")
         if not isinstance(cache.get("state"), str) or cache.get("state") not in {"not_checked", "miss", "hit", "not_eligible", "invalidated"}:
             raise InvalidRecordError("TransformRun.cache.state n'est pas reconnu.")
         if "key_sha256" in cache and (
@@ -892,7 +931,10 @@ class ProjectStore:
             raise InvalidRecordError("TransformRun.cache.key_sha256 doit être un SHA-256.")
         if "basis" in cache:
             basis_values = cache["basis"]
-            valid_basis = {"contract_version", "input_hashes", "parameters", "plugin_version", "environment"}
+            valid_basis = {
+                "contract_version", "contract_definition", "input_hashes", "parameters",
+                "plugin_version", "plugin_definition", "environment",
+            }
             if (
                 not isinstance(basis_values, list)
                 or any(not isinstance(item, str) or item not in valid_basis for item in basis_values)
@@ -904,6 +946,8 @@ class ProjectStore:
                 raise InvalidRecordError("Un run éligible au cache doit avoir un key_sha256.")
             basis = cache.get("basis")
             required_basis = {"contract_version", "input_hashes", "parameters", "plugin_version"}
+            if key_version >= 2:
+                required_basis.update({"contract_definition", "plugin_definition"})
             if (
                 not isinstance(basis, list)
                 or not basis
@@ -1014,9 +1058,19 @@ class ProjectStore:
             except ArtifactChangedError:
                 all_hashes_available = False
                 raise
-            local_path = self._local_path(artifact["uri"])
-            if local_path is None and artifact.get("metadata", {}).get("content_addressed") is not True:
-                # A remote URI is not re-fetched to prove that its bytes stayed stable.
+            parsed_uri = urlsplit(artifact["uri"])
+            remote_uri = bool(parsed_uri.scheme and parsed_uri.scheme != "file") or (
+                parsed_uri.scheme == "file" and parsed_uri.netloc not in ("", "localhost")
+            )
+            if remote_uri:
+                # A free-form metadata flag is not proof that a remote object
+                # is immutable/content addressed. Cache only local files until
+                # a storage contract can validate remote CAS digests.
+                all_hashes_available = False
+            elif self._cache_local_regular_file(artifact["uri"]) is None:
+                # Directories, symlinks, missing paths, and paths outside the
+                # project are not safe cache inputs even if metadata claims a
+                # content address.
                 all_hashes_available = False
             if current_hash is None:
                 all_hashes_available = False
@@ -1027,16 +1081,24 @@ class ProjectStore:
         deterministic = execution.get("deterministic") is True
         cacheable = execution.get("cacheable") is True
         eligible = deterministic and cacheable and all_hashes_available
-        basis = ["contract_version", "input_hashes", "parameters", "plugin_version"]
+        basis = [
+            "contract_version", "contract_definition", "input_hashes", "parameters",
+            "plugin_version", "plugin_definition",
+        ]
         if environment is not None:
             basis.append("environment")
         plugin_id = _check_id(plugin.get("plugin_id"), "plugin.plugin_id")
         plugin_version = _check_id(plugin.get("version"), "plugin.version", max_length=80)
+        contract_sha256 = sha256_json(contract_value)
+        plugin_sha256 = sha256_json(plugin)
         key_payload = {
+            "key_version": 2,
             "contract_id": contract_id,
             "contract_version": contract_version,
+            "contract_sha256": contract_sha256,
             "plugin_id": plugin_id,
             "plugin_version": plugin_version,
+            "plugin_sha256": plugin_sha256,
             "input_artifact_ids": input_artifact_ids,
             "input_sha256": input_hashes,
             "parameter_sha256": parameter_hash,
@@ -1047,6 +1109,7 @@ class ProjectStore:
         cache = {
             "eligible": eligible,
             "state": "not_checked" if eligible else "not_eligible",
+            "key_version": 2,
         }
         if eligible and key:
             cache["key_sha256"] = key
@@ -1417,60 +1480,227 @@ class ProjectStore:
         *,
         environment: Mapping[str, Any] | None = None,
     ) -> dict[str, Any] | None:
-        """Return a matching succeeded run only when all cache keys still agree."""
+        """Return a matching succeeded run only when every cache fact is verified.
+
+        Invalid or incomplete candidate evidence is a cache miss. A hit returns
+        the run plus an ephemeral ``verified_outputs`` list; that extra response
+        key is never persisted. The runtime still compares outputs with its
+        current planned ports.
+        """
         input_ids = _check_unique_strings(input_artifact_ids, "input_artifact_ids")
         params = _require_mapping(parameters or {}, "parameters")
-        cache, _, key, _ = self._cache_details(contract, input_ids, params, environment)
-        if not cache["eligible"] or not key:
+        try:
+            cache, input_hashes, key, parameter_hash = self._cache_details(
+                contract, input_ids, params, environment
+            )
+        except (
+            ArtifactChangedError,
+            InvalidRecordError,
+            OSError,
+            TypeError,
+            UnknownArtifactError,
+            ValueError,
+        ):
+            return None
+        if not cache["eligible"] or not key or input_hashes is None:
             return None
         project_id = self.load_manifest()["project_id"]
         contract_value = _require_mapping(contract, "TransformContract")
+        plugin = contract_value.get("plugin")
+        if not isinstance(plugin, Mapping):
+            return None
+        contract_id = contract_value.get("contract_id")
+        contract_version = contract_value.get("version")
+        plugin_id = plugin.get("plugin_id")
+        plugin_version = plugin.get("version")
         with self._connection() as connection:
             rows = connection.execute(
-                "SELECT run_id FROM transform_runs WHERE project_id=? AND contract_id=? AND contract_version=? "
+                "SELECT run_id, cache_key_sha256, cache_eligible, cache_state, stale, status "
+                "FROM transform_runs WHERE project_id=? AND contract_id=? AND contract_version=? "
                 "AND cache_key_sha256=? AND cache_eligible=1 AND status='succeeded' AND stale=0 "
                 "ORDER BY created_at DESC",
-                (project_id, contract_value.get("contract_id"), contract_value.get("version"), key),
+                (project_id, contract_id, contract_version, key),
             ).fetchall()
         for row in rows:
-            run = self.get_run(row[0])
-            if run is None:
-                continue
-            if not run.get("output_artifact_ids"):
-                continue
-            if run.get("plugin_id") != contract_value["plugin"]["plugin_id"] or run.get("plugin_version") != contract_value["plugin"]["version"]:
-                continue
-            current_inputs = run.get("input_artifact_ids", [])
-            if current_inputs != input_ids:
-                continue
-            all_outputs_current = True
-            for output_id in run.get("output_artifact_ids", []):
-                try:
+            try:
+                run = self.get_run(row["run_id"])
+                if run is None:
+                    continue
+                run_cache = run.get("cache")
+                if not isinstance(run_cache, Mapping):
+                    continue
+                if (
+                    row["status"] != "succeeded"
+                    or row["stale"]
+                    or not row["cache_eligible"]
+                    or row["cache_state"] == "invalidated"
+                    or row["cache_key_sha256"] != key
+                    or run.get("status") != "succeeded"
+                    or run.get("contract_id") != contract_id
+                    or run.get("contract_version") != contract_version
+                    or run.get("plugin_id") != plugin_id
+                    or run.get("plugin_version") != plugin_version
+                    or run.get("input_artifact_ids") != input_ids
+                    or run.get("input_sha256") != input_hashes
+                    or run.get("parameter_sha256") != parameter_hash
+                    or run_cache.get("eligible") is not True
+                    or run_cache.get("key_version") != 2
+                    or run_cache.get("key_sha256") != key
+                    or run_cache.get("basis") != cache.get("basis")
+                    or run_cache.get("state") == "invalidated"
+                ):
+                    continue
+                output_ids = run.get("output_artifact_ids")
+                if not isinstance(output_ids, list) or not output_ids or len(set(output_ids)) != len(output_ids):
+                    continue
+
+                # The denormalized run record and normalized lineage index must
+                # agree exactly, including order and the hashes captured when
+                # each edge was persisted.
+                with self._connection() as connection:
+                    links = connection.execute(
+                        "SELECT role, position, artifact_id, sha256 FROM run_artifacts "
+                        "WHERE project_id=? AND run_id=? ORDER BY role, position",
+                        (project_id, run["run_id"]),
+                    ).fetchall()
+                input_links = [item for item in links if item["role"] == "input"]
+                output_links = [item for item in links if item["role"] == "output"]
+                if (
+                    len(input_links) + len(output_links) != len(links)
+                    or [item["artifact_id"] for item in input_links] != input_ids
+                    or [item["sha256"] for item in input_links] != input_hashes
+                    or [item["artifact_id"] for item in output_links] != output_ids
+                    or [item["position"] for item in input_links] != list(range(len(input_ids)))
+                    or [item["position"] for item in output_links] != list(range(len(output_ids)))
+                ):
+                    continue
+
+                outputs: list[dict[str, Any]] = []
+                candidate_is_valid = True
+                expected_origin = "derived" if input_ids else "generated"
+                for output_link in output_links:
+                    output_id = output_link["artifact_id"]
                     output = self.get_artifact(output_id)
-                    if output is None:
-                        all_outputs_current = False
+                    if not isinstance(output, Mapping) or self.artifact_is_stale(output_id):
+                        candidate_is_valid = False
                         break
+                    digest = output.get("sha256")
+                    size = output.get("size_bytes")
+                    provenance = output.get("provenance")
+                    metadata = output.get("metadata")
                     if (
-                        self._local_path(output["uri"]) is None
-                        and output.get("metadata", {}).get("content_addressed") is not True
+                        output.get("schema_version") != _JSON_SCHEMA_VERSION
+                        or output.get("artifact_id") != output_id
+                        or output.get("owner") not in {"framework", "plugin"}
+                        or output.get("locked") is not True
+                        or output.get("overwrite_policy") != "never"
+                        or not isinstance(digest, str)
+                        or _SHA256_RE.fullmatch(digest) is None
+                        or not isinstance(size, int)
+                        or isinstance(size, bool)
+                        or size < 0
+                        or not isinstance(provenance, Mapping)
+                        or provenance.get("origin") != expected_origin
+                        or provenance.get("transform_run_id") != run["run_id"]
+                        or provenance.get("source_artifact_ids") != input_ids
+                        or provenance.get("content_hash_algorithm") != "sha256"
+                        or not isinstance(metadata, Mapping)
+                        or (output_link["sha256"] is not None and output_link["sha256"] != digest)
                     ):
-                        all_outputs_current = False
+                        candidate_is_valid = False
                         break
-                    if self._local_path(output["uri"]) is None and not output.get("sha256"):
-                        all_outputs_current = False
+
+                    uri = output.get("uri")
+                    if not isinstance(uri, str):
+                        candidate_is_valid = False
                         break
-                    self.verify_artifact(output_id)
-                    if self.artifact_is_stale(output_id):
-                        all_outputs_current = False
+                    parsed_uri = urlsplit(uri)
+                    remote_uri = bool(parsed_uri.scheme and parsed_uri.scheme != "file") or (
+                        parsed_uri.scheme == "file" and parsed_uri.netloc not in ("", "localhost")
+                    )
+                    if remote_uri:
+                        # The store has no trusted CAS adapter contract yet;
+                        # do not reuse remote outputs based on mutable metadata.
+                        candidate_is_valid = False
                         break
-                except (ArtifactChangedError, UnknownArtifactError):
-                    all_outputs_current = False
-                    break
-            if all_outputs_current:
+                    else:
+                        local_path = self._cache_local_regular_file(uri)
+                        if local_path is None:
+                            candidate_is_valid = False
+                            break
+                        file_info = local_path.lstat()
+                        if not stat.S_ISREG(file_info.st_mode) or file_info.st_size != size:
+                            candidate_is_valid = False
+                            break
+
+                    actual_digest = self.verify_artifact(output_id)
+                    if actual_digest != digest or self.artifact_is_stale(output_id):
+                        candidate_is_valid = False
+                        break
+                    outputs.append(_json_copy(output))
+
+                if not candidate_is_valid or len(outputs) != len(output_ids):
+                    continue
+                # Check that every output's position link carries the exact
+                # verified digest, not a null or stale lineage hash.
+                if [item["sha256"] for item in output_links] != [item["sha256"] for item in outputs]:
+                    continue
                 result = _json_copy(run)
                 result["cache"]["state"] = "hit"
+                result["verified_outputs"] = outputs
                 return result
+            except Exception:
+                # Invalid cache evidence must not prevent a fresh transform; it
+                # merely disqualifies this candidate from reuse.
+                continue
         return None
+
+    @staticmethod
+    def _normalize_plan_sha256(plan_sha256: str) -> str:
+        if not isinstance(plan_sha256, str) or _SHA256_RE.fullmatch(plan_sha256) is None:
+            raise InvalidRecordError("plan_sha256 doit être un SHA-256 hexadécimal.")
+        return plan_sha256.lower()
+
+    def request_plan_pause(self, plan_sha256: str) -> dict[str, Any]:
+        """Record an idempotent one-shot pause request for an exact plan."""
+        digest = self._normalize_plan_sha256(plan_sha256)
+        project_id = self.load_manifest()["project_id"]
+        requested_at = _utc_now()
+        with self._connection() as connection:
+            self._begin(connection)
+            connection.execute(
+                "INSERT OR IGNORE INTO plan_pause_requests(project_id, plan_sha256, requested_at) "
+                "VALUES(?,?,?)",
+                (project_id, digest, requested_at),
+            )
+            row = connection.execute(
+                "SELECT requested_at FROM plan_pause_requests WHERE project_id=? AND plan_sha256=?",
+                (project_id, digest),
+            ).fetchone()
+            connection.commit()
+        if row is None:
+            raise InvalidRecordError("La demande de pause n'a pas pu être persistée.")
+        return {"plan_sha256": digest, "requested_at": row["requested_at"]}
+
+    def consume_plan_pause_request(self, plan_sha256: str) -> bool:
+        """Atomically consume the pending pause marker for an exact plan."""
+        digest = self._normalize_plan_sha256(plan_sha256)
+        project_id = self.load_manifest()["project_id"]
+        with self._connection() as connection:
+            self._begin(connection)
+            row = connection.execute(
+                "SELECT 1 FROM plan_pause_requests WHERE project_id=? AND plan_sha256=?",
+                (project_id, digest),
+            ).fetchone()
+            if row is None:
+                connection.commit()
+                return False
+            connection.execute(
+                "DELETE FROM plan_pause_requests WHERE project_id=? AND plan_sha256=?",
+                (project_id, digest),
+            )
+            connection.commit()
+        return True
 
     @contextmanager
     def open_artifact_reader(
