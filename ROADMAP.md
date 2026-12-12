@@ -58,22 +58,36 @@
     humaines et ressources prudentes, création stricte no-clobber, messages
     filtrés, guide et grille statique. Les validations comportementales restent
     `DEFERRED_USER`; aucun test, build, import ou lancement d'OWOW.
+- [ ] **Jalon 8 — Enregistrement local d'artefacts humains** (`IN_PROGRESS`)
+  - Ajouter `owow --project PATH artifact add` pour enregistrer un fichier
+    régulier déjà présent dans le projet, avec métadonnées explicites ou une
+    description opaque prudente. Calculer taille et SHA-256 par blocs, refuser
+    URI distantes, liens symboliques, chemins hors projet et conflits, puis
+    conserver `owner=human`, `locked=true`, `overwrite_policy=never`. Ne pas
+    copier, modifier ou supprimer les octets source. Le rapport CLI omet le
+    chemin. Compléter guide et grille; validations fonctionnelles
+    `DEFERRED_USER`. Priorité : I=10, A=10, E=5, S=20; sans cette étape, le
+    premier parcours exige encore un script Python après `init`.
     Priorité du cycle : I=9, A=9, E=2, S=40,5; la friction observée est
     l'obligation d'écrire un script Python avant la première commande opérateur.
 - [ ] **Validation comportementale après achèvement** (`DEFERRED_USER`)
   - Tests, exécution locale et intégrations de médias ne seront lancés qu'après
     la fin du développement et sur demande ultérieure de l'utilisateur.
 - [ ] **Cycle d'amélioration continue** (`IN_PROGRESS`)
-  - Audit après J6 : forces à préserver — graphe bidirectionnel, provenance,
-    consentement explicite et bornes locales; défaut DX — aucun `init` CLI.
-    Sources consultées : [Dagster](https://github.com/dagster-io/dagster)
-    (Apache-2.0) pour lineage d'assets, [Node-RED](https://github.com/node-red/node-red)
-    (Apache-2.0) pour partage de flows JSON, [ComfyUI](https://github.com/Comfy-Org/ComfyUI)
-    (GPL-3.0) pour sous-graphes réutilisables. Idées reportées : import/export
-    de workflows (I=7, A=9, E=5, S=12,6) et éditeur de sous-graphes (I=6, A=8,
-    E=6, S=8), faute de besoin immédiat et d'interface graphique. Aucun code,
-    asset ou modèle n'est repris; l'inspiration locale Musicamical n'a pas de
-    licence globale vérifiée.
+  - Cycle post-J6 terminé avec J7 : bootstrap `init` (I=9, A=9, E=2,
+    S=40,5). Nouvel audit post-J7 : préserver graphe bidirectionnel, provenance,
+    verrous humains, consentement et limites locales; défaut restant — aucun
+    chemin CLI pour enregistrer un fichier source après `init`. Aucun
+    `BENCHMARKS.md` ni benchmark configuré dans `.env`; sources consultées :
+    [DVC](https://github.com/treeverse/dvc) (Apache-2.0) et sa commande
+    [`dvc add`](https://doc.dvc.org/command-reference/add), qui suit fichiers
+    par métadonnées et checksum. OWOW réutilisera seulement l'idée de registre
+    explicite avec hash, adapté à son SHA-256, son stockage local et ses verrous
+    humains; aucun code, cache, asset ou dépendance DVC n'est repris. La copie
+    récursive de dossiers (I=7, A=8, E=8, S=7) est différée pour contenir
+    complexité et comptage; l'import distant (I=6, A=4, E=9, S=2,7) est rejeté
+    car A<5 et contraire aux contraintes de coût/téléchargement. L'inspiration
+    locale Musicamical n'a pas de licence globale vérifiée.
 
 ## Contraintes permanentes
 
