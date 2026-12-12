@@ -614,6 +614,31 @@
     Toutes validations comportementales restent `DEFERRED_USER`; aucun test,
     build, install, import, CLI, runtime, handler, plugin, MIDI, audio, modèle,
     VastAI ou téléchargement n'a été exécuté.
+- [ ] **Jalon 24 — DXF R12 ↔ IR géométrique 2D** (`IN_PROGRESS`)
+  - L'audit post-J23 confirme une lacune directement demandée par le white
+    paper : T5B exige un export DXF pour les pièces CAD, et T9 produit
+    `drawing.dxf`, alors qu'aucun adaptateur DXF n'est présent dans le graphe.
+    Ajouter un plugin optionnel standard-library avec une opération d'analyse
+    DXF ASCII R12 vers un IR JSON géométrique 2D canonique et une opération
+    inverse qui émet un profil DXF R12 documenté. Le profil cible les primitives
+    géométriques 2D bornées et les polylignes simples; il doit rejeter
+    explicitement les entités/version/features hors profil, les coordonnées 3D
+    et les unités physiques qu'il ne peut pas préserver. Aucun moteur CAD,
+    modèle, rasterizer, dépendance tierce ni processus externe. Déclarer les
+    pertes de sérialisation et les hypothèses géométriques; ne pas prétendre
+    fabriquer un STEP ou valider une pièce imprimable.
+  - Priorité post-audit : DXF I=9, A=10, E=6, S=15,0; PDF/documents I=8, A=9,
+    E=7, S=10,3; maillages PLY I=7, A=8, E=5, S=11,2; STEP/IGES exacts I=9,
+    A=10, E=10, S=9,0. DXF est retenu pour sa demande explicite et sa portée
+    2D bornable. Autodesk documente le R12 comme AC1009 et les entités/group
+    codes de son DXF; `ezdxf` fournit un benchmark R12 Reader/Writer sous MIT.
+    Sa couverture générale et ses dépendances ne sont pas reprises. Aucun code,
+    texte ni dépendance tierce n'est copié. Sources :
+    [référence officielle Autodesk DXF R12](https://damassets.autodesk.net/content/dam/autodesk/www/developer-network/platform-technologies/autocad-dxf-archive/acad_r12_dxf.pdf),
+    [documentation ezdxf R12 Writer](https://ezdxf.readthedocs.io/en/stable/addons/r12writer.html),
+    [licence MIT ezdxf](https://github.com/mozman/ezdxf/blob/master/LICENSE).
+    Revue statique seulement; toutes validations comportementales restent
+    `DEFERRED_USER` jusqu'à l'achèvement du framework et la demande ultérieure.
     Toutes validations comportementales restent `DEFERRED_USER`; aucun test,
     build, install, import OWOW, CLI, runtime, handler, plugin, MIDI, audio,
     modèle, VastAI ou téléchargement ne sera exécuté pendant le développement.
@@ -686,13 +711,20 @@
     validation comportementale n'a été exécutée. Le cycle repart maintenant
     d'un nouvel audit des besoins utiles du white paper et de `CULTURE.md`.
     L'audit post-J22 sélectionne J23 pour relier les fichiers MIDI T2c/T2d à
-    un IR d'événements réversible et borné. Les besoins DXF/CAD, PDF/documents
-    et maillages PLY restent à comparer lors des cycles suivants.
-    J23 est intégré au SHA `cab8fbc`; la revue primaire confirme les liens du
+    un IR d'événements réversible et borné. J23 est intégré au SHA `cab8fbc`;
+    la revue primaire confirme les liens du
     README, les métadonnées de réversibilité, les références croisées et un
     `git diff --check` propre. Les validations comportementales restent
-    différées. L'audit post-J23 évalue maintenant les lacunes restantes du
-    white paper et de `CULTURE.md` avant de sélectionner un nouveau jalon.
+    différées. L'audit post-J23 compare les lacunes DXF/CAD, PDF/documents,
+    PLY et STEP/IGES avec les besoins réels. DXF R12 est sélectionné en J24
+    (I=9, A=10, E=6, S=15,0) pour couvrir un format explicitement livré dans
+    les plans CAD/Tech Pack du white paper. `CULTURE.md` demande de préserver
+    l'architecture composable, éviter les dépendances sans nécessité, auditer
+    la documentation et différer les validations comportementales comme le
+    demande l'utilisateur. Aucun `BENCHMARKS.md` ni dépôt benchmark n'est
+    configuré dans `.env`; le benchmark public ezdxf est consulté pour son
+    modèle R12 Reader/Writer et sa licence MIT, sans reprendre de code. Le
+    backlog suivant garde PDF/documents, PLY et STEP/IGES à réévaluer après J24.
     Le texte libre→géométrie sémantique, matériaux, textures, CAD précis,
     rendu vidéo intégré et autres codecs seront évalués avant toute sélection.
     Aucun code, cache, asset ou dépendance DVC n'est repris; l'inspiration
