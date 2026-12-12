@@ -149,6 +149,25 @@ Les unités ne sont ni inférées ni converties, et la géométrie n'est pas
 déclarée imprimable. Voir le [guide ASCII STL](docs/usage/ascii-stl.md); les
 validations fonctionnelles restent **`DEFERRED_USER`**.
 
+Le plugin 3MF J19, facultatif et livré sous
+`examples/plugins/three_mf_reference/`, relie le glTF strict J10 au profil
+3MF Core mesh dans les deux sens via
+`scene3d.synthesize.embedded-gltf-to-3mf-core` et
+`scene3d.analyze.3mf-core-to-embedded-gltf`. Il accepte un package ZIP borné
+avec uniquement ses trois parties canoniques et un seul objet triangulaire
+`model`; il refuse extensions, composants, métadonnées et transformations.
+Le profil exige 4–10 000 sommets et triangles, des arêtes à deux faces avec
+orientation cohérente et un volume signé positif pour chaque composante. Les
+positions physiques sont bornées à ±1 000 000 m; l'export canonique déclare
+des millimètres et borne les coordonnées à ±1 000 000 000 mm. Le passage entre
+les repères glTF et 3MF reflète l'orientation et inverse donc le winding des
+faces.
+Les coques négatives représentant des cavités internes sont hors profil; les
+contrôles ne garantissent pas la manifoldness complète, l'absence
+d'auto-intersections ou la fabricabilité. Voir le
+[guide 3MF](docs/usage/three-mf.md); toutes les validations comportementales
+restent **`DEFERRED_USER`**.
+
 L'extracteur vidéo J16, facultatif et livré dans le plugin FFmpeg, transforme
 une fenêtre MP4 explicite de cinq secondes en exactement 120 PNG ordonnés à
 24 fps. Le paramètre entier `window_start_ms` (0–295 000 inclus) choisit son
@@ -231,7 +250,8 @@ Tous les tests, builds, imports, commandes, plugins, rendus et parcours médias
 restent **`DEFERRED_USER`** jusqu'à une demande ultérieure d'utilisation
 concrète. Consulte les grilles d'acceptation [J11](docs/acceptance/milestone11.md),
 [J12](docs/acceptance/milestone12.md), [J13](docs/acceptance/milestone13.md),
-[J14](docs/acceptance/milestone14.md), [J15](docs/acceptance/milestone15.md)
-et [J16](docs/acceptance/milestone16.md)
+[J14](docs/acceptance/milestone14.md), [J15](docs/acceptance/milestone15.md),
+[J16](docs/acceptance/milestone16.md) et
+[J19](docs/acceptance/milestone19.md)
 pour le statut précis. Toutes les
 validations comportementales restent **`DEFERRED_USER`**.

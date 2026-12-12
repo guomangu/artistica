@@ -292,6 +292,76 @@ ressources ne sont pas des plafonds durs CPU/RSS. Aucune validation
 comportementale n'est exécutée pendant le développement; tout reste
 **`DEFERRED_USER`**. Consulter le [guide du profil ASCII STL](ascii-stl.md).
 
+## Plugin 3MF Core mesh ↔ glTF (J19, facultatif)
+
+Le plugin optionnel `examples/plugins/three_mf_reference/` ajoute deux
+opérations explicites pour relier le profil mesh glTF J10 à un profil strict
+3MF Core. Il s'agit de conversion de maillage structurée, sans interprétation
+de texte libre :
+
+| Contrat | Entrée → sortie | Opération |
+| --- | --- | --- |
+| `scene3d.synthesize.embedded-gltf-to-3mf-core` | `gltf` (`scene.3d`, `model/gltf+json`, `gltf`) → `model` (`scene.3d`, `model/3mf`, `3mf`) | Valide le glTF J10 et crée un package 3MF Core canonique. |
+| `scene3d.analyze.3mf-core-to-embedded-gltf` | `model` (`scene.3d`, `model/3mf`, `3mf`) → `gltf` (`scene.3d`, `model/gltf+json`, `gltf`) | Valide le package et sa topologie, puis produit le glTF embedded J10. |
+
+Le package est un ZIP/OPC borné de 8 Mio au plus, contenant exactement
+`[Content_Types].xml`, `_rels/.rels` et `3D/3dmodel.model`. Seules les méthodes
+ZIP Store et Deflate sont acceptées. Le total décompressé, modèle XML inclus,
+est limité à 8 Mio; chacun des deux petits fichiers manifest/relations est
+limité à 16 Kio. Les entrées dupliquées, chiffrées, surnuméraires, mal formées
+ou dépassant ces budgets sont refusées. Le parseur XML refuse DTD, entités,
+références ou cibles externes, éléments/attributs non prévus et extensions.
+
+Le modèle contient un objet `model`, un mesh triangulaire et un unique item de
+build sans transformation. Le profil exclut matériaux, composants, métadonnées,
+images miniatures, protection, ressources externes et extensions. Les scènes
+glTF/3MF et leurs champs lexicaux ne sont pas conservés. Le maillage comporte
+4 à 10 000 sommets et triangles; les positions doivent être finies et rester
+dans ±1 000 000 mètres après conversion physique. Le profil glTF J10 reste
+strict : JSON ≤8 Mio, buffer embedded ≤4 Mio, une scène/node/mesh/primitive,
+`TRIANGLES`, `POSITION` float32 `VEC3`, indices uint16 `SCALAR`; aucune
+ressource externe, extension, `.glb` ou propriété hors profil.
+
+Les faces dégénérées sont refusées. Chaque arête non orientée doit avoir
+exactement deux faces incidentes, avec orientations opposées sur leur arête
+partagée. Les composantes sont calculées par adjacence via les arêtes, pas par
+simple sommet commun; chacune doit avoir un volume signé positif. Cette règle
+rejette les coques négatives représentant des cavités internes : les cavités
+et surfaces internes ne sont ni prises en charge, ni préservées, ni réparées.
+Les contrôles d'incidence des arêtes et de volume ne vérifient pas la
+manifoldness complète autour de chaque sommet, ne détectent pas les
+auto-intersections et ne constituent pas une validation d'imprimabilité.
+
+glTF exprime ses coordonnées en mètres et son repère est converti vers le
+repère 3MF Z-up. Les unités 3MF prises en charge sont micron, millimètre,
+centimètre, pouce, pied et mètre; une unité absente signifie millimètre.
+L'export déclare `unit="millimeter"` et écrit des coordonnées
+au plus égales à ±1 000 000 000 mm (équivalent à ±1 000 000 m). La conversion
+glTF→3MF est `(x3, y3, z3) = 1000 × (-xg, -zg, yg)`. Comme cette réflexion a un
+déterminant négatif, l'ordre des indices des sommets 2 et 3 est échangé pour
+préserver l'orientation. Dans l'autre sens, une unité 3MF déclarée est
+convertie en mètres (l'unité absente signifie millimètres) et
+`(xg, yg, zg) = (-x3, z3, -y3) × facteur_vers_mètres`; les indices 2 et 3 sont
+également échangés. Les valeurs sont conservées dans la précision float32 du
+profil J10. Les conversions d'unité, le repère, le winding, les champs
+lexicaux et les données de scène d'origine ne sont pas réversibles à l'octet.
+
+Le plugin ne promet ni absence d'auto-intersections, ni réparation de mesh, ni
+validation par CAO/slicer, ni aptitude à l'impression. La topologie requise
+rejette certaines formes à surfaces internes, notamment les coques négatives
+de cavités. Les opérations sont locales et en bibliothèque standard; elles
+ne chargent aucun outil CAD. Le plugin doit être explicitement consenti par
+fingerprint et les opérations restent soumises au consentement du runtime.
+Les estimations de ressources ne sont pas un confinement dur du CPU/RSS.
+Toutes les validations fonctionnelles et géométriques restent
+**`DEFERRED_USER`**. Les spécifications et licences de référence sont
+[3MF Core 1.4.0](https://github.com/3MFConsortium/spec_core/blob/master/3MF%20Core%20Specification.md),
+le [catalogue officiel 3MF](https://3mf.io/spec/),
+[la licence BSD-2-Clause de lib3mf](https://github.com/3MFConsortium/lib3mf/blob/master/LICENSE)
+et la [spécification glTF 2.0 de Khronos](https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html).
+Ces références inspirent les contrats; aucun code, binaire ou asset n'est
+repris. Voir le [guide détaillé 3MF](three-mf.md).
+
 ## Plugin vidéo FFmpeg de référence (facultatif)
 
 Le plugin de référence est fourni sous
