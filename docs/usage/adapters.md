@@ -609,7 +609,8 @@ inférieure à 100 heures (IR : 1 à 35 999 999 centisecondes), le compte à 409
 mots/cues et chaque texte à 1 Kio.
 Le parseur refuse les clés JSON dupliquées/inconnues, NaN/Inf, les
 temporisations invalides et le texte non vide contenant un BOM, `{}`, `<>`,
-un antislash ou un caractère de contrôle. Il refuse aussi les
+un antislash, un caractère de contrôle ou U+2028/U+2029; les espaces
+ordinaires restent admis. Il refuse aussi les
 styles/overrides/directives hors profil canonique; seuls les huit styles
 `OWOW_Lane01..08` et le tag `\kf`
 exact sont admis. Les huit styles sont toujours présents, y compris si aucun
