@@ -1,6 +1,6 @@
 """Typed, dependency-free objects used by the graph registry and planner.
 
-Serialized objects use the field names from ``schemas/*.schema.json``.  The
+Serialized objects use the field names from ``owow/schemas/*.schema.json``.  The
 planner's result types are intentionally separate from persisted schema
 objects: planned outputs have no URI or bytes until a later system creates
 them.

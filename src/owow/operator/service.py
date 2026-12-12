@@ -10,6 +10,7 @@ import hashlib
 import json
 import os
 import re
+import stat
 import sys
 from contextlib import ExitStack, contextmanager
 from pathlib import Path
@@ -38,10 +39,15 @@ _SHA256_RE = re.compile(r"^[a-f0-9]{64}$")
 def _read_json(path: str | Path, *, maximum: int) -> Any:
     candidate = Path(path).expanduser()
     try:
-        if candidate.is_symlink() or not candidate.is_file():
-            raise ValueError("Le fichier JSON est absent ou traverse un lien symbolique.")
-        with candidate.open("rb") as source:
-            data = source.read(maximum + 1)
+        flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+        fd = os.open(candidate, flags)
+        try:
+            if not stat.S_ISREG(os.fstat(fd).st_mode):
+                raise ValueError("Le document JSON doit être un fichier régulier local.")
+            with os.fdopen(fd, "rb", closefd=False) as source:
+                data = source.read(maximum + 1)
+        finally:
+            os.close(fd)
         if len(data) > maximum:
             raise ValueError("Le document JSON dépasse la taille maximale autorisée.")
         return json.loads(data.decode("utf-8", errors="strict"))
