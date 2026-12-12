@@ -1295,7 +1295,11 @@ def _render_report_tables(tables: Sequence[Mapping[str, Any]], page_height: floa
                     text_x = column_left + (width - text_width) / 2
                 else:
                     text_x = column_left + width - _REPORT_CELL_PADDING - text_width
-                baseline_from_top = row_top + (row_height - font_size) / 2 + font_size * 0.8
+                baseline_from_top = (
+                    row_top
+                    + (row_height - (0.629 + 0.157) * font_size) / 2
+                    + 0.629 * font_size
+                )
                 baseline_y = page_height - baseline_from_top
                 content.extend(
                     (
