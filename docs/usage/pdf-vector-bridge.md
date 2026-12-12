@@ -32,10 +32,13 @@ repère PDF en bas à gauche; l'ordre des formes reste celui de `elements`.
 Les couleurs admises sont `black`, `white`, `red`, `green`, `blue`, `none` et
 `#RRGGBB` avec chiffres hexadécimaux en majuscules ou minuscules. La casse du
 token `#RRGGBB` est conservée dans l'IR retournée; les deux graphies désignent
-la même couleur dans la page PDF. `stroke-width`, lorsqu'il est présent, doit
-être un nombre positif fini. Un trait `none` ou un remplissage `none` reste
-absent du dessin; une forme sans remplissage ni trait ne produit aucune marque
-visible. Le profil est opaque : `opacity` est absent ou égal à `1`.
+la même couleur dans la page PDF. Si `fill` est absent, il vaut `black`; si
+`stroke` est absent, il vaut `none`. `stroke-width`, lorsqu'il est présent,
+doit être un nombre positif fini. Si un trait est présent sans `stroke-width`,
+son épaisseur vaut une unité utilisateur, soit un point PDF. Un trait `none`
+ou un remplissage `none` reste absent du dessin; une forme sans remplissage ni
+trait ne produit aucune marque visible. Le profil est opaque : `opacity` est
+absent ou égal à `1`.
 
 ## Profil et plafonds
 
