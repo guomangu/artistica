@@ -12,6 +12,7 @@
   "provider_offer": {
     "provider_id": "vast.ai",
     "offer_id": null,
+    "quote_id": null,
     "quote_status": "pending",
     "quoted_at": null,
     "valid_until": null,
@@ -31,7 +32,7 @@
     "pause_allowed": false,
     "setup_and_download_once": true,
     "keep_models_warm": true,
-    "checkpoint_before_budget_stop": true,
+    "checkpoint_before_budget_destroy": true,
     "destroy_instance_after_final_verification": true
   },
   "local_preparation": [
@@ -102,7 +103,7 @@
       "source_uri": null,
       "sha256": null,
       "download_size_bytes": null,
-      "cache_assumption": "not_assumed",
+      "cache_status": "not_assumed",
       "download_once_per_session": true,
       "keep_warm": true
     },
@@ -115,7 +116,7 @@
       "source_uri": null,
       "sha256": null,
       "download_size_bytes": null,
-      "cache_assumption": "not_assumed",
+      "cache_status": "not_assumed",
       "download_once_per_session": true,
       "keep_warm": true
     }
@@ -130,7 +131,8 @@
       "local_path": "workspace/inputs/source-1.bin",
       "source_uri": null,
       "sha256": null,
-      "size_bytes": null
+      "size_bytes": null,
+      "produced_by_stage": null
     },
     {
       "artifact_id": "analysis-output-1",
@@ -141,7 +143,8 @@
       "local_path": "workspace/media/02_analysis/analysis-output-1.bin",
       "source_uri": null,
       "sha256": null,
-      "size_bytes": null
+      "size_bytes": null,
+      "produced_by_stage": "remote-analysis"
     },
     {
       "artifact_id": "generated-output-1",
@@ -152,7 +155,8 @@
       "local_path": "workspace/media/03_generation/generated-output-1.bin",
       "source_uri": null,
       "sha256": null,
-      "size_bytes": null
+      "size_bytes": null,
+      "produced_by_stage": "remote-generation"
     },
     {
       "artifact_id": "reviewed-output-1",
@@ -163,7 +167,8 @@
       "local_path": "workspace/media/04_review-corrections/reviewed-output-1.bin",
       "source_uri": null,
       "sha256": null,
-      "size_bytes": null
+      "size_bytes": null,
+      "produced_by_stage": "remote-review-corrections"
     },
     {
       "artifact_id": "deliverable-1",
@@ -174,14 +179,15 @@
       "local_path": "workspace/media/05_finalization/deliverable-1.bin",
       "source_uri": null,
       "sha256": null,
-      "size_bytes": null
+      "size_bytes": null,
+      "produced_by_stage": "local-finalization"
     }
   ],
   "stages": [
     {
       "stage_id": "local-preflight",
       "depends_on": [],
-      "execution": { "mode": "local" },
+      "execution": { "mode": "local", "provider_id": null },
       "input_artifact_ids": ["source-1"],
       "output_artifact_ids": [],
       "component_ids": [],
@@ -253,7 +259,7 @@
     {
       "stage_id": "local-finalization",
       "depends_on": ["remote-review-corrections"],
-      "execution": { "mode": "local" },
+      "execution": { "mode": "local", "provider_id": null },
       "input_artifact_ids": ["reviewed-output-1"],
       "output_artifact_ids": ["deliverable-1"],
       "component_ids": [],
@@ -297,7 +303,7 @@
       "duration_hours_create_to_destroy": null,
       "gb_hours": null
     },
-    "prior_confirmed_spend_usd": 0.0,
+    "prior_confirmed_spend_usd": null,
     "line_items_usd": {
       "compute_instance": null,
       "storage": null,
@@ -308,16 +314,17 @@
     "reserve_usd": null,
     "estimated_total_usd": null,
     "hard_cap_usd": null,
-    "formula": "estimated_total_usd = prior_confirmed_spend_usd + subtotal_usd + reserve_usd; subtotal_usd = compute_instance + storage + ingress + egress; include setup, one-time model downloads, transfers, GPU and non-GPU processing, human review, corrections, finalization, and storage from creation through destruction; launch only when estimated_total_usd <= hard_cap_usd using a current revalidated quote.",
+    "formula": "estimated_total_usd = subtotal_usd + reserve_usd; prior_confirmed_spend_usd + estimated_total_usd <= hard_cap_usd",
     "launch_gate": {
       "launch_allowed": false,
       "blockers": [
         "Set the job-specific hard cap.",
+        "Record prior confirmed spend for this job.",
         "Select a host whose GPU VRAM, RAM, disk, network, and reliability meet the job requirements.",
         "Record a current quote with all compute, storage, ingress, and egress rates, then revalidate it immediately before launch.",
         "Estimate setup, model download, transfer, processing, bounded review and corrections, finalization, allocated storage, and storage duration.",
         "Record input, model, output, ingress, and egress volumes and calculate every cost line item, subtotal, reserve, and cumulative estimate.",
-        "Block launch if the quote is missing or stale, any rate or required estimate is missing, or the cumulative estimate including reserve exceeds the hard cap."
+        "Block launch if the quote is missing or stale, any rate or required estimate is missing, prior confirmed spend is unknown, or prior confirmed spend plus estimated total exceeds the hard cap."
       ]
     }
   },
@@ -335,7 +342,7 @@
     "fresh_quote_required": true,
     "checkpoint_before_destroy": true,
     "on_budget_exhaustion": "checkpoint_local_then_destroy_before_cap",
-    "provider_failure_policy": "checkpoint_local_then_requote_new_session"
+    "provider_failure_policy": "checkpoint_local_then_destroy_before_cap"
   },
   "archive": {
     "local_root_path": "workspace/media",
@@ -345,14 +352,28 @@
     "destroy_only_after_verified_copy": true,
     "manifest_file": "manifest.json",
     "manifest_fields": [
-      "plan_id and schema_version",
-      "artifact and stage IDs with dependencies",
-      "artifact media types, formats, local paths, byte sizes, and SHA-256 hashes",
-      "stage parameters and prompts",
-      "component names, versions, licenses, source URIs, and hashes",
-      "useful logs and checkpoint references",
-      "provider offer ID and quote/revalidation timestamps",
-      "local archive paths and copy verification results"
+      "plan_id",
+      "schema_version",
+      "artifact_ids",
+      "stage_id",
+      "relative_paths",
+      "sizes",
+      "sha256",
+      "media_types",
+      "formats",
+      "parameters",
+      "prompts",
+      "component_versions",
+      "licenses",
+      "logs",
+      "checkpoints",
+      "created_at",
+      "offer_id",
+      "quote_id",
+      "quoted_at",
+      "valid_until",
+      "revalidated_at",
+      "copy_verification"
     ]
   },
   "extensions": {}
