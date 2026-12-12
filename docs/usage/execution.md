@@ -96,6 +96,18 @@ registre; les IDs provisoires ne sont pas des artefacts persistés. Une sortie
 est un nouvel artefact dérivé. Les entrées humaines conservent leurs octets,
 leur ID, leur hash et leur verrou; aucune étape n'écrit dessus.
 
+Un handler associe ses flux au port de sortie avec le mapping
+`port_id → AdapterOutput | AdapterOutputBatch`. Le type public du lot est
+`owow.adapters.base.AdapterOutputBatch`; il contient
+`streams: tuple[Iterable[bytes], ...]`, un flux indépendant par artefact.
+Pour chaque port, le plan courant crée exactement `min_artifacts`
+`PlannedArtifact`, même si `max_artifacts` est supérieur ou non borné. Le
+handler doit donc rendre exactement un flux par artefact planifié et dans le
+même ordre : un flux direct pour un artefact, `AdapterOutputBatch` pour
+plusieurs. Un compte différent bloque l'étape avec
+`output_stream_count_mismatch`; le runtime ne publie pas un sous-ensemble. Si
+le plan est fourni au formateur, il affiche le nombre de flux prévus par port.
+
 `resumable=true` n'est annoncé que si le runtime et le stockage ont validé le
 checkpoint, le plan, les versions de contrat/plugin et les hashes d'entrées,
 paramètres et sorties. Cela autorise l'appelant à proposer une reprise
@@ -128,7 +140,13 @@ plafonds `max_input_bytes_per_artifact`,
 `max_total_output_bytes_per_step`, `max_total_output_bytes_per_plan`,
 `max_output_chunk_bytes`, `max_output_streams_per_step`,
 `max_output_chunks_per_step` et `chunk_size_bytes`. Ces budgets d'octets,
-chunks et flux sont appliqués. Une erreur du handler, une cardinalité
+chunks et flux sont appliqués : les plafonds en octets s'appliquent par flux,
+par étape et par plan; `max_output_chunk_bytes` limite chaque chunk,
+`max_output_streams_per_step` borne le nombre de flux de toutes les sorties
+d'une étape et `max_output_chunks_per_step` borne leurs chunks cumulés. Le
+formateur affiche les valeurs déclarées de ces plafonds.
+
+Une erreur du handler, une cardinalité
 incorrecte ou un dépassement détecté pendant la validation des flux survient
 avant publication et ne publie aucun artefact de sortie. La publication en
 base enregistre ensuite les artefacts de façon séquentielle, sans transaction

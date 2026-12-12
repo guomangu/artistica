@@ -460,6 +460,8 @@ def _format_step(
         )
     )
     lines.extend(_format_resource_estimates(step, approval_request, planned_step))
+    if planned_step is not None:
+        lines.extend(_planned_output_cardinality_lines(planned_step))
 
     input_ids = _first(step, "input_artifact_ids", "inputs")
     if input_ids is not None:
@@ -513,11 +515,21 @@ def _format_limits(limits: object) -> list[str]:
         ("Entrée", ("max_input_bytes_per_artifact", "max_input_bytes")),
         ("Entrée totale", ("max_total_input_bytes_per_step", "max_input_bytes_total")),
         ("Sortie par artefact", ("max_output_bytes_per_artifact", "max_output_bytes")),
-        ("Sortie totale", ("max_total_output_bytes_per_plan", "max_output_bytes_total")),
+        ("Sortie totale par étape", ("max_total_output_bytes_per_step",)),
+        ("Sortie totale par plan", ("max_total_output_bytes_per_plan", "max_output_bytes_total")),
+        ("Chunk de sortie", ("max_output_chunk_bytes",)),
     ):
         value = _first(limits, *keys)
         if value is not None:
             lines.append(f"- {label} : plafond appliqué de {_text(value)} octets.")
+
+    for label, key in (
+        ("Flux de sortie par étape", "max_output_streams_per_step"),
+        ("Chunks de sortie par étape", "max_output_chunks_per_step"),
+    ):
+        value = _get(limits, key)
+        if value is not None:
+            lines.append(f"- {label} : maximum appliqué de {_text(value)}.")
 
     for label, value_keys, state_keys in (
         ("Mémoire", ("estimated_peak_memory_mb", "peak_memory_mb", "max_memory_mb"), ("rss_enforcement", "memory_enforcement")),
@@ -567,6 +579,23 @@ def _planned_output_lines(mapping: object) -> list[str]:
         persisted_id = _first(persisted, "artifact_id", "id", default=persisted)
         lines.append(f"- {_text(planned_id)} → {_text(persisted_id)}")
     return lines
+
+
+def _planned_output_cardinality_lines(step: object) -> list[str]:
+    outputs = _items(
+        _first(step, "outputs", "planned_outputs", "output_artifacts", default=[])
+    )
+    counts: dict[str, int] = {}
+    for output in outputs:
+        port_id = _get(output, "port_id")
+        if port_id is None:
+            continue
+        key = _text(port_id)
+        counts[key] = counts.get(key, 0) + 1
+    if not counts:
+        return []
+    summary = "; ".join(f"{port_id}: {count}" for port_id, count in counts.items())
+    return [f"   Flux prévus par port : {summary}"]
 
 
 def format_execution(report: object, *, artifacts: object = None, plan: object = None) -> str:
