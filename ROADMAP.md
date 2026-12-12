@@ -116,7 +116,7 @@
     types d'indices uint16, champs, offsets/accessors et pertes sont alignés
     entre manifeste, handler et docs. Revue statique achevée; aucun JSON Schema,
     plugin ou rendu n'a été exécuté; validations comportementales `DEFERRED_USER`.
-- [ ] **Jalon 11 — Rasteriseur CPU glTF vers images** (`PENDING`)
+- [x] **Jalon 11 — Rasteriseur CPU glTF vers images** (`DONE`)
   - Fermer le raccord manquant entre le mesh glTF de J10 et le packager vidéo
     de J9 : produire une séquence déterministe de 24 PNG orbitaux à partir du
     profil glTF J10, directement réutilisable par le port d'images de J9. Le
@@ -133,11 +133,43 @@
     autonome et léger sur le poste 8 Go. Aucun code, binaire, asset ou addon
     Blender n'est repris : [documentation Blender](https://docs.blender.org/manual/en/latest/advanced/command_line/render.html),
     [licence Blender](https://github.com/blender/blender/blob/main/COPYING).
-    Pas de validation comportementale ou visuelle pendant ce jalon.
+    Livré dans `examples/plugins/gltf_raster_reference/` : contrat
+    `scene3d.render.gltf-to-png-sequence`, 24 PNG RGB8 de 320×320 ordonnés,
+    sortie `AdapterOutputBatch` compatible avec J9. Le profil limite le glTF à
+    8 Mio, son buffer à 4 Mio, 10 000 sommets, 256 triangles et des coordonnées
+    absolues ≤1 000 000; chaque frame teste au plus 500 000 pixels candidats.
+    Chaque PNG est ≤512 Kio et le lot ≤12 Mio. Les faces dégénérées sont
+    refusées; consentement plugin et approbation par opération sont requis; le
+    cache est désactivé car zlib n'est pas fingerprintée. Pas de confinement dur
+    CPU/RSS; une panne du stockage pendant la publication séquentielle peut
+    laisser des sorties non finales. Revue statique achevée; validations
+    fonctionnelles et visuelles `DEFERRED_USER`. Commit d'intégration :
+    `ae4aeb2`.
+- [ ] **Jalon 12 — Audio PCM WAV local bidirectionnel** (`PENDING`)
+  - Combler le dernier grand trou natif constaté dans l'audit multimodal : WAV
+    n'est encore que sondé structurellement. Ajouter un plugin local en
+    bibliothèque standard qui crée un WAV PCM16 canonique depuis un score JSON
+    borné et déconstruit un WAV PCM16 strict en métadonnées et échantillons PCM
+    exploitables, avec une opération de réassemblage vers WAV. Plafonner durée,
+    fréquence d'échantillonnage, canaux, nombre d'événements, tailles d'entrée
+    et de sortie; signaler les pertes de conteneur et refuser les formats
+    compressés, flottants ou hors profil. Aucun échantillon ne sera joué et
+    aucune compréhension de parole ou musique ne sera promise. Pas de modèle,
+    paquet audio, périphérique, réseau ou téléchargement. Priorité audit :
+    I=9, A=10, E=8, S=11,25. Benchmark : le module Python `wave` standard gère
+    PCM non compressé et IEEE float, et n'a supporté WAVE_FORMAT_EXTENSIBLE PCM
+    qu'à partir de Python 3.12; OWOW reste compatible Python 3.10, donc le
+    contrat visera un sous-ensemble WAV classique explicite :
+    [documentation Python wave](https://docs.python.org/3/library/wave.html).
+    libsndfile couvre bien plus de formats mais reste une bibliothèque native
+    sous LGPL 2.1 ou LGPL 3; elle est écartée du noyau léger :
+    [présentation et licence libsndfile](https://github.com/libsndfile/libsndfile/blob/master/docs/index.md).
+    Aucun code ou asset externe n'est repris; aucune validation comportementale
+    n'aura lieu pendant le jalon.
 - [ ] **Validation comportementale après achèvement** (`DEFERRED_USER`)
   - Tests, exécution locale et intégrations de médias ne seront lancés qu'après
     la fin du développement et sur demande ultérieure de l'utilisateur.
-- [ ] **Cycle d'amélioration continue** (`IN_PROGRESS` — prochain J11)
+- [ ] **Cycle d'amélioration continue** (`IN_PROGRESS` — prochain J12)
   - Cycle post-J6 : J7 bootstrap `init` (I=9, A=9, E=2, S=40,5), puis J8
     enregistrement local d'artefacts (I=10, A=10, E=5, S=20). Le dernier audit
     conserve le graphe bidirectionnel, la provenance, les verrous humains, le
@@ -157,8 +189,10 @@
     J10 ajoute une synthèse et une analyse déterministes d'un sous-ensemble
     autonome glTF. Le nouvel audit constate que les scènes créées n'ont pas de
     renderer, donc ne peuvent pas encore rejoindre le packager vidéo; J11
-    ajoutera un rasteriseur déterministe glTF→PNG en bibliothèque standard vers
-    J9. Le texte libre→3D, le
+    ajoute un rasteriseur déterministe glTF→PNG en bibliothèque standard vers
+    J9. Le dernier audit confirme que l'audio WAV reste sondé sans lire ni
+    produire les échantillons; J12 ajoute une chaîne PCM locale structurée pour
+    fabriquer, extraire et réassembler des WAV bornés. Le texte libre→3D, le
     rendu vidéo intégré, l'analyse sémantique et les autres codecs restent des
     extensions distinctes à évaluer.
     Aucun code, cache, asset ou dépendance DVC n'est repris; l'inspiration
