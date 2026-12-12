@@ -327,6 +327,6 @@ concrète. Consulte les grilles d'acceptation [J11](docs/acceptance/milestone11.
 [J14](docs/acceptance/milestone14.md), [J15](docs/acceptance/milestone15.md),
 [J16](docs/acceptance/milestone16.md), [J19](docs/acceptance/milestone19.md),
 [J20](docs/acceptance/milestone20.md) et
-[J21](docs/acceptance/milestone21.md)
+[J21](docs/acceptance/milestone21.md), [J22](docs/acceptance/milestone22.md)
 pour le statut précis. Toutes les
 validations comportementales restent **`DEFERRED_USER`**.
