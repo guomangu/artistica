@@ -1503,33 +1503,21 @@ class ProjectStore:
             self._register_normalized_artifact(artifact_record, uri_key)
             return artifact_record
         except BaseException:
-            preserve_copy = False
-            if artifact_record is not None:
-                try:
-                    preserve_copy = self.get_artifact(artifact_id) == artifact_record
-                except Exception:
-                    # The registry commit state is uncertain; preserve the
-                    # copy rather than risk leaving a committed record broken.
-                    preserve_copy = True
             if (
-                not preserve_copy
-                and destination_fd is not None
+                destination_fd is not None
                 and created_destination is not None
                 and destination_parent_fd is not None
             ):
                 try:
-                    current_destination = os.stat(
+                    self._cleanup_unreferenced_human_import_copy(
+                        destination_path,
                         destination_parts[-1],
-                        dir_fd=destination_parent_fd,
-                        follow_symlinks=False,
+                        destination_parent_fd,
+                        created_destination,
                     )
-                    if (
-                        stat.S_ISREG(current_destination.st_mode)
-                        and (current_destination.st_dev, current_destination.st_ino)
-                        == (created_destination.st_dev, created_destination.st_ino)
-                    ):
-                        os.unlink(destination_parts[-1], dir_fd=destination_parent_fd)
-                except OSError:
+                except BaseException:
+                    # The registry state could not be verified. Preserve the
+                    # copy rather than risk unlinking another artifact's URI.
                     pass
             raise
         finally:
@@ -1541,6 +1529,57 @@ class ProjectStore:
                 os.close(descriptor)
             for descriptor in reversed(source_directories):
                 os.close(descriptor)
+
+    def _cleanup_unreferenced_human_import_copy(
+        self,
+        destination_path: Path,
+        destination_name: str,
+        destination_parent_fd: int,
+        created_destination: os.stat_result,
+    ) -> bool:
+        """Remove an owned import copy only while no artifact references it.
+
+        The immediate SQLite write transaction serializes this check with
+        artifact registration in this project. Any invalid or unresolvable URI
+        raises; the caller treats that as uncertain and preserves the file.
+        """
+
+        project_id = self.load_manifest()["project_id"]
+        with self._connection() as connection:
+            self._begin(connection)
+            rows = connection.execute(
+                "SELECT payload_json FROM artifacts WHERE project_id=?",
+                (project_id,),
+            ).fetchall()
+            for row in rows:
+                artifact = json.loads(row["payload_json"])
+                uri = artifact.get("uri")
+                if not isinstance(uri, str):
+                    raise InvalidRecordError("Une URI d’artefact ne peut pas être vérifiée pour le nettoyage.")
+                local_path = self._local_path(uri)
+                if local_path == destination_path:
+                    connection.rollback()
+                    return False
+
+            try:
+                current_destination = os.stat(
+                    destination_name,
+                    dir_fd=destination_parent_fd,
+                    follow_symlinks=False,
+                )
+            except FileNotFoundError:
+                connection.commit()
+                return False
+            if (
+                not stat.S_ISREG(current_destination.st_mode)
+                or (current_destination.st_dev, current_destination.st_ino)
+                != (created_destination.st_dev, created_destination.st_ino)
+            ):
+                connection.commit()
+                return False
+            os.unlink(destination_name, dir_fd=destination_parent_fd)
+            connection.commit()
+            return True
 
     def _register_normalized_artifact(self, value: dict[str, Any], uri_key: str) -> dict[str, Any]:
         """Persist a validated artifact record and its lineage transactionally."""
