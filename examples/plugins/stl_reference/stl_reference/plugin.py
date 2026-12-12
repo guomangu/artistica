@@ -1,8 +1,9 @@
-"""Strict binary STL ↔ embedded triangle-mesh glTF adapter.
+"""Strict ASCII/binary STL ↔ embedded triangle-mesh glTF adapter.
 
 This reference implementation uses only Python's standard library. It accepts
-one narrow binary STL profile and the project's strict embedded glTF mesh
-profile; it does not render, repair, scale, or infer printable geometry.
+one narrow binary STL profile, one narrow ASCII STL profile, and the project's
+strict embedded glTF mesh profile; it does not render, repair, scale, or infer
+printable geometry.
 """
 
 from __future__ import annotations
