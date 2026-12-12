@@ -263,6 +263,79 @@ def _manifest_matches_format(manifest: object, requested_format: str) -> bool:
     return any(_format_label(value).casefold() == requested for value in _declared_formats(manifest))
 
 
+def _operation_matches_format(operation: object, format_name: str) -> bool:
+    contract = _operation_contract(operation)
+    op_formats = _port_formats(_get(contract, "inputs", [])) + _port_formats(_get(contract, "outputs", []))
+    declared = (
+        _field_formats(operation)
+        + _items(_first(operation, "input_formats", "source_formats", default=[]))
+        + _items(_first(operation, "output_formats", "target_formats", default=[]))
+    )
+    wanted = format_name.casefold()
+    return any(_format_label(value).casefold() == wanted for value in [*op_formats, *declared])
+
+
+def _operation_id(operation: object) -> str:
+    contract = _operation_contract(operation)
+    return _text(
+        _first(operation, "operation_id", "contract_id", "id", default=_first(contract, "contract_id", "id"))
+    )
+
+
+def _operation_direction(operation: object) -> str:
+    contract = _operation_contract(operation)
+    return _text(_first(operation, "direction", default=_get(contract, "direction")), "").casefold()
+
+
+def _is_probe_operation(operation: object) -> bool:
+    return _operation_direction(operation) in {"probe", "probe_only", "inspect"}
+
+
+def _operation_plugin_id(operation: object) -> str | None:
+    contract = _operation_contract(operation)
+    plugin = _first(operation, "plugin", default=_get(contract, "plugin", {}))
+    value = _first(operation, "plugin_id", default=_first(plugin, "plugin_id", "id"))
+    return _text(value) if value is not None else None
+
+
+def _optional_plugin_for(operation: object, plugins: list[object]) -> object | None:
+    plugin_id = _operation_plugin_id(operation)
+    if plugin_id is None:
+        return None
+    for plugin in plugins:
+        candidate = _first(plugin, "plugin_id", "name", "id")
+        if candidate is not None and _text(candidate).casefold() == plugin_id.casefold():
+            return plugin
+    return None
+
+
+def _operation_is_unavailable(operation: object, plugin: object | None) -> bool:
+    if _first(operation, "implementation_available", "available") is False:
+        return True
+    return plugin is not None and _first(plugin, "available", "implementation_available") is False
+
+
+def _plugin_matches_format(plugin: object, format_name: str) -> bool:
+    wanted = format_name.casefold()
+    return any(_format_label(value).casefold() == wanted for value in _field_formats(plugin))
+
+
+def _unavailable_operation_summary(operation: object, plugin: object | None) -> str:
+    contract = _operation_contract(operation)
+    plugin_id = _operation_plugin_id(operation)
+    plugin_name = (
+        _text(_first(plugin, "plugin_id", "name", "id"))
+        if plugin is not None
+        else plugin_id or "plugin/adaptateur facultatif"
+    )
+    dependencies = _requirements(operation, contract)
+    if plugin is not None:
+        dependencies.extend(_requirements(plugin, plugin))
+    unique_dependencies = list(dict.fromkeys(dependencies))
+    suffix = "; dépendances : " + ", ".join(unique_dependencies) if unique_dependencies else ""
+    return f"{_operation_id(operation)} : indisponible; plugin requis : {plugin_name}{suffix}"
+
+
 def format_format_support(format_name: str, manifests: Iterable[object]) -> str:
     """Explain whether a format has a declared adapter or remains opaque.
 
@@ -280,26 +353,77 @@ def format_format_support(format_name: str, manifests: Iterable[object]) -> str:
         adapter_id = _text(_first(manifest, "adapter_id", "plugin_id", "id"))
         probe_only = _get(manifest, "probe_only", False) is True
         operations = _items(_first(manifest, "operations", "contracts", "transforms", default=[]))
-        matching_operations: list[object] = []
-        for operation in operations:
-            contract = _operation_contract(operation)
-            op_formats = _port_formats(_get(contract, "inputs", [])) + _port_formats(_get(contract, "outputs", []))
-            declared = (
-                _field_formats(operation)
-                + _items(_first(operation, "input_formats", "source_formats", default=[]))
-                + _items(_first(operation, "output_formats", "target_formats", default=[]))
+        optional_plugins = _items(_get(manifest, "optional_plugins", []))
+        matching_operations = [
+            operation
+            for operation in operations
+            if _operation_matches_format(operation, format_name)
+            and not (probe_only and _is_probe_operation(operation))
+        ]
+        optional_operation_records: list[tuple[object, object]] = []
+        for plugin in optional_plugins:
+            plugin_operations = _items(_get(plugin, "operations", []))
+            optional_operation_records.extend(
+                (operation, plugin)
+                for operation in plugin_operations
+                if _operation_matches_format(operation, format_name)
+                and not _is_probe_operation(operation)
             )
-            if any(_format_label(value).casefold() == format_name.casefold() for value in [*op_formats, *declared]):
-                matching_operations.append(operation)
         if probe_only:
             lines.append(f"  {adapter_id}: sondage de signature/métadonnées structurelles seulement.")
-            for plugin in _items(_get(manifest, "optional_plugins", [])):
-                plugin_name = _text(_first(plugin, "plugin_id", "name", "id"))
-                available = _first(plugin, "available", "implementation_available", "loaded")
-                state = "déclaré indisponible/non chargé" if available is False else "disponibilité non vérifiée"
-                requirements = _requirements(plugin, plugin)
-                dependency_note = "; dépendances : " + ", ".join(requirements) if requirements else ""
-                lines.append(f"  {adapter_id} — {plugin_name}: {state}{dependency_note}.")
+            reported: set[str] = set()
+            reported_plugins: set[str] = set()
+            for operation in matching_operations:
+                plugin = _optional_plugin_for(operation, optional_plugins)
+                if _operation_is_unavailable(operation, plugin):
+                    summary = _unavailable_operation_summary(operation, plugin)
+                    lines.append(f"  {adapter_id} — {summary}.")
+                    reported.add(_operation_id(operation))
+                    plugin_id = _operation_plugin_id(operation)
+                    if plugin_id:
+                        reported_plugins.add(plugin_id.casefold())
+                else:
+                    lines.append(
+                        f"  {adapter_id} — opération facultative {_operation_id(operation)} : "
+                        f"{_implementation_status(operation)}."
+                    )
+                    reported.add(_operation_id(operation))
+            for operation, plugin in optional_operation_records:
+                if _operation_is_unavailable(operation, plugin):
+                    operation_id = _operation_id(operation)
+                    if operation_id not in reported:
+                        lines.append(f"  {adapter_id} — {_unavailable_operation_summary(operation, plugin)}.")
+                        reported.add(operation_id)
+                        plugin_name = _first(plugin, "plugin_id", "name", "id")
+                        if plugin_name is not None:
+                            reported_plugins.add(_text(plugin_name).casefold())
+                else:
+                    operation_id = _operation_id(operation)
+                    if operation_id not in reported:
+                        lines.append(
+                            f"  {adapter_id} — opération facultative {operation_id} : "
+                            f"{_implementation_status(operation)}."
+                        )
+                        reported.add(operation_id)
+            for plugin in optional_plugins:
+                plugin_matches = _plugin_matches_format(plugin, format_name)
+                has_matching_operation = any(owner is plugin for _, owner in optional_operation_records)
+                if not plugin_matches and not has_matching_operation:
+                    continue
+                if _first(plugin, "available", "implementation_available") is False:
+                    plugin_name = _text(_first(plugin, "plugin_id", "name", "id"))
+                    if plugin_name.casefold() in reported_plugins:
+                        continue
+                    dependencies = _requirements(plugin, plugin)
+                    dependency_note = "; dépendances : " + ", ".join(dependencies) if dependencies else ""
+                    lines.append(f"  {adapter_id} — plugin facultatif {plugin_name} indisponible{dependency_note}.")
+                    reported_plugins.add(plugin_name.casefold())
+            if (
+                not matching_operations
+                and not optional_operation_records
+                and not any(_plugin_matches_format(plugin, format_name) for plugin in optional_plugins)
+            ):
+                lines.append(f"  {adapter_id}: aucun décodeur/converteur déclaré pour ce format.")
         elif matching_operations:
             statuses = sorted({_implementation_status(operation) for operation in matching_operations})
             lines.append(f"  {adapter_id}: " + "; ".join(statuses))
