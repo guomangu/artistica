@@ -214,6 +214,17 @@ charge. `fill`/`stroke` acceptent seulement `none`, `black`, `white`, `red`,
 `green`, `blue`, `transparent` ou une couleur `#RRGGBB`. `stroke-width` est
 strictement positif; `opacity` appartient à `[0, 1]`.
 
+## Couleurs compactes J38 : `#RGB`
+
+`fill` et `stroke` acceptent également une couleur source hexadécimale opaque
+à trois chiffres `#RGB`. Chaque chiffre est répété pour former la composante
+sur deux chiffres avant l'émission du JSON; par exemple `#fb0` devient
+`#ffbb00`. Les couleurs source `#RRGGBB` gardent leur graphie et leur casse.
+Les deux formes désignent des couleurs sRGB opaques sans canal alpha; les
+formes `#RGBA`, `#RRGGBBAA`, les fonctions `rgb()` et les couleurs système
+restent refusées. La sortie ne change pas de contrat: elle contient toujours
+`#RRGGBB`, directement accepté par `svg.synthesize.primitives`.
+
 Les composantes numériques sont des décimaux finis (notation signée ou exposant
 admise), avec valeur absolue ≤1 000 000 avant et après conversion. `NaN`, les
 infinis et un sous-débordement non nul vers zéro sont refusés. Les nombres de

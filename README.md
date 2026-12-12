@@ -336,8 +336,14 @@ garder l'erreur finale ≤ 0,25 unité du viewport. Les valeurs calculées reste
 bornées à ±1 000 000; `none` avec un token supplémentaire, `slice`, les unités
 relatives/contextuelles sur les formes enfants et les transformations
 explicites restent hors profil. La nouvelle branche ne change pas les sorties
-admises par J26–J36; l'absence de `viewBox` ou un viewBox identique à
+admises par J26–J37; l'absence de `viewBox` ou un viewBox identique à
 `0 0 width height` garde les sorties antérieures.
+J38 accepte aussi les couleurs source `#RGB`, normalisées en `#RRGGBB` par
+répétition de chaque chiffre (`#fb0` devient `#ffbb00`). Les couleurs `#RRGGBB`
+existantes conservent leur graphie et leur casse; les couleurs restent opaques
+en sRGB. Les formes avec alpha, `rgb()`, les couleurs système et autres formats
+hors profil restent refusés. Le JSON émis garde le format six chiffres déjà
+consommé par le synthétiseur natif.
 Voir le
 [guide SVG ↔ primitives](docs/usage/svg-primitive-bridge.md) et les
 [grilles J26](docs/acceptance/milestone26.md),
@@ -347,7 +353,8 @@ Voir le
 [J34](docs/acceptance/milestone34.md) et
 [J35](docs/acceptance/milestone35.md) et
 [J36](docs/acceptance/milestone36.md) et
-[J37](docs/acceptance/milestone37.md); les validations restent
+[J37](docs/acceptance/milestone37.md) et
+[J38](docs/acceptance/milestone38.md); les validations restent
 **`DEFERRED_USER`**.
 
 Le plugin facultatif `examples/plugins/pdf_vector_reference/` relie le même
