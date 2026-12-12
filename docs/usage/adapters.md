@@ -163,6 +163,56 @@ Consulte le
 [guide du profil Wavefront OBJ](wavefront-obj.md) pour ses limites, pertes,
 permis/refus, composition raster et statut différé.
 
+## Plugin STL binaire ↔ glTF (J17, facultatif)
+
+Le plugin indépendant `examples/plugins/stl_reference/` expose deux
+transformations explicites entre un sous-ensemble binaire de STL et le profil
+glTF embarqué J10 :
+
+| Contrat | Entrée → sortie | Résultat |
+| --- | --- | --- |
+| `scene3d.synthesize.binary-stl-to-gltf` | `stl` (`scene.mesh`, `model/stl`, `stl`) → `gltf` (`scene.3d`, `model/gltf+json`, `gltf`) | Décode une géométrie STL binaire bornée et crée une scène glTF autonome. |
+| `scene3d.analyze.embedded-gltf-to-binary-stl` | `gltf` (`scene.3d`, `model/gltf+json`, `gltf`) → `stl` (`scene.mesh`, `model/stl`, `stl`) | Extrait les triangles du profil J10 et écrit un fichier STL binaire canonique. |
+
+Le plugin accepte seulement le profil binaire exact : 80 octets d'en-tête, un
+compteur uint32 little-endian, puis de 1 à 10 000 enregistrements de 50 octets
+chacun. La taille doit égaler `84 + 50 × triangle_count` et ne dépasse donc pas
+500 084 octets. L'attribut count de chaque facette doit valoir zéro; les
+en-têtes contenant `COLOR=` ou `MATERIAL=` (sans distinction de casse, à
+n'importe quelle position dans les 80 octets) sont refusés plutôt que d'écarter
+des conventions de couleur/matériaux non standard. Les variantes STL ASCII,
+fichiers tronqués, surdimensionnés ou ayant une longueur incohérente sont
+refusés. Le nom ou l'extension du fichier ne sert pas à décider de son format.
+
+Les douze valeurs float32 de chaque facette (normale fournie et trois sommets)
+doivent être finies; les coordonnées ont une valeur absolue maximale de
+1 000 000. Le convertisseur déduplique uniquement des triplets aux 96 bits
+float32 identiques, en gardant la première occurrence et le winding des faces;
+`+0` et `-0` restent distincts. Il refuse plus de 10 000 sommets distincts.
+Le glTF résultant respecte le profil J10 `embedded-triangle-mesh-v1` : JSON
+jusqu'à 8 Mio, buffer base64 embarqué jusqu'à 4 Mio, une scène, un node, un
+mesh et une primitive `TRIANGLES`, positions `float32 VEC3` et indices `uint16`
+avec au plus 10 000 sommets et triangles. URI externes, `.glb`, extensions et
+champs hors sous-ensemble sont refusés.
+
+Le retour produit un STL binaire canonique d'au plus 500 084 octets, avec un
+nouvel en-tête, des attribut counts nuls et une normale de facette calculée
+depuis le winding; une face dégénérée reçoit une normale nulle. Les normales
+fournies par le STL source et son en-tête ne sont pas conservés. Les unités STL
+ne sont pas déclarées : le plugin ne les infère ni ne met les coordonnées à
+l'échelle. Il ne répare, ne tranche ni ne vérifie que le maillage est
+manifold, étanche ou imprimable. Une forme géométrique valide selon ces limites
+ne garantit pas qu'un slicer ou une imprimante l'accepte.
+
+Le plugin utilise uniquement la bibliothèque standard, n'exige ni paquet
+numérique ni outil externe, et ne fait appel ni au réseau ni au GPU. Le
+consentement au fingerprint du plugin et l'approbation de chaque opération
+restent nécessaires. Les limites d'octets et de cardinalité ne confinent pas
+strictement le CPU ou le RSS d'un processus Python. Aucune conversion ou
+validation comportementale n'a été exécutée; tout reste **`DEFERRED_USER`**.
+Voir le [guide STL binaire ↔ glTF](binary-stl.md) pour les limites, pertes et
+références d'interopérabilité.
+
 ## Plugin vidéo FFmpeg de référence (facultatif)
 
 Le plugin de référence est fourni sous
