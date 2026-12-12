@@ -1244,7 +1244,7 @@
           "minimum_memory_mb": 1024,
           "notes": [
             "Le système opérateur doit déjà fournir ffmpeg/ffprobe. Le build FFmpeg doit inclure le device d'entrée lavfi, la source/filter color, le filtre subtitles lié à libass, les encodeurs mpeg4 (MPEG-4 Part 2) et mov_text, ainsi que le muxer mp4. Le handler préflight ces capacités à l'invocation explicite via les listings bornés filters/devices/encoders/muxers; la découverte/planification ne lance aucun binaire. Aucun outil, codec, libass, police ou package Python n'est installé ou téléchargé.",
-            "Aucun outil de découverte de polices n'est requis ou lancé. Le démarrage réel du filtre peut échouer si le provider ou les polices locales ne sont pas disponibles; dans ce cas le handler échoue sans publier le MP4. Les glyphes et leur fallback dépendent du provider et des polices locales; leur apparence peut varier entre machines et glyphes absents peuvent être substitués ou manquer. Le handler n'accepte qu'un WebVTT UTF-8 conforme au profil strict J14, plafonné à 1 MiB et 4096 cues. Un document sans cue est refusé.",
+            "Aucun outil de découverte de polices n'est requis ou lancé. Le démarrage réel du filtre peut échouer si le provider ou les polices locales ne sont pas disponibles; dans ce cas le handler échoue sans publier le MP4. Les glyphes et leur fallback dépendent du provider et des polices locales; leur apparence peut varier entre machines et glyphes absents peuvent être substitués ou manquer. L'opération accepte le profil strict WebVTT J14, plafonné à 1 MiB et 4096 cues, avec une sous-restriction brûlée supplémentaire: elle refuse tout cue text contenant {, } ou \\ pour empêcher les balises d'override ASS/libass. Ainsi un texte littéral avec accolades/barre oblique inverse, p.ex. `\\N` ou `{\\an8}`, est refusé sans réécriture silencieuse. Cette règle J20 ne modifie pas les opérations J14 de mux/extraction WebVTT. Un document sans cue est refusé.",
             "La durée de sortie est ceil(last_cue_end_ms × 24 / 1000) / 24 secondes, soit 1 à 720 frames à 24 fps et au plus 30 secondes. Le fond est noir uniforme 640×360, sans piste audio. Les cues sont gravés et muxés explicitement en mov_text; le texte n'est pas interprété ou généré sémantiquement.",
             "Le filtre subtitles reçoit uniquement le nom relatif constant captions.vtt dans le répertoire temporaire privé du handler; aucun chemin utilisateur, URI ou texte de cue n'est interpolé dans le filtergraph. Le même fichier VTT est passé comme entrée WebVTT par argv séparé, sans shell; protocoles file/pipe seulement.",
             "Le WebVTT d'entrée est limité à 1 MiB. Le MP4 final est plafonné à 63 MiB; le staging agrégé, entrée WebVTT et fichiers temporaires/cache de polices inclus, est plafonné à 64 MiB. Le handler rescane le répertoire temporaire pendant chaque chunk et après finalisation, refuse liens symboliques/fichiers spéciaux et plus de 4096 entrées, puis valide le MP4 complet par son contrôle et ffprobe (vidéo 640×360/24 fps, piste mov_text, silence, durée valide) avant que le moindre octet final soit exposé.",
@@ -1306,6 +1306,11 @@
               "maximum_webvtt_cues": 4096,
               "maximum_cue_text_utf8_bytes": 16384,
               "maximum_total_cue_text_utf8_bytes": 1048576,
+              "burned_cue_text_ass_override_characters_rejected": [
+                "{",
+                "}",
+                "\\"
+              ],
               "nonempty_cues_required": true,
               "maximum_last_cue_end_milliseconds": 30000,
               "output_duration_basis": "ceil(last_cue_end_ms*24/1000)/24",
@@ -1320,10 +1325,10 @@
               "output_video_codec": "mpeg4",
               "output_subtitle_codec": "mov_text",
               "maximum_output_streams": 2,
-            "output_stream_order": [
-              "video:index-0",
-              "mov_text_subtitle:index-1"
-            ],
+              "output_stream_order": [
+                "video:index-0",
+                "mov_text_subtitle:index-1"
+              ],
               "maximum_mp4_output_bytes": 66060288,
               "maximum_temporary_disk_bytes_aggregate_including_input": 67108864,
               "maximum_temporary_directory_entries": 4096,
@@ -1345,7 +1350,7 @@
                 "pipe"
               ]
             },
-            "webvtt_input_profile": "strict-j14-utf8-optional-bom-webvtt-plain-cues-no-settings-markup-style-region-or-note",
+            "webvtt_input_profile": "strict-j14-utf8-optional-bom-webvtt-plain-cues-no-settings-markup-style-region-or-note-plus-no-braces-or-backslash-in-burned-cue-text",
             "subtitle_filter_profile": {
               "filter": "subtitles",
               "requires_libass": true,
