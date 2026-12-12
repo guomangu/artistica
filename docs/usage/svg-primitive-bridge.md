@@ -1,9 +1,10 @@
 # SVG simple ↔ primitives JSON
 
-Le plugin facultatif `examples/plugins/svg_primitive_reference/` ajoute une
-opération d'analyse standard-library qui projette un petit profil de SVG dans
-le port `scene` du synthétiseur natif `svg.synthesize.primitives`. Ce parcours
-est explicite :
+Le plugin facultatif `examples/plugins/svg_primitive_reference/` analyse un
+profil étroit de SVG et projette le résultat dans le port `scene` du
+synthétiseur natif `svg.synthesize.primitives`. J26 couvre les formes
+primitives; J27 ajoute un sous-ensemble des tracés `<path>`. Le parcours reste
+explicite :
 
 ```text
 SVG simple (svg+xml) → svg_primitive_spec (JSON) → nouveau SVG (svg+xml)
@@ -23,11 +24,12 @@ les polices et ne charge pas de ressource.
 
 Le document source reste intact et verrouillé. Le JSON a exactement la forme
 `{"width": nombre, "height": nombre, "elements": [...]}`. Chaque entrée de
-`elements` est `{"type": forme, "attributes": attributs}`. Les types sont
-`rect`, `circle`, `ellipse`, `line`, `polygon` et `polyline`. Les attributs
-`points` deviennent une liste JSON plate de nombres, organisée en paires
-`[x1, y1, x2, y2, ...]`. L'ordre des formes directes est conservé dans cette
-liste, y compris leur ordre de superposition.
+`elements` est `{"type": forme, "attributes": attributs}`. Les formes J26
+restent `rect`, `circle`, `ellipse`, `line`, `polygon` et `polyline`. Un
+`<path>` J27 devient une primitive `polyline` ouverte ou un `polygon` fermé.
+Les attributs `points` deviennent une liste JSON plate de nombres, organisée
+en paires `[x1, y1, x2, y2, ...]`. L'ordre des formes directes est conservé
+dans cette liste, y compris leur ordre de superposition.
 
 Le plugin est optionnel : l'inspection et la planification ne le chargent pas.
 Pour obtenir ce chemin, l'opérateur doit explicitement consentir au fingerprint
@@ -57,7 +59,8 @@ facultatif; s'il est présent, il contient exactement quatre nombres finis
 numériquement égaux à `0 0 width height`. Tout autre attribut de racine est
 refusé.
 
-Les seuls éléments enfants sont des formes directes, sans enfant propre :
+Les éléments enfants pris en charge sont des formes directes, sans enfant
+propre, sans nesting :
 
 | Forme | Attributs géométriques requis | Attributs géométriques facultatifs |
 | --- | --- | --- |
@@ -67,6 +70,7 @@ Les seuls éléments enfants sont des formes directes, sans enfant propre :
 | `line` | `x1`, `y1`, `x2`, `y2` | — |
 | `polygon` | `points` avec au moins 3 paires | — |
 | `polyline` | `points` avec au moins 2 paires | — |
+| `path` (J27) | `d` non vide, grammaire du profil ci-dessous | Aucune autre donnée de tracé |
 
 `width`, `height` du rectangle et `r` du cercle doivent être strictement
 positifs; `rx`/`ry` de rectangle, quand ils sont présents, doivent être ≥0.
@@ -88,15 +92,78 @@ Le document peut contenir au plus 1 000 formes et profondeur XML 16.
 
 Les blancs de formatage entre les formes sont ignorés. Un contenu textuel non
 blanc, les tags ou attributs inconnus, les unités, namespaces étrangers,
-groupes et tout nesting, `path`, texte visible, script, transformation,
-filtre, animation et autre construction SVG non déclarée sont refusés. Les
-commentaires et les blancs de mise en forme n'entrent pas dans l'IR. La limite
-d'octets reste 8 Mio même si un document a peu de formes.
+groupes et tout nesting, texte visible, script, transformation, filtre,
+animation et autre construction SVG non déclarée sont refusés. `path` est
+admis uniquement selon le profil J27 ci-dessous. Les commentaires et les
+blancs de mise en forme n'entrent pas dans l'IR. La limite d'octets reste
+8 Mio même si un document a peu de formes.
+
+## Extension J27 : chemins à tracés
+
+Chaque élément `<path>` doit avoir un attribut `d` non vide, au plus un tracé
+continu, et seulement les attributs de présentation directs J26
+(`fill`, `stroke`, `stroke-width`, `opacity`). L'ordre des éléments source
+reste conservé. Le plugin interprète les commandes de chemin suivantes :
+
+| Commande | Paramètres par segment | Résultat |
+| --- | --- | --- |
+| `M/m` | Une paire initiale `x y`; une seule commande moveto au début du chemin | Place le point de départ; les paires supplémentaires sans nouvelle lettre deviennent des segments `L/l` |
+| `L/l` | Une paire `x y` | Segment droit exact |
+| `H/h` | Un `x` | Segment horizontal exact |
+| `V/v` | Un `y` | Segment vertical exact |
+| `C/c` | `x1 y1 x2 y2 x y` | Bézier cubique subdivisée |
+| `S/s` | `x2 y2 x y` | Bézier cubique lisse; le premier contrôle reflète le précédent cubique compatible, sinon il coïncide avec le point courant |
+| `Q/q` | `x1 y1 x y` | Bézier quadratique subdivisée |
+| `T/t` | Une paire `x y` | Bézier quadratique lisse; le contrôle reflète le précédent quadratique compatible, sinon il coïncide avec le point courant |
+| `Z/z` | Aucun paramètre; doit être terminal | Ferme le tracé; le polygone émis ne répète pas le premier point à la fin |
+
+Les lettres minuscules expriment des valeurs relatives au point courant; les
+majuscules utilisent des coordonnées absolues. Les groupes de paramètres
+peuvent se répéter implicitement selon la commande en cours. Les nombres
+suivent le lexique numérique SVG 2 pertinent: espaces XML (SP, TAB, LF ou CR)
+et `comma-wsp` sont admis là où la grammaire l'autorise. Aucun séparateur
+n'est aussi permis lorsque le token suivant commence par `+`, `-` ou `.`, par
+exemple `M0 0L10-10` et `M0 0L0.6.5 2 3`. Les nombres n'ont pas de point
+décimal final (`10.` est refusé). Tokens incomplets, séparateurs invalides et
+caractères non consommés sont refusés. `M/m` ne peut pas réapparaître après le
+départ; les tracés composés sont donc exclus.
+
+`A/a` (arc elliptique), plusieurs sous-chemins, `Z/z` non terminal, commandes
+inconnues, `fill-rule`, transforms, styles CSS/hérités, unités, trous ou
+constructions qui exigent des contours multiples ne sont pas représentables
+et sont refusés. Aucun chemin n'est réduit silencieusement à son premier
+contour. Les chemins ouverts deviennent des `polyline`; les fermés deviennent
+des `polygon` après retrait du point terminal identique au point initial. Les
+sorties doivent rester compatibles avec le synthétiseur natif: au moins deux
+paires pour une `polyline`, trois pour un `polygon`. Les segments linéaires
+sont exacts. Le `d` source est remplacé par les points calculés, ce qui perd
+les commandes et leur graphie.
+
+Chaque Bézier cubique ou quadratique est aplatie par subdivision déterministe
+avec écart géométrique maximal déclaré de 0,25 unité utilisateur. La
+subdivision est limitée à une profondeur de 16 et 256 segments par courbe; si
+la tolérance ne peut être démontrée sous ces limites, toute l'analyse échoue
+sans résultat partiel. Les coordonnées, y compris les points et contrôles
+calculés après résolution des valeurs relatives, restent finies et dans
+±1 000 000. Le document est limité à 1 000 formes et 8 Mio d'entrée/sortie.
+J27 plafonne séparément à 10 000 lettres de commande explicites, 10 000
+segments de chemin d'entrée (groupes de paramètres répétés et closepath inclus;
+le moveto initial exclu), 10 000 segments de résultat et 10 000 paires de
+points JSON agrégées sur tous les éléments, formes J26 comprises. Ce sont des
+budgets vérifiés par le handler, pas un confinement dur du CPU/RSS.
+
+Le profil suit la syntaxe des paths du
+[standard SVG 2 du W3C](https://www.w3.org/TR/SVG2/paths.html). `svgpathtools`
+(licence MIT, [référence de licence](https://github.com/mathandy/svgpathtools/blob/master/LICENSE.txt)) a été considéré comme comparaison
+conceptuelle uniquement; aucun code ni dépendance n'est repris, et NumPy,
+svgwrite ou SciPy ne sont pas ajoutés.
 
 ## Pertes et limites
 
 L'IR conserve les dimensions, les formes dans leur ordre source, leurs
-attributs géométriques et les présentations admises. Elle ne conserve pas les
+attributs géométriques et les présentations admises. Pour `<path>`, elle
+conserve la géométrie linéarisée et non la liste de commandes; les Béziers
+sont approximés dans la tolérance déclarée. Elle ne conserve pas les
 commentaires, lexèmes d'origine, espaces XML, déclaration, préfixes ou ordre
 lexical des attributs. Les styles hérités, références externes et formes hors
 profil sont refusés; ils ne sont pas supprimés silencieusement. La synthèse
@@ -105,6 +172,6 @@ XML source octet par octet. Aucun trajet ne promet de préserver des
 constructions qui ne figurent pas dans l'IR.
 
 La revue de code et de documentation est statique. Aucune conversion SVG,
-opération native, validation fonctionnelle ou rendu n'a été exécuté pour ce
-jalon. Toutes ces validations restent **`DEFERRED_USER`** jusqu'à une demande
-ultérieure de l'utilisateur.
+opération native, validation fonctionnelle ou rendu n'a été exécuté pour J26
+ou J27. Les critères comportementaux et visuels restent
+**`DEFERRED_USER`** jusqu'à une demande ultérieure de l'utilisateur.

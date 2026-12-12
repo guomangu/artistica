@@ -281,20 +281,22 @@ maximum et ses contrôles de rendu. Voir le
 [grille d'acceptation J25](docs/acceptance/milestone25.md); toutes les
 validations comportementales restent **`DEFERRED_USER`**.
 
-Le plugin facultatif `examples/plugins/svg_primitive_reference/` ajoute le
-parcours J26 SVG simple → `svg_primitive_spec` JSON, qui peut ensuite être
-fourni au synthétiseur natif `svg.synthesize.primitives` pour produire un
-nouveau SVG. Il ne rend pas le document et ne comprend ni chemins, texte,
-groupes, CSS ou SVG général. Il accepte seulement des formes géométriques
-directes et des attributs de présentation simples; DTD/entités, références
-externes, unités, extensions inconnues et constructions actives sont refusés.
-Le document source UTF-8 strict sans BOM est plafonné à 8 Mio, 1 000 formes
-et 10 000 points; UTF-16 est refusé. La déclaration XML initiale peut omettre
-`encoding`, mais si elle le précise, elle doit indiquer UTF-8.
-L'ordre des formes est conservé; commentaires, lexèmes, espaces, préfixes XML
-et ordre lexical des attributs ne sont pas restitués. Voir le
-[guide SVG ↔ primitives](docs/usage/svg-primitive-bridge.md) et la
-[grille d'acceptation J26](docs/acceptance/milestone26.md); les validations
+Le plugin facultatif `examples/plugins/svg_primitive_reference/` analyse un
+sous-ensemble SVG simple et émet `svg_primitive_spec`, réutilisable par le
+synthétiseur natif `svg.synthesize.primitives`. J27 étend son entrée aux
+éléments `<path>` avec les commandes M/m, L/l, H/h, V/v, C/c, S/s, Q/q, T/t
+et Z/z uniquement: les segments Bézier sont aplatis en polylignes/polygones,
+avec une erreur maximale déclarée de 0,25 unité utilisateur. Ce n'est pas un
+lecteur général ni un moteur de rendu: arcs A/a, sous-chemins multiples,
+transforms, `fill-rule`, trous, CSS, texte, groupes, références externes,
+unités et constructions inconnues sont refusés. Le document source UTF-8
+strict sans BOM reste borné à 8 Mio, 1 000 formes et 10 000 points de sortie;
+J27 ajoute des plafonds séparés de 10 000 lettres de commande, 10 000 segments
+d'entrée, 10 000 segments de sortie, 256 segments par courbe et profondeur 16.
+Voir le
+[guide SVG ↔ primitives](docs/usage/svg-primitive-bridge.md), la
+[grille J26](docs/acceptance/milestone26.md) et la
+[grille J27](docs/acceptance/milestone27.md); toutes les validations
 comportementales restent **`DEFERRED_USER`**.
 
 L'extracteur vidéo J16, facultatif et livré dans le plugin FFmpeg, transforme
