@@ -392,7 +392,7 @@
           "minimum_memory_mb": 512,
           "notes": [
             "Prérequis système facultatif: exécutable ffmpeg préinstallé, encodeurs MPEG-4 Part 2 et AAC et muxer MP4 disponibles. Le chemin du binaire est vérifié à l'entrée du handler, après le consentement plugin et l'approbation de cette opération; découverte et planification n'exécutent aucun binaire.",
-            "Le profil images J9 reste 1–120 PNG en ordre, 24 images/s, dimensions au plus 1920 × 1080, 5 s maximum, 32 MiB par image et 128 MiB cumulés. Le WAV strict PCM16 J12 est limité à 8 MiB, 8–48 kHz, mono/stéréo, 30 s et 5 760 000 bytes PCM; pour ce mux, sa durée doit aussi être égale à celle des images et ne peut excéder 5 s.",
+            "Le profil images J9 reste 1–120 PNG en ordre, 24 images/s, dimensions au plus 1920 × 1080, 5 s maximum, 32 MiB par image et 128 MiB cumulés. Le WAV strict PCM16 J12 est limité à 8 MiB, 8–48 kHz, mono/stéréo, 30 s et 5 760 000 bytes PCM; pour ce mux, sa durée doit aussi être égale à celle des images et ne peut excéder 5 s. L'entrée totale maximale est 136 MiB (128 MiB d'images + 8 MiB de WAV).",
             "Le nombre de frames audio PCM doit vérifier exactement pcm_frame_count × 24 == image_count × sample_rate. Cette vérification rationnelle intervient avant le sous-processus; aucune option de rognage, de padding ou de gain n'est autorisée.",
             "Les processus utilisent un thread au plus, protocoles locaux file/pipe seulement et délai de 60 s; la sortie MP4 est limitée à 256 MiB et le staging temporaire à 384 MiB. Ces limites n'imposent pas de plafond RSS ou CPU au décodeur externe.",
             "La piste vidéo MPEG-4 Part 2 et l'audio AAC sont recompressés avec perte. L'AAC ne permet pas de récupérer exactement les échantillons PCM d'entrée; la vidéo ne préserve pas les octets PNG. Aucun réseau, GPU, coût externe, téléchargement ou installation automatique n'est impliqué."
@@ -442,7 +442,7 @@
               "max_input_bytes_per_frame": 33554432,
               "max_image_input_bytes_total": 134217728,
               "max_wav_input_bytes": 8388608,
-              "max_total_input_bytes": 136314880,
+              "max_total_input_bytes": 142606336,
               "max_width_px": 1920,
               "max_height_px": 1080,
               "frame_rate_num": 24,
@@ -542,7 +542,7 @@
             "Prérequis système facultatifs: ffprobe et ffmpeg préinstallés, avec démultiplexeur MP4 et décodeur audio du flux disponibles. Les binaires ne sont vérifiés qu'à l'entrée du handler après consentement plugin et approbation par opération; planification et découverte ne les exécutent pas.",
             "L'unique piste est choisie par le paramètre audio_stream_index, index global rapporté par ffprobe. Les paramètres obligatoires sont exactement audio_stream_index (entier non négatif), sample_rate (entier de 8 000 à 48 000 Hz) et channels (1 ou 2); aucun stream par défaut ou première piste implicite n'est choisi.",
             "L'extraction porte sur la piste complète. Le handler rejette une piste absente, invalide, de durée inconnue ou de plus de 30 s avant de publier; il ne découpe pas une piste pour faire rentrer le résultat dans les caps. Le WAV final doit rester ≤8 MiB et ≤5 760 000 bytes PCM après conversion, sinon l'opération échoue sans sortie.",
-            "L'entrée MP4 conserve les plafonds J9 de 128 MiB, 300 s, 1920 × 1080 et huit flux. Les opérations utilisent un thread au plus, protocoles locaux file/pipe uniquement, un timeout de 60 s et au plus 160 MiB de disque temporaire; le processus externe n'est pas isolé par une borne RSS/CPU.",
+            "L'entrée MP4 conserve les plafonds J9 de 128 MiB, 300 s, 1920 × 1080 et huit flux. ffprobe doit confirmer une durée finie du conteneur et de la piste choisie; cette piste source doit annoncer une fréquence de 1 à 192 000 Hz et de 1 à 8 canaux avant décodage. La sortie cible reste limitée à 8–48 kHz et un ou deux canaux. Les opérations utilisent un thread au plus, protocoles locaux file/pipe uniquement, un timeout de 60 s et au plus 160 MiB de disque temporaire; le processus externe n'est pas isolé par une borne RSS/CPU.",
             "La sortie WAV est RIFF/WAVE PCM entier tag 1, 16 bits, fmt 16 bytes puis data, mono ou stéréo, et fréquence cible dans le profil J12. Le décodage du codec source, le rééchantillonnage, le changement de canaux et la quantification PCM16 perdent de l'information; les bytes et métadonnées de la piste ou du conteneur MP4 d'origine ne sont pas restaurés."
           ]
         },
@@ -623,9 +623,15 @@
               "max_height_px": 1080,
               "max_streams": 8,
               "max_selected_audio_duration_seconds": 30,
-              "sample_rate_hz_minimum": 8000,
-              "sample_rate_hz_maximum": 48000,
-              "channels_allowed": [
+              "require_finite_video_container_duration": true,
+              "require_finite_selected_audio_stream_duration": true,
+              "source_audio_sample_rate_hz_minimum": 1,
+              "source_audio_sample_rate_hz_maximum": 192000,
+              "source_audio_channels_minimum": 1,
+              "source_audio_channels_maximum": 8,
+              "target_sample_rate_hz_minimum": 8000,
+              "target_sample_rate_hz_maximum": 48000,
+              "target_channels_allowed": [
                 1,
                 2
               ],
