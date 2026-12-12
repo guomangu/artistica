@@ -26,12 +26,21 @@ _MAX_INPUT_BYTES = 8 * 1024 * 1024
 _MAX_OUTPUT_BYTES = 8 * 1024 * 1024
 _MAX_SHAPES = 1_000
 _MAX_POINTS = 10_000
+_MAX_PATH_COMMANDS = 10_000
+_MAX_PATH_INPUT_SEGMENTS = 10_000
+_MAX_PATH_OUTPUT_SEGMENTS = 10_000
 _MAX_XML_DEPTH = 16
+_MAX_CURVE_DEPTH = 16
+_MAX_CURVE_SEGMENTS = 256
+_CURVE_TOLERANCE = 0.25
 _READ_CHUNK_BYTES = 64 * 1024
 _JSON_CHUNK_BYTES = 64 * 1024
 _MAX_ABSOLUTE_NUMBER = 1_000_000.0
 
 _NUMBER_TOKEN = re.compile(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?")
+_PATH_NUMBER_TOKEN = re.compile(r"[+-]?(?:[0-9]+\.[0-9]+|\.[0-9]+|[0-9]+)(?:[eE][+-]?[0-9]+)?")
+_PATH_COMMANDS = set("MmLlHhVvCcSsQqTtZz")
+_PATH_WHITESPACE = " \t\r\n"
 _XML_DECLARATION = re.compile(r"\A<\?xml(?:[ \t\r\n])([^?]*)\?>")
 _XML_ENCODING = re.compile(r"\bencoding\s*=\s*(['\"])(.*?)\1", re.IGNORECASE | re.DOTALL)
 _SVG_SHAPE_ATTRIBUTES: dict[str, set[str]] = {
@@ -41,6 +50,7 @@ _SVG_SHAPE_ATTRIBUTES: dict[str, set[str]] = {
     "line": {"x1", "y1", "x2", "y2"},
     "polygon": {"points"},
     "polyline": {"points"},
+    "path": {"d"},
 }
 _SVG_SHARED_ATTRIBUTES = {"fill", "stroke", "stroke-width", "opacity"}
 _SVG_SAFE_PAINTS = {"none", "black", "white", "red", "green", "blue", "transparent"}
@@ -49,6 +59,379 @@ _XML_WHITESPACE = " \t\r\n"
 
 class SvgPrimitiveAdapterError(ValueError):
     """The SVG is malformed or outside the declared primitive profile."""
+
+
+class _SvgPathBudget:
+    """Bound explicit commands, source segments and emitted straight chords."""
+
+    def __init__(self) -> None:
+        self.commands = 0
+        self.input_segments = 0
+        self.output_segments = 0
+
+    def add_command(self) -> None:
+        self.commands += 1
+        if self.commands > _MAX_PATH_COMMANDS:
+            raise SvgPrimitiveAdapterError("Le SVG dépasse 10000 commandes de chemin.")
+
+    def add_input_segment(self) -> None:
+        self.input_segments += 1
+        if self.input_segments > _MAX_PATH_INPUT_SEGMENTS:
+            raise SvgPrimitiveAdapterError("Le SVG dépasse 10000 segments de chemin source.")
+
+    def add_output_segments(self, count: int = 1) -> None:
+        self.output_segments += count
+        if self.output_segments > _MAX_PATH_OUTPUT_SEGMENTS:
+            raise SvgPrimitiveAdapterError("Le SVG dépasse 10000 segments de chemin aplatis.")
+
+
+class _SvgPathTokenReader:
+    """Scan commands and numbers without materializing an unbounded token list."""
+
+    def __init__(self, value: str) -> None:
+        self.value = value
+        self.index = 0
+        self.previous_kind: str | None = None
+
+    def next(self) -> tuple[str, str] | None:
+        had_whitespace = False
+        while self.index < len(self.value) and self.value[self.index] in _PATH_WHITESPACE:
+            self.index += 1
+            had_whitespace = True
+        if self.index >= len(self.value):
+            return None
+
+        comma_before = False
+        if self.value[self.index] == ",":
+            if self.previous_kind != "number":
+                raise SvgPrimitiveAdapterError("Une virgule de chemin SVG doit suivre un nombre.")
+            comma_before = True
+            self.index += 1
+            while self.index < len(self.value) and self.value[self.index] in _PATH_WHITESPACE:
+                self.index += 1
+            if self.index >= len(self.value) or self.value[self.index] == ",":
+                raise SvgPrimitiveAdapterError("Un séparateur virgule de chemin est incomplet.")
+
+        character = self.value[self.index]
+        if character.isascii() and character.isalpha():
+            if comma_before:
+                raise SvgPrimitiveAdapterError("Une virgule ne peut pas précéder une commande de chemin.")
+            token = ("command", character)
+            self.index += 1
+        else:
+            match = _PATH_NUMBER_TOKEN.match(self.value, self.index)
+            if match is None:
+                raise SvgPrimitiveAdapterError("Le chemin SVG contient un token invalide.")
+            spelling = match.group(0)
+            if (
+                self.previous_kind == "number"
+                and not had_whitespace
+                and not comma_before
+                and spelling[0] not in "+-."
+            ):
+                raise SvgPrimitiveAdapterError("Des nombres adjacents sont ambigus dans le chemin SVG.")
+            token = ("number", spelling)
+            self.index = match.end()
+
+        self.previous_kind = token[0]
+        return token
+
+
+def _checked_path_point(x: float, y: float, label: str) -> tuple[float, float]:
+    if not math.isfinite(x) or not math.isfinite(y):
+        raise SvgPrimitiveAdapterError(f"{label} calculé n'est pas fini.")
+    if abs(x) > _MAX_ABSOLUTE_NUMBER or abs(y) > _MAX_ABSOLUTE_NUMBER:
+        raise SvgPrimitiveAdapterError(f"{label} calculé dépasse ±1000000.")
+    return x, y
+
+
+def _midpoint(first: tuple[float, float], second: tuple[float, float]) -> tuple[float, float]:
+    return _checked_path_point((first[0] + second[0]) / 2.0, (first[1] + second[1]) / 2.0, "Un point de subdivision")
+
+
+def _distance_to_segment(
+    point: tuple[float, float], start: tuple[float, float], end: tuple[float, float]
+) -> float:
+    dx = end[0] - start[0]
+    dy = end[1] - start[1]
+    length_squared = dx * dx + dy * dy
+    if length_squared == 0.0:
+        return math.hypot(point[0] - start[0], point[1] - start[1])
+    projection = ((point[0] - start[0]) * dx + (point[1] - start[1]) * dy) / length_squared
+    projection = min(1.0, max(0.0, projection))
+    nearest_x = start[0] + projection * dx
+    nearest_y = start[1] + projection * dy
+    return math.hypot(point[0] - nearest_x, point[1] - nearest_y)
+
+
+def _curve_is_flat(control_points: tuple[tuple[float, float], ...]) -> bool:
+    """Bound the Bézier hull's distance to the finite endpoint segment."""
+
+    start = control_points[0]
+    end = control_points[-1]
+    # A Bézier lies inside its control hull. Distance to the endpoint segment is
+    # convex, so bounding every control point bounds the entire curve by 0.25.
+    return all(
+        _distance_to_segment(control, start, end) <= _CURVE_TOLERANCE
+        for control in control_points[1:-1]
+    )
+
+
+def _split_curve(
+    control_points: tuple[tuple[float, float], ...]
+) -> tuple[tuple[tuple[float, float], ...], tuple[tuple[float, float], ...]]:
+    if len(control_points) == 3:
+        first, control, end = control_points
+        first_mid = _midpoint(first, control)
+        second_mid = _midpoint(control, end)
+        middle = _midpoint(first_mid, second_mid)
+        return (first, first_mid, middle), (middle, second_mid, end)
+    if len(control_points) == 4:
+        first, control_one, control_two, end = control_points
+        first_one = _midpoint(first, control_one)
+        middle_controls = _midpoint(control_one, control_two)
+        second_two = _midpoint(control_two, end)
+        first_two = _midpoint(first_one, middle_controls)
+        second_one = _midpoint(middle_controls, second_two)
+        middle = _midpoint(first_two, second_one)
+        return (first, first_one, first_two, middle), (middle, second_one, second_two, end)
+    raise SvgPrimitiveAdapterError("Le profil de Bézier doit être quadratique ou cubique.")
+
+
+def _flatten_curve(
+    control_points: tuple[tuple[float, float], ...], budget: _SvgPathBudget
+) -> list[tuple[float, float]]:
+    """Approximate one quadratic/cubic curve with bounded De Casteljau splits."""
+
+    pending: list[tuple[tuple[tuple[float, float], ...], int]] = [(control_points, 0)]
+    endpoints: list[tuple[float, float]] = []
+    while pending:
+        segment, depth = pending.pop()
+        if _curve_is_flat(segment):
+            endpoints.append(segment[-1])
+            if len(endpoints) > _MAX_CURVE_SEGMENTS:
+                raise SvgPrimitiveAdapterError("Une courbe dépasse 256 segments aplatis.")
+            budget.add_output_segments()
+            continue
+        if depth >= _MAX_CURVE_DEPTH:
+            raise SvgPrimitiveAdapterError("La tolérance Bézier exige plus de 16 subdivisions.")
+        if len(endpoints) + len(pending) + 2 > _MAX_CURVE_SEGMENTS:
+            raise SvgPrimitiveAdapterError("Une courbe exige plus de 256 segments aplatis.")
+        left, right = _split_curve(segment)
+        pending.append((right, depth + 1))
+        pending.append((left, depth + 1))
+    return endpoints
+
+
+class _SvgPathParser:
+    """Parse one single-subpath path and emit only polygon/polyline points."""
+
+    def __init__(
+        self,
+        value: str,
+        budget: _SvgPathBudget,
+        maximum_points: int,
+    ) -> None:
+        self.reader = _SvgPathTokenReader(value)
+        self.budget = budget
+        # A closed path may include one explicit terminal copy of its start,
+        # which is removed before becoming a polygon.
+        self.maximum_points_before_close = maximum_points + 1
+        self.points: list[tuple[float, float]] = []
+        self.current = (0.0, 0.0)
+        self.start: tuple[float, float] | None = None
+        self.closed = False
+        self.active_command: str | None = None
+        self.last_cubic_control: tuple[float, float] | None = None
+        self.last_quadratic_control: tuple[float, float] | None = None
+
+    def _append_point(self, point: tuple[float, float]) -> None:
+        self.points.append(_checked_path_point(point[0], point[1], "Le point du chemin"))
+        if len(self.points) > self.maximum_points_before_close:
+            raise SvgPrimitiveAdapterError("Les points polygon/polyline dépassent le budget agrégé.")
+
+    def _read_values(self, count: int) -> list[float]:
+        values: list[float] = []
+        for _ in range(count):
+            token = self.reader.next()
+            if token is None or token[0] != "number":
+                raise SvgPrimitiveAdapterError("Une commande de chemin a un groupe de paramètres incomplet.")
+            values.append(_parse_number(token[1], "Une valeur de chemin"))
+        return values
+
+    def _point_from_pair(self, x: float, y: float, relative: bool, label: str) -> tuple[float, float]:
+        if relative:
+            x += self.current[0]
+            y += self.current[1]
+        return _checked_path_point(x, y, label)
+
+    def _reset_controls(self) -> None:
+        self.last_cubic_control = None
+        self.last_quadratic_control = None
+
+    def _process_move(self, command: str) -> None:
+        x, y = self._read_values(2)
+        point = self._point_from_pair(x, y, command == "m", "Le point initial")
+        self.current = point
+        self.start = point
+        self._append_point(point)
+        self._reset_controls()
+        self.active_command = "l" if command == "m" else "L"
+
+    def _process_segment(self, command: str) -> None:
+        normalized = command.upper()
+        relative = command.islower()
+        self.budget.add_input_segment()
+
+        if normalized == "L":
+            x, y = self._read_values(2)
+            endpoint = self._point_from_pair(x, y, relative, "Une extrémité de ligne")
+            self._append_point(endpoint)
+            self.budget.add_output_segments()
+            self.current = endpoint
+            self._reset_controls()
+            return
+
+        if normalized == "H":
+            x = self._read_values(1)[0]
+            endpoint = _checked_path_point(
+                self.current[0] + x if relative else x,
+                self.current[1],
+                "Une extrémité horizontale",
+            )
+            self._append_point(endpoint)
+            self.budget.add_output_segments()
+            self.current = endpoint
+            self._reset_controls()
+            return
+
+        if normalized == "V":
+            y = self._read_values(1)[0]
+            endpoint = _checked_path_point(
+                self.current[0],
+                self.current[1] + y if relative else y,
+                "Une extrémité verticale",
+            )
+            self._append_point(endpoint)
+            self.budget.add_output_segments()
+            self.current = endpoint
+            self._reset_controls()
+            return
+
+        if normalized == "C":
+            values = self._read_values(6)
+            control_one = self._point_from_pair(values[0], values[1], relative, "Le premier contrôle cubique")
+            control_two = self._point_from_pair(values[2], values[3], relative, "Le second contrôle cubique")
+            endpoint = self._point_from_pair(values[4], values[5], relative, "L'extrémité cubique")
+            control_points = (self.current, control_one, control_two, endpoint)
+            flattened = _flatten_curve(control_points, self.budget)
+            for point in flattened:
+                self._append_point(point)
+            self.current = endpoint
+            self.last_cubic_control = control_two
+            self.last_quadratic_control = None
+            return
+
+        if normalized == "S":
+            values = self._read_values(4)
+            if self.last_cubic_control is None:
+                control_one = self.current
+            else:
+                control_one = _checked_path_point(
+                    2.0 * self.current[0] - self.last_cubic_control[0],
+                    2.0 * self.current[1] - self.last_cubic_control[1],
+                    "Le contrôle cubique réfléchi",
+                )
+            control_two = self._point_from_pair(values[0], values[1], relative, "Le second contrôle cubique")
+            endpoint = self._point_from_pair(values[2], values[3], relative, "L'extrémité cubique")
+            flattened = _flatten_curve((self.current, control_one, control_two, endpoint), self.budget)
+            for point in flattened:
+                self._append_point(point)
+            self.current = endpoint
+            self.last_cubic_control = control_two
+            self.last_quadratic_control = None
+            return
+
+        if normalized == "Q":
+            values = self._read_values(4)
+            control = self._point_from_pair(values[0], values[1], relative, "Le contrôle quadratique")
+            endpoint = self._point_from_pair(values[2], values[3], relative, "L'extrémité quadratique")
+            flattened = _flatten_curve((self.current, control, endpoint), self.budget)
+            for point in flattened:
+                self._append_point(point)
+            self.current = endpoint
+            self.last_cubic_control = None
+            self.last_quadratic_control = control
+            return
+
+        if normalized == "T":
+            values = self._read_values(2)
+            if self.last_quadratic_control is None:
+                control = self.current
+            else:
+                control = _checked_path_point(
+                    2.0 * self.current[0] - self.last_quadratic_control[0],
+                    2.0 * self.current[1] - self.last_quadratic_control[1],
+                    "Le contrôle quadratique réfléchi",
+                )
+            endpoint = self._point_from_pair(values[0], values[1], relative, "L'extrémité quadratique")
+            flattened = _flatten_curve((self.current, control, endpoint), self.budget)
+            for point in flattened:
+                self._append_point(point)
+            self.current = endpoint
+            self.last_cubic_control = None
+            self.last_quadratic_control = control
+            return
+
+        raise SvgPrimitiveAdapterError(f"La commande de chemin {command} n'est pas admise.")
+
+    def parse(self) -> tuple[str, list[float]]:
+        first = self.reader.next()
+        if first is None or first[0] != "command" or first[1] not in {"M", "m"}:
+            raise SvgPrimitiveAdapterError("Un chemin SVG doit commencer par une commande M/m.")
+
+        self.budget.add_command()
+        self._process_move(first[1])
+        while True:
+            token = self.reader.next()
+            if token is None:
+                break
+            if token[0] == "command":
+                command = token[1]
+                self.budget.add_command()
+                if command in {"A", "a"}:
+                    raise SvgPrimitiveAdapterError("Les arcs A/a ne sont pas pris en charge.")
+                if command not in _PATH_COMMANDS:
+                    raise SvgPrimitiveAdapterError(f"La commande de chemin {command} est inconnue.")
+                if command in {"M", "m"}:
+                    raise SvgPrimitiveAdapterError("Les chemins avec plusieurs sous-chemins sont refusés.")
+                if command in {"Z", "z"}:
+                    self.budget.add_input_segment()
+                    self.budget.add_output_segments()
+                    self.closed = True
+                    self.current = self.start or self.current
+                    self._reset_controls()
+                    if self.reader.next() is not None:
+                        raise SvgPrimitiveAdapterError("Aucune commande ne peut suivre Z/z dans ce profil.")
+                    break
+                self.active_command = command
+                self._process_segment(command)
+            else:
+                if self.active_command is None:
+                    raise SvgPrimitiveAdapterError("Un nombre de chemin n'a pas de commande active.")
+                self._process_segment(self.active_command)
+
+        if self.start is None or len(self.points) < 2:
+            raise SvgPrimitiveAdapterError("Un chemin doit produire au moins deux points.")
+        if self.closed and self.points[-1] == self.points[0]:
+            self.points.pop()
+        minimum_points = 3 if self.closed else 2
+        if len(self.points) < minimum_points:
+            raise SvgPrimitiveAdapterError(
+                f"Un chemin {'fermé' if self.closed else 'ouvert'} exige au moins {minimum_points} points."
+            )
+        flat_points = [coordinate for point in self.points for coordinate in point]
+        return ("polygon" if self.closed else "polyline"), flat_points
 
 
 def handlers() -> Mapping[str, AdapterHandler]:
@@ -219,14 +602,19 @@ def _parse_paint(name: str, value: str) -> str:
     raise SvgPrimitiveAdapterError(f"La peinture {name} n'est pas dans la palette simple admise.")
 
 
-def _shape_attributes(shape: str, raw_attributes: Mapping[str, str], points_total: int) -> tuple[dict[str, Any], int]:
+def _shape_attributes(
+    shape: str,
+    raw_attributes: Mapping[str, str],
+    points_total: int,
+    path_budget: _SvgPathBudget,
+) -> tuple[str, dict[str, Any], int]:
     geometry = _SVG_SHAPE_ATTRIBUTES[shape]
     allowed = geometry | _SVG_SHARED_ATTRIBUTES
     names = set(raw_attributes)
     if not names.issubset(allowed):
         raise SvgPrimitiveAdapterError(f"Attribut inconnu dans la primitive {shape}.")
 
-    required = {
+    required = {"path": {"d"}} if shape == "path" else {
         "rect": {"x", "y", "width", "height"},
         "circle": {"cx", "cy", "r"},
         "ellipse": {"cx", "cy", "rx", "ry"},
@@ -238,7 +626,19 @@ def _shape_attributes(shape: str, raw_attributes: Mapping[str, str], points_tota
         raise SvgPrimitiveAdapterError(f"La primitive {shape} omet un attribut géométrique requis.")
 
     normalized: dict[str, Any] = {}
+    output_shape = shape
+    if shape == "path":
+        output_shape, path_points = _SvgPathParser(
+            raw_attributes["d"], path_budget, _MAX_POINTS - points_total
+        ).parse()
+        point_count = len(path_points) // 2
+        if points_total + point_count > _MAX_POINTS:
+            raise SvgPrimitiveAdapterError("Le document dépasse 10000 points polygon/polyline au total.")
+        normalized["points"] = path_points
+
     for name, value in raw_attributes.items():
+        if name == "d":
+            continue
         if name in {"fill", "stroke"}:
             normalized[name] = _parse_paint(name, value)
         elif name == "points":
@@ -267,7 +667,9 @@ def _shape_attributes(shape: str, raw_attributes: Mapping[str, str], points_tota
             if name == "opacity" and not 0.0 <= number <= 1.0:
                 raise SvgPrimitiveAdapterError("opacity doit rester dans l'intervalle [0, 1].")
             normalized[name] = number
-    return normalized, points_total
+    if shape == "path":
+        points_total += len(normalized["points"]) // 2
+    return output_shape, normalized, points_total
 
 
 def _parse_svg(payload: bytes) -> dict[str, Any]:
@@ -335,6 +737,7 @@ def _parse_svg(payload: bytes) -> dict[str, Any]:
 
     elements: list[dict[str, Any]] = []
     points_total = 0
+    path_budget = _SvgPathBudget()
     for child in list(root):
         shape, namespace = _local_name_and_namespace(child.tag)
         if namespace != root_namespace:
@@ -347,10 +750,12 @@ def _parse_svg(payload: bytes) -> dict[str, Any]:
             raise SvgPrimitiveAdapterError("Les primitives ne peuvent contenir que des attributs, sans texte.")
         if any(name.startswith("{") for name in child.attrib):
             raise SvgPrimitiveAdapterError("Les attributs XML namespacés sont refusés.")
-        normalized_attributes, points_total = _shape_attributes(shape, child.attrib, points_total)
+        output_shape, normalized_attributes, points_total = _shape_attributes(
+            shape, child.attrib, points_total, path_budget
+        )
         if not normalized_attributes:
             raise SvgPrimitiveAdapterError("Une primitive doit contenir au moins un attribut.")
-        elements.append({"type": shape, "attributes": normalized_attributes})
+        elements.append({"type": output_shape, "attributes": normalized_attributes})
 
     return {"width": width, "height": height, "elements": elements}
 
