@@ -65,9 +65,9 @@ et revue croisée des trois livrables.
 ## Session distante et budget borné
 
 - [ ] La politique exprime une session on-demand continue unique et interdit
-  explicitement pause et arrêt entre étapes. L’on-demand est décrit comme un
-  choix qui réduit le risque de préemption, sans garantie contre les pannes ou
-  l’indisponibilité de l’hôte.
+  explicitement pause et arrêt pendant tout le rush, y compris entre étapes.
+  L’on-demand est décrit comme un choix qui réduit le risque de préemption,
+  sans garantie contre les pannes ou l’indisponibilité de l’hôte.
 - [ ] La préparation et les traitements CPU possibles sont effectués
   localement. Setup et téléchargement des modèles sont planifiés une seule
   fois dans la session; composants et modèles restent chauds pour les previews,
@@ -75,9 +75,11 @@ et revue croisée des trois livrables.
 - [ ] Le plan borne la revue par une durée/fenêtre de réponse, un nombre de
   rondes de correction et un budget. Il définit quoi faire en l’absence de
   réponse et interdit toute attente indéfinie avec l’instance facturée active.
-- [ ] Une limite budgétaire atteinte avant finition déclenche checkpoint local,
-  vérification des copies et destruction de l’instance avant dépassement du
-  plafond; aucune poursuite payante n’est implicite.
+- [ ] Une limite budgétaire qui menace la finition déclenche un checkpoint,
+  copie locale des artefacts nécessaires et vérification de leur présence,
+  taille et SHA-256; ensuite, détruire l’instance avant dépassement du plafond.
+  Ne pas la mettre en pause ni l’arrêter pendant ce checkpoint. Aucune poursuite
+  payante n’est implicite.
 - [ ] Après destruction, toute reprise exige un nouveau devis et une nouvelle
   session, en partant des artefacts locaux vérifiés.
 
@@ -106,8 +108,9 @@ et revue croisée des trois livrables.
   empreintes, journaux utiles et manifeste reliant sorties, étape et plan.
 - [ ] Avant destruction, chaque copie locale requise est présente et sa taille
   et son SHA-256 sont vérifiés. La destruction attend cette vérification pour
-  la livraison normale; le stockage facturable cesse à la destruction selon
-  les sources citées.
+  le checkpoint budgétaire comme pour la livraison normale. Après ce contrôle,
+  détruire l’instance distante afin de supprimer ses données et couper les frais
+  de stockage; une simple pause ou un arrêt ne remplace pas la destruction.
 - [ ] Tout changement de prompt, composant, paramètre ou entrée invalide
   l’étape concernée et ses descendants. Les étapes non impactées restent
   réutilisables; après destruction, seules les étapes descendantes impactées
