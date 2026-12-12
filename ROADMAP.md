@@ -75,20 +75,23 @@
 - [ ] **Validation comportementale après achèvement** (`DEFERRED_USER`)
   - Tests, exécution locale et intégrations de médias ne seront lancés qu'après
     la fin du développement et sur demande ultérieure de l'utilisateur.
-- [ ] **Cycle d'amélioration continue** (`IN_PROGRESS`)
-  - Cycle post-J6 terminé avec J7 : bootstrap `init` (I=9, A=9, E=2,
-    S=40,5). Nouvel audit post-J7 : préserver graphe bidirectionnel, provenance,
-    verrous humains, consentement et limites locales; défaut restant — aucun
-    chemin CLI pour enregistrer un fichier source après `init`. Aucun
-    `BENCHMARKS.md` ni benchmark configuré dans `.env`; sources consultées :
-    [DVC](https://github.com/treeverse/dvc) (Apache-2.0) et sa commande
-    [`dvc add`](https://doc.dvc.org/command-reference/add), qui suit fichiers
-    par métadonnées et checksum. OWOW réutilisera seulement l'idée de registre
-    explicite avec hash, adapté à son SHA-256, son stockage local et ses verrous
-    humains; aucun code, cache, asset ou dépendance DVC n'est repris. La copie
-    récursive de dossiers (I=7, A=8, E=8, S=7) est différée pour contenir
-    complexité et comptage; l'import distant (I=6, A=4, E=9, S=2,7) est rejeté
-    car A<5 et contraire aux contraintes de coût/téléchargement. L'inspiration
+- [x] **Cycle d'amélioration continue** (`DONE` — cycles J6→J8)
+  - Cycle post-J6 : J7 bootstrap `init` (I=9, A=9, E=2, S=40,5), puis J8
+    enregistrement local d'artefacts (I=10, A=10, E=5, S=20). Le dernier audit
+    conserve le graphe bidirectionnel, la provenance, les verrous humains, le
+    consentement explicite et les limites locales documentées. Aucun
+    `BENCHMARKS.md` ni benchmark configuré dans `.env`; [DVC](https://github.com/treeverse/dvc)
+    (Apache-2.0) et [`dvc add`](https://doc.dvc.org/command-reference/add)
+    confirment l'intérêt du suivi explicite par checksum, adapté à OWOW avec
+    SHA-256 et sans dépendance/cache/copie externe. L'import externe par copie
+    (I=8, A=9, E=7, S=10,3) est différé pour éviter la duplication de gros
+    médias; l'import récursif de dossiers (I=7, A=8, E=8, S=7) est différé pour
+    garder l'usage des ressources prévisible. Le sandboxing dur des plugins
+    (I=8, A=9, E=10, S=7,2) reste hors du noyau tant qu'aucun besoin d'exécuter
+    des plugins non fiables n'est défini. Aucun nouveau changement du cœur ne
+    justifie un jalon immédiat; les codecs, rendus 3D et modèles restent des
+    extensions facultatives à choisir selon le futur environnement utilisateur.
+    Aucun code, cache, asset ou dépendance DVC n'est repris; l'inspiration
     locale Musicamical n'a pas de licence globale vérifiée.
 
 ## Contraintes permanentes
