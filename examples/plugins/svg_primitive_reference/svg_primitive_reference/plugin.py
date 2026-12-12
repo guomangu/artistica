@@ -38,6 +38,9 @@ _JSON_CHUNK_BYTES = 64 * 1024
 _MAX_ABSOLUTE_NUMBER = 1_000_000.0
 
 _NUMBER_TOKEN = re.compile(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?")
+_ROOT_LENGTH_TOKEN = re.compile(
+    r"(?P<number>[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?)(?P<unit>[A-Za-z]*)"
+)
 _PATH_NUMBER_TOKEN = re.compile(r"[+-]?(?:[0-9]+\.[0-9]+|\.[0-9]+|[0-9]+)(?:[eE][+-]?[0-9]+)?")
 _PATH_COMMANDS = set("MmLlHhVvCcSsQqTtAaZz")
 _PATH_WHITESPACE = " \t\r\n"
@@ -55,6 +58,15 @@ _SVG_SHAPE_ATTRIBUTES: dict[str, set[str]] = {
 _SVG_SHARED_ATTRIBUTES = {"fill", "stroke", "stroke-width", "opacity"}
 _SVG_SAFE_PAINTS = {"none", "black", "white", "red", "green", "blue", "transparent"}
 _XML_WHITESPACE = " \t\r\n"
+_CSS_ABSOLUTE_LENGTH_TO_PX = {
+    "px": 1.0,
+    "in": 96.0,
+    "cm": 96.0 / 2.54,
+    "mm": (96.0 / 2.54) / 10.0,
+    "q": (96.0 / 2.54) / 40.0,
+    "pt": 96.0 / 72.0,
+    "pc": 96.0 / 6.0,
+}
 
 
 class SvgPrimitiveAdapterError(ValueError):
@@ -711,6 +723,35 @@ def _parse_number(token: str, label: str, *, positive: bool = False, nonnegative
     return value
 
 
+def _parse_root_dimension(token: str, label: str) -> float:
+    """Parse a positive root viewport length and normalize absolute units to CSS px."""
+
+    if not isinstance(token, str):
+        raise SvgPrimitiveAdapterError(f"{label} doit être une longueur SVG admise.")
+    match = _ROOT_LENGTH_TOKEN.fullmatch(token)
+    if match is None:
+        raise SvgPrimitiveAdapterError(
+            f"{label} doit être un nombre positif éventuellement suivi immédiatement d'une unité absolue admise."
+        )
+
+    number_token = match.group("number")
+    unit = match.group("unit").lower()
+    value = _parse_number(number_token, label, positive=True)
+    if not unit:
+        # Preserve the established numeric path exactly for existing documents.
+        return value
+    factor = _CSS_ABSOLUTE_LENGTH_TO_PX.get(unit)
+    if factor is None:
+        raise SvgPrimitiveAdapterError(f"L'unité de {label} est hors du profil absolu pris en charge.")
+
+    converted = value * factor
+    if not math.isfinite(converted) or converted <= 0.0 or converted > _MAX_ABSOLUTE_NUMBER:
+        raise SvgPrimitiveAdapterError(
+            f"{label} converti en px doit rester fini, strictement positif et inférieur ou égal à 1000000."
+        )
+    return converted
+
+
 def _number_list(value: str, label: str, *, maximum_values: int) -> list[float]:
     """Parse strict decimal values separated by one comma or XML whitespace."""
 
@@ -1136,8 +1177,8 @@ def _parse_svg(payload: bytes) -> dict[str, Any]:
         raise SvgPrimitiveAdapterError(
             "La racine accepte uniquement width, height, viewBox et preserveAspectRatio optionnels."
         )
-    width = _parse_number(root.attrib["width"], "width", positive=True)
-    height = _parse_number(root.attrib["height"], "height", positive=True)
+    width = _parse_root_dimension(root.attrib["width"], "width")
+    height = _parse_root_dimension(root.attrib["height"], "height")
     viewport_transform, path_tolerance = _view_box_transform(root.attrib, width, height)
     if not _xml_whitespace_only(root.text):
         raise SvgPrimitiveAdapterError("Le SVG ne peut contenir que des formes, sans texte.")
