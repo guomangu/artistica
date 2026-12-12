@@ -577,10 +577,41 @@
     Revue statique achevée; toutes validations comportementales restent
     `DEFERRED_USER`. Aucun test/build/install/import/CLI/runtime/handler/plugin,
     FFmpeg/libass/rendu/média/modèle/VastAI/téléchargement n'a été exécuté.
+- [ ] **Jalon 23 — Standard MIDI File ↔ événements JSON** (`IN_PROGRESS`)
+  - L'audit post-J22 confirme un autre manque direct du white paper : T2c
+    livre `vocals_aligned.mid`, T2d référence MIDI/pitch, mais OWOW ne lit ni
+    n'écrit encore de fichier MIDI. Ajouter un plugin standard-library
+    facultatif avec deux arêtes explicites : analyse SMF → IR événementiel JSON
+    et synthèse IR → SMF. Le profil cible les types 0 et 1 synchrones, PPQ
+    seulement; Type 2 asynchrone, division SMPTE, SysEx et événements meta hors
+    profil sont refusés explicitement. Type 0 exige une piste; Type 1 accepte
+    1–16 pistes, avec événements ordonnés par tick et pistes conservées. Le
+    profil préserve `end_tick`, le PPQ, l'ordre à tick égal, les sept classes
+    de messages Channel Voice, track name, lyrics UTF-8, tempo, time signature
+    et key signature; tempo/métrique sont limités à la première piste.
+    `end_of_track` devient la durée de piste; les delta-time et running-status
+    sont ré-émis sous forme canonique. Les VLQ, longueurs de chunks, nombres de
+    pistes/messages, timestamps et payloads texte sont strictement bornés;
+    seules les entrées/sorties UTF-8/SMF du sous-ensemble déclaré sont traitées.
+    Entrée et sortie ≤8 Mio, ≤16 pistes, ≤4 096 événements/piste et ≤32 768
+    événements au total; PPQ 1–32 767 et ticks ≤268 435 455. Aucun audio n'est
+    synthétisé ou écouté, aucune transcription MIDI depuis WAV, modèle, port
+    MIDI, subprocess, réseau, GPU ou outil n'est utilisé. Priorité audit :
+    I=10, A=10, E=9, S=11,1. La MIDI Association décrit SMF comme un échange de
+    données horodatées, multi-pistes, avec tempos et mesures. Mido sert de
+    benchmark Reader/Writer multi-type sous MIT; son chargement généraliste en
+    mémoire et sa dépendance ne sont pas repris. Aucun code, texte ou
+    dépendance tierce n'est copié. Sources :
+    [MIDI Association — Standard MIDI Files](https://midi.org/standard-midi-files),
+    [documentation Mido — fichiers MIDI](https://mido.github.io/mido/files/midi.html),
+    [licence MIT Mido](https://github.com/mido/mido/blob/main/LICENSE).
+    Toutes validations comportementales restent `DEFERRED_USER`; aucun test,
+    build, install, import OWOW, CLI, runtime, handler, plugin, MIDI, audio,
+    modèle, VastAI ou téléchargement ne sera exécuté pendant le développement.
 - [ ] **Validation comportementale après achèvement** (`DEFERRED_USER`)
   - Tests, exécution locale et intégrations de médias ne seront lancés qu'après
     la fin du développement et sur demande ultérieure de l'utilisateur.
-- [ ] **Cycle d'amélioration continue** (`IN_PROGRESS` — audit post-J22)
+- [ ] **Cycle d'amélioration continue** (`IN_PROGRESS` — Jalon 23)
   - Cycle post-J6 : J7 bootstrap `init` (I=9, A=9, E=2, S=40,5), puis J8
     enregistrement local d'artefacts (I=10, A=10, E=5, S=20). Le dernier audit
     conserve le graphe bidirectionnel, la provenance, les verrous humains, le
@@ -645,6 +676,9 @@
     revue statique des sept fichiers dans quatre sous-dossiers; aucune
     validation comportementale n'a été exécutée. Le cycle repart maintenant
     d'un nouvel audit des besoins utiles du white paper et de `CULTURE.md`.
+    L'audit post-J22 sélectionne J23 pour relier les fichiers MIDI T2c/T2d à
+    un IR d'événements réversible et borné. Les besoins DXF/CAD, PDF/documents
+    et maillages PLY restent à comparer lors des cycles suivants.
     Le texte libre→géométrie sémantique, matériaux, textures, CAD précis,
     rendu vidéo intégré et autres codecs seront évalués avant toute sélection.
     Aucun code, cache, asset ou dépendance DVC n'est repris; l'inspiration
