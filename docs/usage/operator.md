@@ -10,23 +10,23 @@ les rapports structurés remis par l'appelant.
 Les formes courtes des commandes opérateur sont :
 
 ```text
-python -m owow --project PATH discover [--format ID]
+python -m owow --project PATH discover
 python -m owow --project PATH preview --sources ID... --target-json JSON [--policy-json JSON]
 python -m owow --project PATH plan --sources ID... --target-json JSON [--policy-json JSON] --output PLAN.json
 python -m owow --project PATH plugin inspect --manifest FILE
 python -m owow --project PATH plugin activate --manifest FILE --consent-digest SHA256
 python -m owow --project PATH consent --digest SHA256 --decision approve|deny
-python -m owow --project PATH run --plan PLAN.json [--approval-digest SHA256 ...] [--activate-manifest FILE --plugin-consent-digest SHA256 ...] [--resume]
+python -m owow --project PATH run --plan PLAN.json [--approval-digest SHA256 ...] [--activate-manifest FILE --plugin-consent-digest SHA256 ...]
 python -m owow --project PATH pause --plan-sha256 SHA256
-python -m owow --project PATH resume --plan PLAN.json [--approval-digest SHA256 ...]
+python -m owow --project PATH resume --plan PLAN.json [--approval-digest SHA256 ...] [--activate-manifest FILE --plugin-consent-digest SHA256]
 python -m owow --project PATH export --artifact-id ID --output PATH
 ```
 
 `--project PATH` désigne le projet local. `preview` et `plan` prennent les IDs
 des artefacts source et une cible JSON; `plan` écrit également le plan demandé
-dans `--output`. `discover --format ID` filtre l'inspection par identifiant de
-format. Ces commandes restent distinctes : le résultat d'une inspection ou
-d'un aperçu ne lance pas automatiquement l'action suivante.
+dans `--output`. `discover` ne propose pas de filtre de format. Ces commandes
+restent distinctes : le résultat d'une inspection ou d'un aperçu ne lance pas
+automatiquement l'action suivante.
 
 1. **`discover`** lit les manifestes disponibles et présente les formats,
    capacités, opérations et dépendances déclarées. Il ne fait aucun import de
@@ -74,9 +74,11 @@ d'un aperçu ne lance pas automatiquement l'action suivante.
    étapes/checkpoints. Elle n'interrompt pas de force un handler Python en
    cours ou bloqué. Aucun arrêt au milieu d'un flux n'est promis sauf si le
    handler documente explicitement un checkpoint partiel et sa reprise.
-8. **`resume`** reprend uniquement à partir du fichier `--plan` et d'un
-   checkpoint validé, associé au plan et aux hashes d'entrées, paramètres,
-   versions et sorties. Un run
+8. **`resume`** est une commande distincte de `run`; elle reprend uniquement
+   à partir du fichier `--plan` et d'un checkpoint validé, associé au plan et
+   aux hashes d'entrées, paramètres, versions et sorties. Si le plan exige un
+   plugin, passe aussi `--activate-manifest` et le digest courant avec
+   `--plugin-consent-digest`. Un run
    partiellement publié ou non déterministe peut rester bloqué; le runtime ne
    rejoue pas un handler non déterministe pour compléter un résultat ambigu.
 9. **`export`** copie ou expose un artefact déjà enregistré, choisi par son
@@ -109,11 +111,10 @@ capacité n'est inventée par le noyau quand un adaptateur manque.
 Un cache n'est une **réutilisation locale vérifiée** que lorsque les IDs et
 hashes des entrées, la provenance, paramètres, versions du
 contrat/plugin/adaptateur, fingerprint du code et des dépendances, et
-environnement requis correspondent. Ce fingerprint couvre notamment le
-runtime, les définitions natives et le package/plugin avec ses dépendances;
-s'il manque, l'étape fait un miss. Deux IDs différents ne partagent pas un
-résultat même si leur contenu a le même hash. Les URI distantes sont
-inéligibles au cache par défaut, même si une métadonnée les dit
+fingerprint complet de l'environnement d'exécution requis correspondent.
+L'absence d'une partie de ces éléments entraîne un miss. Deux IDs différents
+ne partagent pas un résultat même si leur contenu a le même hash. Les URI
+distantes sont inéligibles au cache par défaut, même si une métadonnée les dit
 content-addressed; seul un futur contrat CAS vérifié pourrait l'autoriser.
 Les opérations non déterministes, à effets de bord ou non pures ne sont pas
 cacheables, et le cache ne passe jamais outre un gate humain, coût, réseau ou

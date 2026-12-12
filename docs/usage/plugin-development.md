@@ -108,12 +108,11 @@ Le runtime valide les hashes et versions d'un checkpoint avant reprise.
 
 Un résultat de cache local n'est réutilisable que si les IDs et hashes des
 entrées, provenance, paramètres, versions de contrat/plugin/adaptateur,
-fingerprint du package et des dépendances et environnement pertinent
-concordent. L'environnement inclut le fingerprint du runtime, des définitions
-natives et du package/plugin avec ses dépendances; s'il manque, le résultat
-n'est pas éligible. Des IDs source différents ne partagent pas le cache même
-si leurs hashes de contenu sont identiques. Les URI distantes sont inéligibles par
-défaut, même avec une déclaration content-addressed; seule une future
+fingerprint du package et des dépendances et fingerprint complet de
+l'environnement d'exécution requis concordent. Si une de ces données manque,
+le résultat n'est pas éligible. Des IDs source différents ne partagent pas le
+cache même si leurs hashes de contenu sont identiques. Les URI distantes sont
+inéligibles par défaut, même avec une déclaration content-addressed; seule une future
 intégration à un CAS vérifié pourrait faire exception. Le cache ne s'applique
 pas aux contrats non déterministes, à effets de bord ou non purs et ne passe jamais outre un gate
 humain, coût externe, réseau ou GPU. Un hit est retourné seulement si les
