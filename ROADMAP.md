@@ -116,23 +116,24 @@
     types d'indices uint16, champs, offsets/accessors et pertes sont alignés
     entre manifeste, handler et docs. Revue statique achevée; aucun JSON Schema,
     plugin ou rendu n'a été exécuté; validations comportementales `DEFERRED_USER`.
-- [ ] **Jalon 11 — Rendu CPU optionnel glTF vers images** (`PENDING`)
+- [ ] **Jalon 11 — Rasteriseur CPU glTF vers images** (`PENDING`)
   - Fermer le raccord manquant entre le mesh glTF de J10 et le packager vidéo
-    de J9 : proposer un adaptateur facultatif qui transforme uniquement le
-    sous-ensemble glTF J10 en séquence déterministe de 24 PNG (vue orbitale
-    fixe), directement réutilisable par le port d'images de J9. Utiliser Blender
-    headless déjà présent, sans dépendance Python installée par OWOW, modèle,
-    GPU, réseau, binaire fourni ou téléchargement. Borner la scène, le nombre
-    de pixels, les frames, octets et temps; fixer un thread et déclarer les
-    estimations mémoire comme non-confinantes. Toute ressource ou construction
-    hors du profil J10 doit échouer sans rendu partiel final. Priorité audit :
-    I=10, A=10, E=8, S=12,5. Référence : la documentation Blender décrit le rendu
-    en arrière-plan sans interface et le réglage de threads :
-    [rendu en ligne de commande](https://docs.blender.org/manual/en/latest/advanced/command_line/render.html).
-    Blender est distribué sous GPL-3.0 ou ultérieure; OWOW ne reprend aucun code,
-    binaire, asset ou addon et l'opérateur vérifie les conditions du binaire
-    local choisi : [licence Blender](https://github.com/blender/blender/blob/main/COPYING).
-    Aucun outil Blender ne sera installé ou lancé pendant le développement.
+    de J9 : produire une séquence déterministe de 24 PNG orbitaux à partir du
+    profil glTF J10, directement réutilisable par le port d'images de J9. Le
+    renderer sera écrit avec la bibliothèque standard, sans application 3D,
+    codec, modèle, dépendance ajoutée, GPU, réseau ou téléchargement. Limiter la
+    sortie à 320×320 et 24 frames, rejeter plus de 256 triangles ou dépasser un
+    budget de 500 000 pixels testés par frame, et borner les octets PNG de chaque
+    image ainsi que le total. La sortie forme un batch ordonné de 24 nouveaux
+    artefacts PNG; matériaux, textures, animations importées et GLB restent hors
+    profil. Toute entrée incompatible échoue avant publication finale. Priorité
+    audit : I=10, A=10, E=9, S=11,1. Benchmark évalué : le manuel Blender décrit
+    le rendu headless avec contrôle des threads, mais Blender est une
+    application séparée sous GPL-3.0; ce chemin est écarté pour garder le rendu
+    autonome et léger sur le poste 8 Go. Aucun code, binaire, asset ou addon
+    Blender n'est repris : [documentation Blender](https://docs.blender.org/manual/en/latest/advanced/command_line/render.html),
+    [licence Blender](https://github.com/blender/blender/blob/main/COPYING).
+    Pas de validation comportementale ou visuelle pendant ce jalon.
 - [ ] **Validation comportementale après achèvement** (`DEFERRED_USER`)
   - Tests, exécution locale et intégrations de médias ne seront lancés qu'après
     la fin du développement et sur demande ultérieure de l'utilisateur.
@@ -156,7 +157,8 @@
     J10 ajoute une synthèse et une analyse déterministes d'un sous-ensemble
     autonome glTF. Le nouvel audit constate que les scènes créées n'ont pas de
     renderer, donc ne peuvent pas encore rejoindre le packager vidéo; J11
-    ajoutera un pont facultatif glTF→PNG CPU vers J9. Le texte libre→3D, le
+    ajoutera un rasteriseur déterministe glTF→PNG en bibliothèque standard vers
+    J9. Le texte libre→3D, le
     rendu vidéo intégré, l'analyse sémantique et les autres codecs restent des
     extensions distinctes à évaluer.
     Aucun code, cache, asset ou dépendance DVC n'est repris; l'inspiration
