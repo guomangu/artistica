@@ -1,0 +1,104 @@
+# Revue statique du stockage et des schémas
+
+## Portée
+
+Revue de code et de schémas sur le stockage local OWOW, les chemins d’artefacts,
+la provenance, les checkpoints et le cache. Aucun projet n’a été ouvert ni
+exécuté pendant cette revue. Les six schémas canoniques sont sous
+`src/owow/schemas/` afin d’être distribués avec le paquet; il n’existe pas de
+copie parallèle à la racine. Le `$ref` relatif du manifeste d’adaptateur reste
+résolu dans ce même ensemble.
+
+## Garanties observées
+
+- SQLite est l’index transactionnel du projet, en mode WAL, avec un délai
+  d’attente d’écriture de 30 secondes et `BEGIN IMMEDIATE` pour les migrations
+  et mutations. La migration de version 1 vers 2 ajoute le marqueur de pause
+  one-shot, identifié par le digest exact du plan. Les paramètres SQL sont
+  transmis séparément; les requêtes ne construisent pas leur SQL à partir de
+  valeurs d’artefacts.
+- SQLite est la source de vérité du manifeste. Son instantané JSON est écrit
+  dans un fichier temporaire du même dossier, synchronisé puis remplacé
+  atomiquement. Une lecture répare l’instantané s’il diffère de l’enregistrement
+  transactionnel. Si un instantané existe sans index, `initialize()` l’importe;
+  un mapping fourni en parallèle doit correspondre sur ses champs explicites,
+  sinon l’initialisation échoue au lieu d’écraser le fichier.
+- Les enregistrements sont normalisés avec des champs fermés. Les artefacts
+  humains sont forcés à `locked=true` et `overwrite_policy=never`; un identifiant
+  existant ou une URI déjà attribuée ne peut pas être remplacé par un contenu
+  différent.
+- Les sorties runtime sont dérivées par le store, copiées en blocs de 1 Mio,
+  bornées par `max_bytes` quand le runtime le fournit, hashées et publiées sans
+  clobber par lien atomique. Le store contrôle l’owner, le verrou, les entrées
+  encore hashées et la provenance liée au run. Les lignes de filiation
+  permettent d’invalider les runs et descendants après changement d’une source.
+- Les lecteurs de contenu n’ouvrent que les chemins locaux du projet et bornent
+  la taille de chaque lecture. Les URI distantes ne sont jamais récupérées. Le
+  cache v2 n’accepte que des fichiers locaux réguliers et des empreintes
+  complètes; la source, les entrées, les paramètres, l’environnement et chaque
+  sortie sont revalidés avant d’enregistrer un hit. Les URI distantes, les
+  environnements incomplets et les chemins avec liens symboliques sont
+  inéligibles au cache.
+- Les checkpoints référencent des fichiers locaux avec SHA-256; leurs octets
+  sont revérifiés avant reprise. Les schémas décrivent manifestes, artefacts,
+  contrats, runs, pauses et manifestes d’adaptateur avec des champs stricts.
+
+## Corrections de chemin dans J6
+
+La résolution des fichiers de cache contrôlait auparavant uniquement le
+dernier composant. Elle refuse maintenant les liens symboliques dans chacun des
+composants entre la racine du projet et le fichier, ainsi que les répertoires,
+chemins hors projet et fichiers spéciaux. L’ouverture du registre refuse aussi
+un `.owow`, un `index.sqlite3` ou un fichier auxiliaire SQLite qui serait un
+lien symbolique ou un objet non régulier. Le chemin géré
+`project-manifest.json` est également refusé s’il s’agit d’un lien symbolique ou
+d’un fichier spécial.
+
+Ces contrôles sont des vérifications ponctuelles. Ils ne constituent pas une
+protection contre un processus concurrent qui remplace un composant du chemin
+entre le contrôle et l’ouverture; le store n’utilise pas un confinement par
+descripteurs de répertoire. Les fichiers de registre héritent également des
+permissions du système et de l’umask; OWOW ne fixe pas une politique de partage
+multi-utilisateur.
+
+## Limites à garder visibles
+
+- Les écritures SQLite et les fichiers ne forment pas une transaction commune.
+  Un arrêt peut survenir entre la publication d’un fichier, son inscription
+  comme artefact, son rattachement au run et l’instantané du manifeste. La
+  reprise idempotente réconcilie les identifiants connus, mais une publication
+  de plusieurs sorties n’est pas tout-ou-rien. Les sorties partielles doivent
+  rester marquées non finales jusqu’à vérification et reprise.
+- `PRAGMA foreign_keys=ON` est activé, mais les tables actuelles s’appuient
+  principalement sur des validations applicatives et ne déclarent pas de
+  contraintes de clé étrangère pour toute la filiation. Les appels normaux
+  vérifient les références avant écriture; une corruption SQLite manuelle reste
+  hors de cette garantie.
+- Le hash de fichiers est fait par blocs, mais le store n’impose pas de plafond
+  total universel de taille, de durée CPU ou de RSS. La limite d’un lecteur borne
+  chaque lecture, pas le volume cumulé ni le travail d’un plugin. Le code tiers
+  s’exécute dans le processus; SQLite, les budgets déclarés et les approvals ne
+  sont pas une sandbox ni une garantie de confinement réseau/GPU.
+- Les métadonnées, extensions et messages de panne sont des données locales
+  libres dans leurs champs respectifs; le store ne supprime pas les secrets.
+  Ne pas placer de credentials dans les URI, manifestes, paramètres ou messages.
+  La projection CLI en liste blanche réduit l’exposition de ses rapports, mais
+  les données brutes du registre ne sont pas un format d’export public sûr.
+- Le cache ne fait pas de déduplication par contenu entre deux IDs d’artefact
+  distincts. Il reste local au projet, exclut les URI distantes sans contrat CAS
+  vérifié et ne s’applique qu’aux runs déterministes, cacheables et sans effets
+  de bord.
+
+## Inspirations et licence
+
+Le dépôt local `projets inspiration initial/musicamical` ne contient pas de
+fichier global `LICENSE`, `COPYING` ou `NOTICE` suivi à sa racine; certains
+soundbanks ont des licences propres à ces assets. Aucune licence globale du
+code source n’est donc présumée. Ce travail ne reprend aucun code, modèle ou
+asset de cette inspiration.
+
+## Statut de validation
+
+Revue statique seulement. `git diff --check` est le seul contrôle autorisé pour
+ce jalon. Les migrations, les chemins et les comportements transactionnels
+restent à valider après achèvement et demande ultérieure de l’utilisateur.

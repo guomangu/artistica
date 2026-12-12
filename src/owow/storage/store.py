@@ -295,8 +295,46 @@ class ProjectStore:
         self.database_path = self.state_dir / "index.sqlite3"
         self.manifest_path = self.project_dir / "project-manifest.json"
 
+    def _assert_state_paths(self) -> None:
+        """Reject redirected or non-regular local SQLite state paths."""
+        try:
+            if self.state_dir.is_symlink():
+                raise InvalidRecordError("Le dossier .owow ne peut pas être un lien symbolique.")
+            if self.state_dir.exists():
+                state_info = self.state_dir.lstat()
+                if not stat.S_ISDIR(state_info.st_mode):
+                    raise InvalidRecordError("Le chemin .owow doit être un dossier local.")
+                self.state_dir.resolve(strict=True).relative_to(self.project_dir)
+            if self.database_path.is_symlink():
+                raise InvalidRecordError("La base SQLite ne peut pas être un lien symbolique.")
+            if self.database_path.exists() and not stat.S_ISREG(self.database_path.lstat().st_mode):
+                raise InvalidRecordError("index.sqlite3 doit être un fichier régulier.")
+            for suffix in ("-wal", "-shm", "-journal"):
+                sidecar = Path(f"{self.database_path}{suffix}")
+                if sidecar.is_symlink():
+                    raise InvalidRecordError("Les fichiers auxiliaires SQLite ne peuvent pas être des liens symboliques.")
+                if sidecar.exists() and not stat.S_ISREG(sidecar.lstat().st_mode):
+                    raise InvalidRecordError("Les fichiers auxiliaires SQLite doivent être réguliers.")
+        except InvalidRecordError:
+            raise
+        except (OSError, ValueError, RuntimeError) as exc:
+            raise InvalidRecordError("Les chemins du registre SQLite doivent rester dans le projet.") from exc
+
+    def _assert_manifest_path(self) -> None:
+        """Refuse a symlink or special file at the managed manifest path."""
+        try:
+            if self.manifest_path.is_symlink():
+                raise InvalidRecordError("project-manifest.json ne peut pas être un lien symbolique.")
+            if self.manifest_path.exists() and not stat.S_ISREG(self.manifest_path.lstat().st_mode):
+                raise InvalidRecordError("project-manifest.json doit être un fichier régulier.")
+        except InvalidRecordError:
+            raise
+        except (OSError, RuntimeError) as exc:
+            raise InvalidRecordError("Le chemin du manifeste doit être un fichier local régulier.") from exc
+
     @contextmanager
     def _connection(self) -> Iterator[sqlite3.Connection]:
+        self._assert_state_paths()
         if not self.database_path.exists():
             raise ProjectNotInitializedError("Le registre SQLite n'est pas initialisé.")
         connection = sqlite3.connect(str(self.database_path), timeout=30)
@@ -397,7 +435,10 @@ class ProjectStore:
         required for a new project.
         """
         self.project_dir.mkdir(parents=True, exist_ok=True)
+        self._assert_manifest_path()
+        self._assert_state_paths()
         self.state_dir.mkdir(parents=True, exist_ok=True)
+        self._assert_state_paths()
         connection = sqlite3.connect(str(self.database_path), timeout=30)
         connection.row_factory = sqlite3.Row
         connection.execute("PRAGMA busy_timeout = 30000")
@@ -416,12 +457,25 @@ class ProjectStore:
                 self._write_manifest_snapshot(stored)
                 return stored
 
-            candidate: Mapping[str, Any] | None = manifest
-            if candidate is None and self.manifest_path.is_file():
+            candidate: Mapping[str, Any] | None = None
+            if self.manifest_path.is_file():
                 try:
                     candidate = json.loads(self.manifest_path.read_text(encoding="utf-8"))
                 except (OSError, json.JSONDecodeError) as exc:
                     raise InvalidRecordError(f"Lecture du manifeste existant impossible : {exc}") from exc
+                if manifest is not None:
+                    requested = self._normalize_manifest(manifest)
+                    stored_snapshot = self._normalize_manifest(candidate)
+                    if any(
+                        requested[field] != stored_snapshot[field]
+                        for field in manifest
+                        if field in stored_snapshot
+                    ):
+                        raise InvalidRecordError(
+                            "Le manifeste JSON existant diffère du mapping fourni; aucun remplacement implicite n'est permis."
+                        )
+            elif manifest is not None:
+                candidate = manifest
             if candidate is None:
                 raise ProjectNotInitializedError("Un manifeste de projet est requis pour initialiser le registre.")
             normalized = self._normalize_manifest(candidate)
@@ -522,6 +576,7 @@ class ProjectStore:
         )
 
     def _write_manifest_snapshot(self, manifest: Mapping[str, Any]) -> None:
+        self._assert_manifest_path()
         data = canonical_json_bytes(manifest) + b"\n"
         self.project_dir.mkdir(parents=True, exist_ok=True)
         descriptor, temp_name = tempfile.mkstemp(prefix=".project-manifest-", suffix=".tmp", dir=self.project_dir)
@@ -547,6 +602,7 @@ class ProjectStore:
 
     def load_manifest(self) -> dict[str, Any]:
         """Return the manifest snapshot stored transactionally in SQLite."""
+        self._assert_manifest_path()
         with self._connection() as connection:
             row = connection.execute("SELECT payload_json FROM project_manifest LIMIT 1").fetchone()
         if row is None:
@@ -595,10 +651,11 @@ class ProjectStore:
         return resolved
 
     def _cache_local_regular_file(self, uri: str) -> Path | None:
-        """Resolve a local cache file only when its directory entry is regular.
+        """Resolve a local cache file only when every path component is regular.
 
-        Unlike `_local_path`, this rejects a final-component symlink. Cache
-        reuse must not silently follow a mutable alias to different bytes.
+        Unlike `_local_path`, this rejects symlinks in every component and does
+        not silently follow a mutable alias to different bytes. This is a
+        point-in-time check; callers still verify the bytes before reuse.
         """
         parsed = urlsplit(uri)
         if parsed.scheme and parsed.scheme != "file":
@@ -608,15 +665,28 @@ class ProjectStore:
         candidate = Path(unquote(parsed.path))
         if not candidate.is_absolute():
             candidate = self.project_dir / candidate
+        candidate = Path(os.path.abspath(candidate))
         try:
-            entry = candidate.lstat()
-            if not stat.S_ISREG(entry.st_mode):
-                return None
-            resolved = candidate.resolve(strict=True)
-            resolved.relative_to(self.project_dir)
+            relative = candidate.relative_to(self.project_dir)
         except (OSError, ValueError, RuntimeError):
             return None
-        return resolved
+        if not relative.parts:
+            return None
+        current = self.project_dir
+        try:
+            for index, component in enumerate(relative.parts):
+                current = current / component
+                entry = current.lstat()
+                if stat.S_ISLNK(entry.st_mode):
+                    return None
+                if index < len(relative.parts) - 1:
+                    if not stat.S_ISDIR(entry.st_mode):
+                        return None
+                elif not stat.S_ISREG(entry.st_mode):
+                    return None
+        except (OSError, RuntimeError):
+            return None
+        return candidate
 
     def _normalize_artifact(self, artifact: Mapping[str, Any]) -> tuple[dict[str, Any], str]:
         value = _require_mapping(artifact, "Artifact")
