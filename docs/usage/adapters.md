@@ -624,3 +624,24 @@ réseau ou GPU n'est utilisé. Les opérations J14, J20 et J21 restent inchangé
 Voir le [guide du pont karaoké](karaoke-bridge.md) pour le schéma IR, les
 formats, la grammaire ASS, les pertes et les références. Toutes les validations
 comportementales restent **`DEFERRED_USER`**.
+
+## Plugin SMF MIDI ↔ IR d'événements (J23, facultatif)
+
+`examples/plugins/midi_reference/` ajoute deux contrats distincts, tous deux
+en bibliothèque standard :
+
+| Contrat | Entrée → sortie | Opération |
+| --- | --- | --- |
+| `audio.analyze.smf-to-event-ir` | `audio.midi_sequence` (`audio/midi`, format `smf`) → `audio.midi_events` (`application/json`, format `owow-smf-events-v1`) | Lit les événements du sous-ensemble SMF déclaré et les exprime en ticks absolus. |
+| `audio.synthesize.event-ir-to-smf` | `audio.midi_events` (`application/json`, format `owow-smf-events-v1`) → `audio.midi_sequence` (`audio/midi`, format `smf`) | Sérialise le même sous-ensemble en fichier SMF Type 0/1 canonique. |
+
+L'IR logique est `owow.smf-events/1.0.0`; sa racine contient exactement
+`schema_version`, `file_type`, `ticks_per_quarter` et `tracks`, avec
+`schema_version: "1.0.0"`. Chaque piste porte `end_tick` et `events`.
+Chaque événement garde son `tick` absolu et l'ordre du tableau, y compris
+quand plusieurs messages ont le même tick. Le [guide MIDI](midi-bridge.md)
+détaille les champs de chaque statut/meta, le profil SMF, les limites et la
+normalisation du conteneur. L'analyse SMF→IR est à perte sur l'encodage binaire
+(`known_loss`); la synthèse IR→SMF restaure l'IR structurée (`none`) mais
+écrit une nouvelle représentation canonique. Aucun aller-retour à l'octet
+n'est promis. Tout comportement reste **`DEFERRED_USER`**.

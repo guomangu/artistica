@@ -159,6 +159,16 @@ sont détaillés dans le [guide du pont karaoké](docs/usage/karaoke-bridge.md).
 Toutes les validations comportementales restent **`DEFERRED_USER`**; J14, J20
 et J21 ne sont pas modifiés.
 
+Le plugin MIDI facultatif `examples/plugins/midi_reference/` ajoute deux
+arêtes distinctes : SMF Type 0/1 → IR d'événements JSON, puis IR → SMF. Le
+profil conserve les messages MIDI 1.0 déclarés, les ticks absolus, l'ordre des
+événements et la fin de piste; il ne lit ni ne synthétise de son et ne parle à
+aucun port MIDI. Les messages SysEx, les fichiers Type 2, la division SMPTE,
+les chunks et événements meta hors profil sont refusés. Entrée et sortie sont
+plafonnées à 8 Mio; les détails et pertes sont décrits dans le
+[guide MIDI](docs/usage/midi-bridge.md). Toutes les validations restent
+**`DEFERRED_USER`**. Les contrats J9 à J22 restent inchangés.
+
 Le plugin OBJ J15, facultatif et livré sous `examples/plugins/obj_reference/`,
 relie un sous-ensemble strict de maillage Wavefront OBJ au glTF autonome du
 profil J10, dans les deux sens avec `scene3d.synthesize.wavefront-obj-to-gltf`
@@ -328,5 +338,5 @@ concrète. Consulte les grilles d'acceptation [J11](docs/acceptance/milestone11.
 [J16](docs/acceptance/milestone16.md), [J19](docs/acceptance/milestone19.md),
 [J20](docs/acceptance/milestone20.md) et
 [J21](docs/acceptance/milestone21.md), [J22](docs/acceptance/milestone22.md)
-pour le statut précis. Toutes les
+et [J23](docs/acceptance/milestone23.md) pour le statut précis. Toutes les
 validations comportementales restent **`DEFERRED_USER`**.
