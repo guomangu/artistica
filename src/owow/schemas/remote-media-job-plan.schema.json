@@ -1,0 +1,447 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://owow.local/schemas/remote-media-job-plan.schema.json",
+  "title": "OWOW Remote Media Job Plan",
+  "description": "Versioned, provider-aware plan for preparing and executing an extensible media job locally and/or remotely. JSON Schema validates shape only: duplicate IDs, unresolved artifact/component/stage references, dependency cycles, quote freshness against the launch time, and all cost arithmetic require semantic preflight validation. A preflight-ready plan must have a fresh host quote, complete rates and a finite job-specific hard cap; launch is forbidden when any rate is missing/stale or cumulative estimated spend exceeds that cap.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "plan_id",
+    "status",
+    "job_brief",
+    "deliverable_acceptance_criteria",
+    "provider_offer",
+    "session_policy",
+    "local_preparation",
+    "resources",
+    "components",
+    "artifacts",
+    "stages",
+    "cost_plan",
+    "human_review",
+    "recovery",
+    "archive"
+  ],
+  "properties": {
+    "schema_version": { "const": "1.0.0" },
+    "plan_id": { "$ref": "#/$defs/id" },
+    "status": {
+      "enum": ["draft", "preflight_ready", "blocked"],
+      "description": "draft may contain null quote/cost values and must not launch. preflight_ready is still subject to semantic checks against the current host quote and computed totals."
+    },
+    "job_brief": { "type": "string", "minLength": 1 },
+    "deliverable_acceptance_criteria": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "provider_offer": {
+      "$ref": "#/$defs/providerOffer",
+      "description": "Single source of truth for the dated provider quote and its rates. Re-fetch/revalidate at launch; never copy live rates into cost_plan."
+    },
+    "session_policy": { "$ref": "#/$defs/sessionPolicy" },
+    "local_preparation": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/preparationTask" }
+    },
+    "resources": { "$ref": "#/$defs/resources" },
+    "components": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/component" },
+      "description": "Models, tools, runtimes and containers used by any stage. Caching is never presumed; establish availability or budget for acquisition during preflight."
+    },
+    "artifacts": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/artifact" },
+      "description": "Media-agnostic inputs and deliverables. kind, media_type and format are open strings so the contract can describe arbitrary and future formats."
+    },
+    "stages": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/stage" },
+      "description": "Stages form a directed acyclic graph. Check stage ID uniqueness, dependency references, and cycles in semantic preflight; JSON Schema cannot resolve those relationships."
+    },
+    "cost_plan": { "$ref": "#/$defs/costPlan" },
+    "human_review": { "$ref": "#/$defs/humanReview" },
+    "recovery": { "$ref": "#/$defs/recovery" },
+    "archive": { "$ref": "#/$defs/archive" },
+    "extensions": {
+      "type": "object",
+      "description": "Optional namespaced extension data. Use reverse-DNS or organization-qualified namespace keys; each namespace value must be an object.",
+      "propertyNames": { "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]*:[A-Za-z0-9][A-Za-z0-9._-]*$" },
+      "additionalProperties": { "type": "object" }
+    }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "status": { "const": "preflight_ready" } }, "required": ["status"] },
+      "then": {
+        "properties": {
+          "provider_offer": {
+            "properties": {
+              "quote_status": { "const": "valid" },
+              "quote_id": { "$ref": "#/$defs/id" },
+              "quoted_at": { "type": "string", "format": "date-time" },
+              "valid_until": { "type": "string", "format": "date-time" },
+              "revalidated_at": { "type": "string", "format": "date-time" },
+              "rates": {
+                "properties": {
+                  "compute_instance_usd_per_hour": { "type": "number", "minimum": 0 },
+                  "storage_usd_per_gb_hour": { "type": "number", "minimum": 0 },
+                  "ingress_usd_per_tb": { "type": "number", "minimum": 0 },
+                  "egress_usd_per_tb": { "type": "number", "minimum": 0 }
+                }
+              }
+            }
+          },
+          "cost_plan": {
+            "properties": {
+              "hard_cap_usd": { "type": "number", "exclusiveMinimum": 0 },
+              "subtotal_usd": { "type": "number", "minimum": 0 },
+              "reserve_usd": { "type": "number", "minimum": 0 },
+              "estimated_total_usd": { "type": "number", "minimum": 0 },
+              "launch_gate": {
+                "properties": {
+                  "launch_allowed": { "const": true },
+                  "blockers": { "maxItems": 0 }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$"
+    },
+    "nullableNumber": { "type": ["number", "null"], "minimum": 0 },
+    "nullableNonNegativeInteger": { "type": ["integer", "null"], "minimum": 0 },
+    "nullableString": { "type": ["string", "null"] },
+    "nullableSha256": {
+      "oneOf": [
+        { "type": "null" },
+        { "type": "string", "pattern": "^[a-fA-F0-9]{64}$" }
+      ]
+    },
+    "providerOffer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["provider_id", "offer_id", "quote_id", "quote_status", "quoted_at", "valid_until", "revalidated_at", "currency", "rates"],
+      "properties": {
+        "provider_id": { "type": "string", "minLength": 1 },
+        "offer_id": { "$ref": "#/$defs/nullableString" },
+        "quote_id": { "$ref": "#/$defs/nullableString" },
+        "quote_status": { "enum": ["pending", "valid", "stale", "missing"] },
+        "quoted_at": { "oneOf": [{ "type": "null" }, { "type": "string", "format": "date-time" }] },
+        "valid_until": { "oneOf": [{ "type": "null" }, { "type": "string", "format": "date-time" }] },
+        "revalidated_at": { "oneOf": [{ "type": "null" }, { "type": "string", "format": "date-time" }] },
+        "currency": { "const": "USD" },
+        "rates": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["compute_instance_usd_per_hour", "storage_usd_per_gb_hour", "ingress_usd_per_tb", "egress_usd_per_tb"],
+          "properties": {
+            "compute_instance_usd_per_hour": { "$ref": "#/$defs/nullableNumber" },
+            "storage_usd_per_gb_hour": { "$ref": "#/$defs/nullableNumber" },
+            "ingress_usd_per_tb": { "$ref": "#/$defs/nullableNumber" },
+            "egress_usd_per_tb": { "$ref": "#/$defs/nullableNumber" }
+          }
+        }
+      }
+    },
+    "sessionPolicy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["rental_mode", "session_mode", "pause_allowed", "stop_between_stages", "setup_and_download_once", "keep_models_warm", "checkpoint_before_budget_stop", "stop_only_after_final_verification"],
+      "properties": {
+        "rental_mode": { "const": "on_demand" },
+        "session_mode": { "const": "continuous_single_session" },
+        "pause_allowed": { "const": false },
+        "stop_between_stages": { "const": false },
+        "setup_and_download_once": { "const": true },
+        "keep_models_warm": { "const": true },
+        "checkpoint_before_budget_stop": { "const": true },
+        "stop_only_after_final_verification": { "const": true },
+        "availability_note": {
+          "type": "string",
+          "description": "On-demand is chosen to avoid preemption, not to guarantee host or instance uptime."
+        }
+      }
+    },
+    "preparationTask": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["task_id", "kind", "description", "status", "estimated_hours", "output_artifact_ids"],
+      "properties": {
+        "task_id": { "$ref": "#/$defs/id" },
+        "kind": { "enum": ["script", "environment", "cpu_work", "transfer_prep", "other"] },
+        "description": { "type": "string", "minLength": 1 },
+        "status": { "enum": ["planned", "ready"] },
+        "estimated_hours": { "$ref": "#/$defs/nullableNumber" },
+        "output_artifact_ids": { "type": "array", "items": { "$ref": "#/$defs/id" }, "uniqueItems": true }
+      }
+    },
+    "resources": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["selection_criteria", "selected_host", "selection_basis"],
+      "properties": {
+        "selection_criteria": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["min_gpu_vram_gb", "min_ram_gb", "min_disk_gb", "min_network_mbps", "min_reliability_score"],
+          "properties": {
+            "min_gpu_vram_gb": { "$ref": "#/$defs/nullableNumber" },
+            "min_ram_gb": { "$ref": "#/$defs/nullableNumber" },
+            "min_disk_gb": { "$ref": "#/$defs/nullableNumber" },
+            "min_network_mbps": { "$ref": "#/$defs/nullableNumber" },
+            "min_reliability_score": { "type": ["number", "null"], "minimum": 0, "maximum": 1 }
+          }
+        },
+        "selected_host": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["gpu_model", "gpu_count", "gpu_vram_gb", "ram_gb", "disk_gb", "network_mbps", "reliability_score"],
+          "properties": {
+            "gpu_model": { "$ref": "#/$defs/nullableString" },
+            "gpu_count": { "$ref": "#/$defs/nullableNonNegativeInteger" },
+            "gpu_vram_gb": { "$ref": "#/$defs/nullableNumber" },
+            "ram_gb": { "$ref": "#/$defs/nullableNumber" },
+            "disk_gb": { "$ref": "#/$defs/nullableNumber" },
+            "network_mbps": { "$ref": "#/$defs/nullableNumber" },
+            "reliability_score": { "type": ["number", "null"], "minimum": 0, "maximum": 1 }
+          }
+        },
+        "selection_basis": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "enum": ["gpu_vram", "ram", "disk", "network", "reliability", "compute_rate", "storage_cost", "bandwidth_cost", "estimated_total_cost"] },
+          "uniqueItems": true,
+          "description": "Include capacity, reliability/network, and total estimated cost; do not select by GPU hourly rate alone."
+        }
+      }
+    },
+    "component": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["component_id", "kind", "name", "version", "license", "source_uri", "sha256", "download_size_bytes", "cache_status", "download_once_per_session", "keep_warm"],
+      "properties": {
+        "component_id": { "$ref": "#/$defs/id" },
+        "kind": { "enum": ["model", "tool", "runtime", "container", "other"] },
+        "name": { "type": "string", "minLength": 1 },
+        "version": { "$ref": "#/$defs/nullableString" },
+        "license": { "$ref": "#/$defs/nullableString" },
+        "source_uri": { "$ref": "#/$defs/nullableString" },
+        "sha256": { "$ref": "#/$defs/nullableSha256" },
+        "download_size_bytes": { "$ref": "#/$defs/nullableNonNegativeInteger" },
+        "cache_status": { "enum": ["not_assumed", "unknown", "verified"] },
+        "download_once_per_session": { "const": true },
+        "keep_warm": { "const": true }
+      }
+    },
+    "artifact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["artifact_id", "role", "kind", "media_type", "format", "local_path", "source_uri", "sha256", "size_bytes", "produced_by_stage"],
+      "properties": {
+        "artifact_id": { "$ref": "#/$defs/id" },
+        "role": { "type": "string", "minLength": 1 },
+        "kind": { "type": "string", "minLength": 1 },
+        "media_type": { "type": "string", "minLength": 1 },
+        "format": { "type": "string", "minLength": 1 },
+        "local_path": { "$ref": "#/$defs/nullableString" },
+        "source_uri": { "$ref": "#/$defs/nullableString" },
+        "sha256": { "$ref": "#/$defs/nullableSha256" },
+        "size_bytes": { "$ref": "#/$defs/nullableNonNegativeInteger" },
+        "produced_by_stage": { "$ref": "#/$defs/nullableString" }
+      }
+    },
+    "stage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["stage_id", "depends_on", "execution", "input_artifact_ids", "output_artifact_ids", "component_ids", "parameters", "prompts", "checkpoints", "archive_directory"],
+      "properties": {
+        "stage_id": { "$ref": "#/$defs/id" },
+        "depends_on": { "type": "array", "items": { "$ref": "#/$defs/id" }, "uniqueItems": true },
+        "execution": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["mode", "provider_id"],
+          "properties": {
+            "mode": { "enum": ["local", "remote"] },
+            "provider_id": { "$ref": "#/$defs/nullableString" }
+          },
+          "description": "A remote stage must name the provider; a local stage may use null."
+        },
+        "input_artifact_ids": { "type": "array", "items": { "$ref": "#/$defs/id" }, "uniqueItems": true },
+        "output_artifact_ids": { "type": "array", "items": { "$ref": "#/$defs/id" }, "uniqueItems": true },
+        "component_ids": { "type": "array", "items": { "$ref": "#/$defs/id" }, "uniqueItems": true },
+        "parameters": { "type": "object", "description": "Stage-specific parameters; secret values and credentials must not be stored here.", "additionalProperties": true },
+        "prompts": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["prompt_id", "text"],
+            "properties": {
+              "prompt_id": { "$ref": "#/$defs/id" },
+              "text": { "type": "string" },
+              "sha256": { "$ref": "#/$defs/nullableSha256" }
+            }
+          }
+        },
+        "checkpoints": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["checkpoint_id", "local_path", "reason"],
+            "properties": {
+              "checkpoint_id": { "$ref": "#/$defs/id" },
+              "local_path": { "type": "string", "minLength": 1 },
+              "reason": { "type": "string", "minLength": 1 }
+            }
+          }
+        },
+        "archive_directory": { "type": "string", "pattern": "^workspace/media/[0-9]{2}_[A-Za-z0-9][A-Za-z0-9_-]*$" }
+      }
+    },
+    "costPlan": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["provider_quote_id", "durations_hours", "volumes", "storage", "prior_confirmed_spend_usd", "line_items_usd", "subtotal_usd", "reserve_usd", "estimated_total_usd", "hard_cap_usd", "formula", "launch_gate"],
+      "properties": {
+        "provider_quote_id": { "$ref": "#/$defs/nullableString" },
+        "durations_hours": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["local_preparation", "remote_setup", "model_download", "ingress_transfer", "gpu_active", "remote_non_gpu_processing", "review", "corrections", "egress_transfer", "finalization", "instance_active", "storage_create_to_destroy"],
+          "properties": {
+            "local_preparation": { "$ref": "#/$defs/nullableNumber" },
+            "remote_setup": { "$ref": "#/$defs/nullableNumber" },
+            "model_download": { "$ref": "#/$defs/nullableNumber" },
+            "ingress_transfer": { "$ref": "#/$defs/nullableNumber" },
+            "gpu_active": { "$ref": "#/$defs/nullableNumber" },
+            "remote_non_gpu_processing": { "$ref": "#/$defs/nullableNumber" },
+            "review": { "$ref": "#/$defs/nullableNumber" },
+            "corrections": { "$ref": "#/$defs/nullableNumber" },
+            "egress_transfer": { "$ref": "#/$defs/nullableNumber" },
+            "finalization": { "$ref": "#/$defs/nullableNumber" },
+            "instance_active": { "$ref": "#/$defs/nullableNumber" },
+            "storage_create_to_destroy": { "$ref": "#/$defs/nullableNumber" }
+          },
+          "description": "Include setup and model downloads while the instance is Running, transfer time, active GPU work, human review/corrections, and full instance/storage lifetime."
+        },
+        "volumes": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["model_download_bytes", "input_bytes", "output_bytes", "ingress_tb", "egress_tb"],
+          "properties": {
+            "model_download_bytes": { "$ref": "#/$defs/nullableNonNegativeInteger" },
+            "input_bytes": { "$ref": "#/$defs/nullableNonNegativeInteger" },
+            "output_bytes": { "$ref": "#/$defs/nullableNonNegativeInteger" },
+            "ingress_tb": { "$ref": "#/$defs/nullableNumber" },
+            "egress_tb": { "$ref": "#/$defs/nullableNumber" }
+          }
+        },
+        "storage": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["allocation_gb", "duration_hours_create_to_destroy", "gb_hours"],
+          "properties": {
+            "allocation_gb": { "$ref": "#/$defs/nullableNumber" },
+            "duration_hours_create_to_destroy": { "$ref": "#/$defs/nullableNumber" },
+            "gb_hours": { "$ref": "#/$defs/nullableNumber" }
+          },
+          "description": "Storage charges accrue from instance/storage creation until destruction; stopping an instance does not end storage billing."
+        },
+        "prior_confirmed_spend_usd": { "$ref": "#/$defs/nullableNumber" },
+        "line_items_usd": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["compute_instance", "storage", "ingress", "egress"],
+          "properties": {
+            "compute_instance": { "$ref": "#/$defs/nullableNumber" },
+            "storage": { "$ref": "#/$defs/nullableNumber" },
+            "ingress": { "$ref": "#/$defs/nullableNumber" },
+            "egress": { "$ref": "#/$defs/nullableNumber" }
+          }
+        },
+        "subtotal_usd": { "$ref": "#/$defs/nullableNumber" },
+        "reserve_usd": { "$ref": "#/$defs/nullableNumber" },
+        "estimated_total_usd": { "$ref": "#/$defs/nullableNumber" },
+        "hard_cap_usd": { "oneOf": [{ "type": "null" }, { "type": "number", "exclusiveMinimum": 0 }] },
+        "formula": {
+          "const": "estimated_total_usd = subtotal_usd + reserve_usd; prior_confirmed_spend_usd + estimated_total_usd <= hard_cap_usd"
+        },
+        "launch_gate": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["launch_allowed", "blockers"],
+          "properties": {
+            "launch_allowed": { "type": "boolean" },
+            "blockers": { "type": "array", "items": { "type": "string", "minLength": 1 }, "uniqueItems": true }
+          },
+          "description": "No launch with missing rates, stale/unrevalidated quote, missing cap, incomplete estimate, or cumulative forecast plus reserve over cap."
+        }
+      }
+    },
+    "humanReview": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["max_rounds", "max_wait_hours", "total_hours", "correction_hours", "budget_usd"],
+      "properties": {
+        "max_rounds": { "type": "integer", "minimum": 0 },
+        "max_wait_hours": { "oneOf": [{ "type": "null" }, { "type": "number", "exclusiveMinimum": 0 }] },
+        "total_hours": { "$ref": "#/$defs/nullableNumber" },
+        "correction_hours": { "$ref": "#/$defs/nullableNumber" },
+        "budget_usd": { "$ref": "#/$defs/nullableNumber" }
+      },
+      "description": "Human review must have a finite wait, round count, time allocation and budget before launch; no indefinite review wait is allowed."
+    },
+    "recovery": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["changed_stage_action", "rerun_scope", "resume_requires_new_session", "fresh_quote_required", "checkpoint_before_destroy", "on_budget_exhaustion", "provider_failure_policy"],
+      "properties": {
+        "changed_stage_action": { "const": "invalidate_stage_and_descendants" },
+        "rerun_scope": { "const": "impacted_descendants_only" },
+        "resume_requires_new_session": { "const": true },
+        "fresh_quote_required": { "const": true },
+        "checkpoint_before_destroy": { "const": true },
+        "on_budget_exhaustion": { "const": "checkpoint_local_then_destroy_before_cap" },
+        "provider_failure_policy": {
+          "enum": ["checkpoint_local_then_requote_new_session", "checkpoint_local_then_stop_and_replan"],
+          "description": "On-demand reduces preemption risk but cannot guarantee provider/host uptime. Preserve local checkpoints; any recovery session requires a fresh quote and remaining cumulative budget."
+        }
+      }
+    },
+    "archive": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["local_root_path", "stage_directory_pattern", "save_each_stage_immediately", "verify_size_and_sha256_before_destroy", "destroy_only_after_verified_copy", "manifest_file", "manifest_fields"],
+      "properties": {
+        "local_root_path": { "const": "workspace/media" },
+        "stage_directory_pattern": { "const": "workspace/media/NN_<stage>" },
+        "save_each_stage_immediately": { "const": true },
+        "verify_size_and_sha256_before_destroy": { "const": true },
+        "destroy_only_after_verified_copy": { "const": true },
+        "manifest_file": { "type": "string", "minLength": 1 },
+        "manifest_fields": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "enum": ["artifact_ids", "stage_id", "relative_paths", "sizes", "sha256", "media_types", "formats", "parameters", "prompts", "component_versions", "licenses", "logs", "checkpoints", "created_at"] },
+          "description": "Include enough metadata to reproduce/review work: outputs, parameters, prompts, tool/model versions and licenses, hashes, useful logs and checkpoints."
+        }
+      }
+    }
+  }
+}
