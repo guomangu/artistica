@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0.0",
   "adapter_id": "owow.scene2d.svg-primitive-reference",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "formats": [
     "svg+xml",
     "json"
@@ -10,7 +10,7 @@
     "scene2d.analyze.svg-to-primitives"
   ],
   "entrypoint": "svg_primitive_reference.plugin:handlers",
-  "description": "Plugin facultatif en bibliothèque standard Python qui projette un sous-ensemble strict de primitives SVG vers la description JSON utilisée par le synthétiseur SVG natif. Il ne rend pas les images et ne traite pas de SVG général.",
+  "description": "Plugin facultatif en bibliothèque standard Python qui projette des primitives SVG simples et un sous-ensemble borné de path vers la description JSON utilisée par le synthétiseur SVG natif. Il ne rend pas les images et ne traite pas de SVG général.",
   "operations": [
     {
       "operation_id": "scene2d.analyze.svg-to-primitives",
@@ -23,20 +23,20 @@
       "capabilities": [
         "scene2d.analyze.svg-to-primitives"
       ],
-      "description": "Valide un SVG dans le profil svg-primitive-spec-v1 et projette sa géométrie/style directement représentables, dans l'ordre des primitives source, vers un nouvel artefact JSON svg_primitive_spec. Les lexèmes, commentaires et détails de sérialisation XML ne sont pas préservés.",
+      "description": "Valide un SVG dans le profil svg-primitive-spec-v2 et projette ses primitives ainsi qu'un sous-ensemble de path, dans l'ordre documentaire, vers un nouvel artefact JSON svg_primitive_spec. Les courbes Bézier deviennent des segments linéaires bornés; les lexèmes, commentaires et détails de sérialisation XML ne sont pas préservés.",
       "input_mode": "bounded-buffer",
       "max_input_bytes": 8388608,
       "contract": {
         "schema_version": "1.0.0",
         "contract_id": "scene2d.analyze.svg-to-primitives",
-        "version": "1.0.0",
+        "version": "1.1.0",
         "plugin": {
           "plugin_id": "owow.scene2d.svg-primitive-reference",
-          "version": "0.1.0",
+          "version": "0.2.0",
           "entrypoint": "svg_primitive_reference.plugin:handlers"
         },
         "direction": "analyze",
-        "description": "Analyse uniquement un SVG XML strict composé d'un élément racine simple et de primitives enfants directs, puis émet la structure JSON exacte {width,height,elements} consommée par svg.synthesize.primitives. L'analyse n'interprète ni contenu sémantique ni apparence rendue.",
+        "description": "Analyse uniquement un SVG XML strict composé d'un élément racine simple, de primitives enfants directs et d'un sous-ensemble path explicitement borné, puis émet la structure JSON exacte {width,height,elements} consommée par svg.synthesize.primitives. Les paths sont convertis en polyline ou polygon; les courbes sont approximées. L'analyse n'interprète ni contenu sémantique ni apparence rendue.",
         "inputs": [
           {
             "port_id": "document",
@@ -83,19 +83,23 @@
           "notes": [
             "Python standard library uniquement; aucune dépendance, sous-processus, ressource externe, outil graphique, GPU, accès réseau, modèle ou téléchargement. Les estimations de temps/mémoire ne sont pas un confinement CPU/RSS.",
             "Le buffer source est limité à 8 MiB et doit être UTF-8 strict; BOM et encodages UTF-16 sont refusés. Une déclaration XML initiale peut omettre l'attribut encoding; si cet attribut est présent, sa valeur doit être UTF-8. La racine est un élément svg sans namespace ou dans le namespace SVG exact http://www.w3.org/2000/svg; tous les enfants doivent employer le même namespace résolu. Les namespaces étrangers, les namespaces mélangés et les attributs namespacés sont refusés. Seuls width, height et viewBox sont admis sur la racine. width et height sont obligatoires, numériques, sans unité, finis, strictement positifs et au plus 1000000. viewBox est absent ou contient exactement quatre nombres finis numériquement égaux à 0, 0, width et height.",
-            "Seuls les enfants directs rect, circle, ellipse, line, polygon et polyline sont admis, sans enfants imbriqués. Les espaces XML seuls sont tolérés entre les éléments et dans leur contenu; tout texte significatif est refusé. Chaque primitive exige ses champs géométriques propres: rect x/y/width/height avec width/height positifs et rx/ry facultatifs non négatifs; circle cx/cy/r avec r positif; ellipse cx/cy/rx/ry avec rx/ry positifs; line x1/y1/x2/y2; polygon/polyline points. Les autres attributs géométriques et tous les attributs inconnus sont refusés.",
+            "Seuls les enfants directs rect, circle, ellipse, line, polygon, polyline et path sont admis, sans enfants imbriqués. Les espaces XML seuls sont tolérés entre les éléments et dans leur contenu; tout texte significatif est refusé. Chaque primitive exige ses champs géométriques propres: rect x/y/width/height avec width/height positifs et rx/ry facultatifs non négatifs; circle cx/cy/r avec r positif; ellipse cx/cy/rx/ry avec rx/ry positifs; line x1/y1/x2/y2; polygon/polyline points. Un path exige d et est aplati vers polygon ou polyline. Les autres attributs géométriques et tous les attributs inconnus sont refusés.",
             "Les seuls attributs de présentation partagés sont fill, stroke, stroke-width et opacity. fill/stroke acceptent les mots none, black, white, red, green, blue, transparent ou une couleur #RRGGBB. stroke-width doit être un nombre positif; opacity doit être dans [0,1]. Styles CSS, attributs style/class, héritage, transforms, filtres, animations et références ne sont pas pris en charge.",
-            "Toutes les valeurs numériques doivent être des tokens numériques complets, finies, sans unité, et leurs valeurs absolues ne dépassent pas 1000000. Un token décimal non nul qui sous-déborde lors de sa conversion en binary64 vers 0.0 est refusé. Le fichier contient au plus 1000 formes et 10000 points polygon/polyline au total; polygon requiert au moins 3 paires de points et polyline au moins 2. La profondeur de parsing est plafonnée à 16; le profil sémantique n'autorise toutefois que la racine et un niveau d'enfants directs.",
-            "DOCTYPE, déclarations ENTITY, sections CDATA, références externes, namespaces autres que SVG, éléments/tags/attributs inconnus, groupes/nesting, path, texte, script, unités, styles hérités/CSS, instructions de traitement autres que la déclaration XML initiale et constructions hors profil sont refusés. Les références XML prédéfinies ou numériques sont admises seulement si la valeur décodée est valide dans son attribut. Les commentaires XML sont admis puis perdus; aucune donnée de traitement ou forme inconnue n'est transférée silencieusement.",
-            "Le payload de sortie est exactement un objet JSON avec width, height et elements; chaque élément contient type et attributes, selon l'entrée du synthétiseur natif. Les listes points deviennent des tableaux plats de nombres JSON. La sérialisation complète est bornée à 8 MiB avant exposition; l'entrée source reste inchangée et le résultat est un nouvel artefact."
+            "Toutes les valeurs numériques source et calculées doivent être finies et d'une valeur absolue ≤1000000. Les nombres sont des tokens numériques complets, sans unité; un token décimal non nul qui sous-déborde lors de sa conversion en binary64 vers 0.0 est refusé. Le fichier contient au plus 1000 formes et 10000 paires de points polygon/polyline au total; polygon requiert au moins 3 paires de points et polyline au moins 2. La profondeur de parsing est plafonnée à 16; le profil sémantique n'autorise toutefois que la racine et un niveau d'enfants directs.",
+            "Un path comporte un attribut d non vide et commence par un unique M/m; la suite ne forme qu'un sous-chemin. Les commandes admises sont M/m, L/l, H/h, V/v, C/c, S/s, Q/q, T/t et Z/z, avec répétitions de jeux de paramètres; après la première paire M/m, ses paires répétées sont interprétées comme L/l implicites. Un Z/z est terminal: selon la sémantique SVG2, toute commande de tracé après Z/z ouvrirait un autre sous-chemin et est refusée. Toute autre moveto, tout deuxième sous-chemin, A/a, token invalide ou donnée restante/tronquée est refusé.",
+            "La grammaire des nombres path suit le sous-ensemble lexical SVG2: nombres complets sans point décimal terminal; espaces XML et comma-wsp sont admis. Le séparateur peut être omis seulement lorsque le token suivant commence par +, - ou . (par exemple `M10-20` ou `M0.6.5`). Chaque paquet de paramètres répété est interprété selon sa commande; S/s réfléchit le contrôle précédent uniquement après C/c/S/s, sinon son premier contrôle est le point courant. T/t suit la même règle après Q/q/T/t. Les coordonnées relatives sont ajoutées au point courant; coordonnées, contrôles et résultats calculés sont vérifiés après relativisation et doivent rester finis dans ±1000000.",
+            "Chaque cubique C/c/S/s et quadratique Q/q/T/t est aplatie par subdivision Bézier déterministe avec une erreur géométrique maximale déclarée de 0.25 unité utilisateur du viewBox. Le subdiviseur s'arrête au plus à la profondeur 16 et 256 segments par courbe; si la tolérance ne peut être démontrée sous ces deux plafonds, l'opération entière échoue avant de produire un artefact. L/l, H/h et V/v restent exactes. Un chemin fermé Z/z devient polygon après retrait d'un éventuel point terminal égal au point initial; un chemin ouvert devient polyline. L'ouverture exige au moins 2 paires de points pour une polyline et la fermeture au moins 3 paires après retrait pour un polygon, selon le synthétiseur natif.",
+            "Les budgets s'appliquent globalement au document: au plus 10000 lettres de commande path explicites (M initial et Z/z inclus); au plus 10000 instances de commandes/segments source (une répétition de paquet est une instance, le M initial seul n'en est pas une, chaque paire M supplémentaire devient une L/l implicite et Z/z compte comme segment); au plus 10000 segments de sortie (segments linéaires exacts, cordes de Bézier et segment de fermeture); au plus 10000 paires de points JSON polygon/polyline. Chaque courbe produit au plus 256 cordes. Les formes hors path et tous les chemins partagent les plafonds de 1000 formes et de points.",
+            "DOCTYPE, déclarations ENTITY, sections CDATA, références externes, namespaces autres que SVG, éléments/tags/attributs inconnus, groupes/nesting, chemins multiples ou troués, arcs A/a, fill-rule, texte, script, unités, styles hérités/CSS, transformations et instructions de traitement autres que la déclaration XML initiale sont refusés. Les références XML prédéfinies ou numériques sont admises seulement si la valeur décodée est valide dans son attribut. Les commentaires XML sont admis puis perdus; aucune donnée de traitement ou forme inconnue n'est transférée silencieusement.",
+            "Le payload de sortie est exactement un objet JSON avec width, height et elements; chaque élément contient type et attributes, selon l'entrée du synthétiseur natif. Les listes points deviennent des tableaux plats de nombres JSON. Les segments de path deviennent des points polygon/polyline, et les formes restent dans l'ordre documentaire. La sérialisation complète est bornée à 8 MiB avant exposition; l'entrée source reste inchangée et le résultat est un nouvel artefact."
           ]
         },
         "cost_profile": {
-          "estimated_seconds": 5,
+          "estimated_seconds": 10,
           "peak_memory_mb": 128,
           "external_cost_minor_units": 0,
           "currency": "EUR",
-          "estimate_basis": "Estimation locale non mesurée pour 8 MiB XML, 1000 formes et 10000 points, avec sortie JSON bornée à 8 MiB; elle ne constitue pas une limite de temps ou de RSS imposée."
+          "estimate_basis": "Estimation locale non mesurée pour 8 MiB XML, 1000 formes, 10000 points et au plus 10000 commandes/segments path, avec subdivisions bornées à 256 segments par courbe et une sortie JSON de 8 MiB maximum; elle ne constitue pas une limite de temps ou de RSS imposée."
         },
         "reversibility": {
           "reversible": false,
@@ -103,6 +107,7 @@
           "loss_profile": "known_loss",
           "losses": [
             "Les graphies numériques, espaces, ordre lexical des attributs, déclaration XML et fins de ligne ne sont pas conservés; l'ordre des primitives dans elements est conservé.",
+            "Les courbes Bézier sont approximées par segments avec tolérance géométrique maximale 0.25 unité utilisateur; seules les commandes linéaires restent exactes. L'IR ne conserve pas les commandes path, paramètres, structure de courbe ni leur graphie source.",
             "Les commentaires sont perdus; seuls width, height, les primitives du profil et les attributs de présentation admis sont représentés. Toute autre sémantique SVG est refusée plutôt que supprimée.",
             "La composition avec svg.synthesize.primitives reconstruit uniquement un SVG de primitives du profil; elle ne garantit pas les mêmes octets, métadonnées XML ou rendu dans tous les lecteurs."
           ],
@@ -127,7 +132,7 @@
             }
           },
           "owow.svg_primitive_reference": {
-            "profile_id": "strict-svg-to-native-primitive-spec-v1",
+            "profile_id": "strict-svg-to-native-primitive-spec-v2",
             "payload_profile": "native-svg-primitive-spec-v1",
             "output_kind": "svg_primitive_spec",
             "output_media_type": "application/json",
@@ -137,6 +142,13 @@
             "maximum_output_bytes": 8388608,
             "maximum_shapes": 1000,
             "maximum_points_aggregate": 10000,
+            "maximum_explicit_path_command_letters_aggregate": 10000,
+            "maximum_semantic_path_command_instances_aggregate": 10000,
+            "maximum_flattened_path_segments_aggregate": 10000,
+            "maximum_bezier_segments_per_curve": 256,
+            "maximum_bezier_subdivision_depth": 16,
+            "bezier_maximum_geometric_error_user_units": 0.25,
+            "path_number_separator_policy": "SVG2-comma-wsp; separator omission only when next numeric token begins with plus, minus or decimal point",
             "maximum_xml_element_nodes": 1001,
             "maximum_xml_depth": 16,
             "maximum_absolute_numeric_value": 1000000,
@@ -228,6 +240,60 @@
                 "minimum_point_pairs": 2
               }
             },
+            "supported_path_conversion": {
+              "element": "path",
+              "required_attributes": [
+                "d"
+              ],
+              "path_data_nonempty": true,
+              "additional_allowed_attributes": [
+                "fill",
+                "stroke",
+                "stroke-width",
+                "opacity"
+              ],
+              "initial_moveto": "exactly-one M/m; repeated coordinate pairs after the first pair are implicit L/l",
+              "maximum_subpaths_per_path": 1,
+              "commands": [
+                "M/m",
+                "L/l",
+                "H/h",
+                "V/v",
+                "C/c",
+                "S/s",
+                "Q/q",
+                "T/t",
+                "Z/z"
+              ],
+              "implicit_parameter_repetition": true,
+              "smooth_cubic_control_reflection_after": [
+                "C",
+                "c",
+                "S",
+                "s"
+              ],
+              "smooth_quadratic_control_reflection_after": [
+                "Q",
+                "q",
+                "T",
+                "t"
+              ],
+              "closepath": "Z/z terminal only; remove duplicate final point equal to start before emitting polygon; any draw after Z/z would begin a second SVG subpath and is rejected",
+              "open_path_output": "polyline; require at least two point pairs",
+              "closed_path_output": "polygon; require at least three point pairs after duplicate endpoint removal",
+              "curve_flattening": "deterministic Bezier subdivision, geometric error <=0.25 user units, max depth 16 and max 256 output segments per curve; fail the whole artifact if not achieved",
+              "linear_commands_exact": true,
+              "relative_coordinates": "resolve against the current point per SVG2; validate all resolved controls/endpoints/generated values as finite and within absolute 1000000",
+              "command_instance_budget": "at most 10000 semantic source instances across the document; each repeated parameter pack is an instance; initial M alone is excluded, extra M pairs count as implicit L/l",
+              "output_segment_budget": "at most 10000 exact line segments, Bezier chords and path close segments aggregate",
+              "unsupported_path_features": [
+                "A/a elliptical arcs",
+                "multiple moveto commands or subpaths",
+                "any draw command after terminal Z/z",
+                "fill-rule, holes or multiple contours",
+                "unknown or truncated path tokens"
+              ]
+            },
             "presentation_attributes": {
               "fill_and_stroke": [
                 "none",
@@ -249,10 +315,11 @@
               "external references",
               "CSS, style, class or inherited presentation",
               "groups, nesting or child content",
-              "path, text or script",
+              "text or script",
               "transforms, filters or animations",
               "units, unknown namespaces, tags or attributes",
-              "other SVG features outside the native primitive synthesizer"
+              "other SVG features outside the native primitive synthesizer",
+              "SVG path arcs, multiple contours, holes or unsupported path syntax"
             ],
             "comments_and_xml_lexemes": "not-preserved",
             "interpretation_or_rendering": false
