@@ -1,6 +1,6 @@
 # Roadmap Autonome — uniw
 
-_Dernière mise à jour : 2026-12-12T19:58:12+01:00_
+_Dernière mise à jour : 2026-12-12T20:00:54+01:00_
 
 - [x] **Jalon 1 — Architecture bidirectionnelle & contrats** (`DONE` — 2026-12-12T02:53:42+01:00)
   - Contrats du graphe bidirectionnel, exemples UX, grille d’acceptation statique et quatre schémas JSON intégrés. Revue statique propre; aucune exécution ni aucun test du projet.
@@ -96,3 +96,7 @@ _Dernière mise à jour : 2026-12-12T19:58:12+01:00_
   - J37 étend les chemins à plusieurs sous-chemins sous garde fill=none/opacité. W3C SVG2 Paths et svgelements (MIT) ont été comparés; aucun code ni dépendance repris. Revue statique achevée; validations comportementales différées selon le cahier des charges.
 - [x] **Jalon 37 — sous-chemins SVG bornés vers primitives** (`DONE` — 2026-12-12T19:58:12+01:00)
   - J37 intégré au SHA 1579f36: M/m ultérieurs émettent des polylines/polygones ordonnés, sous-chemins vides refusés; Z terminal sauf nouveau M/m. Plusieurs contours exigent fill=none explicite et opacity absente/1; budgets J27/J32 et quota global de 1000 sorties conservés. 5 fichiers dans 5 répertoires; dépôt et quatre worktrees propres/synchronisés; git diff --check et lecture JSON propres. Aucun test/build/import/runtime/conversion SVG/rendu exécuté; validations comportementales DEFERRED_USER.
+- [ ] **Cycle d’amélioration continue — couleurs SVG compactes** (`IN_PROGRESS` — 2026-12-12T20:00:54+01:00)
+  - Audit interne après J37: le parseur et le synthétiseur natif acceptent les mots de couleur bornés et #RRGGBB, mais refusent #RGB, pourtant forme normative SVG/CSS fréquente. Aucun BENCHMARKS.md/.env configuré; W3C SVG2/CSS définit l’expansion par répétition de chaque chiffre et svgelements (MIT) prend en charge #rgb; aucun code ni dépendance repris. Scores: expansion source #RGB→#RRGGBB I=8,A=10,E=2,S=40; groupes directs avec héritage I=9,A=10,E=8,S≈11,3; fill-rule et contours composés I=9,A=10,E=10,S=9. J38 traite le sous-ensemble exact sans modifier le contrat IR aval.
+- [ ] **Jalon 38 — couleurs SVG hexadécimales compactes** (`IN_PROGRESS` — 2026-12-12T20:00:54+01:00)
+  - Accepter dans fill/stroke source les formes hexadécimales #RGB et #RRGGBB en plus des mots déjà admis. Normaliser #RGB en #RRGGBB par répétition de chaque chiffre, conformément à SVG2/CSS, avant émission du JSON; conserver six chiffres et casse existante, sRGB opaque sans alpha. Rejeter #RGBA/#RRGGBBAA, fonction rgb(), couleurs système et formats hors profil. Ne changer ni contrat natif ni sérialiseur; vérifier statiquement que la sortie raccourcie est toujours une couleur six-chiffres valide. Aligner handler, manifeste, README, guide et grille statique; aucune dépendance. Revue statique seulement, exécution différée.
