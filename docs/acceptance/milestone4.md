@@ -1,0 +1,49 @@
+# Revue d'acceptation — Jalon 4
+
+## Portée et statut provisoire
+
+Cette grille porte sur l'API d'exécution, le registre d'événements et la reprise.
+Le travail backend/DB n'est pas encore intégré dans ce worktree; ces parties
+restent en attente de revue statique du code fusionné. Il ne s'agit pas d'une
+validation du runtime.
+
+La présentation frontend intégrée (`src/owow/presentation/execution.py`) a été
+lue statiquement. `format_execution()` formate uniquement les données déjà
+fournies et n'importe ni runtime ni stockage, ne charge pas de plugin, ne
+demande pas d'approbation et ne démarre/reprend aucune étape. Elle peut
+présenter états, correspondance `planned:*` → artefact, provenance, coûts,
+approbations, limites, erreurs et checkpoints déclarés. Cela ne valide pas les
+valeurs qu'un runtime produira.
+
+Aucun test, script, import de projet, build, CLI, serveur, handler, plugin,
+média, modèle d'IA, service VastAI ou téléchargement n'a été exécuté. Les
+comportements listés ci-dessous restent reportés.
+
+## Grille d'acceptation
+
+| Critère | Preuve statique attendue dans les modules backend/DB intégrés | Statut de cette revue | Comportement à valider plus tard |
+| --- | --- | --- | --- |
+| Plan prêt à examiner, exécution explicite | API distincte entre `PlanResult` et `ExecutionRequest`/runtime; un état planifié ne lance aucun handler. La présentation est pure et ne déclenche pas l'exécution. | Présentation inspectée; code runtime en attente de fusion. | Un plan seul ne lit/écrit aucun artefact et n'appelle aucun handler. |
+| Correspondance planifié → réel | Les sorties `planned:*` restent symboliques; le rapport conserve leur correspondance avec de nouveaux IDs d'artefacts uniquement après réussite. | Présentation inspectée; production et publication de la correspondance en attente. | Sorties publiées uniquement après succès, aucune correspondance vers une entrée humaine. |
+| Handlers enregistrés, aucun import implicite | Le runtime ne charge pas/import pas de plugins; les appels ciblent seulement les handlers déjà enregistrés. Le chargement tiers explicite est séparé du run. | Contrat d'usage consulté; implémentation backend en attente de fusion. | Aucune importation indirecte, découverte ne déclenchant aucun plugin, et absence de handler bloquant avant son appel. |
+| Quotas et absence de sortie partielle | Plafonds distincts par artefact/étape/plan et par chunk; le chemin d'écriture n'expose aucune sortie provisoire avant réussite complète de l'étape. | Présentation affiche les plafonds déclarés; application runtime et stockage en attente. | Dépassement en entrée/sortie arrête proprement l'étape et ne publie aucun artefact partiel. |
+| Provenance, run events et checkpoints | Runs et événements persistés distinguent préparation, début, fin, blocage et échec; les checkpoints réfèrent au run, contrat/version, format/version et hash de l'état. | Schémas et contrat documentaire consultés; code final DB/runtime en attente. | Enchaînement cohérent des événements, persistance/relecture et checkpoint réellement vérifié avant reprise. |
+| Idempotence, cache et reprise | Le digest doit engager plan, versions, paramètres et empreintes des entrées; le cache exige sa base complète. Une reprise contrôle digest, hashes et versions du run/checkpoint avant de reprendre. | Documentation d'usage consultée; clés et contrôles de l'implémentation fusionnée en attente. | Réutilisation seulement avec correspondance exacte; entrée/checkpoint/version modifié invalide ou bloque la reprise. |
+| Coûts et budgets | Coût absent reste inconnu; politique projet borne coût externe et ressources. Le runtime bloque avant handler si un plafond obligatoire est inconnu ou dépassé. | Présentation expose les champs disponibles; décision backend/DB en attente. | Aucun coût inconnu présenté comme nul; dépassement/budget non vérifiable bloque avant opération. |
+| Approbation liée à la décision exacte | Digest d'approbation attaché au digest du plan, séquence d'étape, contrat/version, capacités et profil coût/devise; approbation sans correspondance ne déverrouille pas le handler. | Présentation lit et affiche ces champs; génération et contrôle runtime en attente. | Un accord d'un autre plan, étape, contrat, capacité ou coût est rejeté; sans accord requis le handler n'est pas appelé. |
+| Verrou humain et nouvelles sorties | Les artefacts humains restent `locked`; un run crée des artefacts dérivés avec provenance et ne remplace jamais l'original. | Le formulaire affiche propriétaire/verrou/provenance; enforcement runtime/storage en attente. | Après succès ou échec, les octets, ID et hash de la source humaine demeurent identiques. |
+| RSS, CPU et timeout in-process | Limites RSS/CPU sont présentées comme estimations/non-garanties pour du code dans le processus; timeout in-process est signalé comme non garanti. Une contrainte stricte non réalisable doit bloquer avant handler. | Le formateur distingue limites et garanties déclarées; décisions runtime en attente de fusion. | Plugin ne peut pas dépasser silencieusement une contrainte annoncée comme garantie; statistiques mesurées restent séparées des estimations. |
+
+## Contrôles reportés
+
+Après intégration et achèvement du framework, vérifier les cas d'approbation
+valide/périmée/refusée, handler absent, seuils d'entrée et de sortie,
+publication atomique des sorties, échecs au milieu d'un plan, cohérence des
+événements, checkpoint altéré, cache hit/miss après changements d'entrées,
+paramètres ou versions, budgets connus/inconnus et artefact humain verrouillé.
+Vérifier également la présentation du rapport sans la confondre avec une
+preuve de l'état runtime.
+
+Toutes ces validations sont différées. Une revue de code et de schémas ne
+prouve ni le comportement des handlers ni le confinement des ressources d'un
+plugin Python dans le même processus.
