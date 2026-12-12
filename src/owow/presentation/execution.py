@@ -188,10 +188,11 @@ def _format_reason(reason: object) -> str:
 
 
 def _partial_output_notice(value: object) -> str:
-    """Describe non-final outputs left by a recoverable publication failure."""
+    """Describe outputs present in the report but not marked final."""
 
     details = _get(value, "details", {})
     details = details if isinstance(details, Mapping) else {}
+    code = _text(_first(value, "code", "id"), "")
     outputs_final = _first(value, "outputs_final", default=_get(details, "outputs_final"))
     artifact_ids = _first(
         value,
@@ -203,8 +204,12 @@ def _partial_output_notice(value: object) -> str:
 
     retryable = _first(value, "retryable", default=_get(details, "retryable"))
     run_id = _first(value, "run_id", default=_get(details, "run_id"))
-    if retryable is True:
+    if code == "nondeterministic_replay_blocked":
+        notice = "sorties partielles non finales, rejeu automatique interdit (opération non déterministe)"
+    elif retryable is True:
         notice = "sorties partielles non finales, run récupérable"
+    elif retryable is False:
+        notice = "sorties partielles non finales, aucun rejeu automatique"
     else:
         notice = "sorties partielles non finales"
     if run_id is not None:

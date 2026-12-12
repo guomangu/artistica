@@ -109,6 +109,17 @@ dont les sorties ont été publiées. Il indique que cette étape n'offre aucun
 checkpoint de reprise; la reprise globale dépend des autres checkpoints
 valides du rapport.
 
+Lorsqu'une reprise retrouve un run `running` pour un contrat marqué
+`execution.deterministic=false`, elle ne rappelle pas le handler. Si les
+artefacts de toutes les sorties prévues sont déjà persistés et vérifiés, le
+runtime peut finaliser le run `succeeded` sans recalcul. Sinon, il bloque
+l'étape avec `nondeterministic_replay_blocked`; les IDs déjà présents restent
+des sorties partielles non finales (`outputs_final=false`) et
+`retryable=false`. Le formateur les énumère et signale qu'aucun rejeu
+automatique n'a lieu. Une nouvelle tentative de calcul ou une attestation des
+sorties nécessitera un mécanisme de confirmation explicite prévu pour un
+jalon ultérieur (J5); la reprise J4 ne l'infère pas.
+
 ## Limites d'exécution et échec sûr
 
 Le runtime lit et écrit les artefacts en flux de chunks. Le rapport expose les
