@@ -30,6 +30,8 @@ from owow.adapters.base import (
 
 OP_SYNTHESIZE = "video.synthesize.png-sequence-to-mp4"
 OP_ANALYZE = "video.analyze.metadata-and-frame"
+OP_MUX_AUDIO = "video.synthesize.png-sequence-wav-to-mp4"
+OP_EXTRACT_AUDIO = "audio.analyze.mp4-stream-to-pcm16-wav"
 
 _MAX_FRAMES = 120
 _MAX_FRAME_BYTES = 32 * 1024 * 1024
@@ -46,6 +48,13 @@ _MAX_SAMPLE_BYTES = 16 * 1024 * 1024
 _READ_CHUNK = 64 * 1024
 _STREAM_QUEUE_SIZE = 2
 _OPERATION_TIMEOUT_SECONDS = 60.0
+_MAX_PCM_WAV_BYTES = 8 * 1024 * 1024
+_MAX_PCM_BYTES = 5_760_000
+_MIN_AUDIO_SAMPLE_RATE = 8_000
+_MAX_AUDIO_SAMPLE_RATE = 48_000
+_MAX_AUDIO_DURATION = Decimal("30")
+_AUDIO_MUX_SEQUENCE_BYTES = _MAX_SEQUENCE_BYTES + _MAX_PCM_WAV_BYTES
+_AUDIO_EXTRACT_TEMP_BYTES = 160 * 1024 * 1024
 
 _PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 _MP4_BRANDS = {b"ftyp"}
@@ -67,6 +76,8 @@ def handlers() -> Mapping[str, AdapterHandler]:
     return {
         OP_SYNTHESIZE: _synthesize_handler,
         OP_ANALYZE: _analyze_handler,
+        OP_MUX_AUDIO: _mux_audio_handler,
+        OP_EXTRACT_AUDIO: _extract_audio_handler,
     }
 
 
@@ -643,3 +654,400 @@ def _analyze_handler(
         "metadata": state._stream(state.metadata(ffprobe)),
         "sampled_frame": state._stream(state.sampled_frame(ffmpeg)),
     }
+
+
+def _exact_ports(
+    inputs: Mapping[str, Sequence[AdapterInput]],
+    expected: set[str],
+) -> Mapping[str, Sequence[AdapterInput]]:
+    if not isinstance(inputs, Mapping) or set(inputs) != expected:
+        raise FFmpegAdapterError("Les ports d'entrée ne correspondent pas au contrat audiovisuel.")
+    for port_id, readers in inputs.items():
+        if not isinstance(readers, Sequence) or any(
+            not callable(getattr(reader, "read", None)) for reader in readers
+        ):
+            raise FFmpegAdapterError(f"Les lecteurs du port {port_id} sont invalides.")
+    return inputs
+
+
+def _copy_bounded_reader(
+    reader: AdapterInput,
+    path: Path,
+    *,
+    maximum: int,
+    deadline: float,
+    label: str,
+) -> int:
+    total = 0
+    try:
+        with path.open("xb") as target:
+            while True:
+                _remaining(deadline)
+                chunk = _read_chunk(reader, min(_READ_CHUNK, maximum + 1 - total))
+                if not chunk:
+                    return total
+                total += len(chunk)
+                if total > maximum:
+                    raise FFmpegAdapterError(f"{label} dépasse sa limite d'octets.")
+                target.write(chunk)
+    except OSError as exc:
+        raise FFmpegAdapterError(f"{label} ne peut pas être préparé dans le stockage temporaire.") from exc
+
+
+def _parse_pcm16_wav_file(path: Path) -> tuple[int, int, int, int]:
+    """Check the exact J12 classic RIFF/WAVE PCM16 profile without decoding."""
+
+    try:
+        size = path.stat().st_size
+        with path.open("rb") as source:
+            header = source.read(12)
+            if len(header) != 12 or header[:4] != b"RIFF" or header[8:12] != b"WAVE":
+                raise FFmpegAdapterError("Le WAV doit utiliser le conteneur RIFF/WAVE classique.")
+            if int.from_bytes(header[4:8], "little") != size - 8:
+                raise FFmpegAdapterError("La taille RIFF déclarée ne correspond pas au WAV complet.")
+
+            fmt_header = source.read(8)
+            if len(fmt_header) != 8 or fmt_header[:4] != b"fmt ":
+                raise FFmpegAdapterError("Le WAV exige un chunk fmt suivi immédiatement de data.")
+            if int.from_bytes(fmt_header[4:8], "little") != 16:
+                raise FFmpegAdapterError("Seul le chunk fmt PCM classique de 16 octets est pris en charge.")
+            fmt = source.read(16)
+            if len(fmt) != 16:
+                raise FFmpegAdapterError("Le chunk fmt WAV est tronqué.")
+            format_tag, channels, sample_rate, byte_rate, block_align, bits = struct.unpack("<HHIIHH", fmt)
+            if format_tag != 1 or bits != 16:
+                raise FFmpegAdapterError("Le WAV doit contenir du PCM entier signé 16 bits.")
+            if channels not in (1, 2) or not _MIN_AUDIO_SAMPLE_RATE <= sample_rate <= _MAX_AUDIO_SAMPLE_RATE:
+                raise FFmpegAdapterError("Le WAV doit être mono/stéréo à une cadence de 8–48 kHz.")
+            expected_align = channels * 2
+            if block_align != expected_align or byte_rate != sample_rate * expected_align:
+                raise FFmpegAdapterError("Les champs byte-rate et block-align du WAV sont incohérents.")
+
+            data_header = source.read(8)
+            if len(data_header) != 8 or data_header[:4] != b"data":
+                raise FFmpegAdapterError("Le profil WAV exige un unique chunk data après fmt.")
+            data_size = int.from_bytes(data_header[4:8], "little")
+            if size != 44 + data_size or data_size <= 0:
+                raise FFmpegAdapterError("Le WAV contient un chunk additionnel, des octets finaux ou des données tronquées.")
+            if data_size > _MAX_PCM_BYTES or data_size % expected_align:
+                raise FFmpegAdapterError("La taille PCM dépasse le profil ou ne contient pas des frames complètes.")
+            if size > _MAX_PCM_WAV_BYTES:
+                raise FFmpegAdapterError("Le WAV dépasse la limite de 8 Mio.")
+    except OSError as exc:
+        raise FFmpegAdapterError("Le WAV temporaire est inaccessible.") from exc
+
+    frame_count = data_size // expected_align
+    if frame_count > sample_rate * 30:
+        raise FFmpegAdapterError("Le WAV dépasse la durée maximale de 30 secondes.")
+    return sample_rate, channels, frame_count, data_size
+
+
+def _mux_audio_handler(
+    inputs: Mapping[str, Sequence[AdapterInput]],
+    parameters: Mapping[str, Any],
+    context: ExecutionContext,
+) -> Mapping[str, Iterable[bytes]]:
+    del context
+    _require_no_parameters(parameters)
+    ports = _exact_ports(inputs, {"frames", "audio"})
+    frames = ports["frames"]
+    audio_readers = ports["audio"]
+    if not 1 <= len(frames) <= _MAX_FRAMES or len(audio_readers) != 1:
+        raise FFmpegAdapterError("Mux vidéo exige 1–120 PNG et exactement un WAV PCM16.")
+
+    deadline = time.monotonic() + _OPERATION_TIMEOUT_SECONDS
+    executable = _resolve_binary("ffmpeg")
+
+    def output() -> Iterator[bytes]:
+        with tempfile.TemporaryDirectory(prefix="owow-ffmpeg-av-mux-") as temp_dir:
+            frame_count, frames_bytes, _ = _copy_png_sequence(frames, temp_dir, deadline)
+            if frames_bytes > _MAX_SEQUENCE_BYTES:
+                raise FFmpegAdapterError("La séquence PNG dépasse 128 Mio au total.")
+            wav_path = Path(temp_dir) / "audio.wav"
+            wav_bytes = _copy_bounded_reader(
+                audio_readers[0],
+                wav_path,
+                maximum=_MAX_PCM_WAV_BYTES,
+                deadline=deadline,
+                label="Le WAV source",
+            )
+            if frames_bytes + wav_bytes > _AUDIO_MUX_SEQUENCE_BYTES:
+                raise FFmpegAdapterError("Les entrées cumulées dépassent le budget temporaire du mux.")
+            sample_rate, _channels, pcm_frames, _pcm_bytes = _parse_pcm16_wav_file(wav_path)
+            if pcm_frames * 24 != frame_count * sample_rate:
+                raise FFmpegAdapterError(
+                    "La durée PCM doit être exactement égale à la durée des images à 24 fps; aucune coupe ou extension n'est faite."
+                )
+            if frame_count > int(_MAX_SYNTH_DURATION * 24):
+                raise FFmpegAdapterError("La séquence dépasse 5 secondes à 24 fps.")
+
+            arguments = [
+                "-nostdin", "-hide_banner", "-loglevel", "error",
+                "-protocol_whitelist", "file,pipe",
+                "-threads", "1", "-filter_threads", "1", "-filter_complex_threads", "1",
+                "-max_pixels", str(_MAX_WIDTH * _MAX_HEIGHT),
+                "-framerate", "24", "-start_number", "1",
+                "-f", "image2", "-i", "frame-%06d.png",
+                "-protocol_whitelist", "file,pipe", "-threads", "1", "-i", "audio.wav",
+                "-map", "0:v:0", "-map", "1:a:0", "-sn", "-dn",
+                "-frames:v", str(frame_count),
+                "-c:v", "mpeg4", "-q:v", "5", "-threads", "1",
+                "-c:a", "aac", "-b:a", "128k",
+                "-movflags", "frag_keyframe+empty_moov+default_base_moof",
+                "-f", "mp4", "pipe:1",
+            ]
+            chunks = _stream_stdout(
+                executable,
+                arguments,
+                cwd=temp_dir,
+                deadline=deadline,
+                max_bytes=_MAX_VIDEO_OUTPUT_BYTES,
+            )
+            yield from _validate_mp4_stream(chunks)
+
+    return {"video": output()}
+
+
+def _strict_ffprobe_json(raw: bytes) -> Mapping[str, Any]:
+    def object_pairs(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+        result: dict[str, Any] = {}
+        for key, value in pairs:
+            if key in result:
+                raise ValueError("duplicate key")
+            result[key] = value
+        return result
+
+    def reject_constant(_value: str) -> None:
+        raise ValueError("non-finite number")
+
+    try:
+        value = json.loads(
+            raw.decode("utf-8"),
+            object_pairs_hook=object_pairs,
+            parse_constant=reject_constant,
+        )
+    except (UnicodeDecodeError, ValueError) as exc:
+        raise FFmpegAdapterError("ffprobe n'a pas produit un JSON strict valide.") from exc
+    if not isinstance(value, Mapping):
+        raise FFmpegAdapterError("La réponse ffprobe n'a pas la forme attendue.")
+    return value
+
+
+def _selected_audio_stream(raw: bytes, stream_index: int) -> Decimal:
+    value = _strict_ffprobe_json(raw)
+    format_value = value.get("format")
+    streams = value.get("streams")
+    if not isinstance(format_value, Mapping) or not isinstance(streams, list) or not 1 <= len(streams) <= _MAX_STREAMS:
+        raise FFmpegAdapterError("ffprobe doit décrire un conteneur avec 1–8 flux.")
+    format_duration = _parse_decimal(format_value.get("duration"))
+    if format_duration is None or format_duration <= 0 or format_duration > _MAX_VIDEO_DURATION:
+        raise FFmpegAdapterError("La durée du MP4 doit être mesurable et ne pas dépasser 300 secondes.")
+
+    seen_indices: set[int] = set()
+    selected: Mapping[str, Any] | None = None
+    has_video = False
+    for item in streams:
+        if not isinstance(item, Mapping):
+            raise FFmpegAdapterError("ffprobe a retourné un flux invalide.")
+        index = item.get("index")
+        codec_type = item.get("codec_type")
+        if not isinstance(index, int) or isinstance(index, bool) or index < 0 or index in seen_indices:
+            raise FFmpegAdapterError("ffprobe a retourné un index de flux invalide ou dupliqué.")
+        seen_indices.add(index)
+        if not isinstance(codec_type, str) or not 1 <= len(codec_type) <= 32 or not codec_type.isascii():
+            raise FFmpegAdapterError("ffprobe a retourné un type de flux invalide.")
+        duration_value = item.get("duration")
+        if duration_value is not None and duration_value != "N/A":
+            stream_duration = _parse_decimal(duration_value)
+            if stream_duration is None or stream_duration > _MAX_VIDEO_DURATION:
+                raise FFmpegAdapterError("ffprobe a retourné une durée de flux non finie ou hors limite.")
+        if codec_type == "video":
+            has_video = True
+            width, height = item.get("width"), item.get("height")
+            if (
+                not isinstance(width, int) or isinstance(width, bool)
+                or not isinstance(height, int) or isinstance(height, bool)
+                or not 1 <= width <= _MAX_WIDTH or not 1 <= height <= _MAX_HEIGHT
+            ):
+                raise FFmpegAdapterError("Les dimensions vidéo dépassent le profil maximal 1920×1080.")
+        if index == stream_index:
+            selected = item
+    if not has_video:
+        raise FFmpegAdapterError("L'entrée ne contient aucun flux vidéo exploitable.")
+    if selected is None or selected.get("codec_type") != "audio":
+        raise FFmpegAdapterError("L'index explicite ne désigne pas un flux audio de ce MP4.")
+
+    selected_duration = _parse_decimal(selected.get("duration"))
+    if selected_duration is None or selected_duration <= 0 or selected_duration > _MAX_AUDIO_DURATION:
+        raise FFmpegAdapterError("La piste audio sélectionnée doit déclarer une durée de 0–30 secondes.")
+    source_rate = selected.get("sample_rate")
+    source_channels = selected.get("channels")
+    if (
+        not isinstance(source_rate, (str, int))
+        or isinstance(source_rate, bool)
+        or not str(source_rate).isascii()
+        or not str(source_rate).isdigit()
+        or len(str(source_rate)) > 6
+        or not 1 <= int(source_rate) <= 192_000
+        or not isinstance(source_channels, int)
+        or isinstance(source_channels, bool)
+        or not 1 <= source_channels <= 8
+    ):
+        raise FFmpegAdapterError("La piste source dépasse le profil d'entrée maximal (192 kHz, 8 canaux).")
+    return selected_duration
+
+
+def _validate_extraction_parameters(parameters: Mapping[str, Any]) -> tuple[int, int, int]:
+    if not isinstance(parameters, Mapping) or set(parameters) != {"audio_stream_index", "sample_rate", "channels"}:
+        raise FFmpegAdapterError("L'extraction exige audio_stream_index, sample_rate et channels explicites.")
+    stream_index = parameters["audio_stream_index"]
+    sample_rate = parameters["sample_rate"]
+    channels = parameters["channels"]
+    if (
+        not isinstance(stream_index, int) or isinstance(stream_index, bool)
+        or not 0 <= stream_index <= 255
+        or not isinstance(sample_rate, int) or isinstance(sample_rate, bool)
+        or not _MIN_AUDIO_SAMPLE_RATE <= sample_rate <= _MAX_AUDIO_SAMPLE_RATE
+        or not isinstance(channels, int) or isinstance(channels, bool)
+        or channels not in (1, 2)
+    ):
+        raise FFmpegAdapterError("Les paramètres de flux, cadence ou canaux dépassent le profil PCM16 J12.")
+    return stream_index, sample_rate, channels
+
+
+def _file_chunks(
+    path: Path,
+    *,
+    maximum: int,
+    deadline: float,
+    expected_bytes: int,
+) -> Iterator[bytes]:
+    try:
+        initial_size = path.stat().st_size
+    except OSError as exc:
+        raise FFmpegAdapterError("Le fichier média temporaire est inaccessible.") from exc
+    if initial_size != expected_bytes or initial_size > maximum:
+        raise FFmpegAdapterError("La taille du fichier temporaire ne correspond pas au PCM validé.")
+
+    total = 0
+    try:
+        with path.open("rb") as source:
+            while True:
+                _remaining(deadline)
+                chunk = source.read(_READ_CHUNK)
+                if not chunk:
+                    break
+                total += len(chunk)
+                if total > maximum:
+                    raise FFmpegAdapterError("Le fichier temporaire dépasse la limite d'octets.")
+                yield chunk
+    except OSError as exc:
+        raise FFmpegAdapterError("Le fichier média temporaire ne peut pas être lu.") from exc
+    if total != expected_bytes:
+        raise FFmpegAdapterError("La lecture du fichier temporaire ne contient pas tous les bytes PCM validés.")
+
+
+def _pcm16_wav_header(sample_rate: int, channels: int, data_bytes: int) -> bytes:
+    if data_bytes <= 0 or data_bytes > _MAX_PCM_BYTES or data_bytes % (channels * 2):
+        raise FFmpegAdapterError("La sortie PCM16 est vide, trop grande ou mal alignée.")
+    block_align = channels * 2
+    byte_rate = sample_rate * block_align
+    return (
+        b"RIFF"
+        + struct.pack("<I", 36 + data_bytes)
+        + b"WAVEfmt "
+        + struct.pack("<IHHIIHH", 16, 1, channels, sample_rate, byte_rate, block_align, 16)
+        + b"data"
+        + struct.pack("<I", data_bytes)
+    )
+
+
+def _extract_audio_handler(
+    inputs: Mapping[str, Sequence[AdapterInput]],
+    parameters: Mapping[str, Any],
+    context: ExecutionContext,
+) -> Mapping[str, Iterable[bytes]]:
+    del context
+    stream_index, sample_rate, channels = _validate_extraction_parameters(parameters)
+    ports = _exact_ports(inputs, {"video"})
+    readers = ports["video"]
+    if len(readers) != 1:
+        raise FFmpegAdapterError("L'extraction exige exactement un MP4.")
+
+    deadline = time.monotonic() + _OPERATION_TIMEOUT_SECONDS
+    ffprobe = _resolve_binary("ffprobe")
+    ffmpeg = _resolve_binary("ffmpeg")
+
+    def output() -> Iterator[bytes]:
+        with tempfile.TemporaryDirectory(prefix="owow-ffmpeg-audio-extract-") as temp_dir:
+            video_path = Path(temp_dir) / "input.mp4"
+            video_bytes = _copy_video_input(readers[0], video_path, deadline)
+            probe_arguments = [
+                "-v", "error", "-protocol_whitelist", "file,pipe", "-threads", "1",
+                "-show_entries",
+                "format=duration:stream=index,codec_type,width,height,duration,sample_rate,channels",
+                "-show_format", "-show_streams", "-of", "json", str(video_path),
+            ]
+            raw_probe = b"".join(
+                _stream_stdout(
+                    ffprobe,
+                    probe_arguments,
+                    cwd=temp_dir,
+                    deadline=deadline,
+                    max_bytes=_MAX_METADATA_BYTES,
+                )
+            )
+            selected_duration = _selected_audio_stream(raw_probe, stream_index)
+            if selected_duration > _MAX_AUDIO_DURATION:
+                raise FFmpegAdapterError("La piste audio dépasse 30 secondes; aucune coupe n'est autorisée.")
+
+            pcm_limit = min(_MAX_PCM_BYTES, sample_rate * channels * 2 * 30)
+            wav_limit = min(_MAX_PCM_WAV_BYTES, pcm_limit + 44)
+            if video_bytes + pcm_limit > _AUDIO_EXTRACT_TEMP_BYTES:
+                raise FFmpegAdapterError("Les fichiers temporaires dépassent le budget d'extraction.")
+            arguments = [
+                "-nostdin", "-hide_banner", "-loglevel", "error",
+                "-protocol_whitelist", "file,pipe", "-threads", "1",
+                "-i", str(video_path),
+                "-map", f"0:{stream_index}", "-vn", "-sn", "-dn",
+                "-ac", str(channels), "-ar", str(sample_rate), "-c:a", "pcm_s16le",
+                "-threads", "1", "-f", "s16le", "pipe:1",
+            ]
+            pcm_path = Path(temp_dir) / "audio.pcm"
+            pcm_bytes = 0
+            try:
+                with pcm_path.open("xb") as target:
+                    for chunk in _stream_stdout(
+                        ffmpeg,
+                        arguments,
+                        cwd=temp_dir,
+                        deadline=deadline,
+                        max_bytes=pcm_limit,
+                    ):
+                        _remaining(deadline)
+                        pcm_bytes += len(chunk)
+                        if pcm_bytes > pcm_limit:
+                            raise FFmpegAdapterError("Le PCM décodé dépasse le plafond du profil J12.")
+                        target.write(chunk)
+            except OSError as exc:
+                raise FFmpegAdapterError("Le PCM décodé ne peut pas être préparé temporairement.") from exc
+            block_align = channels * 2
+            if pcm_bytes <= 0 or pcm_bytes % block_align:
+                raise FFmpegAdapterError("Le PCM décodé est vide ou ne contient pas des frames complètes.")
+            frame_count = pcm_bytes // block_align
+            if frame_count > sample_rate * 30:
+                raise FFmpegAdapterError("La piste audio dépasse 30 secondes après rééchantillonnage.")
+            if abs(Decimal(frame_count) - selected_duration * sample_rate) > 1:
+                raise FFmpegAdapterError("La sortie PCM est incomplète ou dépasse la durée de la piste sélectionnée.")
+            header = _pcm16_wav_header(sample_rate, channels, pcm_bytes)
+            if len(header) + pcm_bytes > wav_limit or len(header) + pcm_bytes > _MAX_PCM_WAV_BYTES:
+                raise FFmpegAdapterError("Le WAV PCM16 dépasse le plafond de sortie.")
+            yield header
+            yield from _file_chunks(
+                pcm_path,
+                maximum=pcm_limit,
+                deadline=deadline,
+                expected_bytes=pcm_bytes,
+            )
+
+    return {"wav": output()}
