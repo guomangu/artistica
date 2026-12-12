@@ -1,0 +1,504 @@
+"""Bounded standard-library bridge between SVG primitives and canonical PDF.
+
+The inverse accepts only byte-for-byte PDFs emitted by this profile. It is not
+a general PDF parser, renderer, or document importer.
+"""
+
+from __future__ import annotations
+
+import json
+import math
+import re
+from collections.abc import Iterable, Mapping, Sequence
+from decimal import Decimal
+from typing import Any
+
+from owow.adapters.base import AdapterHandler, AdapterInput, ExecutionContext
+
+
+OP_PRIMITIVES_TO_PDF = "scene2d.synthesize.primitives-to-pdf"
+OP_PDF_TO_PRIMITIVES = "scene2d.analyze.pdf-to-primitives"
+
+_MAX_JSON_BYTES = 8 * 1024 * 1024
+_MAX_PDF_BYTES = 8 * 1024 * 1024
+_MAX_SHAPES = 1_000
+_MAX_POINTS = 10_000
+_MAX_COORDINATE = 1_000_000.0
+_MAX_PAGE_POINTS = 14_400.0
+_READ_CHUNK_BYTES = 64 * 1024
+_JSON_CHUNK_BYTES = 64 * 1024
+_PDF_PROFILE = b"owow-svg-primitive-pdf-v1"
+_PDF_SOURCE_PATTERN = re.compile(rb"/OWOWSourceHex <([0-9A-F]*)>")
+_PDF_HEADER = b"%PDF-1.7\n%\xe2\xe3\xcf\xd3\n"
+_BEZIER_KAPPA = 0.5522847498307936
+
+_SHAPE_REQUIRED: dict[str, set[str]] = {
+    "rect": {"x", "y", "width", "height"},
+    "circle": {"cx", "cy", "r"},
+    "ellipse": {"cx", "cy", "rx", "ry"},
+    "line": {"x1", "y1", "x2", "y2"},
+    "polygon": {"points"},
+    "polyline": {"points"},
+}
+_SHAPE_OPTIONAL: dict[str, set[str]] = {
+    "rect": {"rx", "ry"},
+    "circle": set(),
+    "ellipse": set(),
+    "line": set(),
+    "polygon": set(),
+    "polyline": set(),
+}
+_SHARED_ATTRIBUTES = {"fill", "stroke", "stroke-width", "opacity"}
+_COLORS: dict[str, tuple[int, int, int]] = {
+    "black": (0, 0, 0),
+    "white": (255, 255, 255),
+    "red": (255, 0, 0),
+    "green": (0, 128, 0),
+    "blue": (0, 0, 255),
+}
+
+
+class PdfVectorAdapterError(ValueError):
+    """An artifact is invalid or outside the canonical PDF vector profile."""
+
+
+def handlers() -> Mapping[str, AdapterHandler]:
+    """Return explicit operations without loading tools or probing the host."""
+
+    return {
+        OP_PRIMITIVES_TO_PDF: _primitives_to_pdf_handler,
+        OP_PDF_TO_PRIMITIVES: _pdf_to_primitives_handler,
+    }
+
+
+def _one_reader(inputs: Mapping[str, Sequence[AdapterInput]], port_id: str) -> AdapterInput:
+    if not isinstance(inputs, Mapping) or set(inputs) != {port_id}:
+        raise PdfVectorAdapterError("Les ports ne correspondent pas au profil PDF vectoriel.")
+    readers = inputs.get(port_id)
+    if not isinstance(readers, Sequence) or len(readers) != 1:
+        raise PdfVectorAdapterError("Cette opération exige exactement un artefact d'entrée.")
+    reader = readers[0]
+    if not callable(getattr(reader, "read", None)):
+        raise PdfVectorAdapterError("Le lecteur d'entrée est invalide.")
+    return reader
+
+
+def _read_limited(reader: AdapterInput, limit: int, label: str) -> bytes:
+    data = bytearray()
+    while True:
+        amount = min(_READ_CHUNK_BYTES, limit + 1 - len(data))
+        if amount <= 0:
+            raise PdfVectorAdapterError(f"{label} dépasse son plafond de {limit} octets.")
+        try:
+            block = reader.read(amount)
+        except Exception as exc:
+            raise PdfVectorAdapterError(f"La lecture de {label} a échoué.") from exc
+        if not isinstance(block, bytes) or len(block) > amount:
+            raise PdfVectorAdapterError("Le lecteur a retourné un bloc invalide ou trop grand.")
+        if not block:
+            return bytes(data)
+        data.extend(block)
+        if len(data) > limit:
+            raise PdfVectorAdapterError(f"{label} dépasse son plafond de {limit} octets.")
+
+
+def _unique_json_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    result: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in result:
+            raise PdfVectorAdapterError("Les clés JSON dupliquées sont refusées.")
+        result[key] = value
+    return result
+
+
+def _reject_json_constant(value: str) -> None:
+    raise PdfVectorAdapterError(f"La constante JSON non standard {value} est refusée.")
+
+
+def _parse_json_float(value: str) -> float:
+    try:
+        number = float(value)
+    except (OverflowError, ValueError) as exc:
+        raise PdfVectorAdapterError("Un nombre JSON n'est pas représentable.") from exc
+    if not math.isfinite(number):
+        raise PdfVectorAdapterError("Les nombres JSON non finis sont refusés.")
+    significand = value.split("e", 1)[0].split("E", 1)[0]
+    if number == 0.0 and any(character in "123456789" for character in significand):
+        raise PdfVectorAdapterError("Un nombre JSON non nul sous-déborde la plage PDF.")
+    return number
+
+
+def _canonical_json(value: Any) -> bytes:
+    try:
+        encoded = json.dumps(
+            value,
+            ensure_ascii=False,
+            sort_keys=True,
+            separators=(",", ":"),
+            allow_nan=False,
+        ).encode("utf-8")
+    except (TypeError, ValueError, RecursionError) as exc:
+        raise PdfVectorAdapterError("La scène JSON ne peut pas être canonisée.") from exc
+    if len(encoded) > _MAX_JSON_BYTES:
+        raise PdfVectorAdapterError("La scène JSON dépasse 8 Mio.")
+    return encoded
+
+
+def _parse_json(payload: bytes) -> Any:
+    try:
+        return json.loads(
+            payload.decode("utf-8", errors="strict"),
+            object_pairs_hook=_unique_json_object,
+            parse_float=_parse_json_float,
+            parse_constant=_reject_json_constant,
+        )
+    except PdfVectorAdapterError:
+        raise
+    except (UnicodeDecodeError, json.JSONDecodeError, RecursionError, ValueError) as exc:
+        raise PdfVectorAdapterError("La scène JSON n'est pas un document UTF-8 valide.") from exc
+
+
+def _number(value: Any, label: str, *, positive: bool = False) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise PdfVectorAdapterError(f"{label} doit être un nombre JSON.")
+    if isinstance(value, int) and abs(value) > _MAX_COORDINATE:
+        raise PdfVectorAdapterError(f"{label} dépasse ±1000000.")
+    try:
+        number = float(value)
+    except (OverflowError, ValueError) as exc:
+        raise PdfVectorAdapterError(f"{label} n'est pas représentable.") from exc
+    if not math.isfinite(number) or abs(number) > _MAX_COORDINATE:
+        raise PdfVectorAdapterError(f"{label} doit rester fini dans ±1000000.")
+    if positive and number <= 0:
+        raise PdfVectorAdapterError(f"{label} doit être strictement positif.")
+    return number
+
+
+def _paint(value: Any, label: str) -> str:
+    if not isinstance(value, str):
+        raise PdfVectorAdapterError(f"{label} doit être une couleur simple.")
+    if value == "none":
+        return value
+    if value == "transparent":
+        raise PdfVectorAdapterError("La transparence SVG n'est pas prise en charge par ce profil PDF.")
+    if value in _COLORS:
+        return value
+    if len(value) == 7 and value.startswith("#") and all(
+        character in "0123456789abcdefABCDEF" for character in value[1:]
+    ):
+        return value
+    raise PdfVectorAdapterError(f"La couleur {label} est hors du profil PDF vectoriel.")
+
+
+def _validate_shape(shape: Any, attributes: Any, index: int) -> tuple[str, dict[str, Any]]:
+    if not isinstance(shape, str) or shape not in _SHAPE_REQUIRED:
+        raise PdfVectorAdapterError(f"La primitive {index} n'est pas prise en charge.")
+    if not isinstance(attributes, dict) or not attributes:
+        raise PdfVectorAdapterError(f"Les attributs de la primitive {index} sont invalides.")
+    allowed = _SHAPE_REQUIRED[shape] | _SHAPE_OPTIONAL[shape] | _SHARED_ATTRIBUTES
+    if set(attributes) - allowed:
+        raise PdfVectorAdapterError(f"Un attribut de la primitive {index} est hors profil.")
+    if not _SHAPE_REQUIRED[shape].issubset(attributes):
+        raise PdfVectorAdapterError(f"Il manque un attribut requis à la primitive {index}.")
+
+    normalized = dict(attributes)
+    for name in _SHAPE_REQUIRED[shape] | _SHAPE_OPTIONAL[shape]:
+        if name not in normalized:
+            continue
+        value = normalized[name]
+        if name == "points":
+            if not isinstance(value, list) or len(value) % 2:
+                raise PdfVectorAdapterError(f"Les points de la primitive {index} doivent former des paires.")
+            minimum = 6 if shape == "polygon" else 4
+            if len(value) < minimum:
+                raise PdfVectorAdapterError(f"La primitive {shape} exige au moins {minimum // 2} points.")
+            for point_index, coordinate in enumerate(value):
+                _number(coordinate, f"points[{point_index}]")
+        else:
+            positive = name in {"width", "height", "r"} or (shape == "ellipse" and name in {"rx", "ry"})
+            number = _number(value, f"{shape}.{name}", positive=positive)
+            if shape == "rect" and name in {"rx", "ry"} and number != 0:
+                raise PdfVectorAdapterError("Les rectangles arrondis rx/ry ne sont pas pris en charge.")
+
+    for name in ("fill", "stroke"):
+        if name in normalized:
+            normalized[name] = _paint(normalized[name], name)
+    if "stroke-width" in normalized:
+        _number(normalized["stroke-width"], "stroke-width", positive=True)
+    if "opacity" in normalized:
+        opacity = _number(normalized["opacity"], "opacity")
+        if opacity != 1:
+            raise PdfVectorAdapterError("Seule une opacité exactement égale à 1 est prise en charge.")
+    return shape, normalized
+
+
+def _parse_scene(payload: bytes) -> dict[str, Any]:
+    if len(payload) > _MAX_JSON_BYTES:
+        raise PdfVectorAdapterError("La scène JSON dépasse 8 Mio.")
+    value = _parse_json(payload)
+    if not isinstance(value, dict) or set(value) != {"width", "height", "elements"}:
+        raise PdfVectorAdapterError("La scène doit contenir exactement width, height et elements.")
+    width = _number(value["width"], "width", positive=True)
+    height = _number(value["height"], "height", positive=True)
+    if width > _MAX_PAGE_POINTS or height > _MAX_PAGE_POINTS:
+        raise PdfVectorAdapterError("La page PDF ne peut dépasser 14400 points par côté.")
+    elements = value["elements"]
+    if not isinstance(elements, list) or len(elements) > _MAX_SHAPES:
+        raise PdfVectorAdapterError("La scène doit contenir au plus 1000 primitives.")
+    point_pairs = 0
+    normalized_elements: list[dict[str, Any]] = []
+    for index, item in enumerate(elements):
+        if not isinstance(item, dict) or set(item) != {"type", "attributes"}:
+            raise PdfVectorAdapterError(f"elements[{index}] doit contenir type et attributes.")
+        shape, attributes = _validate_shape(item["type"], item["attributes"], index)
+        if shape in {"polygon", "polyline"}:
+            point_pairs += len(attributes["points"]) // 2
+            if point_pairs > _MAX_POINTS:
+                raise PdfVectorAdapterError("La scène dépasse 10000 paires de points.")
+        normalized_elements.append({"type": shape, "attributes": attributes})
+    return {"width": value["width"], "height": value["height"], "elements": normalized_elements}
+
+
+def _pdf_number(value: float | int) -> str:
+    if isinstance(value, int):
+        return str(value)
+    if not math.isfinite(value):
+        raise PdfVectorAdapterError("Une coordonnée PDF n'est pas finie.")
+    text = format(Decimal(repr(value)), "f")
+    if "." in text:
+        text = text.rstrip("0").rstrip(".")
+    if text in {"", "-0"}:
+        return "0"
+    return text
+
+
+def _rgb(value: str) -> tuple[int, int, int] | None:
+    if value == "none":
+        return None
+    if value in _COLORS:
+        return _COLORS[value]
+    return tuple(int(value[index : index + 2], 16) for index in (1, 3, 5))
+
+
+def _rgb_operator(value: str, *, stroke: bool) -> str:
+    rgb = _rgb(value)
+    if rgb is None:
+        return ""
+    operator = "RG" if stroke else "rg"
+    components = " ".join(_pdf_number(component / 255.0) for component in rgb)
+    return f"{components} {operator}\n"
+
+
+def _point(x: Any, y: Any, page_height: float) -> tuple[float, float]:
+    coordinate_x = _number(x, "x")
+    coordinate_y = _number(page_height - _number(y, "y"), "y après conversion PDF")
+    return coordinate_x, coordinate_y
+
+
+def _shape_path(shape: str, attributes: Mapping[str, Any], page_height: float) -> str:
+    if shape == "rect":
+        x = _number(attributes["x"], "rect.x")
+        source_y = _number(attributes["y"], "rect.y")
+        width = _number(attributes["width"], "rect.width", positive=True)
+        height = _number(attributes["height"], "rect.height", positive=True)
+        y = _number(page_height - source_y - height, "rect.y après conversion PDF")
+        _number(x + width, "rect.x plus width")
+        _number(y + height, "rect.y plus height")
+        return f"{_pdf_number(x)} {_pdf_number(y)} {_pdf_number(width)} {_pdf_number(height)} re\n"
+
+    if shape in {"circle", "ellipse"}:
+        cx = _number(attributes["cx"], f"{shape}.cx")
+        cy = _number(page_height - _number(attributes["cy"], f"{shape}.cy"), f"{shape}.cy après conversion PDF")
+        if shape == "circle":
+            rx = ry = _number(attributes["r"], "circle.r", positive=True)
+        else:
+            rx = _number(attributes["rx"], "ellipse.rx", positive=True)
+            ry = _number(attributes["ry"], "ellipse.ry", positive=True)
+        _number(cx + rx, f"{shape}.x maximal")
+        _number(cx - rx, f"{shape}.x minimal")
+        _number(cy + ry, f"{shape}.y maximal")
+        _number(cy - ry, f"{shape}.y minimal")
+        kx = rx * _BEZIER_KAPPA
+        ky = ry * _BEZIER_KAPPA
+        right = cx + rx
+        left = cx - rx
+        top = cy + ry
+        bottom = cy - ry
+        return (
+            f"{_pdf_number(right)} {_pdf_number(cy)} m\n"
+            f"{_pdf_number(right)} {_pdf_number(cy + ky)} "
+            f"{_pdf_number(cx + kx)} {_pdf_number(top)} {_pdf_number(cx)} {_pdf_number(top)} c\n"
+            f"{_pdf_number(cx - kx)} {_pdf_number(top)} "
+            f"{_pdf_number(left)} {_pdf_number(cy + ky)} {_pdf_number(left)} {_pdf_number(cy)} c\n"
+            f"{_pdf_number(left)} {_pdf_number(cy - ky)} "
+            f"{_pdf_number(cx - kx)} {_pdf_number(bottom)} {_pdf_number(cx)} {_pdf_number(bottom)} c\n"
+            f"{_pdf_number(cx + kx)} {_pdf_number(bottom)} "
+            f"{_pdf_number(right)} {_pdf_number(cy - ky)} {_pdf_number(right)} {_pdf_number(cy)} c\nh\n"
+        )
+
+    if shape == "line":
+        x1, y1 = _point(attributes["x1"], attributes["y1"], page_height)
+        x2, y2 = _point(attributes["x2"], attributes["y2"], page_height)
+        return f"{_pdf_number(x1)} {_pdf_number(y1)} m\n{_pdf_number(x2)} {_pdf_number(y2)} l\n"
+
+    points = attributes["points"]
+    x, y = _point(points[0], points[1], page_height)
+    commands = [f"{_pdf_number(x)} {_pdf_number(y)} m\n"]
+    for offset in range(2, len(points), 2):
+        x, y = _point(points[offset], points[offset + 1], page_height)
+        commands.append(f"{_pdf_number(x)} {_pdf_number(y)} l\n")
+    if shape == "polygon":
+        commands.append("h\n")
+    return "".join(commands)
+
+
+def _render_page(scene: Mapping[str, Any]) -> bytes:
+    page_height = _number(scene["height"], "height", positive=True)
+    content: list[str] = []
+    for item in scene["elements"]:
+        shape = item["type"]
+        attributes = item["attributes"]
+        fill = attributes.get("fill", "black")
+        stroke = attributes.get("stroke", "none")
+        stroke_width = _number(attributes.get("stroke-width", 1), "stroke-width", positive=True)
+        has_fill = fill != "none" and shape != "line"
+        has_stroke = stroke != "none"
+        content.append("q\n")
+        if has_fill:
+            content.append(_rgb_operator(fill, stroke=False))
+        if has_stroke:
+            content.append(_rgb_operator(stroke, stroke=True))
+            content.append(f"{_pdf_number(stroke_width)} w\n")
+        content.append(_shape_path(shape, attributes, page_height))
+        if has_fill and has_stroke:
+            content.append("B\n")
+        elif has_fill:
+            content.append("f\n")
+        elif has_stroke:
+            content.append("S\n")
+        else:
+            content.append("n\n")
+        content.append("Q\n")
+    encoded = "".join(content).encode("ascii")
+    if len(encoded) > _MAX_PDF_BYTES:
+        raise PdfVectorAdapterError("Le flux vectoriel PDF dépasse 8 Mio.")
+    return encoded
+
+
+def _build_pdf(scene: Mapping[str, Any], source_json: bytes) -> bytes:
+    source_hex = source_json.hex().upper().encode("ascii")
+    if len(source_hex) > _MAX_PDF_BYTES:
+        raise PdfVectorAdapterError("Le PDF dépasserait 8 Mio avec sa source JSON intégrée.")
+    stream = _render_page(scene)
+    if len(source_hex) + len(stream) + 2_048 > _MAX_PDF_BYTES:
+        raise PdfVectorAdapterError("Le PDF dépasserait 8 Mio avec sa géométrie et sa source intégrée.")
+
+    info = (
+        b"<< /Producer (OWOW PDF vector reference) /Creator (OWOW) "
+        b"/OWOWProfile (owow-svg-primitive-pdf-v1) /OWOWSourceHex <"
+        + source_hex
+        + b"> >>"
+    )
+    objects = (
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        (
+            b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 "
+            + _pdf_number(_number(scene["width"], "width", positive=True)).encode("ascii")
+            + b" "
+            + _pdf_number(_number(scene["height"], "height", positive=True)).encode("ascii")
+            + b"] /Resources << >> /Contents 4 0 R >>"
+        ),
+        b"<< /Length "
+        + str(len(stream)).encode("ascii")
+        + b" >>\nstream\n"
+        + stream
+        + b"endstream",
+        info,
+    )
+    output = bytearray(_PDF_HEADER)
+    offsets = [0]
+    for number, body in enumerate(objects, start=1):
+        offsets.append(len(output))
+        output.extend(f"{number} 0 obj\n".encode("ascii"))
+        output.extend(body)
+        output.extend(b"\nendobj\n")
+        if len(output) > _MAX_PDF_BYTES:
+            raise PdfVectorAdapterError("La sortie PDF dépasse 8 Mio.")
+
+    xref_offset = len(output)
+    output.extend(b"xref\n0 6\n0000000000 65535 f \n")
+    for offset in offsets[1:]:
+        output.extend(f"{offset:010d} 00000 n \n".encode("ascii"))
+    output.extend(
+        b"trailer\n<< /Size 6 /Root 1 0 R /Info 5 0 R >>\nstartxref\n"
+        + str(xref_offset).encode("ascii")
+        + b"\n%%EOF\n"
+    )
+    if len(output) > _MAX_PDF_BYTES:
+        raise PdfVectorAdapterError("La sortie PDF dépasse 8 Mio.")
+    return bytes(output)
+
+
+def _chunks(data: bytes) -> Iterable[bytes]:
+    for offset in range(0, len(data), _JSON_CHUNK_BYTES):
+        yield data[offset : offset + _JSON_CHUNK_BYTES]
+    if not data:
+        yield b""
+
+
+def _no_parameters(parameters: Mapping[str, Any]) -> None:
+    if not isinstance(parameters, Mapping) or parameters:
+        raise PdfVectorAdapterError("Cette opération n'accepte aucun paramètre libre ou chemin externe.")
+
+
+def _primitives_to_pdf_handler(
+    inputs: Mapping[str, Sequence[AdapterInput]],
+    parameters: Mapping[str, Any],
+    context: ExecutionContext,
+) -> Mapping[str, Iterable[bytes]]:
+    """Create one canonical PDF vector page from an explicit primitive spec."""
+
+    del context
+    _no_parameters(parameters)
+    source_json = _read_limited(_one_reader(inputs, "scene"), _MAX_JSON_BYTES, "La scène JSON")
+    scene = _parse_scene(source_json)
+    canonical = _canonical_json(scene)
+    return {"pdf": _chunks(_build_pdf(scene, canonical))}
+
+
+def _pdf_to_primitives_handler(
+    inputs: Mapping[str, Sequence[AdapterInput]],
+    parameters: Mapping[str, Any],
+    context: ExecutionContext,
+) -> Mapping[str, Iterable[bytes]]:
+    """Recover the embedded spec from this profile's PDF; never parse arbitrary PDF."""
+
+    del context
+    _no_parameters(parameters)
+    payload = _read_limited(_one_reader(inputs, "pdf"), _MAX_PDF_BYTES, "Le PDF")
+    if not payload.startswith(_PDF_HEADER):
+        raise PdfVectorAdapterError("Seul un PDF 1.7 canonique OWOW est accepté; aucun PDF général n'est analysé.")
+    profile = b"/OWOWProfile (" + _PDF_PROFILE + b")"
+    source_match = _PDF_SOURCE_PATTERN.search(payload)
+    if (
+        payload.count(profile) != 1
+        or source_match is None
+        or _PDF_SOURCE_PATTERN.search(payload, source_match.end()) is not None
+    ):
+        raise PdfVectorAdapterError("Le PDF ne porte pas l'unique marqueur canonique de ce profil.")
+    source_hex = source_match.group(1)
+    if len(source_hex) % 2 or len(source_hex) // 2 > _MAX_JSON_BYTES:
+        raise PdfVectorAdapterError("La source intégrée du PDF est mal formée ou dépasse 8 Mio.")
+    try:
+        source_json = bytes.fromhex(source_hex.decode("ascii"))
+    except (UnicodeDecodeError, ValueError) as exc:
+        raise PdfVectorAdapterError("La source hexadécimale du PDF est mal formée.") from exc
+    scene = _parse_scene(source_json)
+    canonical = _canonical_json(scene)
+    if canonical != source_json:
+        raise PdfVectorAdapterError("La source embarquée n'est pas le JSON canonique de ce profil.")
+    expected = _build_pdf(scene, canonical)
+    if expected != payload:
+        raise PdfVectorAdapterError("Le PDF est modifié ou hors profil; aucun lecteur PDF général n'est fourni.")
+    return {"scene": _chunks(canonical)}
