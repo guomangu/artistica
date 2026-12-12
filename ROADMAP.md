@@ -1,6 +1,6 @@
 # Roadmap Autonome — uniw
 
-_Dernière mise à jour : 2026-12-12T20:27:31+01:00_
+_Dernière mise à jour : 2026-12-12T20:28:54+01:00_
 
 - [x] **Jalon 1 — Architecture bidirectionnelle & contrats** (`DONE` — 2026-12-12T02:53:42+01:00)
   - Contrats du graphe bidirectionnel, exemples UX, grille d’acceptation statique et quatre schémas JSON intégrés. Revue statique propre; aucune exécution ni aucun test du projet.
@@ -108,3 +108,7 @@ _Dernière mise à jour : 2026-12-12T20:27:31+01:00_
   - J40 étend la palette aux noms sRGB fixes CSS Color 3/SVG 1.0. CSS Color 3 et svgelements (MIT) ont été comparés; aucune dépendance ni code repris. Revue statique achevée; validations comportementales différées selon le cahier des charges.
 - [x] **Jalon 40 — noms CSS/SVG de couleurs fixes** (`DONE` — 2026-12-12T20:27:31+01:00)
   - J40 intégré au SHA c7f2d64: 147 noms CSS Color 3/SVG 1.0 insensibles à la casse ASCII, normalisés en #rrggbb minuscule; mots historiques inchangés et transparent reste alpha 0. currentColor, système, alpha et hors profil refusés. Cinq fichiers dans cinq répertoires; dépôt et quatre worktrees propres/synchronisés; git diff --check et JSON valides. Aucun test/build/import/runtime/conversion SVG/rendu exécuté; validations comportementales DEFERRED_USER.
+- [ ] **Cycle d’amélioration continue — opacity en pourcentage** (`IN_PROGRESS` — 2026-12-12T20:28:54+01:00)
+  - Audit interne après J40: la palette SVG/CSS est désormais large, mais opacity sur une forme n’accepte que les nombres unitless, alors que CSS Color 4 définit aussi les pourcentages. Aucun BENCHMARKS.md/.env configuré; comparaison CSS Color 4 Candidate Recommendation Draft (opacity-value number ou percentage) et sémantique alpha/compositing W3C; aucune dépendance ni code repris. Scores: opacity de 0% à 100% normalisée en [0,1] avec parseur partagé J34/J37 I=8,A=10,E=2,S=40; rgb(%) vers byte sRGB I=7,A=10,E=5,S=14; groupes hérités directs I=9,A=10,E=8,S≈11,3. J41 choisit la conversion bornée sans altérer la voie unitless.
+- [ ] **Jalon 41 — opacity SVG en pourcentage borné** (`IN_PROGRESS` — 2026-12-12T20:28:54+01:00)
+  - Accepter sur les formes opacity numérique unitless historique inchangée ou pourcentage CSS 0%..100% converti vers un nombre [0,1]. Refuser signe, syntaxe hors profil, non fini, sous-débordement ou valeurs hors 0..100%, sans clamp automatique. Centraliser l’interprétation et réutiliser pour le contrôle du trait anisotrope J34 et des sous-chemins multiples J37, afin que transparent/visible soit cohérent. Conserver les contraintes de stroke-width et les validations précédentes. Aligner handler, manifeste, README, guide et grille statique; aucune dépendance. Revue statique seulement, exécution différée.
