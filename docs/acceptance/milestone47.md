@@ -20,9 +20,9 @@ suite automatisée n’est créée ou exécutée.
 | Cas | Attendu statique | Validation comportementale |
 | --- | --- | --- |
 | Emplacement | Autoriser `transform` seulement sur une primitive admise ou un groupe `<g>`; la racine `svg` ne l’accepte pas. | `DEFERRED_USER` |
-| Fonction | Accepter exactement un appel `translate(...)` par attribut `transform`, avec un ou deux arguments numériques. | `DEFERRED_USER` |
+| Fonction | Accepter exactement un appel par attribut `transform`; le nom ASCII est sensible à la casse et vaut exactement `translate` en minuscules, avec `(` immédiatement adjacent au nom. Aucun espace n'est permis entre les deux. L'attribut peut être entouré d'espaces XML SP, TAB, CR ou LF, qui sont rognés. | `DEFERRED_USER` |
 | Argument unique | `translate(x)` est équivalent à `translate(x,0)`. | `DEFERRED_USER` |
-| Deux arguments | `translate(x,y)` accepte une virgule ou un séparateur espace XML SP, TAB, CR ou LF entre les deux nombres; les espaces XML autour d’une virgule sont facultatifs. | `DEFERRED_USER` |
+| Liste d’arguments | Dans les parenthèses, les espaces XML SP, TAB, CR ou LF peuvent être rognés autour de la liste d’arguments. Deux nombres sont séparés par un ou plusieurs de ces espaces, ou par une virgule éventuellement entourée de ces espaces. Aucun autre espace, notamment FF, n’est admis. | `DEFERRED_USER` |
 | Nombres | Les arguments sont des nombres ASCII complets, sans unité, finis et chacun dans `[-1 000 000, 1 000 000]`; respecter les limites lexicales du parseur numérique partagé. | `DEFERRED_USER` |
 | Offset cumulé | Après ajout des décalages de groupes ancêtres et de l’attribut de la feuille, chaque composante cumulée reste finie et dans `[-1 000 000, 1 000 000]`. | `DEFERRED_USER` |
 | Coordonnées déplacées | Toute coordonnée source après translation, et toute coordonnée après mapping `viewBox`, doit respecter la finitude et les bornes numériques existantes. | `DEFERRED_USER` |
@@ -51,7 +51,7 @@ suite automatisée n’est créée ou exécutée.
 | Autres fonctions | Refuser `rotate`, `scale`, `matrix`, `skewX`, `skewY` et tout nom non pris en charge. | `DEFERRED_USER` |
 | Syntaxe CSS | Refuser la propriété `transform` dans le style inline J46 ainsi que toute feuille ou règle CSS; J47 ne modifie pas l’allowlist du style. | `DEFERRED_USER` |
 | Unités et lexèmes | Refuser arguments avec unités, tokens numériques incomplets, non ASCII, non finis, hors limites ou suffixés de texte. | `DEFERRED_USER` |
-| Arity et séparateurs | Refuser zéro ou plus de deux arguments, argument vide, virgule initiale/finale/répétée, séparateur manquant et parenthèses ou nom mal formés. | `DEFERRED_USER` |
+| Arity, nom et séparateurs | Refuser zéro ou plus de deux arguments, argument vide, virgule initiale/finale/répétée, séparateur manquant, parenthèses mal formées, nom avec une casse différente ou espace avant `(`. | `DEFERRED_USER` |
 | Coordonnées hors bornes | Refuser si le cumul ou une coordonnée déplacée excède les limites, devient non finie ou dépasse les bornes après mapping; ne pas clamp. | `DEFERRED_USER` |
 | Aucun résultat partiel | Toute déclaration `transform` invalide ou opération hors limites fait échouer l’analyse entière, sans forme ni artefact JSON partiels. | `DEFERRED_USER` |
 
