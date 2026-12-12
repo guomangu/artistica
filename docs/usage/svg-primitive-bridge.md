@@ -3,7 +3,8 @@
 Le plugin facultatif `examples/plugins/svg_primitive_reference/` analyse un
 profil étroit de SVG et projette le résultat dans le port `scene` du
 synthétiseur natif `svg.synthesize.primitives`. J26 couvre les formes
-primitives; J27 ajoute un sous-ensemble des tracés `<path>`. Le parcours reste
+primitives; J27 ajoute un sous-ensemble des tracés `<path>`, complété par les
+arcs elliptiques J32. Le parcours reste
 explicite :
 
 ```text
@@ -70,7 +71,7 @@ propre, sans nesting :
 | `line` | `x1`, `y1`, `x2`, `y2` | — |
 | `polygon` | `points` avec au moins 3 paires | — |
 | `polyline` | `points` avec au moins 2 paires | — |
-| `path` (J27) | `d` non vide, grammaire du profil ci-dessous | Aucune autre donnée de tracé |
+| `path` (J27/J32) | `d` non vide, grammaire du profil ci-dessous | Aucune autre donnée de tracé |
 
 `width`, `height` du rectangle et `r` du cercle doivent être strictement
 positifs; `rx`/`ry` de rectangle, quand ils sont présents, doivent être ≥0.
@@ -94,16 +95,17 @@ Les blancs de formatage entre les formes sont ignorés. Un contenu textuel non
 blanc, les tags ou attributs inconnus, les unités, namespaces étrangers,
 groupes et tout nesting, texte visible, script, transformation, filtre,
 animation et autre construction SVG non déclarée sont refusés. `path` est
-admis uniquement selon le profil J27 ci-dessous. Les commentaires et les
+admis uniquement selon le profil J27/J32 ci-dessous. Les commentaires et les
 blancs de mise en forme n'entrent pas dans l'IR. La limite d'octets reste
 8 Mio même si un document a peu de formes.
 
-## Extension J27 : chemins à tracés
+## Extensions J27 et J32 : chemins à tracés
 
 Chaque élément `<path>` doit avoir un attribut `d` non vide, au plus un tracé
 continu, et seulement les attributs de présentation directs J26
 (`fill`, `stroke`, `stroke-width`, `opacity`). L'ordre des éléments source
-reste conservé. Le plugin interprète les commandes de chemin suivantes :
+reste conservé. Le plugin interprète les commandes de chemin suivantes; J32
+étend le profil initial J27 avec les arcs elliptiques :
 
 | Commande | Paramètres par segment | Résultat |
 | --- | --- | --- |
@@ -115,6 +117,7 @@ reste conservé. Le plugin interprète les commandes de chemin suivantes :
 | `S/s` | `x2 y2 x y` | Bézier cubique lisse; le premier contrôle reflète le précédent cubique compatible, sinon il coïncide avec le point courant |
 | `Q/q` | `x1 y1 x y` | Bézier quadratique subdivisée |
 | `T/t` | Une paire `x y` | Bézier quadratique lisse; le contrôle reflète le précédent quadratique compatible, sinon il coïncide avec le point courant |
+| `A/a` (J32) | `rx ry rotation large-arc-flag sweep-flag x y` | Arc elliptique aplati en segments droits sous tolérance |
 | `Z/z` | Aucun paramètre; doit être terminal | Ferme le tracé; le polygone émis ne répète pas le premier point à la fin |
 
 Les lettres minuscules expriment des valeurs relatives au point courant; les
@@ -128,16 +131,43 @@ décimal final (`10.` est refusé). Tokens incomplets, séparateurs invalides et
 caractères non consommés sont refusés. `M/m` ne peut pas réapparaître après le
 départ; les tracés composés sont donc exclus.
 
-`A/a` (arc elliptique), plusieurs sous-chemins, `Z/z` non terminal, commandes
-inconnues, `fill-rule`, transforms, styles CSS/hérités, unités, trous ou
-constructions qui exigent des contours multiples ne sont pas représentables
-et sont refusés. Aucun chemin n'est réduit silencieusement à son premier
-contour. Les chemins ouverts deviennent des `polyline`; les fermés deviennent
-des `polygon` après retrait du point terminal identique au point initial. Les
-sorties doivent rester compatibles avec le synthétiseur natif: au moins deux
-paires pour une `polyline`, trois pour un `polygon`. Les segments linéaires
-sont exacts. Le `d` source est remplacé par les points calculés, ce qui perd
-les commandes et leur graphie.
+Plusieurs sous-chemins, `Z/z` non terminal, commandes inconnues, `fill-rule`,
+transforms, styles CSS/hérités, unités, trous ou constructions qui exigent des
+contours multiples ne sont pas représentables et sont refusés. Aucun chemin
+n'est réduit silencieusement à son premier contour. Les chemins ouverts
+deviennent des `polyline`; les fermés deviennent des `polygon` après retrait
+du point terminal identique au point initial. Les sorties doivent rester
+compatibles avec le synthétiseur natif: au moins deux paires pour une
+`polyline`, trois pour un `polygon`. Les segments linéaires sont exacts. Le
+`d` source est remplacé par les points calculés, ce qui perd les commandes et
+leur graphie.
+
+## Extension J32 : arcs elliptiques `A/a`
+
+Chaque groupe `A/a` contient `rx ry rotation large-arc-flag sweep-flag x y`;
+les groupes peuvent se répéter implicitement. Les flags doivent être des
+tokens stricts `0` ou `1`. `A` donne une extrémité absolue; `a` calcule
+l'extrémité depuis le point courant, tandis que rayons, rotation et flags
+restent des paramètres absolus. La rotation définit l'orientation de l'axe
+principal. Le flag `large-arc-flag` choisit l'arc petit ou grand parmi ceux
+qui relient les extrémités; `sweep-flag` en choisit le sens angulaire.
+
+La conversion SVG2 depuis les extrémités vers le centre prend la valeur
+absolue des rayons. Si les rayons ne peuvent pas atteindre les deux points,
+ils sont augmentés uniformément juste assez pour construire l'ellipse. Si un
+rayon vaut zéro, l'arc devient une ligne. Si l'extrémité finale est identique
+au point courant, l'arc est omis. Les autres paramètres d'arc et les valeurs
+calculées doivent rester finis; les coordonnées émises restent dans
+±1 000 000.
+
+L'arc est aplati de façon déterministe avec une borne d'écart conservatrice
+calculée depuis le plus grand rayon corrigé et la tolérance J27 de 0,25 unité
+utilisateur. Chaque arc est limité à 256 segments. Si la borne ne peut pas
+être respectée dans cette limite ou dans les budgets globaux, toute l'analyse
+échoue sans artefact partiel. Les commandes sans arc gardent le comportement
+et les sérialisations J27; le parcours ne conserve pas les paramètres,
+flags, lexèmes ou forme analytique de l'ellipse, seulement les points
+linéarisés. Il ne restitue donc pas l'arc d'origine.
 
 Chaque Bézier cubique ou quadratique est aplatie par subdivision déterministe
 avec écart géométrique maximal déclaré de 0,25 unité utilisateur. La
@@ -153,17 +183,21 @@ points JSON agrégées sur tous les éléments, formes J26 comprises. Ce sont de
 budgets vérifiés par le handler, pas un confinement dur du CPU/RSS.
 
 Le profil suit la syntaxe des paths du
-[standard SVG 2 du W3C](https://www.w3.org/TR/SVG2/paths.html). `svgpathtools`
-(licence MIT, [référence de licence](https://github.com/mathandy/svgpathtools/blob/master/LICENSE.txt)) a été considéré comme comparaison
-conceptuelle uniquement; aucun code ni dépendance n'est repris, et NumPy,
-svgwrite ou SciPy ne sont pas ajoutés.
+[standard SVG 2 du W3C](https://www.w3.org/TR/SVG2/paths.html), ainsi que ses
+[notes de conversion des arcs](https://www.w3.org/TR/SVG2/implnote.html).
+`svgpathtools` (MIT,
+[licence](https://github.com/mathandy/svgpathtools/blob/master/LICENSE.txt))
+et `svgpath2mpl` (BSD-3-Clause,
+[licence](https://github.com/nvictus/svgpath2mpl/blob/main/LICENSE)) ont été
+comparés comme références conceptuelles uniquement; aucun code ni dépendance
+n'est repris.
 
 ## Pertes et limites
 
 L'IR conserve les dimensions, les formes dans leur ordre source, leurs
 attributs géométriques et les présentations admises. Pour `<path>`, elle
-conserve la géométrie linéarisée et non la liste de commandes; les Béziers
-sont approximés dans la tolérance déclarée. Elle ne conserve pas les
+conserve la géométrie linéarisée et non la liste de commandes; les Béziers et
+arcs sont approximés dans la tolérance déclarée. Elle ne conserve pas les
 commentaires, lexèmes d'origine, espaces XML, déclaration, préfixes ou ordre
 lexical des attributs. Les styles hérités, références externes et formes hors
 profil sont refusés; ils ne sont pas supprimés silencieusement. La synthèse
@@ -172,6 +206,6 @@ XML source octet par octet. Aucun trajet ne promet de préserver des
 constructions qui ne figurent pas dans l'IR.
 
 La revue de code et de documentation est statique. Aucune conversion SVG,
-opération native, validation fonctionnelle ou rendu n'a été exécuté pour J26
-ou J27. Les critères comportementaux et visuels restent
+opération native, validation fonctionnelle ou rendu n'a été exécuté pour J26,
+J27 ou J32. Les critères comportementaux et visuels restent
 **`DEFERRED_USER`** jusqu'à une demande ultérieure de l'utilisateur.
