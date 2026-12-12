@@ -14,6 +14,7 @@ import math
 import re
 import xml.etree.ElementTree as ET
 from collections.abc import Mapping, Sequence
+from decimal import Decimal, DecimalException, ROUND_CEILING, localcontext
 from typing import Any
 
 from owow.adapters.base import AdapterHandler, AdapterInput, ExecutionContext
@@ -44,6 +45,16 @@ _RGB_INTEGER_COLOR = re.compile(
     r"[ \t\r\n]*,[ \t\r\n]*([0-9]+)[ \t\r\n]*\)",
     re.IGNORECASE | re.ASCII,
 )
+_RGB_PERCENT_NUMBER = r"(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?"
+_RGB_PERCENT_COLOR = re.compile(
+    rf"rgb\([ \t\r\n]*({_RGB_PERCENT_NUMBER})%"
+    rf"[ \t\r\n]*,[ \t\r\n]*({_RGB_PERCENT_NUMBER})%"
+    rf"[ \t\r\n]*,[ \t\r\n]*({_RGB_PERCENT_NUMBER})%"
+    rf"[ \t\r\n]*\)",
+    re.IGNORECASE | re.ASCII,
+)
+_MAX_RGB_PERCENT_TOKEN_CHARS = 64
+_MAX_RGB_PERCENT_EXPONENT = 323
 _ROOT_LENGTH_TOKEN = re.compile(
     r"(?P<number>[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?)(?P<unit>[A-Za-z]*)"
 )
@@ -1251,6 +1262,43 @@ def _parse_paint(name: str, value: str) -> str:
         digits = value[1:]
         if all(char in "0123456789abcdefABCDEF" for char in digits):
             return "#" + "".join(char * 2 for char in digits) if len(digits) == 3 else value
+    match = _RGB_PERCENT_COLOR.fullmatch(value)
+    if match is not None:
+        channels: list[int] = []
+        for token in match.groups():
+            if len(token) > _MAX_RGB_PERCENT_TOKEN_CHARS:
+                raise SvgPrimitiveAdapterError(
+                    "Les composantes rgb() en pourcentage dépassent la longueur numérique admise."
+                )
+            exponent_index = max(token.find("e"), token.find("E"))
+            if (
+                exponent_index >= 0
+                and abs(int(token[exponent_index + 1 :])) > _MAX_RGB_PERCENT_EXPONENT
+            ):
+                raise SvgPrimitiveAdapterError(
+                    "L'exposant d'une composante rgb() en pourcentage dépasse le profil borné."
+                )
+            # Reuse the bounded decimal-token checks for finiteness and binary64
+            # underflow, then retain the source decimal for exact range checking
+            # and byte quantization below.
+            _parse_number(token, "Composante rgb() en pourcentage")
+            try:
+                with localcontext() as decimal_context:
+                    decimal_context.prec = max(32, len(token) + 8)
+                    percent = Decimal(token)
+                    if not Decimal(0) <= percent <= Decimal(100):
+                        raise SvgPrimitiveAdapterError(
+                            "Les composantes rgb() en pourcentage doivent être dans [0%, 100%]."
+                        )
+                    channel = (percent * Decimal(255) / Decimal(100)).to_integral_value(
+                        rounding=ROUND_CEILING
+                    )
+            except DecimalException as exc:
+                raise SvgPrimitiveAdapterError(
+                    "Une composante rgb() en pourcentage n'est pas représentable dans le profil borné."
+                ) from exc
+            channels.append(int(channel))
+        return f"#{channels[0]:02x}{channels[1]:02x}{channels[2]:02x}"
     match = _RGB_INTEGER_COLOR.fullmatch(value)
     if match is not None:
         channels: list[int] = []
