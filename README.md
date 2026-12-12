@@ -115,8 +115,9 @@ les validations fonctionnelles restent **`DEFERRED_USER`**.
 
 L'extracteur vidéo J16, facultatif et livré dans le plugin FFmpeg, transforme
 une fenêtre MP4 explicite de cinq secondes en exactement 120 PNG ordonnés à
-24 fps. Le paramètre `window_start_ms` choisit son début; l'opération refuse la
-fenêtre si elle dépasse la durée mesurée de la vidéo. Le lot `frames` est
+24 fps. Le paramètre entier `window_start_ms` (0–295 000 inclus) choisit son
+début; l'opération refuse la fenêtre si elle dépasse la durée mesurée du
+conteneur ou du flux vidéo. Le lot `frames` est
 compatible avec les opérations vidéo J9/J13. Il ne conserve ni les images hors
 fenêtre, ni leur chronologie source exacte, ni le son, ni le bitstream MP4; ce
 n'est pas un inverse de la vidéo. Voir le

@@ -12,7 +12,7 @@ qu'une frame médiane.
 | Élément | Contrat |
 | --- | --- |
 | Entrée | Un artefact `video.clip`, `video/mp4`, format `mp4` |
-| Paramètre requis | `window_start_ms`, entier non négatif en millisecondes |
+| Paramètre requis | `window_start_ms`, entier de 0 à 295 000 inclus, en millisecondes |
 | Fenêtre | De `window_start_ms` à `window_start_ms + 5000` ms, fin exclue |
 | Cadence | Fixe à 24/1 images par seconde |
 | Sortie | Port `frames` contenant exactement 120 `image.raster`, `image/png`, format `png` |
@@ -25,11 +25,17 @@ variable d'images. La cadence est également fixe plutôt que paramétrable. La
 seule sélection utilisateur est le début de fenêtre. La vidéo et son unique
 flux vidéo doivent tous deux avoir une durée mesurée finie, positive et
 suffisante pour contenir la fenêtre entière; aucune coupe ou prolongation
-silencieuse n'est faite.
+silencieuse n'est faite. La plage du paramètre garantit de rester sous le
+plafond de durée de 300 secondes; chaque fenêtre est aussi contrôlée contre les
+durées réellement mesurées du conteneur et du flux vidéo.
 
-Les 120 sorties sont produites et vérifiées en staging avant que le handler
-retourne le batch. Une sortie absente, supplémentaire, tronquée ou hors profil
-fait échouer l'étape sans retourner un batch de frames incomplet. Le runtime
+Les 120 sorties sont produites et vérifiées structurellement en staging avant
+que le handler retourne le batch. La vérification contrôle pour chaque PNG la
+signature, IHDR et dimensions, les limites des chunks et leur CRC, la présence
+d'au moins un chunk IDAT et un chunk IEND terminal. OWOW ne décompresse pas
+indépendamment les données de pixels PNG. Une sortie absente, supplémentaire,
+tronquée ou hors profil fait échouer l'étape sans retourner un batch de frames
+incomplet. Le runtime
 publie toutefois les artefacts vérifiés séquentiellement : une panne du
 stockage pendant cette publication peut laisser des identifiants d'artefacts
 partiels liés au run. Le rapport les marque comme non finaux (`outputs_final=false`);
@@ -111,5 +117,6 @@ binaire ou asset FFmpeg n'est repris ou fourni.
 
 Aucune extraction, lecture média, commande FFmpeg/ffprobe ou validation
 comportementale n'est exécutée pendant le développement. Les validations de
-fenêtre/cadence, intégrité des 120 PNG, plafonds, mapping, erreurs de codec et
-composition J9/J13 restent **`DEFERRED_USER`** jusqu'à une demande ultérieure.
+fenêtre/cadence, intégrité structurelle des 120 PNG, plafonds, mapping,
+erreurs de codec et composition J9/J13 restent **`DEFERRED_USER`** jusqu'à
+une demande ultérieure.
