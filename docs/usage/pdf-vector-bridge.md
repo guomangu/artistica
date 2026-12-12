@@ -171,6 +171,78 @@ et sa [licence BSD](https://docs.reportlab.com/developerfaqs/), et
 et sa [licence LGPL-3](https://github.com/py-pdf/fpdf2/blob/master/LICENSE).
 Aucun code, texte ou asset n'est repris, et aucune dépendance n'est ajoutée.
 
+## Profil J31 : rapport multipage avec tables bornées
+
+Le white paper OWOW, section 5.3, prévoit dans le Tech Pack une nomenclature
+et des matériaux, un tableau des tailles ou paramètres de fabrication, et une
+checklist de contrôle qualité. J31 ajoute deux opérations au plugin pour ces
+contenus structurés, sans modifier les contrats ou octets J28–J30. Le format
+PDF est `pdf-1.7-owow-report-v1`; l'IR est de kind `pdf_report_spec` et de
+format `pdf-report-v1`.
+
+| Opération | Entrée → sortie | Résultat |
+| --- | --- | --- |
+| `scene2d.synthesize.report-to-pdf` | `report` (`pdf_report_spec`, `application/json`, `pdf-report-v1`) → `pdf` (`document`, `application/pdf`, `pdf-1.7-owow-report-v1`) | Valide et dessine le rapport canonique multipage. |
+| `scene2d.analyze.pdf-to-report` | `pdf` (`document`, `application/pdf`, `pdf-1.7-owow-report-v1`) → `report` (`pdf_report_spec`, `application/json`, `pdf-report-v1`) | Restitue l'IR uniquement depuis un PDF exact du profil J31. |
+
+La racine JSON contient `pages`, une liste ordonnée de 2 à 32 pages. Chaque
+page a exactement `scene`, `annotations` et `tables`. `scene` suit le format
+`svg_primitive_spec` de J28 et `annotations` le format
+`pdf_text_annotations` de J29. Une table est positionnée par `x` et `y`, son
+coin supérieur gauche; `column_widths` et `row_heights` fixent les dimensions
+en points; `cells` est une matrice rectangulaire de textes; `header_rows` vaut
+0 ou 1; `font_size` donne la taille en points et `alignments` contient un
+alignement (`left`, `center` ou `right`) par colonne. Les cellules ont une
+seule ligne et les dimensions sont explicites, sans fusion ni mise en page
+automatique.
+
+Le flux dessine dans cet ordre la scène, les annotations et les tables de
+chaque page. Une table est une grille vectorielle aux filets noirs et cases
+blanches. Les cellules utilisent Courier Type 1 standard encodée WinAnsi;
+si la première ligne est déclarée en-tête, elle utilise Courier-Bold. Chaque
+cellule est encodée en CP1252. Courier a une largeur fixe de 0,6 em par octet
+CP1252; la validation exige que `0,6 × font_size × octets_CP1252` ne dépasse
+pas `column_width - 4`, le padding horizontal étant de 2 points de chaque
+côté. Chaque ligne doit avoir une hauteur supérieure ou égale à
+`font_size + 4` points; la ligne de base est centrée verticalement. Les
+alignements déclarés s'appliquent dans leur colonne. Les largeurs de colonnes
+et hauteurs de lignes doivent être positives; la table doit tenir entièrement
+dans la page, avec sa position et ses dimensions contrôlées avant le dessin.
+
+Les plafonds s'appliquent à tout le rapport : JSON ≤ 8 Mio, PDF ≤ 8 Mio,
+2–32 pages, 128 tables et 16 384 cellules au total. Chaque page contient au
+plus 4 tables; une table a 1–128 lignes et 1–16 colonnes. Les chaînes de labels
+J29 et de cellules comptent ensemble pour au plus 65 536 octets CP1252; une
+taille de police vaut 4–24 points. Les dimensions et coordonnées doivent être
+finies, de valeur absolue ≤ 1 000 000; chaque page reprend les dimensions
+J28/J30, au plus 14 400 points par côté. Les plafonds globaux J30 demeurent
+applicables aux scènes et labels : 8 000 formes, 100 000 paires de points et
+256 labels; les limites par page J28/J29 s'appliquent également. Les clés,
+types, matrices non rectangulaires, textes non encodables en CP1252,
+caractères de contrôle/de formatage ou retours à la ligne hors profil sont
+refusés; les substituts Unicode ne sont pas encodables dans ce profil.
+
+Le lecteur inverse ne lit pas un PDF général : il vérifie le payload privé du
+rapport, valide ses valeurs, reconstruit tout le fichier canonique et exige
+l'égalité octet par octet. Il ne restitue pas de sémantique ou de contenu
+étranger au rapport OWOW. Les lignes visibles du tableau sont des dessins et
+glyphes de page; elles ne constituent pas une structure PDF balisée pour
+l'accessibilité et le profil ne revendique pas PDF/UA. Les paragraphes,
+retours à la ligne, tables scindées, pagination automatique, cellules fusionnées,
+images, polices externes, texte Unicode général et PDFs arbitraires restent
+hors profil.
+
+Les validations J31 de génération, d'analyse inverse, de glyphes, de
+débordement et d'interopérabilité restent **`DEFERRED_USER`**. Les sources
+utilisées pour comparer les concepts de grilles, de cellules et de dimensions
+sont [ReportLab — tables et styles](https://docs.reportlab.com/reportlab/userguide/ch7_tables/)
+et sa [licence BSD](https://docs.reportlab.com/developerfaqs/), ainsi que
+[fpdf2 — tables](https://github.com/py-pdf/fpdf2/blob/master/docs/Tables.md)
+et sa [licence LGPL-3](https://github.com/py-pdf/fpdf2/blob/master/LICENSE).
+Le format cible est décrit par [PDF Association — ISO 32000-1](https://pdfa.org/resource/iso-32000-1).
+Ces sources servent de benchmark seulement : aucun code, texte ou asset n'est
+repris et aucune dépendance n'est ajoutée.
+
 ## Découverte et activation explicite
 
 Le manifeste est
