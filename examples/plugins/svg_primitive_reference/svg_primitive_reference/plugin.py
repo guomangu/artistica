@@ -39,6 +39,11 @@ _JSON_CHUNK_BYTES = 64 * 1024
 _MAX_ABSOLUTE_NUMBER = 1_000_000.0
 
 _NUMBER_TOKEN = re.compile(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?")
+_RGB_INTEGER_COLOR = re.compile(
+    r"rgb\([ \t\r\n]*([0-9]+)[ \t\r\n]*,[ \t\r\n]*([0-9]+)"
+    r"[ \t\r\n]*,[ \t\r\n]*([0-9]+)[ \t\r\n]*\)",
+    re.IGNORECASE | re.ASCII,
+)
 _ROOT_LENGTH_TOKEN = re.compile(
     r"(?P<number>[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?)(?P<unit>[A-Za-z]*)"
 )
@@ -1064,6 +1069,19 @@ def _parse_paint(name: str, value: str) -> str:
         digits = value[1:]
         if all(char in "0123456789abcdefABCDEF" for char in digits):
             return "#" + "".join(char * 2 for char in digits) if len(digits) == 3 else value
+    match = _RGB_INTEGER_COLOR.fullmatch(value)
+    if match is not None:
+        channels: list[int] = []
+        for token in match.groups():
+            significant_digits = token.lstrip("0") or "0"
+            if len(significant_digits) > 3 or (
+                len(significant_digits) == 3 and significant_digits > "255"
+            ):
+                raise SvgPrimitiveAdapterError(
+                    "Les composantes rgb() doivent être des entiers compris entre 0 et 255."
+                )
+            channels.append(int(significant_digits))
+        return f"#{channels[0]:02x}{channels[1]:02x}{channels[2]:02x}"
     raise SvgPrimitiveAdapterError(f"La peinture {name} n'est pas dans la palette simple admise.")
 
 
