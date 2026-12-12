@@ -1,6 +1,6 @@
 # Roadmap Autonome — uniw
 
-_Dernière mise à jour : 2026-12-12T18:44:07+01:00_
+_Dernière mise à jour : 2026-12-12T18:58:19+01:00_
 
 - [x] **Jalon 1 — Architecture bidirectionnelle & contrats** (`DONE` — 2026-12-12T02:53:42+01:00)
   - Contrats du graphe bidirectionnel, exemples UX, grille d’acceptation statique et quatre schémas JSON intégrés. Revue statique propre; aucune exécution ni aucun test du projet.
@@ -70,7 +70,7 @@ _Dernière mise à jour : 2026-12-12T18:44:07+01:00_
   - Le gap de tables techniques du white paper section 5.3 a été traité par J31. ReportLab Tables BSD et fpdf2 Tables LGPL-3 comparés; aucun code ni dépendance repris.
 - [x] **Jalon 31 — Tableaux techniques à grille fixe pour PDF** (`DONE` — 2026-12-12T18:43:10+01:00)
   - Intégré au SHA ddfac7a : nouveau profil PDF 1.7 multipage report avec grilles explicites pour BOM, tailles/paramètres et QC, cellules mono-ligne CP1252, Courier fixe, alignements et lecteur canonique exact. 5 fichiers dans 5 répertoires; revue statique et git diff --check propres; dépôt + quatre worktrees propres/synchronisés. Aucun test/build/import/runtime/PDF/rendu; comportement DEFERRED_USER; BrowserOS sans objet.
-- [ ] **Cycle d'amélioration continue — chemins vectoriels** (`IN_PROGRESS` — 2026-12-12T18:44:07+01:00)
-  - Audit après J31: J27 convertit lignes et Bézier SVG en polylignes avec tolérance, mais exclut les arcs elliptiques A/a définis par SVG2 et employés par les outils publics de tracés. Pas de BENCHMARKS.md ni de dépôt configuré. Sources comparées: [SVG2 Paths et paramètres d’arc](https://www.w3.org/TR/SVG2/paths.html), [Implementation Notes endpoint↔centre](https://www.w3.org/TR/SVG2/implnote.html), [svgpathtools MIT](https://github.com/mathandy/svgpathtools) et [svgpath2mpl BSD-3](https://github.com/nvictus/svgpath2mpl); aucune dépendance/code repris. Scores: arcs J27 I=9,A=10,E=8,S=11,25; transformations SVG I=9,A=10,E=9,S=10; flux PDF texte/tableaux I=9,A=10,E=9,S=10; STEP/IGES exacts I=9,A=10,E=10,S=9. J32 retient A/a avec conversion bornée et tolérance contrôlée.
-- [ ] **Jalon 32 — Arcs elliptiques SVG vers polylignes** (`IN_PROGRESS` — 2026-12-12T18:44:07+01:00)
-  - Étendre J27 au sous-ensemble SVG2 A/a avec groupes de paramètres répétés, flags large-arc/sweep stricts 0/1, conversion endpoint→centre conforme aux règles SVG2 (rayons en valeur absolue, scaling quand nécessaire, rayon nul→ligne, point final identique→arc omis). Échantillonner une polyligne dont la borne d’erreur est calculée depuis le plus grand rayon et la tolérance 0,25 de J27; ≤256 segments par arc et quotas source/sortie existants. Rejeter valeurs dérivées non finies/hors coordonnées bornées ou dépassements de budget. Les chemins sans A/a gardent leurs octets/sérialisations J27. Références de comparaison: W3C SVG2, svgpathtools MIT, svgpath2mpl BSD-3; aucun code/dépendance repris. Revue statique seulement, exécution différée.
+- [x] **Cycle d'amélioration continue — chemins vectoriels** (`DONE` — 2026-12-12T18:58:19+01:00)
+  - J32 ferme le gap des arcs elliptiques A/a de J27. Références W3C SVG2 et dépôts svgpathtools MIT/svgpath2mpl BSD-3 comparés; aucun code ni dépendance repris.
+- [x] **Jalon 32 — Arcs elliptiques SVG vers polylignes** (`DONE` — 2026-12-12T18:58:18+01:00)
+  - Intégré au SHA b6f1354 : J27 prend maintenant en charge SVG2 A/a, y compris les groupes répétés et flags contextuels accolés, conversion endpoint-centre, radii correction et arcs nuls/identiques. Aplatissement conservateur tolérance 0,25; maximum 256 cordes/arc et quotas J27 conservés. 5 fichiers dans 5 répertoires; revue statique et git diff --check propres; dépôt + quatre worktrees propres/synchronisés. Aucun test/build/import/runtime/conversion SVG/rendu exécuté; validations comportementales DEFERRED_USER.
