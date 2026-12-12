@@ -2,7 +2,7 @@
   "schema_version": "1.0.0",
   "plan_id": "remote-media-draft-001",
   "status": "draft",
-  "job_brief": "Replace this with the requested transformation or analysis, its intended audience, and the quality target. The workflow accepts arbitrary media, document, and data artifacts; provider or host uptime is not guaranteed. Treat cost_plan.durations_hours.review and corrections as bounded by human_review: their sum must not exceed human_review.total_hours, and corrections must not exceed human_review.correction_hours. Include each duration once within instance_active; do not add them again to the active-time total.",
+  "job_brief": "Replace this with the requested transformation or analysis, its intended audience, and the quality target. The workflow accepts arbitrary media, document, and data artifacts; provider or host uptime is not guaranteed. Treat cost_plan.durations_hours.review and corrections as bounded by human_review: review must not exceed human_review.max_wait_hours, corrections must not exceed human_review.correction_hours, and their sum must not exceed human_review.total_hours. Include each duration once within instance_active; do not add them again to the active-time total.",
   "deliverable_acceptance_criteria": [
     "Declare every input, intermediate, checkpoint, and deliverable by artifact ID, kind, media type, format, byte size, and SHA-256 when available.",
     "Record stage dependencies, tool and model versions and licenses, parameters, prompts, useful logs, and output hashes in the local archive manifest.",
@@ -324,7 +324,7 @@
         "Select a host whose GPU VRAM, RAM, disk, network, and reliability meet the job requirements.",
         "Record a current quote with all compute, storage, ingress, and egress rates, then revalidate it immediately before launch.",
         "Estimate setup, model download, transfer, processing, bounded review and corrections, finalization, allocated storage, and storage duration.",
-        "Reconcile review and correction durations with their human_review limits, and count each duration once within instance_active.",
+        "Check review <= human_review.max_wait_hours, corrections <= human_review.correction_hours, and review + corrections <= human_review.total_hours; count each duration once within instance_active.",
         "Record input, model, output, ingress, and egress volumes and calculate every cost line item, subtotal, reserve, and cumulative estimate.",
         "Block launch if the quote is missing or stale, any rate or required estimate is missing, prior confirmed spend is unknown, or prior confirmed spend plus estimated total exceeds the hard cap."
       ]
