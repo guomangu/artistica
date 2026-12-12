@@ -35,7 +35,7 @@ refuse l’analyse entière au lieu de publier une sortie partielle.
 | Élément | Attendu statique | Validation comportementale |
 | --- | --- | --- |
 | Paramètres répétés | Chaque groupe `A/a` suit `rx ry rotation large-arc-flag sweep-flag x y`; plusieurs groupes sont consommés dans l’ordre sans nouvelle lettre de commande. Les commandes absolues et relatives restent distinguées. | `DEFERRED_USER` |
-| Flags | Chaque flag est lexicalement un seul caractère `0` ou `1`; aucune valeur numérique ou graphie différente n’est acceptée. Les formes exactes de séparateurs, flags adjacents et séparation avec la coordonnée `x` sont définies explicitement dans le profil et correspondent au tokenizer du handler, du manifeste et des guides. | `DEFERRED_USER` |
+| Flags et séparateurs | Après `rotation`, un séparateur `comma-wsp` est requis avant `large-arc-flag`. Chaque flag est lexicalement un seul caractère ASCII `0` ou `1`; un séparateur est facultatif entre les flags et après `sweep-flag` avant la coordonnée `x`. Les flags contigus, par exemple `01`, et `x` contigu au second flag sont admis; les valeurs numériques alternatives (`+1`, `1.0`, `2`) sont refusées. Cette grammaire détaillée est identique dans handler, manifeste et guide; le README en résume les flags et limites sans contradiction. | `DEFERRED_USER` |
 | Coordonnées | `A` résout `(x,y)` en absolu; `a` ajoute `(x,y)` au point courant. Les rayons, la rotation et les flags sont des paramètres non relatifs. | `DEFERRED_USER` |
 | Choix de l’ellipse | La rotation oriente l’axe de l’ellipse; `large-arc-flag` sélectionne la portion courte ou longue et `sweep-flag` son sens angulaire. Le chemin continue exactement depuis le point courant jusqu’à l’extrémité déclarée. | `DEFERRED_USER` |
 | Rayons et cas dégénérés | Les rayons négatifs sont pris en valeur absolue. Si l’ellipse initiale ne joint pas les extrémités, les deux rayons sont augmentés uniformément juste assez. Un rayon nul donne un segment droit; une extrémité finale identique au point courant omet l’arc. | `DEFERRED_USER` |
@@ -55,14 +55,16 @@ les cas de correction des rayons, de rotation, de choix grand/petit arc et de
 sens correspondent au contrat déclaré.
 
 Après correction, soit `r = max(rx, ry)` et la tolérance J27 `ε = 0,25` unité
-utilisateur. La borne d’angle maximale des cordes est calculée de façon
-conservatrice à partir de `r` et `ε` (ou vaut au plus `π` lorsque `r ≤ ε`);
-le nombre de segments est le plafond du sweep absolu divisé par cette borne.
-Chaque arc produit au plus 256 segments. La borne d’écart entre l’arc
-elliptique et chaque corde reste ≤0,25, démontrée par la transformation
-linéaire de la borne de sagitta du cercle. Le calcul refuse toute valeur
-intermédiaire non finie, tout point émis hors ±1 000 000, ou tout nombre de
-segments/points qui dépasse les limites du profil. Les extrémités sont
+utilisateur. Pour `r > ε`, le pas maximal vaut
+`min(π, 2 × acos(1 − ε/r))`; pour `r ≤ ε`, il vaut `π`. Le nombre de
+segments est `ceil(abs(sweep) / pas_maximal)`. Chaque arc produit au plus 256
+segments. La borne d’écart entre l’arc elliptique et chaque corde reste
+`r × (1 − cos(pas_maximal/2)) ≤ ε`, démontrée par la transformation linéaire
+de la borne de sagitta du cercle. Le calcul refuse toute valeur intermédiaire
+non finie, tout point émis hors ±1 000 000, ou tout nombre de
+segments/points qui dépasse les limites du profil. Les rayons corrigés, le
+centre et les points générés doivent rester finis et chacun dans ±1 000 000,
+conformément aux bornes du handler et du manifeste. Les extrémités sont
 préservées afin d’éviter une discontinuité entre segments.
 
 Les plafonds J27 sont partagés par le document entier :
@@ -106,9 +108,9 @@ silencieusement.
 
 | Revue statique attendue | Validation comportementale |
 | --- | --- |
-| Scanner et tokenizer gèrent la grammaire de flags documentée, les nombres, séparateurs et groupes répétés; syntaxe/limitations sont identiques dans manifeste, handler, guide, README et grille. | `DEFERRED_USER` |
+| Scanner et tokenizer exigent `comma-wsp` avant flag1 après la rotation, lisent chaque flag strictement comme un caractère `0`/`1`, autorisent l’adjacence entre flags et après sweep avant `x`; ces règles, ainsi que les nombres et groupes répétés, correspondent au manifeste et au guide, tandis que le README en présente un résumé cohérent. | `DEFERRED_USER` |
 | Conversion endpoint→centre suit SVG2, y compris valeurs absolues des rayons, correction par scaling, endpoint identique, rayon nul, rotation, grande/petite portion et sweep. | `DEFERRED_USER` |
-| La borne de sagitta issue du rayon maximum justifie la tolérance de 0,25 après transformation elliptique; n≤256 par arc; budget global et refus des valeurs non finies/hors limites sont appliqués. | `DEFERRED_USER` |
+| Le pas `min(π,2×acos(1−ε/r))` (ou π si `r≤ε`) implique `n=ceil(abs(sweep)/pas)≤256` et la borne de sagitta `r×(1−cos(pas/2))≤ε=0,25`; rayons corrigés, centre et points générés sont finis et dans ±1 000 000; budget global et refus des dépassements sont appliqués. | `DEFERRED_USER` |
 | Continuité des points, fermeture par `Z/z`, reset des contrôles lisses et absence de sortie partielle sont cohérents avec les branches J27 existantes. | `DEFERRED_USER` |
 | Les sorties des entrées sans A/a sont inchangées; aucune suppression des formes J26 ou des chemins J27 hors arcs; entrée humaine immuable, pertes expliquées, aucune nouvelle dépendance. | `DEFERRED_USER` |
 | Le manifeste, l’acceptance, les docs et le README partagent ports, cardinalités, formats, caps, profils, pertes et limites. | `DEFERRED_USER` |
