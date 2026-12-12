@@ -14,7 +14,7 @@ import math
 import re
 import xml.etree.ElementTree as ET
 from collections.abc import Mapping, Sequence
-from decimal import Decimal, DecimalException, ROUND_CEILING, localcontext
+from fractions import Fraction
 from typing import Any
 
 from owow.adapters.base import AdapterHandler, AdapterInput, ExecutionContext
@@ -54,8 +54,16 @@ _RGB_PERCENT_COLOR = re.compile(
     rf"[ \t\r\n]*\)",
     re.IGNORECASE | re.ASCII,
 )
-_MAX_RGB_PERCENT_TOKEN_CHARS = 64
-_MAX_RGB_PERCENT_EXPONENT = 323
+_HSL_NUMBER = r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?"
+_HSL_PERCENT_NUMBER = r"(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?"
+_HSL_COLOR = re.compile(
+    rf"hsl\([ \t\r\n\f]*({_HSL_NUMBER})[ \t\r\n\f]*,[ \t\r\n\f]*"
+    rf"({_HSL_PERCENT_NUMBER})%[ \t\r\n\f]*,[ \t\r\n\f]*"
+    rf"({_HSL_PERCENT_NUMBER})%[ \t\r\n\f]*\)",
+    re.IGNORECASE | re.ASCII,
+)
+_MAX_COLOR_NUMBER_TOKEN_CHARS = 64
+_MAX_COLOR_NUMBER_EXPONENT = 323
 _ROOT_LENGTH_TOKEN = re.compile(
     r"(?P<number>[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?)(?P<unit>[A-Za-z]*)"
 )
@@ -1249,6 +1257,45 @@ def _apply_viewbox_transform(
     return result
 
 
+def _bounded_color_fraction(token: str, label: str) -> Fraction:
+    """Validate a bounded decimal token and retain its exact rational value."""
+
+    if len(token) > _MAX_COLOR_NUMBER_TOKEN_CHARS:
+        raise SvgPrimitiveAdapterError(
+            f"{label} dépasse la longueur numérique admise de 64 caractères."
+        )
+    exponent_index = max(token.find("e"), token.find("E"))
+    if (
+        exponent_index >= 0
+        and abs(int(token[exponent_index + 1 :])) > _MAX_COLOR_NUMBER_EXPONENT
+    ):
+        raise SvgPrimitiveAdapterError(
+            f"L'exposant de {label} dépasse le profil borné."
+        )
+
+    # This shared parser enforces the SVG numeric profile's syntax, finiteness,
+    # absolute magnitude and underflow checks before exact rational arithmetic.
+    _parse_number(token, label)
+    mantissa = token[:exponent_index] if exponent_index >= 0 else token
+    exponent = int(token[exponent_index + 1 :]) if exponent_index >= 0 else 0
+    sign = -1 if mantissa.startswith("-") else 1
+    if mantissa[:1] in {"+", "-"}:
+        mantissa = mantissa[1:]
+    integer, _, decimal = mantissa.partition(".")
+    digits = integer + decimal
+    numerator = sign * int(digits)
+    decimal_places = len(decimal) - exponent
+    if decimal_places > 0:
+        return Fraction(numerator, 10**decimal_places)
+    return Fraction(numerator * 10 ** (-decimal_places), 1)
+
+
+def _ceil_fraction(value: Fraction) -> int:
+    """Round a nonnegative rational upward without converting it to float."""
+
+    return (value.numerator + value.denominator - 1) // value.denominator
+
+
 def _parse_paint(name: str, value: str) -> str:
     if name not in {"fill", "stroke"}:
         raise SvgPrimitiveAdapterError("Un attribut de peinture inconnu a été rencontré.")
@@ -1267,39 +1314,53 @@ def _parse_paint(name: str, value: str) -> str:
     if match is not None:
         channels: list[int] = []
         for token in match.groups():
-            if len(token) > _MAX_RGB_PERCENT_TOKEN_CHARS:
+            percent = _bounded_color_fraction(token, "Composante rgb() en pourcentage")
+            if not Fraction(0) <= percent <= Fraction(100):
                 raise SvgPrimitiveAdapterError(
-                    "Les composantes rgb() en pourcentage dépassent la longueur numérique admise."
+                    "Les composantes rgb() en pourcentage doivent être dans [0%, 100%]."
                 )
-            exponent_index = max(token.find("e"), token.find("E"))
-            if (
-                exponent_index >= 0
-                and abs(int(token[exponent_index + 1 :])) > _MAX_RGB_PERCENT_EXPONENT
-            ):
-                raise SvgPrimitiveAdapterError(
-                    "L'exposant d'une composante rgb() en pourcentage dépasse le profil borné."
-                )
-            # Reuse the bounded decimal-token checks for finiteness and binary64
-            # underflow, then retain the source decimal for exact range checking
-            # and byte quantization below.
-            _parse_number(token, "Composante rgb() en pourcentage")
-            try:
-                with localcontext() as decimal_context:
-                    decimal_context.prec = max(32, len(token) + 8)
-                    percent = Decimal(token)
-                    if not Decimal(0) <= percent <= Decimal(100):
-                        raise SvgPrimitiveAdapterError(
-                            "Les composantes rgb() en pourcentage doivent être dans [0%, 100%]."
-                        )
-                    channel = (percent * Decimal(255) / Decimal(100)).to_integral_value(
-                        rounding=ROUND_CEILING
-                    )
-            except DecimalException as exc:
-                raise SvgPrimitiveAdapterError(
-                    "Une composante rgb() en pourcentage n'est pas représentable dans le profil borné."
-                ) from exc
-            channels.append(int(channel))
+            channels.append(_ceil_fraction(percent * Fraction(255, 100)))
         return f"#{channels[0]:02x}{channels[1]:02x}{channels[2]:02x}"
+    match = _HSL_COLOR.fullmatch(value)
+    if match is not None:
+        hue_token, saturation_token, lightness_token = match.groups()
+        hue = _bounded_color_fraction(hue_token, "Teinte hsl()") % 360
+        saturation_percent = _bounded_color_fraction(
+            saturation_token, "Saturation hsl()"
+        )
+        lightness_percent = _bounded_color_fraction(
+            lightness_token, "Luminosité hsl()"
+        )
+        if not Fraction(0) <= saturation_percent <= Fraction(100):
+            raise SvgPrimitiveAdapterError(
+                "La saturation hsl() doit être dans [0%, 100%]."
+            )
+        if not Fraction(0) <= lightness_percent <= Fraction(100):
+            raise SvgPrimitiveAdapterError(
+                "La luminosité hsl() doit être dans [0%, 100%]."
+            )
+
+        saturation = saturation_percent / 100
+        lightness = lightness_percent / 100
+        chroma = (1 - abs(2 * lightness - 1)) * saturation
+        secondary = chroma * (1 - abs((hue / 60) % 2 - 1))
+        offset = lightness - chroma / 2
+        if hue < 60:
+            channels = (chroma, secondary, Fraction(0))
+        elif hue < 120:
+            channels = (secondary, chroma, Fraction(0))
+        elif hue < 180:
+            channels = (Fraction(0), chroma, secondary)
+        elif hue < 240:
+            channels = (Fraction(0), secondary, chroma)
+        elif hue < 300:
+            channels = (secondary, Fraction(0), chroma)
+        else:
+            channels = (chroma, Fraction(0), secondary)
+        red, green, blue = (
+            _ceil_fraction((channel + offset) * 255) for channel in channels
+        )
+        return f"#{red:02x}{green:02x}{blue:02x}"
     match = _RGB_INTEGER_COLOR.fullmatch(value)
     if match is not None:
         channels: list[int] = []
