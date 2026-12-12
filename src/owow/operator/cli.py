@@ -158,6 +158,12 @@ def _safe_error(exc: Exception) -> dict[str, str]:
     messages = {
         "FileExistsError": "Le fichier de destination existe déjà; aucun fichier n'a été remplacé.",
         "ProjectAlreadyInitializedError": "Le projet contient déjà un registre ou un manifeste; aucun fichier n'a été modifié.",
+        "ProjectNotInitializedError": "Le projet OWOW n'est pas initialisé; aucun contenu n'a été modifié.",
+        "InvalidRecordError": "Le chemin relatif ou les métadonnées sont invalides; aucun contenu n'a été modifié.",
+        "ArtifactConflictError": "L'identifiant ou le fichier est déjà associé à un autre artefact; aucun contenu n'a été modifié.",
+        "ArtifactIntegrityError": "Le fichier a changé pendant son enregistrement; aucun contenu n'a été modifié.",
+        "ArtifactChangedError": "Le fichier a changé pendant son enregistrement; aucun contenu n'a été modifié.",
+        "ProtectedArtifactError": "L'identifiant ou le fichier est protégé; aucun contenu n'a été modifié.",
         "FileNotFoundError": "Un fichier ou enregistrement local requis est absent.",
         "PermissionError": "L'accès local requis a été refusé.",
         "ValueError": "Les arguments, manifestes ou enregistrements locaux sont invalides.",
@@ -188,6 +194,17 @@ def _parser() -> argparse.ArgumentParser:
     init.add_argument("--project-id", help="Identifiant sûr du projet (par défaut, dérivé du dossier).")
     init.add_argument("--title", help="Titre local du projet (par défaut, dérivé du dossier).")
     commands.add_parser("discover", help="Lister artefacts et capacités déclarées sans charger de plugin.")
+
+    artifact = commands.add_parser("artifact", help="Gérer les artefacts enregistrés localement.")
+    artifact_commands = artifact.add_subparsers(dest="artifact_command", required=True)
+    artifact_add = artifact_commands.add_parser(
+        "add", help="Enregistrer un fichier existant du projet sans le modifier."
+    )
+    artifact_add.add_argument("--path", required=True, help="Chemin relatif d'un fichier déjà présent dans le projet.")
+    artifact_add.add_argument("--artifact-id", required=True, help="Identifiant stable de l'artefact.")
+    artifact_add.add_argument("--kind", default="opaque_file")
+    artifact_add.add_argument("--media-type", default="application/octet-stream")
+    artifact_add.add_argument("--format", default="binary")
 
     preview = commands.add_parser("preview", help="Prévisualiser un plan sans exécution.")
     _add_plan_arguments(preview)
@@ -243,6 +260,15 @@ def _dispatch(args: argparse.Namespace) -> dict[str, Any]:
         return service.initialize_project(project_id=args.project_id, title=args.title)
     if args.command == "discover":
         return service.discover()
+    if args.command == "artifact":
+        if args.artifact_command == "add":
+            return service.add_artifact(
+                args.path,
+                artifact_id=args.artifact_id,
+                kind=args.kind,
+                media_type=args.media_type,
+                format=args.format,
+            )
     if args.command in {"preview", "plan"}:
         return service.plan(
             args.sources,
