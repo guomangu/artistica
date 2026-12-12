@@ -57,8 +57,10 @@ Python. OWOW ne les installe ni ne les télécharge. Leurs chemins sont résolus
 par chaque handler au début de `run`, après le consentement plugin : la
 synthèse requiert `ffmpeg`; l'analyse requiert `ffprobe` et `ffmpeg`. La
 découverte, la planification, l'inspection et l'activation n'exécutent aucun
-binaire. Si un exécutable ou encodeur est absent, l'opération échoue fermé
-avec un motif explicite.
+binaire. Si un exécutable requis manque, le handler échoue fermé avant tout
+sous-processus; `RuntimeEngine` marque l'étape et le run en échec
+(`handler_failed`). Un encodeur ou codec non pris en charge peut faire échouer
+FFmpeg, sans présenter une sortie incomplète comme réussie.
 
 Le contrat de synthèse prend 1–120 images sur le port `frames` et produit une
 vidéo sur le port `video`, à 24 fps en MPEG-4 Part 2. Il borne chaque PNG à

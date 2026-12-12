@@ -244,7 +244,10 @@ installe séparément avec un mécanisme système de confiance. OWOW n'inclut
 aucun binaire, n'installe aucun outil, paquet, codec ou modèle, et ne
 télécharge rien. L'activation explicite du plugin ne lance pas ces binaires.
 Leurs chemins sont résolus par le handler à l'invocation `run`, après le
-consentement; l'absence d'un binaire ou encodeur bloque alors l'opération.
+consentement. Si un exécutable manque, le handler échoue fermé avant tout
+sous-processus et `RuntimeEngine` marque le run en échec (`handler_failed`).
+Un codec non pris en charge peut faire échouer FFmpeg; un résultat incomplet
+n'est pas présenté comme réussi.
 
 L'assemblage borne chaque PNG à 32 Mio, les images cumulées à 128 Mio, les
 dimensions à 1920 × 1080, la vidéo à 256 Mio et la durée à 5 secondes. L'analyse
@@ -261,8 +264,9 @@ Quand l'utilisation concrète aura été demandée, inspecte le manifeste et le
 fingerprint, donne le consentement plugin explicite, puis active le plugin
 dans l'invocation `run` qui en a besoin. L'inspection, la planification et
 l'activation n'exécutent pas les binaires. Le handler résout leurs chemins au
-début de l'invocation, après consentement; si un binaire manque, il bloque
-avant le sous-processus. Pour le détail du cycle et des pertes, voir
+début de l'invocation, après consentement; si un binaire manque, il échoue
+avant le sous-processus et le run est marqué `failed` (`handler_failed`). Pour
+le détail du cycle et des pertes, voir
 [le guide adaptateur](plugin-development.md#adaptateur-vidéo-ffmpeg-de-référence)
 et [les capacités](adapters.md#plugin-vidéo-ffmpeg-de-référence-facultatif).
 
