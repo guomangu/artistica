@@ -1,0 +1,359 @@
+{
+  "schema_version": "1.0.0",
+  "adapter_id": "owow.scene3d.ply-reference",
+  "version": "0.1.0",
+  "formats": [
+    "ply-ascii-1.0",
+    "obj"
+  ],
+  "capabilities": [
+    "scene3d.convert.ascii-ply-to-wavefront-obj",
+    "scene3d.convert.wavefront-obj-to-ascii-ply"
+  ],
+  "entrypoint": "ply_reference.plugin:handlers",
+  "description": "Plugin facultatif en bibliothèque standard Python pour un sous-ensemble borné des maillages PLY ASCII 1.0 et OBJ strict de J15. Il ne traite que les sommets XYZ et les faces triangulaires, sans interprétation sémantique ni rendu.",
+  "operations": [
+    {
+      "operation_id": "scene3d.convert.ascii-ply-to-wavefront-obj",
+      "implementation_available": true,
+      "direction": "convert",
+      "formats": [
+        "ply-ascii-1.0",
+        "obj"
+      ],
+      "capabilities": [
+        "scene3d.convert.ascii-ply-to-wavefront-obj"
+      ],
+      "description": "Valide un maillage ASCII PLY 1.0 strict, puis écrit un OBJ triangulaire canonique avec les indices convertis de zéro-based à one-based.",
+      "input_mode": "bounded-buffer",
+      "max_input_bytes": 8388608,
+      "contract": {
+        "schema_version": "1.0.0",
+        "contract_id": "scene3d.convert.ascii-ply-to-wavefront-obj",
+        "version": "1.0.0",
+        "plugin": {
+          "plugin_id": "owow.scene3d.ply-reference",
+          "version": "0.1.0",
+          "entrypoint": "ply_reference.plugin:handlers"
+        },
+        "direction": "convert",
+        "description": "Convertit seulement les sommets XYZ et les faces triangulaires indexées du profil PLY ASCII 1.0 vers le profil OBJ v/f de J15. L'ordre des sommets, des faces et le winding sont conservés. Les valeurs PLY déclarées float/float32 sont converties en IEEE-754 binary32; double/float64 sont converties en binary64. La sortie OBJ n'a pas de type scalaire explicite.",
+        "inputs": [
+          {
+            "port_id": "ply",
+            "role": "strict_ascii_ply_triangle_mesh",
+            "kinds": [
+              "scene.3d"
+            ],
+            "media_types": [
+              "text/plain"
+            ],
+            "formats": [
+              "ply-ascii-1.0"
+            ],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          }
+        ],
+        "outputs": [
+          {
+            "port_id": "obj",
+            "role": "strict_wavefront_triangle_mesh",
+            "kinds": [
+              "scene.3d"
+            ],
+            "media_types": [
+              "text/plain"
+            ],
+            "formats": [
+              "obj"
+            ],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          }
+        ],
+        "capabilities": [
+          "scene3d.convert.ascii-ply-to-wavefront-obj"
+        ],
+        "requirements": {
+          "network": "not_required",
+          "gpu": "not_required",
+          "minimum_memory_mb": 128,
+          "notes": [
+            "Python standard library uniquement; aucune dépendance, sous-processus, ressource externe, outil 3D, GPU, accès réseau, modèle ou téléchargement n'est requis. L'estimation mémoire n'est pas un confinement RSS/CPU.",
+            "Le PLY source est ASCII strict avec LF/CRLF, sans BOM, au plus 8 MiB, 100000 lignes physiques et 65536 octets par ligne. Le header exact contient les lignes `ply`, `format ascii 1.0`, zéro ou plusieurs commentaires `comment` ou `comment <texte imprimable 7-bit ASCII>` après format et avant l'élément vertex, `element vertex N`, les propriétés x/y/z dans cet ordre, `element face M`, l'unique propriété `list uchar int vertex_indices`, puis `end_header`. Les lignes du header hors commentaire suivent la syntaxe exacte à espaces simples; les commentaires n'acceptent ni tabulation ni contrôle. Aucun autre header record, élément, propriété, `obj_info`, unité ou metadata n'est admis. Les commentaires de header sont bornés, ignorés et perdus.",
+            "Chaque propriété x/y/z peut déclarer `float` ou `float32` (IEEE-754 binary32), ou `double` ou `float64` (IEEE-754 binary64). Les nombres doivent être des tokens décimaux complets et finis. Le type float/float32 est quantifié en binary32; overflow, non-fini et valeur non nulle arrondie à zéro sont refusés, tandis que les sous-normaux binary32 non nuls sont admis. Le type double/float64 est converti en binary64; overflow, non-fini et sous-débordement non nul vers zéro sont refusés. Les valeurs géométriques effectives doivent rester dans ±1000000.",
+            "Après `end_header`, le fichier contient exactement N lignes de sommets ayant trois scalaires x/y/z séparés par SP/HT dans l'ordre des propriétés, puis exactement M lignes de faces contenant un compte non signé égal à 3 et trois indices non signés. Les tokens de comptes et d'indices sont des chiffres ASCII décimaux; les zéros en tête sont admis. Les indices sont zéro-based et doivent référencer des sommets existants. N est compris entre 3 et 10000; M entre 1 et 10000. Nuages de points sans faces, comptes invalides, faces non triangulaires, lignes de données supplémentaires, commentaires hors header et indices hors plage sont refusés.",
+            "Les données sont réécrites comme OBJ ASCII canonique : une ligne `v x y z` par sommet et `f i j k` par face, indices un-based, sans commentaires ni lignes vides. Les valeurs sont rendues en décimales binary64 shortest-roundtrip après application du type source; commentaires, lexèmes, propriétés et ordre du header sont perdus. L'entrée PLY reste intacte.",
+            "Le maillage contient de 3 à 10000 sommets et de 1 à 10000 triangles; coordonnées absolues ≤1000000; entrée et sortie ≤8 MiB, ≤100000 lignes physiques et ≤65536 octets par ligne. Ces limites ne garantissent pas un confinement dur du CPU ou RSS.",
+            "L'OBJ produit utilise exactement le format J15 et peut composer avec ses contrats. Le parseur OBJ→glTF de J15 quantifie séparément les nombres en float32; cette perte appartient à cette autre arête. Le renderer J11 impose en plus au plus 256 triangles et rejette certaines géométries, notamment les triangles dégénérés après sa propre quantification."
+          ]
+        },
+        "cost_profile": {
+          "estimated_seconds": 5,
+          "peak_memory_mb": 128,
+          "external_cost_minor_units": 0,
+          "currency": "EUR",
+          "estimate_basis": "Estimation locale non mesurée pour un buffer source de 8 MiB, 100000 lignes, 10000 sommets/triangles et un résultat de 8 MiB maximum; il ne s'agit pas d'une limite CPU/RSS imposée."
+        },
+        "reversibility": {
+          "reversible": false,
+          "inverse_contract_id": "scene3d.convert.wavefront-obj-to-ascii-ply",
+          "loss_profile": "known_loss",
+          "losses": [
+            "Les commentaires PLY, espaces, fins de ligne et ordre/lexèmes du header ne sont pas représentés par OBJ et sont perdus.",
+            "La sortie OBJ ne porte pas de déclaration de type scalaire. Les valeurs PLY float/float32 sont converties en binary32; les valeurs PLY double/float64 restent binary64 dans la sortie décimale, sous réserve de la plage de coordonnées.",
+            "Les champs, propriétés et éléments hors du sous-ensemble ne sont pas convertis; ils sont refusés plutôt que supprimés silencieusement."
+          ],
+          "notes": "La source PLY n'est pas modifiée. Les sommets, l'ordre des faces et leur winding sont conservés au niveau numérique défini par le type PLY, pas les octets source ni son type de propriété."
+        },
+        "execution": {
+          "deterministic": true,
+          "output_policy": "new_artifact",
+          "side_effects": false,
+          "cacheable": true
+        },
+        "extensions": {
+          "owow.adapter": {
+            "input_mode": "bounded-buffer",
+            "max_input_bytes": 8388608
+          },
+          "owow.execution": {
+            "requires_human_approval": false,
+            "parameters": {
+              "required": [],
+              "additional_properties": false
+            }
+          },
+          "owow.ply_reference": {
+            "profile_id": "strict-ascii-ply-1.0-to-wavefront-obj-v1",
+            "maximum_input_bytes": 8388608,
+            "maximum_output_bytes": 8388608,
+            "maximum_physical_lines": 100000,
+            "maximum_line_bytes": 65536,
+            "minimum_vertices": 3,
+            "maximum_vertices": 10000,
+            "minimum_triangles": 1,
+            "maximum_triangles": 10000,
+            "maximum_absolute_coordinate": 1000000,
+            "ply_encoding": "ASCII",
+            "ply_bom": "reject",
+            "line_endings": [
+              "LF",
+              "CRLF"
+            ],
+            "header_records_exact_order": [
+              "ply",
+              "format ascii 1.0",
+              "zero-or-more bounded ASCII comment lines",
+              "element vertex N",
+              "property scalar x",
+              "property scalar y",
+              "property scalar z",
+              "element face M",
+              "property list uchar int vertex_indices",
+              "end_header"
+            ],
+            "header_line_syntax": "exact single-space syntax except bounded comment records",
+            "comment_records": "zero-or-more after format and before element vertex; `comment` or `comment <printable 7-bit ASCII>`; no tabs/control; ignored and lost",
+            "count_and_index_tokens": "ASCII unsigned decimal digits; leading zeroes permitted",
+            "data_token_delimiters": [
+              "SP",
+              "HT"
+            ],
+            "no_trailing_data_rows": true,
+            "supported_vertex_scalar_types": {
+              "float": "IEEE-754 binary32; quantize parsed decimal; reject overflow/non-finite/nonzero-underflow-to-zero; allow nonzero subnormals",
+              "float32": "IEEE-754 binary32; alias of float",
+              "double": "IEEE-754 binary64; reject overflow/non-finite/nonzero-underflow-to-zero",
+              "float64": "IEEE-754 binary64; alias of double"
+            },
+            "vertex_property_order": [
+              "x",
+              "y",
+              "z"
+            ],
+            "face_property_exact": "list uchar int vertex_indices",
+            "face_record": "exactly 3 followed by three valid zero-based indices",
+            "data_order": "all declared vertex rows, then all declared face rows",
+            "comments": "bounded ASCII header-comment lines only; ignored and lost",
+            "blank_or_extra_data_lines": "reject",
+            "unknown_elements_properties_or_header_records": "reject",
+            "binary_little_or_big_endian": "reject",
+            "unknown_units_or_semantic_metadata": "reject",
+            "index_conversion_to_obj": "zero-based-to-positive-global-one-based",
+            "preserve_vertex_face_order_and_winding": true,
+            "text_free_semantic_interpretation": false
+          }
+        }
+      }
+    },
+    {
+      "operation_id": "scene3d.convert.wavefront-obj-to-ascii-ply",
+      "implementation_available": true,
+      "direction": "convert",
+      "formats": [
+        "obj",
+        "ply-ascii-1.0"
+      ],
+      "capabilities": [
+        "scene3d.convert.wavefront-obj-to-ascii-ply"
+      ],
+      "description": "Valide le sous-ensemble OBJ strict déjà accepté par J15 et écrit un PLY ASCII 1.0 canonique en conservant l'ordre et le winding des triangles.",
+      "input_mode": "bounded-buffer",
+      "max_input_bytes": 8388608,
+      "contract": {
+        "schema_version": "1.0.0",
+        "contract_id": "scene3d.convert.wavefront-obj-to-ascii-ply",
+        "version": "1.0.0",
+        "plugin": {
+          "plugin_id": "owow.scene3d.ply-reference",
+          "version": "0.1.0",
+          "entrypoint": "ply_reference.plugin:handlers"
+        },
+        "direction": "convert",
+        "description": "Convertit un OBJ strict v/f au profil J15 vers le PLY ASCII canonique `double` XYZ. L'OBJ est parsé comme des nombres binary64; ce contrat ne quantifie pas les coordonnées en float32. La quantification float32 par J15 intervient uniquement si son opération OBJ→glTF est ensuite planifiée.",
+        "inputs": [
+          {
+            "port_id": "obj",
+            "role": "strict_wavefront_triangle_mesh",
+            "kinds": [
+              "scene.3d"
+            ],
+            "media_types": [
+              "text/plain"
+            ],
+            "formats": [
+              "obj"
+            ],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          }
+        ],
+        "outputs": [
+          {
+            "port_id": "ply",
+            "role": "canonical_ascii_ply_triangle_mesh",
+            "kinds": [
+              "scene.3d"
+            ],
+            "media_types": [
+              "text/plain"
+            ],
+            "formats": [
+              "ply-ascii-1.0"
+            ],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          }
+        ],
+        "capabilities": [
+          "scene3d.convert.wavefront-obj-to-ascii-ply"
+        ],
+        "requirements": {
+          "network": "not_required",
+          "gpu": "not_required",
+          "minimum_memory_mb": 128,
+          "notes": [
+            "Python standard library uniquement; aucun package externe, fichier secondaire, outil système, rendu, modèle, téléchargement ou réseau n'est requis.",
+            "L'entrée suit le sous-ensemble géométrique OBJ de J15, avec un garde-fou strict sur les contrôles : UTF-8 sans BOM, fins LF/CRLF; seules les directives géométriques ASCII `v X Y Z` et `f i j k` sont acceptées. Lignes blanches composées de SP/HT et commentaires `#` complets sont ignorés avant le contrôle des caractères; les commentaires UTF-8 peuvent contenir des caractères de contrôle et une barre oblique inverse, mais le BOM reste interdit. Sur les lignes géométriques, les contrôles U+0000..U+001F sont refusés sauf TAB, ainsi que DEL U+007F; une ligne géométrique sans tokens est aussi refusée. Les commentaires inline, continuations sur les lignes géométriques, autres directives, quads/n-gons, slash, indices négatifs ou références à des sommets futurs sont refusés. Les indices OBJ sont positifs, globaux et one-based; les zéros en tête des tokens d'index sont admis.",
+            "Le fichier OBJ est limité à 8 MiB, 100000 lignes physiques (lignes vides/commentaires et fragment final inclus) et 65536 octets UTF-8 par ligne. Les sommets et triangles sont chacun limités à 10000 avec au moins 3 sommets et 1 triangle; les coordonnées décimales doivent être finies et de valeur absolue ≤1000000. Comme dans J15, un token décimal non nul qui sous-déborde vers zéro en binary64 est accepté comme la valeur parsée zéro et cette perte est documentée.",
+            "Les tokens de coordonnées OBJ sont parsés en binary64 et conservés comme valeurs binary64; ce handler n'effectue pas la quantification binary32 du convertisseur OBJ→glTF de J15. Le fichier PLY produit est entièrement nouveau, canonique, ASCII et borné à 8 MiB, 100000 lignes physiques et 65536 octets par ligne; il déclare les propriétés `double x`, `double y`, `double z`, puis `list uchar int vertex_indices`.",
+            "Le writer émet d'abord les sommets, puis les triangles; il convertit les indices one-based OBJ en indices zero-based PLY sans changer l'ordre ni le winding. Les commentaires, lignes blanches, lexèmes et styles d'écriture OBJ sont perdus. Les nombres sont rendus en décimales binary64 shortest-roundtrip; aucune représentation octet par octet n'est promise.",
+            "L'arête distincte J15 OBJ→glTF convertit les coordonnées en float32; ce changement de précision n'est pas effectué ici. Si un OBJ exporté depuis glTF J15 (9 chiffres significatifs pour float32) est converti en PLY double, le PLY conserve les tokens OBJ parsés en binary64 et ne restaure pas l'encodage float32 d'origine au bit près.",
+            "Le format PLY résultant peut composer vers OBJ avec le profil de l'autre opération. Toute composition OBJ→glTF doit ensuite respecter le contrat J15; toute composition avec le rasterizer J11 ajoute son plafond de 256 triangles et son rejet des géométries dégénérées. Les plafonds déclarés ne constituent pas une isolation CPU/RSS dure."
+          ]
+        },
+        "cost_profile": {
+          "estimated_seconds": 5,
+          "peak_memory_mb": 128,
+          "external_cost_minor_units": 0,
+          "currency": "EUR",
+          "estimate_basis": "Estimation locale non mesurée pour 8 MiB OBJ, 100000 lignes, 10000 sommets/triangles et un PLY canonique de 8 MiB maximum; ce n'est pas une limite CPU/RSS."
+        },
+        "reversibility": {
+          "reversible": false,
+          "inverse_contract_id": "scene3d.convert.ascii-ply-to-wavefront-obj",
+          "loss_profile": "known_loss",
+          "losses": [
+            "Les commentaires, lignes blanches, espacements, fins de ligne et orthographe numérique OBJ sont perdus dans l'écriture canonique PLY. Un token décimal non nul qui sous-déborde vers zéro lors de l'analyse binary64 est conservé comme la valeur zéro parsée, pas comme sa valeur mathématique source.",
+            "Le PLY canonique déclare `double`; il conserve les valeurs binary64 parsées de l'OBJ, mais ne restitue pas de précision lexicale ni l'origine d'un OBJ exporté depuis des valeurs float32.",
+            "Tout élément hors du profil OBJ `v`/`f` est refusé et n'est pas supprimé silencieusement."
+          ],
+          "notes": "L'OBJ source reste intact. Les nombres et la géométrie ordonnée sont convertis, mais ni la forme lexicale d'origine ni un état float32 antérieur ne peuvent être garantis au bit près."
+        },
+        "execution": {
+          "deterministic": true,
+          "output_policy": "new_artifact",
+          "side_effects": false,
+          "cacheable": true
+        },
+        "extensions": {
+          "owow.adapter": {
+            "input_mode": "bounded-buffer",
+            "max_input_bytes": 8388608
+          },
+          "owow.execution": {
+            "requires_human_approval": false,
+            "parameters": {
+              "required": [],
+              "additional_properties": false
+            }
+          },
+          "owow.ply_reference": {
+            "profile_id": "strict-wavefront-obj-to-ascii-ply-1.0-v1",
+            "maximum_input_bytes": 8388608,
+            "maximum_output_bytes": 8388608,
+            "maximum_physical_lines": 100000,
+            "maximum_line_bytes": 65536,
+            "minimum_vertices": 3,
+            "maximum_vertices": 10000,
+            "minimum_triangles": 1,
+            "maximum_triangles": 10000,
+            "maximum_absolute_coordinate": 1000000,
+            "obj_profile": "J15 strict-wavefront-triangle-mesh-v1 with stricter control rejection on geometry lines",
+            "obj_encoding": "utf-8",
+            "obj_bom": "reject-anywhere",
+            "obj_line_endings": [
+              "LF",
+              "CRLF"
+            ],
+            "obj_supported_records": [
+              "v exactly three finite coordinates",
+              "f exactly three positive global one-based indices to prior vertices"
+            ],
+            "obj_blank_lines_and_full_line_comments": "ignore blank SP/HT lines and full-line comments before geometry control filtering",
+            "obj_full_line_comment_encoding": "valid UTF-8; Unicode and controls permitted except BOM; comments are skipped",
+            "obj_geometry_line_controls": "reject C0 U+0000..U+001F except TAB, and DEL U+007F; reject token-empty geometry lines",
+            "obj_inline_comments_and_unknown_records": "reject",
+            "obj_line_continuations": "reject on geometry records; full-line comments are skipped first and may contain a backslash",
+            "obj_index_lexical_form": "ASCII positive decimal digits; leading zeroes permitted; no sign or slash",
+            "obj_number_model": "parse-decimal-to-binary64; preserve parsed value including nonzero-underflow-to-zero; no float32 cast in this operation",
+            "canonical_ply_encoding": "ASCII",
+            "canonical_ply_header": [
+              "ply",
+              "format ascii 1.0",
+              "element vertex N",
+              "property double x",
+              "property double y",
+              "property double z",
+              "element face M",
+              "property list uchar int vertex_indices",
+              "end_header"
+            ],
+            "canonical_ply_line_endings": "LF with final newline",
+            "canonical_ply_number_format": "binary64-shortest-roundtrip",
+            "obj_to_gltf_float32_quantization": "separate J15 operation; not performed here",
+            "index_conversion_to_ply": "positive-global-one-based-to-zero-based",
+            "preserve_vertex_face_order_and_winding": true,
+            "text_free_semantic_interpretation": false
+          }
+        }
+      }
+    }
+  ]
+}
