@@ -10,9 +10,11 @@ from __future__ import annotations
 import json
 import os
 import queue
+import re
 import shutil
 import signal
 import stat
+import struct
 import subprocess
 import tempfile
 import threading
@@ -32,6 +34,8 @@ OP_SYNTHESIZE = "video.synthesize.png-sequence-to-mp4"
 OP_ANALYZE = "video.analyze.metadata-and-frame"
 OP_MUX_AUDIO = "video.synthesize.png-sequence-wav-to-mp4"
 OP_EXTRACT_AUDIO = "audio.analyze.mp4-stream-to-pcm16-wav"
+OP_MUX_WEBVTT = "video.synthesize.webvtt-to-mp4"
+OP_EXTRACT_WEBVTT = "video.analyze.mp4-subtitles-to-webvtt"
 
 _MAX_FRAMES = 120
 _MAX_FRAME_BYTES = 32 * 1024 * 1024
@@ -55,6 +59,12 @@ _MAX_AUDIO_SAMPLE_RATE = 48_000
 _MAX_AUDIO_DURATION = Decimal("30")
 _AUDIO_MUX_SEQUENCE_BYTES = _MAX_SEQUENCE_BYTES + _MAX_PCM_WAV_BYTES
 _AUDIO_EXTRACT_TEMP_BYTES = 160 * 1024 * 1024
+_MAX_WEBVTT_BYTES = 1024 * 1024
+_MAX_WEBVTT_CUES = 4096
+_MAX_WEBVTT_CUE_TEXT_BYTES = 16 * 1024
+_WEBVTT_MUX_TEMP_BYTES = _MAX_VIDEO_INPUT_BYTES + _MAX_WEBVTT_BYTES
+_MAX_WEBVTT_OUTPUT_STREAMS = _MAX_STREAMS + 1
+_WEBVTT_TIMESTAMP = re.compile(r"([0-9]{2}):([0-5][0-9]):([0-5][0-9])\.([0-9]{3})\Z")
 
 _PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 _MP4_BRANDS = {b"ftyp"}
@@ -78,6 +88,8 @@ def handlers() -> Mapping[str, AdapterHandler]:
         OP_ANALYZE: _analyze_handler,
         OP_MUX_AUDIO: _mux_audio_handler,
         OP_EXTRACT_AUDIO: _extract_audio_handler,
+        OP_MUX_WEBVTT: _mux_webvtt_handler,
+        OP_EXTRACT_WEBVTT: _extract_webvtt_handler,
     }
 
 
@@ -1054,3 +1066,307 @@ def _extract_audio_handler(
             )
 
     return {"wav": output()}
+
+
+def _webvtt_timestamp_milliseconds(value: str) -> int:
+    match = _WEBVTT_TIMESTAMP.fullmatch(value)
+    if match is None:
+        raise FFmpegAdapterError("Un horodatage WebVTT ne respecte pas le profil strict.")
+    hours, minutes, seconds, milliseconds = match.groups()
+    return (((int(hours) * 60) + int(minutes)) * 60 + int(seconds)) * 1000 + int(milliseconds)
+
+
+def _validate_webvtt(raw: bytes, video_duration: Decimal) -> int:
+    """Validate the intentionally small plain-text WebVTT profile."""
+
+    if not isinstance(raw, bytes) or len(raw) > _MAX_WEBVTT_BYTES:
+        raise FFmpegAdapterError("Le document WebVTT dépasse la limite de 1 Mio.")
+    try:
+        document = raw.decode("utf-8-sig")
+    except UnicodeDecodeError as exc:
+        raise FFmpegAdapterError("Le document WebVTT doit être du texte UTF-8 valide.") from exc
+    document = document.replace("\r\n", "\n")
+    if "\r" in document or "\x00" in document:
+        raise FFmpegAdapterError("Le document WebVTT contient un séparateur ou caractère interdit.")
+    lines = document.split("\n")
+    if len(lines) < 2 or lines[0] != "WEBVTT" or lines[1] != "":
+        raise FFmpegAdapterError("Le document doit commencer par WEBVTT suivi d'une ligne vide.")
+
+    cue_count = 0
+    total_text_bytes = 0
+    previous_start_ms = -1
+    previous_end_ms = -1
+    cursor = 2
+    while cursor < len(lines):
+        while cursor < len(lines) and lines[cursor] == "":
+            cursor += 1
+        if cursor >= len(lines):
+            break
+        cue_lines: list[str] = []
+        while cursor < len(lines) and lines[cursor] != "":
+            cue_lines.append(lines[cursor])
+            cursor += 1
+        if cue_lines[0] in {"NOTE", "STYLE", "REGION"} or cue_lines[0].startswith(("NOTE ", "STYLE ", "REGION ")):
+            raise FFmpegAdapterError("Les blocs NOTE, STYLE et REGION ne sont pas pris en charge.")
+        if len(cue_lines) < 2 or " --> " not in cue_lines[0]:
+            raise FFmpegAdapterError("Chaque cue WebVTT doit avoir un horodatage strict et du texte brut.")
+        timing = cue_lines[0].split(" --> ")
+        if len(timing) != 2:
+            raise FFmpegAdapterError("La ligne temporelle WebVTT est ambiguë.")
+        start_ms = _webvtt_timestamp_milliseconds(timing[0])
+        end_ms = _webvtt_timestamp_milliseconds(timing[1])
+        if start_ms >= end_ms:
+            raise FFmpegAdapterError("La fin de chaque cue doit être postérieure à son début.")
+        if start_ms < previous_start_ms or start_ms < previous_end_ms:
+            raise FFmpegAdapterError("Les cues doivent être ordonnés et non chevauchants.")
+        if Decimal(end_ms) / Decimal(1000) > video_duration:
+            raise FFmpegAdapterError("Un cue WebVTT dépasse la durée de la vidéo.")
+
+        cue_text = "\n".join(cue_lines[1:])
+        if not cue_text:
+            raise FFmpegAdapterError("Un cue WebVTT ne peut pas avoir un texte vide.")
+        if any(
+            char in "<>"
+            or (ord(char) < 32 and char != "\t")
+            or 127 <= ord(char) <= 159
+            or char == "\ufeff"
+            for char in cue_text
+        ):
+            raise FFmpegAdapterError("Seul le texte brut UTF-8 est accepté; markup et contrôles sont refusés.")
+        cue_size = len(cue_text.encode("utf-8"))
+        if cue_size > _MAX_WEBVTT_CUE_TEXT_BYTES:
+            raise FFmpegAdapterError("Le texte d'un cue WebVTT dépasse 16 Kio.")
+        total_text_bytes += cue_size
+        if total_text_bytes > _MAX_WEBVTT_BYTES:
+            raise FFmpegAdapterError("Le texte WebVTT cumulé dépasse 1 Mio.")
+        cue_count += 1
+        if cue_count > _MAX_WEBVTT_CUES:
+            raise FFmpegAdapterError("Le document WebVTT dépasse 4096 cues.")
+        previous_start_ms = start_ms
+        previous_end_ms = end_ms
+    return cue_count
+
+
+def _probe_webvtt_video(raw: bytes) -> tuple[Decimal, list[Mapping[str, Any]]]:
+    value = _strict_ffprobe_json(raw)
+    format_value = value.get("format")
+    streams = value.get("streams")
+    if not isinstance(format_value, Mapping) or not isinstance(streams, list):
+        raise FFmpegAdapterError("ffprobe n'a pas décrit le conteneur et ses flux vidéo.")
+    if not 1 <= len(streams) <= _MAX_STREAMS:
+        raise FFmpegAdapterError("Le MP4 doit contenir entre 1 et 8 flux.")
+    duration = _parse_decimal(format_value.get("duration"))
+    if duration is None or duration <= 0 or duration > _MAX_VIDEO_DURATION:
+        raise FFmpegAdapterError("La durée MP4 doit être finie, positive et ne pas dépasser 300 secondes.")
+    format_name = _bounded_text(format_value.get("format_name"), 128)
+    if format_name is None or not ({"mov", "mp4"} & set(format_name.split(","))):
+        raise FFmpegAdapterError("ffprobe n'a pas reconnu un conteneur MP4/MOV pris en charge.")
+
+    indices: set[int] = set()
+    video_count = 0
+    for item in streams:
+        if not isinstance(item, Mapping):
+            raise FFmpegAdapterError("ffprobe a retourné un flux vidéo invalide.")
+        index = item.get("index")
+        codec_type = _bounded_text(item.get("codec_type"), 32)
+        codec_name = _bounded_text(item.get("codec_name"), 64)
+        if (
+            not isinstance(index, int) or isinstance(index, bool)
+            or index < 0 or index in indices
+            or codec_type is None or codec_name is None
+        ):
+            raise FFmpegAdapterError("ffprobe a retourné un index ou codec invalide.")
+        indices.add(index)
+        if index >= _MAX_STREAMS:
+            raise FFmpegAdapterError("L'index de flux est hors du profil borné.")
+        stream_duration_value = item.get("duration")
+        if stream_duration_value is not None and stream_duration_value != "N/A":
+            stream_duration = _parse_decimal(stream_duration_value)
+            if stream_duration is None or stream_duration > _MAX_VIDEO_DURATION:
+                raise FFmpegAdapterError("La durée d'un flux MP4 est invalide ou dépasse 300 secondes.")
+        if codec_type == "video":
+            video_count += 1
+            width, height = item.get("width"), item.get("height")
+            if (
+                not isinstance(width, int) or isinstance(width, bool)
+                or not isinstance(height, int) or isinstance(height, bool)
+                or not 1 <= width <= _MAX_WIDTH
+                or not 1 <= height <= _MAX_HEIGHT
+            ):
+                raise FFmpegAdapterError("Les dimensions vidéo dépassent le profil maximal 1920×1080.")
+    if video_count != 1:
+        raise FFmpegAdapterError("Le profil MP4 exige exactement un flux vidéo.")
+    return duration, streams
+
+
+def _probe_mp4_file(ffprobe: str, video_path: Path, temp_dir: str, deadline: float) -> bytes:
+    arguments = [
+        "-v", "error", "-protocol_whitelist", "file,pipe", "-threads", "1",
+        "-show_entries",
+        "format=format_name,duration:stream=index,codec_type,codec_name,width,height,duration",
+        "-show_format", "-show_streams", "-of", "json", str(video_path),
+    ]
+    return b"".join(
+        _stream_stdout(
+            ffprobe,
+            arguments,
+            cwd=temp_dir,
+            deadline=deadline,
+            max_bytes=_MAX_METADATA_BYTES,
+        )
+    )
+
+
+def _validate_subtitle_stream_index(parameters: Mapping[str, Any]) -> int:
+    if not isinstance(parameters, Mapping) or set(parameters) != {"subtitle_stream_index"}:
+        raise FFmpegAdapterError("L'extraction exige uniquement subtitle_stream_index explicite.")
+    stream_index = parameters["subtitle_stream_index"]
+    if (
+        not isinstance(stream_index, int) or isinstance(stream_index, bool)
+        or not 0 <= stream_index < _MAX_STREAMS
+    ):
+        raise FFmpegAdapterError("L'index global du flux de sous-titres doit être compris entre 0 et 7.")
+    return stream_index
+
+
+def _read_staged_webvtt(path: Path, expected_bytes: int, deadline: float) -> bytes:
+    if expected_bytes > _MAX_WEBVTT_BYTES:
+        raise FFmpegAdapterError("Le document WebVTT dépasse la limite de 1 Mio.")
+    parts: list[bytes] = []
+    total = 0
+    try:
+        with path.open("rb") as source:
+            while True:
+                _remaining(deadline)
+                chunk = source.read(min(_READ_CHUNK, _MAX_WEBVTT_BYTES + 1 - total))
+                if not chunk:
+                    break
+                total += len(chunk)
+                if total > _MAX_WEBVTT_BYTES:
+                    raise FFmpegAdapterError("Le document WebVTT dépasse la limite de 1 Mio.")
+                parts.append(chunk)
+    except OSError as exc:
+        raise FFmpegAdapterError("Le document WebVTT temporaire est inaccessible.") from exc
+    if total != expected_bytes:
+        raise FFmpegAdapterError("La copie du document WebVTT temporaire est incohérente.")
+    return b"".join(parts)
+
+
+def _mux_webvtt_handler(
+    inputs: Mapping[str, Sequence[AdapterInput]],
+    parameters: Mapping[str, Any],
+    context: ExecutionContext,
+) -> Mapping[str, Iterable[bytes]]:
+    del context
+    _require_no_parameters(parameters)
+    ports = _exact_ports(inputs, {"video", "captions"})
+    video_readers = ports["video"]
+    caption_readers = ports["captions"]
+    if len(video_readers) != 1 or len(caption_readers) != 1:
+        raise FFmpegAdapterError("Le mux exige exactement un MP4 et un document WebVTT.")
+
+    deadline = time.monotonic() + _OPERATION_TIMEOUT_SECONDS
+    ffprobe = _resolve_binary("ffprobe")
+    ffmpeg = _resolve_binary("ffmpeg")
+
+    def output() -> Iterator[bytes]:
+        with tempfile.TemporaryDirectory(prefix="owow-ffmpeg-webvtt-mux-") as temp_dir:
+            video_path = Path(temp_dir) / "input.mp4"
+            video_bytes = _copy_video_input(video_readers[0], video_path, deadline)
+            vtt_path = Path(temp_dir) / "captions.vtt"
+            vtt_bytes = _copy_bounded_reader(
+                caption_readers[0],
+                vtt_path,
+                maximum=_MAX_WEBVTT_BYTES,
+                deadline=deadline,
+                label="Le document WebVTT",
+            )
+            if video_bytes + vtt_bytes > _WEBVTT_MUX_TEMP_BYTES:
+                raise FFmpegAdapterError("Les entrées dépassent le budget temporaire du mux de sous-titres.")
+            raw_vtt = _read_staged_webvtt(vtt_path, vtt_bytes, deadline)
+            raw_probe = _probe_mp4_file(ffprobe, video_path, temp_dir, deadline)
+            duration, streams = _probe_webvtt_video(raw_probe)
+            source_audio_count = sum(item.get("codec_type") == "audio" for item in streams)
+            if source_audio_count + 2 > _MAX_WEBVTT_OUTPUT_STREAMS:
+                raise FFmpegAdapterError("La sortie dépasserait la limite de 9 flux audio/vidéo/sous-titres.")
+            _validate_webvtt(raw_vtt, duration)
+
+            arguments = [
+                "-nostdin", "-hide_banner", "-loglevel", "error",
+                "-protocol_whitelist", "file,pipe", "-threads", "1",
+                "-i", str(video_path),
+                "-protocol_whitelist", "file,pipe", "-threads", "1",
+                "-f", "webvtt", "-i", str(vtt_path),
+                "-map", "0:v:0", "-map", "0:a?", "-map", "1:s:0",
+                "-c:v", "copy", "-c:a", "copy", "-c:s", "mov_text",
+                "-map_metadata", "-1", "-map_chapters", "-1",
+                "-threads", "1",
+                "-movflags", "frag_keyframe+empty_moov+default_base_moof",
+                "-f", "mp4", "pipe:1",
+            ]
+            chunks = _stream_stdout(
+                ffmpeg,
+                arguments,
+                cwd=temp_dir,
+                deadline=deadline,
+                max_bytes=_MAX_VIDEO_OUTPUT_BYTES,
+            )
+            yield from _validate_mp4_stream(chunks)
+
+    return {"video": output()}
+
+
+def _extract_webvtt_handler(
+    inputs: Mapping[str, Sequence[AdapterInput]],
+    parameters: Mapping[str, Any],
+    context: ExecutionContext,
+) -> Mapping[str, Iterable[bytes]]:
+    del context
+    stream_index = _validate_subtitle_stream_index(parameters)
+    ports = _exact_ports(inputs, {"video"})
+    video_readers = ports["video"]
+    if len(video_readers) != 1:
+        raise FFmpegAdapterError("L'extraction exige exactement un MP4.")
+
+    deadline = time.monotonic() + _OPERATION_TIMEOUT_SECONDS
+    ffprobe = _resolve_binary("ffprobe")
+    ffmpeg = _resolve_binary("ffmpeg")
+
+    def output() -> Iterator[bytes]:
+        with tempfile.TemporaryDirectory(prefix="owow-ffmpeg-webvtt-extract-") as temp_dir:
+            video_path = Path(temp_dir) / "input.mp4"
+            _copy_video_input(video_readers[0], video_path, deadline)
+            raw_probe = _probe_mp4_file(ffprobe, video_path, temp_dir, deadline)
+            duration, streams = _probe_webvtt_video(raw_probe)
+            selected = next(
+                (
+                    item for item in streams
+                    if item.get("index") == stream_index
+                ),
+                None,
+            )
+            if selected is None or selected.get("codec_type") != "subtitle":
+                raise FFmpegAdapterError("L'index global explicite ne désigne pas un flux de sous-titres.")
+            if selected.get("codec_name") != "mov_text":
+                raise FFmpegAdapterError("Seul le codec textuel mov_text est pris en charge; les flux bitmap sont refusés.")
+
+            arguments = [
+                "-nostdin", "-hide_banner", "-loglevel", "error",
+                "-protocol_whitelist", "file,pipe", "-threads", "1",
+                "-i", str(video_path),
+                "-map", f"0:{stream_index}", "-vn", "-an", "-dn",
+                "-c:s", "webvtt", "-threads", "1", "-f", "webvtt", "pipe:1",
+            ]
+            raw_vtt = b"".join(
+                _stream_stdout(
+                    ffmpeg,
+                    arguments,
+                    cwd=temp_dir,
+                    deadline=deadline,
+                    max_bytes=_MAX_WEBVTT_BYTES,
+                )
+            )
+            _validate_webvtt(raw_vtt, duration)
+            yield raw_vtt
+
+    return {"captions": output()}
