@@ -1,0 +1,214 @@
+# Planifier un travail multimédia distant
+
+Ce runbook accompagne le schéma [`remote-media-job-plan.schema.json`](../../src/owow/schemas/remote-media-job-plan.schema.json)
+et son exemple [`remote-media-job-plan.json`](../templates/remote-media-job-plan.json).
+Le plan décrit un graphe multimédia extensible : les artefacts peuvent être du
+texte, des images, du son, de la vidéo, des scènes, des documents ou tout autre
+format déclaré par un adaptateur. Il reste un brouillon tant que le prévol
+n'a pas validé l'offre, les dépendances, les chemins et le budget. Il ne lance
+aucune instance.
+
+Le contrat versionné expose `schema_version`, `plan_id` et `status` (`draft`,
+`preflight_ready` ou `blocked`), ainsi que `job_brief`,
+`deliverable_acceptance_criteria`, `provider_offer`, `session_policy`,
+`local_preparation`, `resources`, `components`, `artifacts`, `stages`,
+`cost_plan`, `human_review`, `recovery` et `archive`. `extensions` est
+facultatif et réservé aux ajouts nommés par espace de noms. Le statut
+`preflight_ready` n'est recevable qu'après les validations sémantiques décrites
+ci-dessous; il ne constitue pas à lui seul un ordre de lancement.
+
+## Préparer le travail localement
+
+Inscrire dans le plan un `job_brief` concis et des critères d'acceptation pour
+chaque livrable obligatoire. Ils doivent décrire des résultats observables,
+pas une marque de modèle : artefact attendu, type/format, exigences de qualité
+et méthode de vérification. Selon le domaine, un critère peut porter sur la
+durée, les dimensions, le rythme, la synchronisation, la langue ou une mesure
+de fidélité. Le schéma reste ouvert aux critères propres à chaque adaptateur.
+Le prévol bloque un livrable obligatoire sans critère vérifiable.
+
+Avant toute location, figer le plan et préparer localement tout ce qui peut
+l'être : inventaire et empreintes des sources, scripts, environnement et
+versions, prompts, paramètres, licences, étapes CPU, règles de nommage et
+commandes d'archivage. Estimer les tailles d'entrées, de modèles, de sorties et
+de checkpoints. Ne pas découvrir les commandes ou installer les outils pendant
+la session facturée si ce travail peut être fait avant.
+
+Chaque artefact déclare son `artifact_id`, son type, son `media_type` et son
+format. Chaque stage a un `stage_id`, ses `depends_on`, son mode local ou
+distant, ses artefacts d'entrée et de sortie, ses composants requis, ses
+paramètres, prompts, checkpoints et son répertoire d'archive. Les références
+d'ID et l'absence de cycle dans le DAG sont des contrôles sémantiques du
+prévol : JSON Schema valide la forme du document, mais ne peut pas prouver que
+les références existent ou que le graphe est acyclique.
+
+Résoudre les stages CPU locaux en premier. Choisir ensuite une offre qui
+satisfait simultanément VRAM, RAM, disque, débit réseau et fiabilité. Comparer
+le coût projeté complet, pas seulement le prix horaire du GPU. Enregistrer
+l'identifiant de l'offre, le fournisseur, les spécifications et la date du
+devis dans `provider_offer` et `resources`. Les prix de Vast.ai sont ceux
+d'une place de marché et varient selon l'hôte et le moment; les taux du plan
+ne sont jamais des tarifs permanents. `provider_offer` est l'unique source de
+la quote, de son statut, de ses horodatages et de ses taux. Son `quote_status`
+est `pending`, `valid`, `stale` ou `missing`; le prévol exige `valid`, la
+devise `USD`, un devis toujours valide (`quoted_at`, `valid_until`) et sa
+revalidation juste avant lancement (`revalidated_at`). Les quatre taux
+USD s'appellent `compute_instance_usd_per_hour`,
+`storage_usd_per_gb_hour`, `ingress_usd_per_tb` et `egress_usd_per_tb` dans
+`provider_offer.rates`. `cost_plan` référence cette quote par
+`provider_quote_id`; il ne duplique ni les taux ni leur statut.
+
+Ne présumer ni que l'image Docker, le modèle ou ses poids sont déjà présents.
+Les images de base Vast.ai sont souvent mises en cache chez certains hôtes, ce
+qui peut accélérer un démarrage, mais cette disponibilité doit être vérifiée
+pour l'offre retenue. La présence d'un modèle ou de poids cachés n'est jamais
+une précondition implicite. Déclarer les modèles, outils et images avec leurs
+versions, empreintes et licences dans `components`.
+
+## Chiffrer avant le lancement
+
+Un devis doit être daté, associé à l'offre et revalidé juste avant le lancement
+de la session. Si un taux manque, si le devis a expiré ou si le contrôle de
+lancement ne confirme pas encore les mêmes taux, **ne pas lancer**. Conserver
+les champs de taux absents comme non chiffrés dans un brouillon; ne pas les
+remplacer par un prix supposé.
+
+Le plan de coût `cost_plan` sépare le calcul et les volumes :
+
+```text
+cost_plan.line_items_usd.compute_instance = provider_offer.rates.compute_instance_usd_per_hour
+                                             × cost_plan.durations_hours.instance_active
+cost_plan.line_items_usd.storage = provider_offer.rates.storage_usd_per_gb_hour
+                                    × cost_plan.storage.gb_hours
+cost_plan.line_items_usd.ingress = provider_offer.rates.ingress_usd_per_tb
+                                    × cost_plan.volumes.ingress_tb
+cost_plan.line_items_usd.egress = provider_offer.rates.egress_usd_per_tb
+                                   × cost_plan.volumes.egress_tb
+cost_plan.subtotal_usd = somme(cost_plan.line_items_usd)
+cost_plan.estimated_total_usd = cost_plan.subtotal_usd + cost_plan.reserve_usd
+cost_plan.launch_gate.launch_allowed = cost_plan.prior_confirmed_spend_usd
+                                      + cost_plan.estimated_total_usd
+                                      <= cost_plan.hard_cap_usd
+```
+
+Dans le JSON, `cost_plan.durations_hours.instance_active` fournit la durée
+compute totale prévue. Les durées détaillées sont `local_preparation`,
+`remote_setup`, `model_download`, `ingress_transfer`, `gpu_active`,
+`remote_non_gpu_processing`, `review`, `corrections`, `egress_transfer`,
+`finalization`, `instance_active` et `storage_create_to_destroy`.
+`cost_plan.storage` distingue `allocation_gb`,
+`duration_hours_create_to_destroy` et les `gb_hours` facturés.
+`cost_plan.volumes` déclare `model_download_bytes`, `input_bytes`,
+`output_bytes`, `ingress_tb` et `egress_tb`. Utiliser les taux de
+`provider_offer.rates` et leur unité déclarée;
+les volumes détaillés rendent le calcul vérifiable sans facturer deux fois les
+mêmes octets en dehors des lignes ingress/egress ou stockage. Les lignes
+`cost_plan.line_items_usd` donnent compute, storage, ingress et egress;
+`cost_plan.subtotal_usd` en est la somme.
+
+La durée stockage commence à la création de l'instance ou de son allocation et
+se termine seulement à sa destruction. Prévoir une réserve explicite pour
+aléas et variations. `cost_plan.estimated_total_usd` est le sous-total de la
+session plus la réserve. Le prévol ajoute la dépense confirmée antérieure
+(`prior_confirmed_spend_usd`) pour comparer le cumul à `hard_cap_usd`; le
+lancement est bloqué si ce cumul dépasse le plafond configuré pour ce travail.
+Ce plafond est obligatoire et propre à chaque job; le modèle universel ne fixe
+aucune limite budgétaire ni aucun tarif. Une reprise ne remet pas le compteur à
+zéro : déduire la dépense confirmée antérieure avant de chiffrer la nouvelle
+session et sa réserve. Laisser un taux manquant, un devis périmé, une
+revalidation absente ou un dépassement apparaître dans
+`cost_plan.launch_gate.blockers` avec `launch_allowed=false`; la forme JSON
+seule ne valide ni fraîcheur de quote, ni arithmétique, ni respect du plafond.
+
+La documentation Vast.ai indique que compute, stockage et bandwidth sont des
+lignes distinctes; le compute actif est facturé à la seconde. Le stockage
+continue de coûter sur une instance arrêtée; détruire l'instance est nécessaire
+pour couper cette charge. La FAQ de gestion indique que l'état `Loading` du
+conteneur Docker n'est pas facturé. Une fois l'instance `Running`, setup et
+téléchargement des modèles utilisent le temps compute actif et leur trafic
+compte dans bandwidth. Séparer ces phases dans `cost_plan`, prévoir leur durée
+et revalider l'état réel au lancement.
+
+Choisir le transfert après comparaison des offres de copie locale/Vast,
+Cloud Sync, `scp`/`sftp` ou `rsync`, des débits observés/estimés et des tarifs
+entrant/sortant de l'hôte. Enregistrer méthode et volume estimé. Une méthode
+rapide sur le réseau local de l'offre peut réduire à la fois le temps actif et
+le coût de transfert; ne pas supposer que le transfert Internet est gratuit.
+Ne jamais placer de token, mot de passe, clé privée ou secret dans le plan.
+
+## Exécuter une seule session continue
+
+Pour ce travail, renseigner dans `session_policy` `rental_mode=on_demand`,
+`session_mode=continuous_single_session`,
+`setup_and_download_once=true`, `keep_models_warm=true`,
+`pause_allowed=false`, `stop_between_stages=false`,
+`checkpoint_before_budget_stop=true` et
+`stop_only_after_final_verification=true`. Ces règles s'appliquent jusqu'à la
+fin du rush. Le mode on-demand est choisi pour éviter la
+préemption des instances interruptibles; il ne garantit pas l'absence de panne
+ou d'indisponibilité de l'hôte. L'instance reste active pendant tout le rush :
+setup et téléchargement des modèles une fois, traitement du DAG,
+prévisualisations, revue/corrections bornées puis finalisation. Garder les
+modèles chauds pour les étapes de preview et de correction. Ne pas mettre en
+pause ou arrêter l'instance entre deux stages. L'arrêt anticipé pour respecter
+le plafond reste l'exception : enregistrer et vérifier localement les
+checkpoints avant la destruction, comme l'exige `checkpoint_before_budget_stop`.
+
+Prévoir dans `human_review` une durée maximale, un nombre maximal de rondes de
+correction et le coût réservé. Fixer la fenêtre de réponse de l'utilisateur et
+la suite en cas d'absence de retour (chemin de finalisation déjà autorisé ou
+checkpoint local puis sortie selon le plan). Ne jamais attendre indéfiniment
+avec l'instance active. Le temps de revue et de corrections doit être inclus
+dans la durée active et la réserve.
+
+Si les dépenses réelles approchent le plafond avant la fin, arrêter les
+nouveaux traitements, créer un checkpoint, copier les artefacts nécessaires
+sur le PC, vérifier leurs tailles et SHA-256, puis détruire l'instance avant
+que le total ne dépasse le cap. Ne pas continuer à dépenser pour terminer à
+tout prix. Une reprise après destruction exige une nouvelle session et un
+nouveau devis revalidé; le plan repart des checkpoints locaux.
+
+## Archiver et reprendre par dépendance
+
+Dès qu'un stage produit des éléments réutilisables, les copier dans son dossier
+local `workspace/media/NN_<stage>`, où `NN` est son numéro d'archive stable à
+deux chiffres défini dans le plan (`stages[].archive_directory`). La racine
+locale déclarée dans `archive.local_root_path` est `workspace/media`; le motif
+est aussi décrit par `archive.stage_directory_pattern`. Enregistrer les
+sources intermédiaires, analyses, transcriptions ou prompts, paramètres,
+références de modèles/outils et licences, hashes, journaux utiles,
+prévisualisations, checkpoints et manifeste. Archiver les étapes, pas
+uniquement le MP4 final. Le plan exige `save_each_stage_immediately=true`.
+
+Déclarer `archive.manifest_file` comme `manifest.json` et renseigner
+`archive.manifest_fields` pour relier chaque sortie au stage, au plan, à ses
+versions, à ses paramètres, aux prompts, aux licences, à sa taille et à son
+empreinte SHA-256. Archiver aussi les journaux utiles de chaque stage. Avant
+destruction, appliquer
+`verify_size_and_sha256_before_destroy=true` et
+`destroy_only_after_verified_copy=true` : la copie locale doit exister et sa
+taille ainsi que son SHA-256 doivent être vérifiés.
+
+Après chaque copie, confirmer sur le PC la présence, la taille et le SHA-256 de
+chaque fichier avant de détruire l'instance. Le stockage de l'hôte continue
+d'être facturé tant que l'instance existe, même si les fichiers ont été copiés.
+Ne détruire qu'après vérification de tous les livrables et intermédiaires
+attendus, ou après le checkpoint d'arrêt anticipé imposé par le plafond.
+
+Si un prompt, un composant ou une entrée change, invalider le stage modifié et
+ses descendants du DAG, puis recalculer seulement ces descendants. Pendant la
+session continue, réutiliser les étapes non invalidées et les modèles chauds.
+Après destruction, une reprise conserve les étapes déjà vérifiées sous
+`workspace/media/`, demande un nouveau devis et une nouvelle session, puis ne
+rejoue que les descendants impactés.
+
+## Sources officielles Vast.ai
+
+Consultées le **2026-12-13**; les tarifs restent dynamiques et doivent être
+relevés à nouveau au moment du lancement.
+
+- [Pricing — modèle marketplace, compute, stockage et bandwidth](https://github.com/vast-ai/docs/blob/main/guides/instances/pricing.mdx)
+- [Billing — taux séparés et facturation par seconde/volume](https://github.com/vast-ai/docs/blob/main/guides/reference/billing.mdx)
+- [Managing Instances — états `Loading`, stop/destroy et FAQ sur le chargement Docker](https://github.com/vast-ai/docs/blob/main/guides/instances/manage-instances.mdx)
+- [Templates — images de base Vast.ai et cache fréquent, non garanti](https://github.com/vast-ai/docs/blob/main/guides/templates/introduction.mdx)
+- [Data Movement — copy, Cloud Sync, CLI, scp/sftp et tarifs de transfert](https://github.com/vast-ai/docs/blob/main/guides/instances/storage/data-movement.mdx)
