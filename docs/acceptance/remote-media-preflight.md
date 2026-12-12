@@ -75,10 +75,10 @@ et revue croisée des trois livrables.
   champs `cost_plan.volumes`, les valeurs de stockage (allocation, durée
   création-à-destruction, GB-heures), `prior_confirmed_spend_usd`, chaque ligne
   de `line_items_usd`, `subtotal_usd`, `reserve_usd`, `estimated_total_usd` et
-  `hard_cap_usd`. Les taux, quote ID, devis et revalidation sont aussi
-  renseignés et valides; les calculs et l’inégalité cumulée sont contrôlés
-  sémantiquement. Les `null` permis dans le schéma restent réservés au brouillon
-  ou au plan bloqué.
+  `hard_cap_usd`. `provider_offer.offer_id` est non vide, le quote ID, les taux,
+  le devis et sa revalidation sont renseignés et valides; les calculs et
+  l’inégalité cumulée sont contrôlés sémantiquement. Les `null` permis dans le
+  schéma restent réservés au brouillon ou au plan bloqué.
 - [ ] Le plan n’invente aucun prix lorsque le tarif de l’offre manque. Un devis
   ultérieur et toute reprise nécessitent une nouvelle vérification des prix.
 
@@ -86,6 +86,8 @@ et revue croisée des trois livrables.
 
 - [ ] La politique exprime une session on-demand continue unique et interdit
   explicitement pause et arrêt pendant tout le rush, y compris entre étapes.
+  Elle exige `checkpoint_before_budget_destroy=true` et
+  `destroy_instance_after_final_verification=true`.
   L’on-demand est décrit comme un choix qui réduit le risque de préemption,
   sans garantie contre les pannes ou l’indisponibilité de l’hôte.
 - [ ] La préparation et les traitements CPU possibles sont effectués
