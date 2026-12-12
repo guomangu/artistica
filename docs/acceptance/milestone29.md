@@ -35,7 +35,7 @@ au plus 256 éléments. Chaque label possède exactement les champs obligatoires
 | --- | --- |
 | `x` | Nombre fini, de valeur absolue ≤ 1 000 000; début horizontal du texte en unités utilisateur. |
 | `y` | Nombre fini, de valeur absolue ≤ 1 000 000; ligne de base en unités utilisateur, comptée depuis le haut de page. |
-| `text` | Chaîne non vide encodable strictement en CP1252/WinAnsi; caractères de contrôle et retours à la ligne refusés. |
+| `text` | Chaîne non vide encodable strictement en CP1252/WinAnsi; les catégories Unicode `Cc`, `Cf` et `Cs` (dont CR et LF) sont refusées. |
 | `font_size` | Nombre fini compris entre 1 et 72 points, bornes incluses. |
 | `color` | Facultatif; `black`, `white`, `red`, `green`, `blue` ou `#RRGGBB`. Défaut `black`; `none` et les couleurs hors liste sont refusés. |
 
@@ -47,9 +47,10 @@ gauche, sans wrapping et dessinés après toutes les formes, dans l’ordre de
 `labels`. La casse fournie pour une couleur hexadécimale reste dans le payload
 canonique.
 
-Les codepoints non représentables dans l’encodage CP1252, les textes vides, les
-caractères de contrôle, CR et LF sont refusés avant publication. Aucun
-substituant, suppression ou remplacement silencieux n’est appliqué.
+Les codepoints non représentables dans l’encodage CP1252, les textes vides et
+les catégories Unicode `Cc` (contrôle), `Cf` (formatage) et `Cs` (substituts),
+dont CR et LF, sont refusés avant publication. Aucun substituant, suppression
+ou remplacement silencieux n’est appliqué.
 
 ## Page, plafonds et fidélité
 
@@ -77,8 +78,8 @@ exige le marqueur J29, les artefacts canoniques intégrés, la reconstruction du
 PDF attendu et l’égalité complète des octets.
 
 Le profil refuse notamment les PDF arbitraires ou modifiés, les pages multiples,
-les polices embarquées ou externes, les glyphes hors CP1252, les caractères de
-contrôle, les retours à la ligne, les chaînes vides, le wrapping, la rotation,
+les polices embarquées ou externes, les glyphes hors CP1252, les catégories
+Unicode `Cc`, `Cf` et `Cs`, les chaînes vides, le wrapping, la rotation,
 les paragraphes, tables, styles de texte riches, scripts, actions, annotations,
 images, gradients, transparence, ressources externes, données excédant les caps
 et toute clé inconnue. Ce profil ne prétend pas produire du texte Unicode
@@ -91,7 +92,7 @@ ou à un procédé industriel.
 | --- | --- |
 | Manifestes et handlers utilisent les mêmes deux IDs J29, versions, formats, types, ports, cardinalités et entrypoint; J28 reste inchangé. | `DEFERRED_USER` |
 | Le schéma `pdf_text_annotations` est strict; seules `labels` et les clés prévues existent; les doublons JSON, valeurs non finies et clés inconnues sont refusés. | `DEFERRED_USER` |
-| L’encodage CP1252, le plafond agrégé de 65 536 octets, les refus de caractères non encodables/contrôles/CR/LF et les couleurs concordent entre handler, manifeste, guide et README. | `DEFERRED_USER` |
+| L’encodage CP1252, le plafond agrégé de 65 536 octets, les refus des catégories Unicode `Cc`/`Cf`/`Cs`, des caractères non encodables et les couleurs concordent entre handler, manifeste, guide et README. | `DEFERRED_USER` |
 | Helvetica Type 1/WinAnsi, baseline `x`/`y`, inversion de l’axe Y, taille de police, alignement, ordre après les formes et limites de page sont cohérents. | `DEFERRED_USER` |
 | Le PDF canonique J29 est borné à une page et 8 MiB; le lecteur inverse vérifie le marqueur et le payload, reconstruit le PDF complet et compare chaque octet avant de restituer les deux artefacts. | `DEFERRED_USER` |
 | L’analyse PDF J28 et les formats J28 restent disponibles sans changement; aucun PDF arbitraire n’est accepté. | `DEFERRED_USER` |
