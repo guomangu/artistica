@@ -23,9 +23,9 @@
     depuis un checkpoint. Livré : runtime explicite, batches multi-sorties,
     quotas, approbations par digest, checkpoints vérifiés, publication no-clobber
     progressive et reprise sûre des runs interrompus. Revue statique achevée;
-    aucun test, import ou lancement. Limites en attente : lifecycle d'activation
-    des plugins, contexte d'idempotence pour effets de bord, et cache inter-runs.
-- [ ] **Jalon 5 — Interface opérateur, lifecycle plugins & réutilisation** (`IN_PROGRESS`)
+    aucun test, import ou lancement. Les opérations multimédias restent
+    facultatives et dépendent des plugins disponibles.
+- [x] **Jalon 5 — Interface opérateur, lifecycle plugins & réutilisation** (`DONE`)
   - Fournir les commandes de découverte, aperçu, planification, consentement,
     exécution, pause/reprise et export, avec kit de création de plugins et
     exemples bidirectionnels couvrant texte, vidéo et 3D via le graphe. Relier
@@ -33,18 +33,26 @@
     `ExecutionContext` et une clé d'idempotence stable avant d'autoriser les
     effets de bord; intégrer le cache inter-runs uniquement lorsque hashes,
     versions, provenance et sorties vérifiées concordent. Les codecs/IA restent
-    optionnels et désactivés pendant le développement.
-- [ ] **Jalon 6 — Sécurité, documentation & préparation à la livraison** (`PENDING`)
+    optionnels et désactivés pendant le développement. Livré : CLI/service,
+    activation liée au fingerprint, gate approbation exact, pause sûre,
+    `skipped_cache` persistant et grilles d'acceptation. Revue statique achevée;
+    les validations comportementales restent différées.
+- [ ] **Jalon 6 — Packaging reproductible, sécurité & préparation à la livraison** (`IN_PROGRESS`)
   - Auditer les frontières d'import, chemins, fichiers, limites mémoire, coûts,
     provenance et extensions; compléter les guides, l'inventaire des capacités
-    natives/optionnelles et la grille de validation différée.
+    natives/optionnelles et la grille de validation différée. Ajouter un
+    `pyproject.toml`, un chemin d'installation sans dépendance multimédia lourde
+    et des instructions reproductibles pour checkout et environnement installé;
+    documenter les limites de confinement et vérifier statiquement les messages,
+    schémas, licence des inspirations et parcours de démarrage. Aucun test,
+    import ou lancement pendant ce jalon.
 - [ ] **Validation comportementale après achèvement** (`DEFERRED_USER`)
   - Tests, exécution locale et intégrations de médias ne seront lancés qu'après
     la fin du développement et sur demande ultérieure de l'utilisateur.
 - [ ] **Cycle d'amélioration continue** (`PENDING`)
   - Après chaque version complète, auditer les défauts et améliorer seulement
-    les points utiles; inclure les lacunes réelles de cache, sécurité, accès
-    plugins, accessibilité et DX; ne pas ajouter de fonctionnalités décoratives.
+    les points utiles; inclure les lacunes réelles de sécurité, accessibilité et
+    DX; ne pas ajouter de fonctionnalités décoratives.
 
 ## Contraintes permanentes
 
