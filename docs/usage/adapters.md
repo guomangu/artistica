@@ -379,6 +379,45 @@ et la [spécification glTF 2.0 de Khronos](https://registry.khronos.org/glTF/spe
 Ces références inspirent les contrats; aucun code, binaire ou asset n'est
 repris. Voir le [guide détaillé 3MF](three-mf.md).
 
+## Plugin DXF R12 ↔ IR géométrique 2D (J24, facultatif)
+
+Le plugin indépendant `examples/plugins/dxf_reference/` expose une analyse et
+une synthèse explicites pour un sous-ensemble de dessin DXF ASCII R12 (AC1009).
+Le format est associé à un adaptateur déclaré, pas déduit d'une extension :
+sans le plugin ou un contrat correspondant, un fichier DXF reste opaque.
+
+| Contrat | Entrée → sortie | Résultat |
+| --- | --- | --- |
+| `scene2d.analyze.dxf-r12-to-geometry-ir` | `dxf` (`scene.2d`, `text/plain`, `dxf-r12`) → `geometry` (`scene.2d`, `application/json`, `owow-dxf-2d-v1`) | Analyse le profil R12 borné et produit un nouvel artefact de primitives 2D. |
+| `scene2d.synthesize.geometry-ir-to-dxf-r12` | `geometry` (`scene.2d`, `application/json`, `owow-dxf-2d-v1`) → `dxf` (`scene.2d`, `text/plain`, `dxf-r12`) | Valide l'IR et sérialise un dessin R12 canonique. |
+
+Les détails exacts de la grammaire ASCII, des champs DXF admis et des plafonds
+font partie du [guide du profil DXF](dxf-bridge.md), aligné sur le manifeste.
+Le profil est borné en octets, lignes, entités, sommets et coordonnées; seuls
+les enregistrements pris en charge y sont interprétés. Les versions, entités,
+sections, propriétés ou constructions non déclarées sont refusées au lieu
+d'être écartées silencieusement. Les unités physiques ne sont pas inférées;
+les coordonnées sont des nombres de dessin sans échelle physique garantie.
+Les tokens numériques décimaux sont interprétés en binary64; les non-zéros qui
+sous-débordent vers zéro sont rejetés et la sortie normalise les lexèmes.
+
+L'IR conserve l'ordre des entités et des sommets ainsi que l'état ouvert/fermé
+des polylignes. Le chemin DXF→IR→DXF reconstitue la géométrie représentée dans
+ce contrat, pas le fichier source à l'octet : les espaces, fins de ligne,
+lexèmes numériques et autres données DXF absentes de l'IR sont perdus. La
+synthèse crée un nouvel artefact et ne modifie pas l'entrée humaine.
+
+Ce plugin ne fournit ni CAO B-Rep, ni cotation ou tolérances, ni STEP/IGES, ni
+rendu, ni vérification de fabrication ou d'imprimabilité. Il n'ajoute aucune
+dépendance ou exécutable et ne contacte ni réseau ni GPU. Consentement au
+fingerprint du plugin requis; les plafonds déclarés ne constituent pas une
+sandbox CPU/RSS. Les références conceptuelles sont la
+[référence Autodesk DXF R12](https://damassets.autodesk.net/content/dam/autodesk/www/developer-network/platform-technologies/autocad-dxf-archive/acad_r12_dxf.pdf)
+et le [guide ezdxf R12 Writer](https://ezdxf.readthedocs.io/en/stable/addons/r12writer.html);
+la comparaison de portée avec ezdxf (licence MIT) n'implique aucune reprise de
+code, texte, asset ou dépendance. Toutes les validations comportementales
+restent **`DEFERRED_USER`**. Voir le [guide détaillé DXF](dxf-bridge.md).
+
 ## Plugin vidéo FFmpeg de référence (facultatif)
 
 Le plugin de référence est fourni sous
