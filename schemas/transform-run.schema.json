@@ -24,10 +24,11 @@
       "type": "array",
       "items": { "type": "string", "minLength": 1, "maxLength": 200 },
       "uniqueItems": true,
-      "description": "Only references newly created artifacts or versions; human inputs are never overwritten."
+      "description": "References outputs emitted by this run or reused from its verified cache source; human inputs are never overwritten."
     },
     "parameter_sha256": { "type": "string", "pattern": "^[a-fA-F0-9]{64}$" },
     "input_sha256": { "type": "array", "items": { "type": "string", "pattern": "^[a-fA-F0-9]{64}$" } },
+    "cached_from_run_id": { "type": "string", "minLength": 1, "maxLength": 200 },
     "created_at": { "type": "string", "format": "date-time" },
     "started_at": { "type": "string", "format": "date-time" },
     "finished_at": { "type": "string", "format": "date-time" },
@@ -55,6 +56,48 @@
       "additionalProperties": { "type": "object" }
     }
   },
+  "allOf": [
+    {
+      "if": { "properties": { "status": { "const": "skipped_cache" } }, "required": ["status"] },
+      "then": {
+        "required": ["cached_from_run_id", "finished_at"],
+        "properties": {
+          "output_artifact_ids": { "minItems": 1 },
+          "cache": {
+            "required": ["eligible", "state", "key_version", "key_sha256", "basis", "environment"],
+            "properties": {
+              "eligible": { "const": true },
+              "state": { "const": "hit" },
+              "key_version": { "const": 2 }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "status": { "not": { "enum": ["skipped_cache", "stale"] } } }, "required": ["status"] },
+      "then": { "not": { "required": ["cached_from_run_id"] } }
+    },
+    {
+      "if": {
+        "properties": { "status": { "const": "stale" } },
+        "required": ["status", "cached_from_run_id"]
+      },
+      "then": {
+        "properties": {
+          "output_artifact_ids": { "minItems": 1 },
+          "cache": {
+            "required": ["eligible", "state", "key_version", "key_sha256", "basis", "environment"],
+            "properties": {
+              "eligible": { "const": true },
+              "state": { "const": "invalidated" },
+              "key_version": { "const": 2 }
+            }
+          }
+        }
+      }
+    }
+  ],
   "$defs": {
     "cacheRecord": {
       "type": "object",
@@ -67,12 +110,18 @@
             "required": ["eligible", "key_version"]
           },
           "then": {
-            "required": ["key_sha256", "basis"],
+            "required": ["key_sha256", "basis", "environment"],
             "properties": {
               "basis": {
+                "minItems": 7,
                 "allOf": [
+                  { "contains": { "const": "contract_version" } },
                   { "contains": { "const": "contract_definition" } },
-                  { "contains": { "const": "plugin_definition" } }
+                  { "contains": { "const": "input_hashes" } },
+                  { "contains": { "const": "parameters" } },
+                  { "contains": { "const": "plugin_version" } },
+                  { "contains": { "const": "plugin_definition" } },
+                  { "contains": { "const": "environment" } }
                 ]
               }
             }
@@ -84,7 +133,28 @@
         "state": { "enum": ["not_checked", "miss", "hit", "not_eligible", "invalidated"] },
         "key_version": { "type": "integer", "enum": [1, 2] },
         "key_sha256": { "type": "string", "pattern": "^[a-fA-F0-9]{64}$" },
-        "basis": { "type": "array", "items": { "enum": ["contract_version", "contract_definition", "input_hashes", "parameters", "plugin_version", "plugin_definition", "environment"] }, "uniqueItems": true }
+        "basis": { "type": "array", "items": { "enum": ["contract_version", "contract_definition", "input_hashes", "parameters", "plugin_version", "plugin_definition", "environment"] }, "uniqueItems": true },
+        "environment": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["runtime_version", "runtime_code_sha256", "python_implementation", "python_version", "python_abi", "platform_tag", "adapter_id", "adapter_version", "adapter_definition_sha256", "adapter_handler_sha256", "plugin_id", "plugin_version", "plugin_code_sha256", "dependency_fingerprint_sha256"],
+          "properties": {
+            "runtime_version": { "type": "string", "minLength": 1, "maxLength": 80 },
+            "runtime_code_sha256": { "type": "string", "pattern": "^[a-fA-F0-9]{64}$" },
+            "python_implementation": { "type": "string", "minLength": 1, "maxLength": 160 },
+            "python_version": { "type": "string", "minLength": 1, "maxLength": 80 },
+            "python_abi": { "type": "string", "minLength": 1, "maxLength": 160 },
+            "platform_tag": { "type": "string", "minLength": 1, "maxLength": 160 },
+            "adapter_id": { "type": "string", "minLength": 1, "maxLength": 160 },
+            "adapter_version": { "type": "string", "minLength": 1, "maxLength": 80 },
+            "adapter_definition_sha256": { "type": "string", "pattern": "^[a-fA-F0-9]{64}$" },
+            "adapter_handler_sha256": { "type": "string", "pattern": "^[a-fA-F0-9]{64}$" },
+            "plugin_id": { "type": "string", "minLength": 1, "maxLength": 160 },
+            "plugin_version": { "type": "string", "minLength": 1, "maxLength": 80 },
+            "plugin_code_sha256": { "type": "string", "pattern": "^[a-fA-F0-9]{64}$" },
+            "dependency_fingerprint_sha256": { "type": "string", "pattern": "^[a-fA-F0-9]{64}$" }
+          }
+        }
       }
     },
     "resourceUsage": {

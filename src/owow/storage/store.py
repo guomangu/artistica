@@ -55,7 +55,7 @@ _RUN_FIELDS = {
     "schema_version", "run_id", "project_id", "contract_id", "contract_version",
     "plugin_id", "plugin_version", "status", "input_artifact_ids",
     "output_artifact_ids", "parameter_sha256", "input_sha256", "created_at",
-    "started_at", "finished_at", "checkpoint_id", "cache", "loss_report",
+    "started_at", "finished_at", "checkpoint_id", "cache", "cached_from_run_id", "loss_report",
     "resource_usage", "failure", "extensions",
 }
 _RUN_STATUSES = {
@@ -63,7 +63,7 @@ _RUN_STATUSES = {
     "stale", "skipped_cache",
 }
 _RUN_TRANSITIONS = {
-    "planned": {"running", "blocked", "cancelled", "skipped_cache", "stale"},
+    "planned": {"running", "blocked", "cancelled", "stale"},
     "running": {"succeeded", "failed", "blocked", "cancelled", "stale"},
     "succeeded": {"stale"},
     "failed": {"stale"},
@@ -72,9 +72,18 @@ _RUN_TRANSITIONS = {
     "skipped_cache": {"stale"},
     "stale": set(),
 }
+_CACHE_ENVIRONMENT_FIELDS = frozenset({
+    "runtime_version", "runtime_code_sha256", "python_implementation", "python_version", "python_abi", "platform_tag",
+    "adapter_id", "adapter_version", "adapter_definition_sha256", "adapter_handler_sha256",
+    "plugin_id", "plugin_version", "plugin_code_sha256", "dependency_fingerprint_sha256",
+})
+_CACHE_ENVIRONMENT_HASH_FIELDS = frozenset({
+    "runtime_code_sha256", "adapter_definition_sha256", "adapter_handler_sha256", "plugin_code_sha256",
+    "dependency_fingerprint_sha256",
+})
 _RUNTIME_EVENT_TYPES = {
     "approval.required", "approved", "denied", "step.started", "step.succeeded",
-    "step.failed", "step.blocked", "step.skipped", "output.published", "runtime.resumed",
+    "step.failed", "step.blocked", "step.skipped", "output.published", "cache.reused", "runtime.resumed",
     "runtime.publish_failed", "runtime.checkpoint_failed", "checkpoint.recorded",
 }
 _RUNTIME_STATE_FIELDS = {
@@ -193,6 +202,36 @@ def _check_id(value: Any, label: str, *, max_length: int = 200) -> str:
     if not isinstance(value, str) or not value or len(value) > max_length:
         raise InvalidRecordError(f"{label} doit être une chaîne de 1 à {max_length} caractères.")
     return value
+
+
+def _normalize_cache_environment(value: Any) -> dict[str, str] | None:
+    """Return the complete, canonical cache environment or mark it ineligible.
+
+    Cache key v2 is only reusable when every runtime, adapter, plugin, and
+    dependency fingerprint is present. Unknown fields are refused so an
+    unstable or misspelled mapping cannot silently become cache evidence.
+    """
+    if not isinstance(value, Mapping) or set(value) != _CACHE_ENVIRONMENT_FIELDS:
+        return None
+    normalized: dict[str, str] = {}
+    for field in _CACHE_ENVIRONMENT_FIELDS:
+        item = value[field]
+        limit = 80 if field in {"runtime_version", "python_version", "adapter_version", "plugin_version"} else 160
+        if not isinstance(item, str) or not item or item != item.strip() or len(item) > limit:
+            return None
+        if any(ord(character) < 0x20 or 0x7F <= ord(character) <= 0x9F for character in item):
+            return None
+        if field in {
+            "runtime_version", "python_implementation", "python_version", "python_abi", "platform_tag",
+            "adapter_id", "adapter_version", "plugin_id", "plugin_version",
+        }:
+            _check_id(item, f"cache environment.{field}", max_length=limit)
+        if field in _CACHE_ENVIRONMENT_HASH_FIELDS:
+            if _SHA256_RE.fullmatch(item) is None:
+                return None
+            item = item.lower()
+        normalized[field] = item
+    return normalized
 
 
 def _check_unique_strings(value: Any, label: str) -> list[str]:
@@ -918,7 +957,7 @@ class ProjectStore:
             cache,
             label="TransformRun.cache",
             required={"eligible", "state"},
-            allowed={"eligible", "state", "key_sha256", "basis", "key_version"},
+            allowed={"eligible", "state", "key_sha256", "basis", "key_version", "environment"},
         )
         key_version = cache.get("key_version", 1)
         if not isinstance(key_version, int) or isinstance(key_version, bool) or key_version not in {1, 2}:
@@ -947,7 +986,7 @@ class ProjectStore:
             basis = cache.get("basis")
             required_basis = {"contract_version", "input_hashes", "parameters", "plugin_version"}
             if key_version >= 2:
-                required_basis.update({"contract_definition", "plugin_definition"})
+                required_basis.update({"contract_definition", "plugin_definition", "environment"})
             if (
                 not isinstance(basis, list)
                 or not basis
@@ -960,6 +999,33 @@ class ProjectStore:
                 raise InvalidRecordError("Un run éligible au cache doit inclure parameter_sha256.")
             if "input_hashes" in basis and "input_sha256" not in value:
                 raise InvalidRecordError("Un run éligible au cache doit inclure tous les input_sha256.")
+            if key_version >= 2:
+                environment = _normalize_cache_environment(cache.get("environment"))
+                if environment is None or environment != cache.get("environment"):
+                    raise InvalidRecordError("Un run éligible key-v2 doit contenir l'environnement stable complet.")
+        if "cached_from_run_id" in value:
+            _check_id(value["cached_from_run_id"], "TransformRun.cached_from_run_id")
+            if value["status"] not in {"skipped_cache", "stale"}:
+                raise InvalidRecordError("cached_from_run_id n'est permis que sur un run skipped_cache ou stale.")
+        if value["status"] == "skipped_cache":
+            cache = value["cache"]
+            if (
+                "cached_from_run_id" not in value
+                or not value["output_artifact_ids"]
+                or cache.get("eligible") is not True
+                or cache.get("state") != "hit"
+                or cache.get("key_version") != 2
+            ):
+                raise InvalidRecordError("Un run skipped_cache doit référencer une source vérifiée key-v2 et ses sorties.")
+        if value["status"] == "stale" and "cached_from_run_id" in value:
+            cache = value["cache"]
+            if (
+                not value["output_artifact_ids"]
+                or cache.get("eligible") is not True
+                or cache.get("state") != "invalidated"
+                or cache.get("key_version") != 2
+            ):
+                raise InvalidRecordError("Un run cache devenu stale doit conserver sa source et son cache key-v2 invalidé.")
         if "parameter_sha256" in value and (
             not isinstance(value["parameter_sha256"], str) or not _SHA256_RE.fullmatch(value["parameter_sha256"])
         ):
@@ -1042,6 +1108,8 @@ class ProjectStore:
         contract_version = _check_id(contract_value.get("version"), "TransformContract.version", max_length=80)
         if not isinstance(execution.get("deterministic"), bool):
             raise InvalidRecordError("TransformContract.execution.deterministic doit être booléen.")
+        if not isinstance(execution.get("side_effects"), bool):
+            raise InvalidRecordError("TransformContract.execution.side_effects doit être booléen.")
         if "cacheable" in execution and not isinstance(execution["cacheable"], bool):
             raise InvalidRecordError("TransformContract.execution.cacheable doit être booléen.")
         parameter_hash = sha256_json(parameters)
@@ -1080,15 +1148,29 @@ class ProjectStore:
             all_hashes_available = False
         deterministic = execution.get("deterministic") is True
         cacheable = execution.get("cacheable") is True
-        eligible = deterministic and cacheable and all_hashes_available
+        cache_environment = _normalize_cache_environment(environment)
+        plugin_id = _check_id(plugin.get("plugin_id"), "plugin.plugin_id")
+        plugin_version = _check_id(plugin.get("version"), "plugin.version", max_length=80)
+        if cache_environment is not None and (
+            cache_environment["plugin_id"] != plugin_id
+            or cache_environment["plugin_version"] != plugin_version
+            or cache_environment["adapter_id"] != plugin_id
+            or cache_environment["adapter_version"] != plugin_version
+        ):
+            cache_environment = None
+        eligible = (
+            deterministic
+            and cacheable
+            and execution["side_effects"] is False
+            and all_hashes_available
+            and cache_environment is not None
+        )
         basis = [
             "contract_version", "contract_definition", "input_hashes", "parameters",
             "plugin_version", "plugin_definition",
         ]
-        if environment is not None:
+        if cache_environment is not None:
             basis.append("environment")
-        plugin_id = _check_id(plugin.get("plugin_id"), "plugin.plugin_id")
-        plugin_version = _check_id(plugin.get("version"), "plugin.version", max_length=80)
         contract_sha256 = sha256_json(contract_value)
         plugin_sha256 = sha256_json(plugin)
         key_payload = {
@@ -1103,8 +1185,8 @@ class ProjectStore:
             "input_sha256": input_hashes,
             "parameter_sha256": parameter_hash,
         }
-        if environment is not None:
-            key_payload["environment"] = _json_copy(environment)
+        if cache_environment is not None:
+            key_payload["environment"] = cache_environment
         key = sha256_json(key_payload) if eligible else None
         cache = {
             "eligible": eligible,
@@ -1114,6 +1196,7 @@ class ProjectStore:
         if eligible and key:
             cache["key_sha256"] = key
             cache["basis"] = basis
+            cache["environment"] = cache_environment
         return cache, input_hashes if all_hashes_available else None, key, parameter_hash
 
     def prepare_transform_run(
@@ -1157,6 +1240,10 @@ class ProjectStore:
     def record_run(self, run: Mapping[str, Any]) -> dict[str, Any]:
         """Persist an immutable run request and append its initial status event."""
         value = self._normalize_run(run)
+        if value["status"] == "skipped_cache" or "cached_from_run_id" in value:
+            raise InvalidRunTransitionError(
+                "Utilisez record_cached_run pour enregistrer un cache hit vérifié."
+            )
         project_id = self.load_manifest()["project_id"]
         if value["project_id"] != project_id:
             raise InvalidRecordError("TransformRun.project_id ne correspond pas au registre.")
@@ -1315,6 +1402,8 @@ class ProjectStore:
             value = json.loads(row["payload_json"])
             value.update(changes)
             value["status"] = status
+            if status == "stale":
+                value["cache"]["state"] = "invalidated"
             value = self._normalize_run(value)
             if status == "succeeded":
                 for artifact_id in value["output_artifact_ids"]:
@@ -1547,6 +1636,7 @@ class ProjectStore:
                     or run_cache.get("key_version") != 2
                     or run_cache.get("key_sha256") != key
                     or run_cache.get("basis") != cache.get("basis")
+                    or run_cache.get("environment") != cache.get("environment")
                     or run_cache.get("state") == "invalidated"
                 ):
                     continue
@@ -1654,6 +1744,444 @@ class ProjectStore:
                 # merely disqualifies this candidate from reuse.
                 continue
         return None
+
+    def record_cached_run(
+        self,
+        contract: Mapping[str, Any],
+        input_artifact_ids: list[str],
+        parameters: Mapping[str, Any] | None = None,
+        *,
+        environment: Mapping[str, Any] | None = None,
+        cached_from_run_id: str,
+        run_id: str,
+    ) -> dict[str, Any] | None:
+        """Atomically record a new skipped-cache run from a verified source run.
+
+        The caller supplies only the source run ID, never output mappings or
+        cache evidence. This method rebuilds the key-v2 plan, re-finds and
+        verifies that exact successful source and its output bytes, then writes
+        the new skip record and lineage links in one SQLite transaction. A miss
+        (including an existing requested run ID) returns ``None`` without
+        changing the registry.
+        """
+        source_id = _check_id(cached_from_run_id, "cached_from_run_id")
+        new_run_id = _check_id(run_id, "run_id")
+        cache_environment = _normalize_cache_environment(environment)
+        if cache_environment is None:
+            return None
+        contract_value = _require_mapping(contract, "TransformContract")
+        input_ids = _check_unique_strings(input_artifact_ids, "input_artifact_ids")
+        params = _require_mapping(parameters or {}, "parameters")
+        planned = self.prepare_transform_run(
+            contract_value,
+            input_ids,
+            params,
+            environment=cache_environment,
+            run_id=new_run_id,
+        )
+        planned_cache = planned["cache"]
+        if (
+            planned_cache.get("eligible") is not True
+            or planned_cache.get("key_version") != 2
+            or not planned_cache.get("key_sha256")
+            or planned["run_id"] == source_id
+        ):
+            return None
+        execution = contract_value.get("execution")
+        requirements = contract_value.get("requirements", {})
+        cost_profile = contract_value.get("cost_profile", {})
+        extensions = contract_value.get("extensions", {})
+        gate = extensions.get("owow.execution", {}) if isinstance(extensions, Mapping) else None
+        if (
+            not isinstance(execution, Mapping)
+            or not isinstance(requirements, Mapping)
+            or not isinstance(cost_profile, Mapping)
+            or not isinstance(gate, Mapping)
+            or not isinstance(gate.get("requires_human_approval", False), bool)
+        ):
+            return None
+        network_requirement = requirements.get("network", "not_required")
+        gpu_requirement = requirements.get("gpu", "not_required")
+        if (
+            not isinstance(network_requirement, str)
+            or not isinstance(gpu_requirement, str)
+            or network_requirement not in {"not_required", "optional", "required"}
+            or gpu_requirement not in {"not_required", "optional", "required"}
+        ):
+            return None
+        external_cost = cost_profile.get("external_cost_minor_units")
+        if (
+            not isinstance(external_cost, int)
+            or isinstance(external_cost, bool)
+            or external_cost < 0
+        ):
+            return None
+        approval_required = (
+            gate.get("requires_human_approval", False)
+            or external_cost > 0
+            or network_requirement in {"optional", "required"}
+            or gpu_requirement in {"optional", "required"}
+            or execution.get("side_effects") is True
+        )
+        contract_plugin = contract_value.get("plugin")
+        declared_ports = contract_value.get("outputs")
+        if (
+            not isinstance(contract_plugin, Mapping)
+            or contract_plugin.get("plugin_id") != cache_environment["plugin_id"]
+            or contract_plugin.get("version") != cache_environment["plugin_version"]
+            or not isinstance(declared_ports, list)
+            or not declared_ports
+        ):
+            return None
+        output_ports: dict[str, Mapping[str, Any]] = {}
+        for port in declared_ports:
+            if not isinstance(port, Mapping):
+                return None
+            port_id = port.get("port_id")
+            if not isinstance(port_id, str) or not port_id or port_id in output_ports:
+                return None
+            output_ports[port_id] = port
+
+        candidate = self.find_cached_run(
+            contract_value,
+            input_ids,
+            params,
+            environment=cache_environment,
+        )
+        if not isinstance(candidate, Mapping) or candidate.get("run_id") != source_id:
+            return None
+        output_ids = candidate.get("output_artifact_ids")
+        verified_outputs = candidate.get("verified_outputs")
+        if (
+            not isinstance(output_ids, list)
+            or not output_ids
+            or not isinstance(verified_outputs, list)
+            or [item.get("artifact_id") for item in verified_outputs if isinstance(item, Mapping)] != output_ids
+            or len(verified_outputs) != len(output_ids)
+        ):
+            return None
+
+        value = _json_copy(planned)
+        value.update(
+            {
+                "status": "skipped_cache",
+                "output_artifact_ids": output_ids,
+                "cached_from_run_id": source_id,
+                "finished_at": _utc_now(),
+            }
+        )
+        value["cache"]["state"] = "hit"
+        value = self._normalize_run(value)
+        project_id = self.load_manifest()["project_id"]
+        input_hashes = value.get("input_sha256")
+        if not isinstance(input_hashes, list) or len(input_hashes) != len(input_ids):
+            return None
+
+        with self._connection() as connection:
+            self._begin(connection)
+            target_row = connection.execute(
+                "SELECT status,stale,payload_json FROM transform_runs WHERE project_id=? AND run_id=?",
+                (project_id, value["run_id"]),
+            ).fetchone()
+            existing_target = target_row is not None
+            if not existing_target and approval_required:
+                return None
+            if existing_target:
+                # Resume may leave the exact deterministic run ID planned while
+                # awaiting approval. Finalize only that exact planned identity;
+                # never rewrite a run that reached another state.
+                if target_row["status"] != "planned" or target_row["stale"]:
+                    return None
+                target = self._normalize_run(json.loads(target_row["payload_json"]))
+                target_cache = target.get("cache", {})
+                if (
+                    target["run_id"] != value["run_id"]
+                    or target["project_id"] != project_id
+                    or target["contract_id"] != planned["contract_id"]
+                    or target["contract_version"] != planned["contract_version"]
+                    or target.get("plugin_id") != planned.get("plugin_id")
+                    or target.get("plugin_version") != planned.get("plugin_version")
+                    or target["input_artifact_ids"] != input_ids
+                    or target.get("input_sha256") != input_hashes
+                    or target.get("parameter_sha256") != planned.get("parameter_sha256")
+                    or target_cache.get("eligible") is not True
+                    or target_cache.get("state") != "not_checked"
+                    or target_cache.get("key_version") != 2
+                    or target_cache.get("key_sha256") != planned_cache["key_sha256"]
+                    or target_cache.get("basis") != planned_cache.get("basis")
+                    or target_cache.get("environment") != cache_environment
+                    or target.get("cached_from_run_id") is not None
+                    or target.get("started_at") is not None
+                    or target.get("finished_at") is not None
+                ):
+                    return None
+                target_links = connection.execute(
+                    "SELECT role,position,artifact_id,sha256 FROM run_artifacts "
+                    "WHERE project_id=? AND run_id=? ORDER BY role,position",
+                    (project_id, value["run_id"]),
+                ).fetchall()
+                target_inputs = [item for item in target_links if item["role"] == "input"]
+                target_outputs = [item for item in target_links if item["role"] == "output"]
+                if (
+                    len(target_inputs) + len(target_outputs) != len(target_links)
+                    or target_outputs
+                    or [item["artifact_id"] for item in target_inputs] != input_ids
+                    or [item["sha256"] for item in target_inputs] != input_hashes
+                    or [item["position"] for item in target_inputs] != list(range(len(input_ids)))
+                    or target["output_artifact_ids"]
+                ):
+                    return None
+
+                event_rows = connection.execute(
+                    "SELECT sequence,event_json FROM run_events WHERE project_id=? AND run_id=? ORDER BY sequence",
+                    (project_id, value["run_id"]),
+                ).fetchall()
+                approval_requests = [
+                    (item["sequence"], json.loads(item["event_json"]))
+                    for item in event_rows
+                    if json.loads(item["event_json"]).get("event_type") == "approval.required"
+                ]
+                approval_decisions = [
+                    (item["sequence"], json.loads(item["event_json"]))
+                    for item in event_rows
+                    if json.loads(item["event_json"]).get("event_type") in {"approved", "denied"}
+                ]
+                target_extensions = target.get("extensions", {})
+                target_runtime = (
+                    target_extensions.get("owow.runtime", {})
+                    if isinstance(target_extensions, Mapping)
+                    else {}
+                )
+                target_digest = (
+                    target_runtime.get("approval_digest")
+                    if isinstance(target_runtime, Mapping)
+                    else None
+                )
+                has_approval_gate = approval_required or bool(approval_requests) or bool(approval_decisions)
+                if has_approval_gate:
+                    if (
+                        not isinstance(target_digest, str)
+                        or _SHA256_RE.fullmatch(target_digest) is None
+                        or len(approval_requests) != 1
+                        or len(approval_decisions) != 1
+                    ):
+                        return None
+                    request_sequence, request = approval_requests[0]
+                    request_details = request.get("details")
+                    decision_sequence, decision = approval_decisions[0]
+                    decision_details = decision.get("details")
+                    if not isinstance(request_details, Mapping) or not isinstance(decision_details, Mapping):
+                        return None
+                    request_digest = request_details.get("approval_digest")
+                    decision_digest = decision_details.get("approval_digest")
+                    if (
+                        not isinstance(request_digest, str)
+                        or _SHA256_RE.fullmatch(request_digest) is None
+                        or request_digest != target_digest
+                        or decision_sequence <= request_sequence
+                        or decision_digest != target_digest
+                        or decision.get("event_type") != "approved"
+                    ):
+                        return None
+                elif target_digest is not None:
+                    return None
+
+                value = _json_copy(target)
+                value.update(
+                    {
+                        "status": "skipped_cache",
+                        "output_artifact_ids": output_ids,
+                        "cached_from_run_id": source_id,
+                        "finished_at": _utc_now(),
+                    }
+                )
+                value["cache"]["state"] = "hit"
+                value = self._normalize_run(value)
+
+            source_row = connection.execute(
+                "SELECT status,cache_eligible,cache_state,cache_key_sha256,stale,payload_json "
+                "FROM transform_runs WHERE project_id=? AND run_id=?",
+                (project_id, source_id),
+            ).fetchone()
+            if (
+                source_row is None
+                or source_row["status"] != "succeeded"
+                or not source_row["cache_eligible"]
+                or source_row["cache_state"] == "invalidated"
+                or source_row["stale"]
+                or source_row["cache_key_sha256"] != planned_cache["key_sha256"]
+            ):
+                return None
+            source = json.loads(source_row["payload_json"])
+            source_cache = source.get("cache")
+            if (
+                not isinstance(source_cache, Mapping)
+                or source.get("status") != "succeeded"
+                or source.get("contract_id") != value["contract_id"]
+                or source.get("contract_version") != value["contract_version"]
+                or source.get("plugin_id") != value.get("plugin_id")
+                or source.get("plugin_version") != value.get("plugin_version")
+                or source.get("plugin_id") != cache_environment["plugin_id"]
+                or source.get("plugin_version") != cache_environment["plugin_version"]
+                or source.get("input_artifact_ids") != input_ids
+                or source.get("input_sha256") != input_hashes
+                or source.get("parameter_sha256") != value["parameter_sha256"]
+                or source_cache.get("eligible") is not True
+                or source_cache.get("key_version") != 2
+                or source_cache.get("key_sha256") != planned_cache["key_sha256"]
+                or source_cache.get("basis") != planned_cache.get("basis")
+                or source_cache.get("environment") != cache_environment
+            ):
+                return None
+
+            current_input_hashes: list[str | None] = []
+            for artifact_id in input_ids:
+                row = connection.execute(
+                    "SELECT sha256,stale,payload_json FROM artifacts WHERE project_id=? AND artifact_id=?",
+                    (project_id, artifact_id),
+                ).fetchone()
+                if row is None or row["stale"]:
+                    return None
+                try:
+                    input_artifact = json.loads(row["payload_json"])
+                    uri = input_artifact.get("uri")
+                    if not isinstance(uri, str):
+                        return None
+                    local_path = self._cache_local_regular_file(uri)
+                    if local_path is None:
+                        return None
+                    actual_hash, actual_size = sha256_file(local_path)
+                except (OSError, TypeError, ValueError, json.JSONDecodeError):
+                    return None
+                expected_hash = input_artifact.get("sha256")
+                expected_size = input_artifact.get("size_bytes")
+                if (
+                    not isinstance(expected_hash, str)
+                    or _SHA256_RE.fullmatch(expected_hash) is None
+                    or row["sha256"] != expected_hash
+                    or actual_hash != expected_hash
+                    or not isinstance(expected_size, int)
+                    or isinstance(expected_size, bool)
+                    or actual_size != expected_size
+                ):
+                    return None
+                current_input_hashes.append(actual_hash)
+            if [item.lower() if isinstance(item, str) else None for item in current_input_hashes] != input_hashes:
+                return None
+
+            source_links = connection.execute(
+                "SELECT role,position,artifact_id,sha256 FROM run_artifacts "
+                "WHERE project_id=? AND run_id=? ORDER BY role,position",
+                (project_id, source_id),
+            ).fetchall()
+            source_inputs = [item for item in source_links if item["role"] == "input"]
+            source_outputs = [item for item in source_links if item["role"] == "output"]
+            if (
+                len(source_inputs) + len(source_outputs) != len(source_links)
+                or [item["artifact_id"] for item in source_inputs] != input_ids
+                or [item["sha256"] for item in source_inputs] != input_hashes
+                or [item["position"] for item in source_inputs] != list(range(len(input_ids)))
+                or [item["artifact_id"] for item in source_outputs] != output_ids
+                or [item["position"] for item in source_outputs] != list(range(len(output_ids)))
+                or [item["sha256"] for item in source_outputs]
+                != [item.get("sha256") for item in verified_outputs]
+            ):
+                return None
+
+            output_hashes: list[str] = []
+            for output_id, expected in zip(output_ids, verified_outputs):
+                row = connection.execute(
+                    "SELECT sha256,stale,payload_json FROM artifacts WHERE project_id=? AND artifact_id=?",
+                    (project_id, output_id),
+                ).fetchone()
+                if row is None or row["stale"]:
+                    return None
+                artifact = json.loads(row["payload_json"])
+                provenance = artifact.get("provenance")
+                metadata = artifact.get("metadata")
+                port_id = metadata.get("port_id") if isinstance(metadata, Mapping) else None
+                port = output_ports.get(port_id) if isinstance(port_id, str) else None
+                if (
+                    artifact.get("sha256") != expected.get("sha256")
+                    or row["sha256"] != expected.get("sha256")
+                    or artifact.get("owner") not in {"framework", "plugin"}
+                    or artifact.get("locked") is not True
+                    or artifact.get("overwrite_policy") != "never"
+                    or not isinstance(provenance, Mapping)
+                    or provenance.get("transform_run_id") != source_id
+                    or provenance.get("source_artifact_ids") != input_ids
+                    or provenance.get("content_hash_algorithm") != "sha256"
+                    or not isinstance(metadata, Mapping)
+                    or metadata.get("contract_id") != contract_value.get("contract_id")
+                    or metadata.get("port_id") not in output_ports
+                    or metadata.get("adapter_id") != cache_environment["adapter_id"]
+                    or metadata.get("adapter_version") != cache_environment["adapter_version"]
+                    or not isinstance(port, Mapping)
+                    or artifact.get("kind") not in port.get("kinds", [])
+                    or (port.get("media_types") and artifact.get("media_type") not in port["media_types"])
+                    or (port.get("formats") and artifact.get("format") not in port["formats"])
+                ):
+                    return None
+                local_path = self._cache_local_regular_file(artifact.get("uri", ""))
+                if local_path is None:
+                    return None
+                actual_hash, actual_size = sha256_file(local_path)
+                if actual_hash != expected.get("sha256") or actual_size != expected.get("size_bytes"):
+                    return None
+                output_hashes.append(actual_hash)
+
+            cache = value["cache"]
+            serialized = canonical_json_bytes(value).decode("utf-8")
+            if existing_target:
+                updated = connection.execute(
+                    "UPDATE transform_runs SET status='skipped_cache',cache_eligible=1,cache_state='hit',"
+                    "cache_key_sha256=?,stale=0,payload_json=? "
+                    "WHERE project_id=? AND run_id=? AND status='planned' AND stale=0",
+                    (cache["key_sha256"], serialized, project_id, value["run_id"]),
+                )
+                if updated.rowcount != 1:
+                    return None
+                artifacts_to_link = (("output", output_ids, output_hashes),)
+            else:
+                connection.execute(
+                    "INSERT INTO transform_runs(run_id,project_id,contract_id,contract_version,plugin_id,plugin_version,"
+                    "status,cache_eligible,cache_state,cache_key_sha256,stale,payload_json,created_at) "
+                    "VALUES(?,?,?,?,?,?,?,?,?,?,0,?,?)",
+                    (
+                        value["run_id"], project_id, value["contract_id"], value["contract_version"],
+                        value.get("plugin_id"), value.get("plugin_version"), "skipped_cache", 1, "hit",
+                        cache["key_sha256"], serialized, value["created_at"],
+                    ),
+                )
+                artifacts_to_link = (
+                    ("input", input_ids, input_hashes),
+                    ("output", output_ids, output_hashes),
+                )
+            for role, artifact_ids, hashes in artifacts_to_link:
+                for position, (artifact_id, digest) in enumerate(zip(artifact_ids, hashes)):
+                    connection.execute(
+                        "INSERT INTO run_artifacts(project_id,run_id,role,artifact_id,position,sha256) "
+                        "VALUES(?,?,?,?,?,?)",
+                        (project_id, value["run_id"], role, artifact_id, position, digest),
+                    )
+            event = {
+                "event_type": "cache.reused",
+                "cached_from_run_id": source_id,
+                "cache_key_sha256": cache["key_sha256"],
+            }
+            sequence = connection.execute(
+                "SELECT COALESCE(MAX(sequence),-1)+1 FROM run_events WHERE project_id=? AND run_id=?",
+                (project_id, value["run_id"]),
+            ).fetchone()[0]
+            connection.execute(
+                "INSERT INTO run_events(project_id,run_id,sequence,status,event_json,created_at) VALUES(?,?,?,?,?,?)",
+                (project_id, value["run_id"], sequence, "skipped_cache", canonical_json_bytes(event).decode("utf-8"), value["finished_at"]),
+            )
+            if not existing_target:
+                self._manifest_with_id("transform_run_ids", value["run_id"], connection)
+            connection.commit()
+        self._write_manifest_snapshot(self.load_manifest())
+        return value
 
     @staticmethod
     def _normalize_plan_sha256(plan_sha256: str) -> str:
