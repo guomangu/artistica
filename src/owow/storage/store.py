@@ -1164,8 +1164,10 @@ class ProjectStore:
         media_type = _check_id(media_type, "media_type", max_length=200)
         format = _check_id(format, "format", max_length=80)
         normalized_uri = PurePosixPath(*parts).as_posix()
-        self.load_manifest()
         local_path, actual_hash, actual_size = self._hash_stable_human_file(parts)
+        # Inspect and hash the source before manifest repair can replace a
+        # stale snapshot that might itself share this file's inode.
+        self.load_manifest()
         imported_at = _utc_now()
         artifact = {
             "schema_version": _JSON_SCHEMA_VERSION,
