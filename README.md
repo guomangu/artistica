@@ -296,10 +296,16 @@ des extrémités identiques omettent l'arc.
 Les chemins sans arc gardent le comportement et les sérialisations J27.
 Ce n'est pas un lecteur général ni un moteur de rendu: les sous-chemins
 multiples, transforms, `fill-rule`, trous, CSS, texte, groupes, références
-externes, unités et constructions inconnues restent refusés. Le document
-source UTF-8 strict sans BOM reste borné à 8 Mio, 1 000 formes et 10 000 points
-de sortie; les plafonds incluent 10 000 lettres de commande, 10 000 segments
-d'entrée, 10 000 segments de sortie et 10 000 paires de points.
+externes, unités sur les formes enfants et constructions inconnues restent
+refusés. J35 accepte désormais pour `width` et `height` de la racine les
+dimensions unitless existantes et les unités absolues CSS `px`, `in`, `cm`,
+`mm`, `Q`, `pt` et `pc`, converties en pixels CSS (96 px par pouce) avant le
+mapping du `viewBox`. Les suffixes sont insensibles à la casse ASCII; unités
+relatives/contextuelles, pourcentages, `calc()` et unités inconnues restent
+refusés. Les sorties des dimensions unitless antérieures restent inchangées.
+Le document source UTF-8 strict sans BOM reste borné à 8 Mio, 1 000 formes et
+10 000 points de sortie; les plafonds incluent 10 000 lettres de commande,
+10 000 segments d'entrée, 10 000 segments de sortie et 10 000 paires de points.
 J33 mappe un `viewBox` borné vers le viewport `width`/`height` avec une échelle
 uniforme `meet` et un alignement `preserveAspectRatio` explicite ou par défaut
 `xMidYMid meet`. J34 ajoute `preserveAspectRatio="none"`, qui applique les
@@ -312,16 +318,18 @@ pas une largeur de trait anisotrope; quand les échelles sont égales, les trait
 restent pris en charge. La tolérance d'aplatissement des paths est ajustée pour
 garder l'erreur finale ≤ 0,25 unité du viewport. Les valeurs calculées restent
 bornées à ±1 000 000; `none` avec un token supplémentaire, `slice`, les unités
-physiques et les transformations explicites restent hors profil. La nouvelle
-branche ne change pas les sorties admises par J26–J33; l'absence de `viewBox`
-ou un viewBox identique à `0 0 width height` garde les sorties antérieures.
+sur les formes enfants et les transformations explicites restent hors profil.
+La nouvelle branche ne change pas les sorties admises par J26–J34; l'absence
+de `viewBox` ou un viewBox identique à `0 0 width height` garde les sorties
+antérieures.
 Voir le
 [guide SVG ↔ primitives](docs/usage/svg-primitive-bridge.md) et les
 [grilles J26](docs/acceptance/milestone26.md),
 [J27](docs/acceptance/milestone27.md) et
 [J32](docs/acceptance/milestone32.md) et
 [J33](docs/acceptance/milestone33.md) et
-[J34](docs/acceptance/milestone34.md); les validations restent
+[J34](docs/acceptance/milestone34.md) et
+[J35](docs/acceptance/milestone35.md); les validations restent
 **`DEFERRED_USER`**.
 
 Le plugin facultatif `examples/plugins/pdf_vector_reference/` relie le même

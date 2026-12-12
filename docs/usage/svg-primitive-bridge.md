@@ -5,7 +5,8 @@ profil étroit de SVG et projette le résultat dans le port `scene` du
 synthétiseur natif `svg.synthesize.primitives`. J26 couvre les formes
 primitives; J27 ajoute un sous-ensemble des tracés `<path>`, complété par les
 arcs elliptiques J32. J33 mappe un `viewBox` borné avec `meet`; J34 ajoute le
-mapping non uniforme `preserveAspectRatio="none"`. Le parcours reste
+mapping non uniforme `preserveAspectRatio="none"`; J35 convertit les unités
+absolues des dimensions racine vers les pixels CSS. Le parcours reste
 explicite :
 
 ```text
@@ -56,16 +57,49 @@ La racine est `svg`, sans namespace ou dans le namespace SVG exact
 `http://www.w3.org/2000/svg`. Toutes les formes doivent utiliser le même choix
 de namespace; les namespaces étrangers, les mélanges et les attributs
 namespacés sont refusés. La racine exige `width` et `height`, positifs, finis,
-sans unité et d'une valeur absolue au plus égale à 1 000 000. `viewBox` est
-facultatif et suit les règles de mapping J33–J34 ci-dessous. Tout attribut racine
-hors de `width`, `height`, `viewBox` et `preserveAspectRatio` est refusé.
+et d'une valeur absolue au plus égale à 1 000 000. Depuis J35, chaque dimension
+peut être un nombre unitless ou un nombre suivi immédiatement d'une unité
+absolue admise; voir « Dimensions racine J35 » ci-dessous. `viewBox` est
+facultatif et suit les règles de mapping J33–J35. Tout attribut racine hors de
+`width`, `height`, `viewBox` et `preserveAspectRatio` est refusé.
 
-## Mapping J33–J34 : `viewBox` vers viewport
+## Dimensions racine J35 : unités absolues
+
+Les dimensions root `width` et `height` acceptent les nombres unitless
+historiques ou les unités absolues CSS suivantes. Les suffixes sont
+insensibles à la casse ASCII et doivent être accolés au nombre, sans espace :
+
+| Suffixe | Conversion vers les pixels CSS |
+| --- | --- |
+| `px` | 1 px = 1 px |
+| `in` | 1 in = 96 px |
+| `cm` | 1 cm = 96/2,54 px |
+| `mm` | 1 mm = 1/10 cm |
+| `Q` | 1 Q = 1/40 cm |
+| `pt` | 1 pt = 1/72 in |
+| `pc` | 1 pc = 1/6 in |
+
+Chaque valeur source et chaque dimension convertie doit rester finie,
+strictement positive et bornée à 1 000 000 en valeur absolue. Un nombre
+non nul qui sous-déborde vers zéro est refusé. Les formes unitless gardent
+leur chemin de parsing et leurs sorties JSON historiques octet pour octet.
+Les dimensions qui portent une unité sont converties en nombres de pixels CSS
+unitless avant le mapping `viewBox`; elles ne conservent donc ni le suffixe ni
+la graphie lexicale d'origine. Le JSON de sortie expose toujours des nombres
+`width` et `height` en pixels CSS.
+
+Les attributs géométriques des formes enfants et les quatre valeurs de
+`viewBox` restent unitless. Les pourcentages, unités relatives ou dépendantes
+du contexte (`em`, `rem`, `ex`, unités de viewport), `calc()`, espaces entre
+nombre et unité, unités inconnues et autres constructions sont refusés.
+
+## Mapping J33–J35 : `viewBox` vers viewport
 
 J33 accepte un `viewBox` de quatre nombres finis `min-x min-y largeur hauteur`,
 de valeur absolue ≤ 1 000 000. `min-x` et `min-y` peuvent être signés; largeur
 et hauteur doivent être strictement positives. Le viewport reste celui des
-attributs root `width` et `height`, exprimés sans unité et bornés à 1 000 000.
+attributs root `width` et `height`, déjà normalisés en pixels CSS par J35 et
+bornés à 1 000 000.
 Sans `viewBox`, la scène conserve le mapping J26–J32 et `preserveAspectRatio`
 est refusé.
 
@@ -108,13 +142,15 @@ applicables. Les échelles, translations, coordonnées, dimensions, rayons et
 épaisseurs de trait calculées doivent rester finies et bornées à ±1 000 000;
 sinon toute l'opération est refusée.
 
-La nouvelle branche `none` n'altère pas les sorties précédemment admises par
-J26–J33. Sans `viewBox` ou avec le `viewBox` identité `0 0 width height`, la
-sortie reste octet pour octet celle des versions antérieures. Le profil ne
-prend pas en charge les unités physiques, `slice`, CSS, `clipPath`,
-transformations SVG explicites, groupes ou autres viewports imbriqués. Le
-mapping du viewBox ne crée pas une prise en charge des autres attributs ou
-fonctions SVG.
+Les ajouts J34 et J35 n'altèrent pas les sorties précédemment admises par
+J26–J33. Les entrées dont `width` et `height` sont unitless conservent leurs
+sorties JSON octet pour octet. Sans `viewBox` ou avec le `viewBox` identité
+`0 0 width height`, les dimensions déjà converties restent le viewport de
+sortie. Le profil ne prend pas en charge les unités sur les formes enfants,
+`slice`, CSS,
+`clipPath`, transformations SVG explicites, groupes ou autres viewports
+imbriqués. Le mapping du viewBox ne crée pas une prise en charge des autres
+attributs ou fonctions SVG.
 
 Les éléments enfants pris en charge sont des formes directes, sans enfant
 propre, sans nesting :
@@ -261,6 +297,11 @@ Le mapping du viewport J33 est comparé aux règles de
 Ces sources servent de références conceptuelles uniquement; aucun code,
 texte, asset ou dépendance n'est repris.
 
+Les facteurs d'unités J35 suivent les unités absolues et le pixel canonique de
+la spécification [CSS Values and Units du W3C](https://www.w3.org/TR/css-values-4/#absolute-lengths).
+Le support des longueurs SVG de [`svgelements`](https://github.com/meerk40t/svgelements)
+(MIT) a également été comparé; aucun code ni dépendance n'est repris.
+
 ## Pertes et limites
 
 L'IR conserve les dimensions, les formes dans leur ordre source, leurs
@@ -276,5 +317,5 @@ constructions qui ne figurent pas dans l'IR.
 
 La revue de code et de documentation est statique. Aucune conversion SVG,
 opération native, validation fonctionnelle ou rendu n'a été exécuté pour J26,
-J27, J32, J33 ou J34. Les critères comportementaux et visuels restent
+J27, J32, J33, J34 ou J35. Les critères comportementaux et visuels restent
 **`DEFERRED_USER`** jusqu'à une demande ultérieure de l'utilisateur.
