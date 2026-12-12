@@ -27,6 +27,7 @@ from .errors import (
     ArtifactIntegrityError,
     InvalidRecordError,
     InvalidRunTransitionError,
+    ProjectAlreadyInitializedError,
     ProjectNotInitializedError,
     ProtectedArtifactError,
     UnknownArtifactError,
@@ -490,6 +491,105 @@ class ProjectStore:
             raise
         finally:
             connection.close()
+
+    def initialize_new(self, manifest: Mapping[str, Any]) -> dict[str, Any]:
+        """Create a fresh project without importing or replacing existing state.
+
+        Unlike :meth:`initialize`, this strict entry point refuses any existing
+        ``.owow`` directory or managed manifest. It creates the SQLite file
+        exclusively and publishes the first manifest snapshot without replace.
+        Existing project files outside those managed paths are left untouched.
+        """
+        normalized = self._normalize_manifest(manifest)
+        self.project_dir.mkdir(parents=True, exist_ok=True)
+        self._assert_manifest_path()
+        self._assert_state_paths()
+
+        if self.manifest_path.exists() or self.manifest_path.is_symlink():
+            raise ProjectAlreadyInitializedError(
+                "Un manifeste ou un registre OWOW existe déjà; initialisation refusée."
+            )
+        if self.state_dir.exists() or self.state_dir.is_symlink():
+            raise ProjectAlreadyInitializedError(
+                "Un manifeste ou un registre OWOW existe déjà; initialisation refusée."
+            )
+
+        try:
+            self.state_dir.mkdir(mode=0o700)
+        except FileExistsError as exc:
+            raise ProjectAlreadyInitializedError(
+                "Un manifeste ou un registre OWOW existe déjà; initialisation refusée."
+            ) from exc
+        self._assert_state_paths()
+
+        flags = os.O_RDWR | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
+        try:
+            database_fd = os.open(self.database_path, flags, 0o600)
+        except FileExistsError as exc:
+            raise ProjectAlreadyInitializedError(
+                "Un manifeste ou un registre OWOW existe déjà; initialisation refusée."
+            ) from exc
+
+        try:
+            created_info = os.fstat(database_fd)
+            os.fsync(database_fd)
+        finally:
+            os.close(database_fd)
+        self._assert_state_paths()
+        current_info = self.database_path.lstat()
+        if (current_info.st_dev, current_info.st_ino) != (created_info.st_dev, created_info.st_ino):
+            raise InvalidRecordError("Le fichier du registre a changé pendant l'initialisation.")
+
+        connection = sqlite3.connect(str(self.database_path), timeout=30)
+        connection.row_factory = sqlite3.Row
+        connection.execute("PRAGMA busy_timeout = 30000")
+        connection.execute("PRAGMA journal_mode = WAL")
+        try:
+            self._migrate(connection)
+            self._begin(connection)
+            self._save_manifest_in_transaction(connection, normalized)
+            connection.commit()
+        except Exception:
+            if connection.in_transaction:
+                connection.rollback()
+            raise
+        finally:
+            connection.close()
+
+        self._write_new_manifest_snapshot(normalized)
+        return normalized
+
+    def _write_new_manifest_snapshot(self, manifest: Mapping[str, Any]) -> None:
+        """Publish the initial snapshot atomically, refusing an existing path."""
+        self._assert_manifest_path()
+        data = canonical_json_bytes(manifest) + b"\n"
+        descriptor, temp_name = tempfile.mkstemp(
+            prefix=".project-manifest-", suffix=".tmp", dir=self.project_dir
+        )
+        try:
+            with os.fdopen(descriptor, "wb") as stream:
+                stream.write(data)
+                stream.flush()
+                os.fsync(stream.fileno())
+            try:
+                os.link(temp_name, self.manifest_path)
+            except FileExistsError as exc:
+                raise ProjectAlreadyInitializedError(
+                    "Un manifeste ou un registre OWOW existe déjà; initialisation refusée."
+                ) from exc
+            try:
+                directory_fd = os.open(self.project_dir, os.O_RDONLY)
+                try:
+                    os.fsync(directory_fd)
+                finally:
+                    os.close(directory_fd)
+            except OSError:
+                pass
+        finally:
+            try:
+                os.unlink(temp_name)
+            except FileNotFoundError:
+                pass
 
     def _normalize_manifest(self, manifest: Mapping[str, Any]) -> dict[str, Any]:
         value = _require_mapping(manifest, "ProjectManifest")

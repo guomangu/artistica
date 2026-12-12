@@ -13,6 +13,10 @@ class ProjectNotInitializedError(StorageError):
     """The project manifest has not been initialized."""
 
 
+class ProjectAlreadyInitializedError(StorageError):
+    """A new-project initialization found pre-existing OWOW state."""
+
+
 class ArtifactConflictError(StorageError):
     """An artifact ID or URI already names different immutable content."""
 
