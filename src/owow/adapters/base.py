@@ -37,7 +37,26 @@ class ArtifactReader(Protocol):
 
 
 AdapterInput = ArtifactReader
-AdapterOutput = Iterable[bytes]
+
+
+@dataclass(frozen=True, slots=True)
+class AdapterOutputBatch:
+    """Explicit independent output streams for one artifact port.
+
+    Each stream creates one artifact. It is intentionally distinct from an
+    ``Iterable[bytes]``, whose items are chunks of a single artifact.
+    """
+
+    streams: tuple[Iterable[bytes], ...]
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.streams, tuple) or not self.streams:
+            raise ValueError("AdapterOutputBatch.streams doit être un tuple non vide.")
+        if any(isinstance(stream, (bytes, bytearray, str)) for stream in self.streams):
+            raise ValueError("Chaque stream doit être un itérateur de chunks bytes distinct.")
+
+
+AdapterOutput = Iterable[bytes] | AdapterOutputBatch
 AdapterHandler = Callable[
     [Mapping[str, Sequence[AdapterInput]], Mapping[str, Any]], Mapping[str, AdapterOutput]
 ]
