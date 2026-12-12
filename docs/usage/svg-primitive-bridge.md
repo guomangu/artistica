@@ -9,8 +9,9 @@ mapping non uniforme `preserveAspectRatio="none"`; J35 convertit les unités
 absolues des dimensions racine vers les pixels CSS; J36 étend ces unités aux
 longueurs des primitives et à `stroke-width`; J37 sépare les sous-chemins
 admis en primitives distinctes; J41 étend le profil borné de `opacity`, J42
-ajoute les canaux RGB en pourcentage, J43 permet un niveau de groupes `<g>` et
-J44 étend l'héritage de présentation limité aux groupes imbriqués. Le
+ajoute les canaux RGB en pourcentage, J43 permet un niveau de groupes `<g>`,
+J44 étend l'héritage de présentation limité aux groupes imbriqués et J46
+accepte des déclarations `style` inline strictement bornées. Le
 parcours reste explicite :
 
 ```text
@@ -190,7 +191,7 @@ unitless. Ces entrées conservent leurs sorties JSON octet pour octet. Sans
 `viewBox` ou avec le `viewBox` identité
 `0 0 width height`, les dimensions déjà converties restent le viewport de
 sortie. Le profil ne prend pas en charge les unités relatives/contextuelles
-sur les formes enfants, `slice`, CSS,
+sur les formes enfants, `slice`, les feuilles de style et règles CSS,
 `clipPath`, transformations SVG explicites, groupes hors du sous-ensemble J43/J44
 ou autres viewports imbriqués. Le mapping du viewBox ne crée pas une prise en
 charge des autres attributs ou fonctions SVG.
@@ -214,19 +215,20 @@ J43 permet un élément `<g>` comme enfant direct de `svg`, avec des formes
 primitives directes. J44 permet à ces groupes de contenir d'autres groupes `<g>`
 ou les primitives du tableau ci-dessus. Toute la hiérarchie respecte la
 profondeur XML maximale de 16, racine comprise; les groupes vides sont refusés.
-Un groupe peut déclarer uniquement `fill`, `stroke` et `stroke-width`. Ces valeurs
-sont héritées à chaque niveau: un groupe descendant remplace les valeurs
-correspondantes de ses ancêtres, puis les attributs explicites de la primitive
-remplacent à leur tour les valeurs héritées. Le parseur applique ensuite à la
-valeur effective les mêmes normalisations et garde-fous que pour un attribut
-de forme.
+Un groupe peut porter comme attribut de présentation uniquement `fill`,
+`stroke` et `stroke-width`. Ces valeurs sont héritées à chaque niveau: un groupe
+descendant remplace les valeurs correspondantes de ses ancêtres, puis ses
+attributs et déclarations inline les remplacent dans cet ordre. À la primitive,
+les attributs remplacent les valeurs héritées, puis son style inline a priorité.
+Le parseur applique aux valeurs effectives les mêmes normalisations et
+garde-fous que pour les attributs de forme.
 
 Les primitives issues des groupes sont aplaties en préordre documentaire, à
 la position du premier groupe qui les contient; l'ordre des frères et la
 superposition du document sont conservés. Un `fill="none"` provenant de
 n'importe quel ancêtre compte comme valeur effective pour le garde J37 des
-paths à plusieurs sous-chemins si aucun groupe descendant ou attribut de la
-primitive ne le remplace. Les gardes J34/J37/J41/J42/J43/J44, ainsi que les
+paths à plusieurs sous-chemins si aucun groupe descendant, attribut ou style de
+la primitive ne le remplace. Les gardes J34/J37/J41/J42/J43/J44, ainsi que les
 plafonds globaux de formes, groupes, nœuds XML, sorties, points et segments,
 restent applicables après héritage. Les SVG sans groupe conservent leurs
 sorties JSON antérieures.
@@ -238,11 +240,40 @@ plafonné à 1 000 primitives.
 
 L'attribut `opacity` de groupe est refusé: l'opacité de groupe est appliquée au
 rendu composé et ne peut pas être remplacée par la même opacité sur chaque
-forme séparément. Les groupes ne peuvent pas porter de transformation, style,
+forme séparément. Les groupes ne peuvent pas porter de transformation,
 classe, autre attribut ou référence. Les commentaires sont perdus; seuls les
 blancs XML de formatage sont admis entre les enfants; tout texte non blanc est
 refusé. Un groupe sans attribut de présentation autorisé peut contenir des
 groupes ou formes et est simplement aplati.
+
+## Déclarations `style` inline J46
+
+Une primitive peut porter un attribut `style` vide ou whitespace-only, ou un
+bloc d'au plus 8 déclarations et 4 096 caractères. Les déclarations sont
+séparées par `;` et contiennent un seul `:`; un unique `;` terminal est permis,
+mais les déclarations vides intérieures ou répétées sont refusées. Seuls les
+espaces ASCII SP, TAB, CR, LF et FF sont admis autour des séparateurs, noms et
+valeurs. Les noms doivent correspondre à `[A-Za-z-]+`; ils sont insensibles à
+la casse ASCII et se limitent à `fill`, `stroke`, `stroke-width` et `opacity`.
+Les valeurs sont trimées, puis validées et normalisées par les mêmes parseurs
+et garde-fous que les attributs de présentation. Le plafond de 8 compte les
+déclarations avant déduplication: si une propriété figure plusieurs fois,
+toutes ses valeurs doivent être valides et la dernière déclaration gagne.
+
+Le style inline de l'élément l'emporte sur ses attributs de présentation. Pour
+un groupe, l'héritage reçu des groupes ancêtres est d'abord remplacé par ses
+attributs, puis par ses déclarations inline. À la primitive, les valeurs
+héritées sont remplacées par ses attributs, puis par son style. Seuls `fill`,
+`stroke` et `stroke-width` sont hérités; `opacity` reste propre à la primitive
+et n'est jamais admise sur un groupe, y compris dans son style inline. L'ordre
+préfixe et les plafonds globaux continuent de s'appliquer après cette
+résolution.
+
+Le profil refuse `class`, `!important`, les feuilles de style et règles CSS,
+les échappements, commentaires, fonctions ou URL hors des grammaires de valeurs
+déjà admises, les propriétés inconnues et les déclarations mal formées. Un
+style inline ne rend pas les autres syntaxes CSS ou SVG disponibles.
+
 Cette limite suit les propriétés héritées de [SVG 2 du W3C](https://www.w3.org/TR/SVG/single-page.html)
 et les distingue de l'opacité appliquée au groupe. Le support des groupes et
 des valeurs héritées de [`svgelements`](https://github.com/meerk40t/svgelements)

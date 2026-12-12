@@ -297,12 +297,13 @@ Les chemins sans arc gardent le comportement et les sérialisations J27.
 J37 accepte aussi plusieurs sous-chemins dans un même `<path>`, dans leur ordre
 source, et émet un `polygon` ou une `polyline` par sous-chemin. Le cas à
 sous-chemin unique conserve sa sérialisation antérieure. La décomposition
-multiple exige `fill="none"` explicite ou hérité d'un groupe J43/J44 et une
-opacité normalisée absente ou égale à 1; les remplissages composés et contours
-avec trous restent refusés. L'opacité de groupe reste refusée, car elle agit
+multiple exige `fill="none"` explicite, hérité d'un groupe J43/J44 ou défini
+par style inline J46, et une opacité normalisée absente ou égale à 1; les
+remplissages composés et contours avec trous restent refusés. L'opacité de groupe reste refusée, car elle agit
 sur le groupe composé. Ce n'est pas un lecteur général ni un
-moteur de rendu: transforms, `fill-rule`, CSS, texte, les groupes hors du
-sous-ensemble J43/J44, références externes, unités relatives/contextuelles et
+moteur de rendu: transforms, `fill-rule`, feuilles de style et règles CSS,
+texte, les groupes hors du sous-ensemble J43/J44, références externes, unités
+relatives/contextuelles et
 constructions inconnues restent refusés. J35 accepte pour `width` et
 `height` de la racine les dimensions
 unitless existantes et les unités absolues CSS `px`, `in`, `cm`, `mm`, `Q`,
@@ -375,8 +376,9 @@ Le signe unaire, les espaces autour du `%`, les valeurs hors plage, non finies
 ou sous-débordées sont refusés sans clamp. La valeur normalisée pilote le
 contrôle du trait visible sous `preserveAspectRatio="none"` anisotrope; la
 décomposition J37 de plusieurs sous-chemins exige toujours une opacité absente
-ou égale à `1` après normalisation, donc accepte `100%`. Les styles CSS et
-l'héritage général restent hors profil; J43 et J44 ajoutent seulement
+ou égale à `1` après normalisation, donc accepte `100%`. J46 ajoute un
+attribut `style` inline strictement borné; les feuilles de style, sélecteurs
+et le reste de CSS restent hors profil. J43/J44 ajoutent seulement
 l'héritage de présentation limité décrit ci-dessous.
 J42 ajoute à `rgb(r,g,b)` la forme legacy homogène `rgb(r%,g%,b%)` : trois
 pourcentages décimaux non signés, séparés par des virgules. Les espaces CSS
@@ -417,23 +419,42 @@ règles et leur représentation.
 J43 permet des éléments `<g>` comme enfants directs de `svg`, contenant
 uniquement des formes primitives directes. J44 permet aussi d'imbriquer ces
 groupes jusqu'à la profondeur XML maximale du document. Chaque groupe peut
-porter uniquement `fill`, `stroke` et `stroke-width`; ces valeurs sont
-héritées par les groupes descendants et les formes. À chaque niveau, la valeur
-du groupe courant remplace celle de ses ancêtres; un attribut explicite de la
-forme remplace ensuite la valeur héritée. Les formes émises sont aplaties en
-préordre documentaire, à la position du groupe. Un `fill="none"` hérité d'un
-ancêtre compte comme présentation effective pour le garde J37 des chemins à
-plusieurs sous-chemins si aucun groupe descendant ou attribut de forme ne le
-remplace. Les gardes J34/J37/J41/J42/J43/J44 et les plafonds globaux
-continuent de s'appliquer après résolution. Les SVG sans groupe conservent
-leurs sorties JSON antérieures.
-L'attribut `opacity` sur `<g>` est refusé: son effet de composition sur le
-groupe n'est pas équivalent à une opacité appliquée séparément à chaque enfant.
-Les transformations, styles/classes, autres attributs de groupe, texte et
-contenus hors des groupes ou formes autorisés restent refusés. Un groupe doit
-contenir au moins une autre forme ou un groupe. Les groupes qui ne portent
-aucun des trois attributs admis peuvent contenir ces descendants et sont
-simplement aplatis.
+porter uniquement `fill`, `stroke` et `stroke-width` comme attributs de
+présentation; ces valeurs sont héritées par les groupes descendants et les
+formes. À chaque niveau, la valeur du groupe courant remplace celle de ses
+ancêtres; un attribut explicite de la forme remplace ensuite la valeur héritée,
+puis le style inline de l'élément a priorité. Les formes émises sont aplaties
+en préordre documentaire, à la position du groupe. Un `fill="none"` hérité
+d'un ancêtre compte comme présentation effective pour le garde J37 des chemins
+à plusieurs sous-chemins si aucun groupe descendant, attribut ou style de la
+forme ne le remplace. Les gardes J34/J37/J41/J42/J43/J44 et les plafonds
+globaux continuent de s'appliquer après résolution. Les SVG sans groupe
+conservent leurs sorties JSON antérieures.
+L'attribut `opacity` sur `<g>` est refusé, y compris dans son style inline: son
+effet de composition sur le groupe n'est pas équivalent à une opacité appliquée
+séparément à chaque enfant. Les transformations, classes, autres attributs de
+groupe, texte et contenus hors des groupes ou formes autorisés restent refusés.
+Un groupe doit contenir au moins une autre forme ou un groupe. Les groupes qui
+ne portent aucun attribut de présentation admis peuvent contenir ces
+descendants et sont simplement aplatis.
+
+J46 permet sur les formes un `style` vide ou composé uniquement d'espaces
+blancs, ou un bloc d'au
+plus 8 déclarations et 4 096 caractères. Les déclarations sont séparées par
+`;` et contiennent un seul `:`; un unique `;` terminal est permis, mais les
+déclarations vides intérieures ou répétées sont refusées. Seuls les espaces
+ASCII SP, TAB, CR, LF et FF entourant séparateurs, noms et valeurs sont admis.
+Les noms doivent correspondre à `[A-Za-z-]+`, sont insensibles à la casse ASCII
+et se limitent à `fill`, `stroke`, `stroke-width` et `opacity`. Toutes les
+valeurs sont validées par les parseurs existants avant qu'une propriété répétée
+soit remplacée par sa dernière déclaration. Sur un groupe, `style` ne peut
+contenir que `fill`, `stroke` et `stroke-width`; seules ces trois propriétés
+sont héritées. Les attributs de présentation remplacent les valeurs reçues des
+groupes ancêtres et le style inline les remplace à son tour. `class`,
+`!important`, feuilles de style et règles CSS, échappements, commentaires,
+valeurs/fonctions/URL hors grammaire, propriétés inconnues et déclarations
+mal formées sont refusés. Les SVG sans style gardent leurs sorties JSON
+antérieures.
 Voir le
 [guide SVG ↔ primitives](docs/usage/svg-primitive-bridge.md) et les
 [grilles J26](docs/acceptance/milestone26.md),
@@ -449,8 +470,9 @@ Voir le
 [J40](docs/acceptance/milestone40.md) et
 [J41](docs/acceptance/milestone41.md),
 [J42](docs/acceptance/milestone42.md),
-[J43](docs/acceptance/milestone43.md) et
-[J44](docs/acceptance/milestone44.md); les validations restent
+[J43](docs/acceptance/milestone43.md),
+[J44](docs/acceptance/milestone44.md) et
+[J46](docs/acceptance/milestone46.md); les validations restent
 **`DEFERRED_USER`**.
 
 Le plugin facultatif `examples/plugins/pdf_vector_reference/` relie le même
