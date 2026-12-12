@@ -372,7 +372,7 @@
           "notes": [
             "Bibliothèque standard Python uniquement; aucun package 3D, outil système, codec, slicer, CAD, modèle, téléchargement ou accès réseau n'est requis.",
             "L'entrée ASCII est limitée à 8 MiB, 100000 lignes physiques et 65536 octets par contenu de ligne, hors terminateur. Seul ASCII 7-bit sans BOM est accepté. Les fins de ligne LF et CRLF sont acceptées; CR isolé est refusé. Un terminateur final est facultatif.",
-            "Les lignes vides ou ne contenant que SP/HT sont ignorées; l'indentation et les séparateurs structurels sont des espaces ASCII SP ou HT. Les mots-clés sont lowercase et sensibles à la casse. Les noms optionnels de solid contiennent uniquement des caractères imprimables ASCII; le nom d'endsolid est lui aussi facultatif. Un endsolid sans nom est accepté avec ou sans nom d'ouverture; si le nom final est fourni, il doit égaler le nom d'ouverture après retrait des espaces SP/HT extérieurs, et est refusé si aucun nom d'ouverture n'existait. Le caractère # est permis dans un nom et n'a pas de sens de commentaire.",
+            "Les lignes vides ou ne contenant que SP/HT sont ignorées partout, y compris avant solid et après endsolid; tout contenu non blanc après endsolid est refusé. L'indentation et les séparateurs structurels sont des espaces ASCII SP ou HT. Les mots-clés sont lowercase et sensibles à la casse. Les noms optionnels de solid contiennent uniquement des caractères imprimables ASCII; le nom d'endsolid est lui aussi facultatif. Un endsolid sans nom est accepté avec ou sans nom d'ouverture; si le nom final est fourni, il doit égaler le nom d'ouverture après retrait des espaces SP/HT extérieurs, et est refusé si aucun nom d'ouverture n'existait. Le caractère # est permis dans un nom et n'a pas de sens de commentaire.",
             "La grammaire accepte solid [name], puis 1 à 10000 répétitions de facet normal x y z, outer loop, exactement trois vertex x y z, endloop, endfacet, puis endsolid [name]. Aucun commentaire, autre record, extension, loop ou token après endsolid n'est accepté.",
             "Chaque token numérique doit correspondre au nombre décimal ASCII strict ^[-+]?(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)(?:[eE][-+]?[0-9]+)?$ et sa valeur doit être finie. Les trois normales sources sont validées puis perdues. Chaque coordonnée de sommet doit avoir une valeur absolue au plus 1000000 et rester finie après conversion float32.",
             "Les sommets sont quantifiés en float32 little-endian avant déduplication, uniquement par égalité exacte des 12 octets du triplet; des tokens distincts peuvent s'arrondir vers le même triplet, sous-déborder ou se fusionner, et +0/-0 restent distincts. La première occurrence, l'ordre des triangles et leur winding après quantification sont conservés. Le maillage doit contenir 3–10000 sommets distincts et 1–10000 triangles.",
@@ -418,7 +418,7 @@
             "maximum_input_bytes": 8388608,
             "maximum_physical_lines": 100000,
             "maximum_line_content_bytes_excluding_terminator": 65536,
-            "blank_lines": "ignore",
+            "blank_lines": "ignore-anywhere-including-before-solid-and-after-endsolid; reject-nonblank-trailing-content",
             "horizontal_whitespace": "ASCII-space-or-tab",
             "keywords": "lowercase-case-sensitive",
             "grammar": "solid [name]; repeat 1..10000(facet normal x y z; outer loop; exactly 3 vertex x y z; endloop; endfacet); endsolid [name]; no trailing tokens",
