@@ -50,11 +50,14 @@
     d'acceptation. Revue statique achevée; aucun import ou lancement d'OWOW,
     aucun test, build ou installation. Les validations comportementales restent
     `DEFERRED_USER`.
-- [ ] **Jalon 7 — Initialisation CLI d'un premier projet** (`IN_PROGRESS`)
+- [x] **Jalon 7 — Initialisation CLI d'un premier projet** (`DONE`)
   - Ajouter une commande `owow --project PATH init` qui crée le manifeste
     versionné et le registre SQLite avec des valeurs sûres par défaut, sans
     écraser un dossier, manifeste ou registre existant. Documenter checkout et
-    installation, et garder les validations d'exécution à `DEFERRED_USER`.
+    installation. Livré : identifiant et titre dérivés/surchargés, politiques
+    humaines et ressources prudentes, création stricte no-clobber, messages
+    filtrés, guide et grille statique. Les validations comportementales restent
+    `DEFERRED_USER`; aucun test, build, import ou lancement d'OWOW.
     Priorité du cycle : I=9, A=9, E=2, S=40,5; la friction observée est
     l'obligation d'écrire un script Python avant la première commande opérateur.
 - [ ] **Validation comportementale après achèvement** (`DEFERRED_USER`)
