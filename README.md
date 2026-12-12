@@ -349,12 +349,14 @@ J39 accepte aussi `rgb(r,g,b)` avec exactement trois entiers décimaux non
 signés ASCII de 0 à 255, séparés par des virgules; les espaces CSS SP, TAB,
 CR et LF sont facultatifs autour des nombres et virgules, sans espace entre le
 nom de fonction et `(`. Le nom de fonction est insensible à la casse ASCII.
-La couleur devient un hexadécimal sRGB opaque `#rrggbb` en minuscules. Les
-pourcentages, signes, décimales, valeurs hors plage (refusées sans clipping),
-`rgba()`, syntaxe moderne sans virgules, alpha après slash, couleurs système
-et autres formats hors profil restent refusés. Les couleurs numériques sont
-émises en hexadécimal à six chiffres, comme attendu par le synthétiseur natif;
-le mot `transparent` reste inchangé et conserve son alpha nul.
+La couleur devient un hexadécimal sRGB opaque `#rrggbb` en minuscules. Dans
+cette forme entière, les pourcentages, signes et décimales restent refusés; les
+valeurs hors plage sont refusées sans clipping. J42 ajoute séparément la forme
+en pourcentage décrite ci-dessous. `rgba()`, la syntaxe moderne sans virgules,
+l'alpha après slash, les couleurs système et les autres formats hors profil
+restent refusés. Les couleurs numériques sont émises en hexadécimal à six
+chiffres, comme attendu par le synthétiseur natif; le mot `transparent` reste
+inchangé et conserve son alpha nul.
 J40 ajoute les noms de couleurs fixes sRGB de la palette étendue CSS Color 3,
 insensibles à la casse ASCII. Les nouveaux noms, comme `orange` ou
 `aliceblue`, deviennent un hexadécimal opaque `#rrggbb` en minuscules; les
@@ -371,6 +373,20 @@ contrôle du trait visible sous `preserveAspectRatio="none"` anisotrope; la
 décomposition J37 de plusieurs sous-chemins exige toujours une opacité absente
 ou égale à `1` après normalisation, donc accepte `100%`. Les styles CSS,
 l'héritage et les groupes restent hors profil.
+J42 ajoute à `rgb(r,g,b)` la forme legacy homogène `rgb(r%,g%,b%)` : trois
+pourcentages décimaux non signés, séparés par des virgules. Les espaces CSS
+peuvent entourer les valeurs et virgules, mais `%` doit suivre immédiatement
+chaque nombre. Un exposant décimal est facultatif et peut porter son propre
+signe; le signe unaire de la mantisse est refusé. Chaque token numérique est
+limité à 64 caractères et la valeur absolue de l'exposant à 323; les valeurs
+non finies, hors profil ou sous-débordées sont refusées. Chaque canal de `0%`
+à `100%` est converti exactement en octet sRGB par arrondi vers `+∞` de
+`255 × valeur / 100`, puis émis en `#rrggbb` minuscule. Ainsi `0%`, `50%` et
+`100%` donnent les octets 0, 128 et 255. Les composantes doivent toutes être
+en pourcentage; les canaux négatifs ou supérieurs à `100%` sont refusés sans
+clipping, comme les composantes mixtes, la syntaxe moderne sans virgules,
+slash/alpha, `rgba()` et les tokens hors profil. La forme entière de J39 garde
+son comportement.
 Voir le
 [guide SVG ↔ primitives](docs/usage/svg-primitive-bridge.md) et les
 [grilles J26](docs/acceptance/milestone26.md),
@@ -384,7 +400,8 @@ Voir le
 [J38](docs/acceptance/milestone38.md) et
 [J39](docs/acceptance/milestone39.md) et
 [J40](docs/acceptance/milestone40.md) et
-[J41](docs/acceptance/milestone41.md); les validations restent
+[J41](docs/acceptance/milestone41.md) et
+[J42](docs/acceptance/milestone42.md); les validations restent
 **`DEFERRED_USER`**.
 
 Le plugin facultatif `examples/plugins/pdf_vector_reference/` relie le même
