@@ -173,7 +173,7 @@
     sans lecture audio ni interprétation de prose, musique ou parole. Revue
     statique achevée; toutes validations comportementales restent
     `DEFERRED_USER`. Aucun test, build, import ou lancement OWOW/audio.
-- [ ] **Jalon 13 — Pont audiovisuel PNG/WAV ↔ MP4** (`PENDING`)
+- [x] **Jalon 13 — Pont audiovisuel PNG/WAV ↔ MP4** (`DONE`)
   - Fermer le raccord entre le renderer 3D→PNG de J11, le synthétiseur WAV
     structuré de J12 et le packager vidéo silencieux de J9. Étendre le plugin
     FFmpeg optionnel par deux contrats distincts : assembler une séquence PNG
@@ -193,12 +193,51 @@
     repris : [documentation FFmpeg](https://ffmpeg.org/ffmpeg.html),
     [formats FFmpeg](https://ffmpeg.org/ffmpeg-formats.html),
     [licence et configurations FFmpeg](https://ffmpeg.org/legal.html).
-    La revue sera statique seulement; les validations fonctionnelles restent
-    `DEFERRED_USER`.
+    Livré dans `examples/plugins/ffmpeg_reference/` avec
+    `video.synthesize.png-sequence-wav-to-mp4` et
+    `audio.analyze.mp4-stream-to-pcm16-wav`. Le mux exige avant FFmpeg la
+    durée exacte `pcm_frame_count × 24 == image_count × sample_rate`, mappe les
+    flux PNG/WAV explicitement et limite l'entrée agrégée à 136 Mio. Il crée
+    un MP4 MPEG-4 Part 2 + AAC, jusqu'à 256 Mio; l'encodage est déclaré avec
+    pertes. L'extraction choisit un index audio global 0–7 explicitement,
+    refuse les pistes complètes de plus de 30 s, les flux source hors 192 kHz/8
+    canaux ou durées absentes/non finies, puis crée du WAV PCM16 J12 entre
+    8–48 kHz mono/stéréo, sans prétendre restaurer le bitstream compressé.
+    Les opérations FFmpeg externes restent optionnelles, avec approbation par
+    opération et cache désactivé; budgets d'entrées, de sortie, de staging,
+    threads et délai sont documentés, sans confinement dur CPU/RSS. Revue
+    statique achevée et `git diff --check` propre; toutes validations
+    comportementales restent `DEFERRED_USER`. Aucun test, build, import,
+    lancement OWOW, exécution FFmpeg/ffprobe ou média.
+- [ ] **Jalon 14 — Sous-titres WebVTT ↔ piste texte MP4** (`PENDING`)
+  - Le nouvel audit confirme que le graphe relie maintenant 3D→PNG→MP4 et
+    MP4→WAV, mais n'a pas encore d'arête de texte temporel entre contenu écrit
+    et vidéo. Étendre le plugin FFmpeg optionnel par deux contrats : MP4 +
+    fichier WebVTT borné → MP4 avec piste texte `mov_text`, en conservant les
+    flux vidéo/audio explicitement mappés; MP4 → WebVTT depuis un flux de
+    sous-titres textuel sélectionné explicitement par index global. Borner
+    octets, nombre de cues, durées et index de flux; valider les cues avant
+    mux, refuser les flux bitmap/non textuels, les index ambigus et les
+    timestamps hors durée vidéo; protéger toutes les opérations par consentement
+    et approbation explicite. Documenter les pertes de styles/métadonnées et le
+    fait que ce flux ne fait ni OCR, ni transcription, ni résumé. Les sorties
+    VTT sont des textes horodatés réutilisables dans le graphe; le MP4 source
+    reste immuable. Priorité audit : I=10, A=10, E=6, S=16,7, car la vidéo↔texte
+    est un manque explicite du parcours demandé et réutilise le plugin externe
+    déjà consenti sans modèle ni dépendance ajoutée. Benchmark FFmpeg : les
+    formats WebVTT sont déclarés muxés/démuxés/encodés/décodés; `-map` permet
+    de choisir manuellement les streams plutôt que le choix automatique. Les
+    builds et codecs disponibles varient, et la licence FFmpeg dépend de sa
+    configuration : [formats FFmpeg](https://ffmpeg.org/ffmpeg-formats.html),
+    [formats et codecs pris en charge](https://ffmpeg.org/general.html),
+    [mapping manuel](https://ffmpeg.org/ffmpeg.html),
+    [licence FFmpeg](https://ffmpeg.org/legal.html). Aucun code ou binaire
+    externe ne sera repris; revue statique seulement et validations
+    comportementales `DEFERRED_USER`.
 - [ ] **Validation comportementale après achèvement** (`DEFERRED_USER`)
   - Tests, exécution locale et intégrations de médias ne seront lancés qu'après
     la fin du développement et sur demande ultérieure de l'utilisateur.
-- [ ] **Cycle d'amélioration continue** (`IN_PROGRESS` — prochain J13)
+- [ ] **Cycle d'amélioration continue** (`IN_PROGRESS` — prochain J14)
   - Cycle post-J6 : J7 bootstrap `init` (I=9, A=9, E=2, S=40,5), puis J8
     enregistrement local d'artefacts (I=10, A=10, E=5, S=20). Le dernier audit
     conserve le graphe bidirectionnel, la provenance, les verrous humains, le
@@ -223,10 +262,13 @@
     produire les échantillons; J12 ajoute une chaîne PCM locale structurée pour
     fabriquer, extraire et réassembler des WAV bornés. Le nouvel audit constate
     que le packager vidéo et le WAV restent isolés malgré leurs contrats
-    composables; J13 doit raccorder image + audio vers MP4 puis extraire le son
-    d'une vidéo vers WAV borné. Le texte libre→3D, le rendu vidéo intégré,
-    l'analyse sémantique et les autres codecs restent des extensions distinctes
-    à évaluer.
+    composables; J13 raccorde image + audio vers MP4 puis extrait une piste
+    audio explicitement choisie vers WAV borné. Le nouvel audit relève une
+    lacune ciblée dans le besoin de vidéo↔texte : les sous-titres textuels
+    horodatés ne sont ni extraits en VTT ni muxés comme piste textuelle. J14
+    ajoutera ces deux arêtes sans OCR, transcription ou résumé. Le texte libre→3D,
+    le rendu vidéo intégré, l'analyse sémantique et les autres codecs restent
+    des extensions distinctes à évaluer.
     Aucun code, cache, asset ou dépendance DVC n'est repris; l'inspiration
     locale Musicamical n'a pas de licence globale vérifiée.
 
