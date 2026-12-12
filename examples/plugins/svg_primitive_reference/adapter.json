@@ -10,7 +10,7 @@
     "scene2d.analyze.svg-to-primitives"
   ],
   "entrypoint": "svg_primitive_reference.plugin:handlers",
-  "description": "Plugin facultatif en bibliothèque standard Python qui projette des primitives SVG simples et un sous-ensemble borné de path vers la description JSON utilisée par le synthétiseur SVG natif. Il ne rend pas les images et ne traite pas de SVG général.",
+  "description": "Plugin facultatif en bibliothèque standard Python qui projette des primitives SVG simples et un sous-ensemble borné de path, Bézier et arcs elliptiques vers la description JSON utilisée par le synthétiseur SVG natif. Il ne rend pas les images et ne traite pas de SVG général.",
   "operations": [
     {
       "operation_id": "scene2d.analyze.svg-to-primitives",
@@ -23,7 +23,7 @@
       "capabilities": [
         "scene2d.analyze.svg-to-primitives"
       ],
-      "description": "Valide un SVG dans le profil svg-primitive-spec-v2 et projette ses primitives ainsi qu'un sous-ensemble de path, dans l'ordre documentaire, vers un nouvel artefact JSON svg_primitive_spec. Les courbes Bézier deviennent des segments linéaires bornés; les lexèmes, commentaires et détails de sérialisation XML ne sont pas préservés.",
+      "description": "Valide un SVG dans le profil svg-primitive-spec-v2 et projette ses primitives ainsi qu'un sous-ensemble de path, dans l'ordre documentaire, vers un nouvel artefact JSON svg_primitive_spec. Les courbes Bézier et arcs elliptiques deviennent des segments linéaires bornés; les lexèmes, commentaires et détails de sérialisation XML ne sont pas préservés.",
       "input_mode": "bounded-buffer",
       "max_input_bytes": 8388608,
       "contract": {
@@ -36,7 +36,7 @@
           "entrypoint": "svg_primitive_reference.plugin:handlers"
         },
         "direction": "analyze",
-        "description": "Analyse uniquement un SVG XML strict composé d'un élément racine simple, de primitives enfants directs et d'un sous-ensemble path explicitement borné, puis émet la structure JSON exacte {width,height,elements} consommée par svg.synthesize.primitives. Les paths sont convertis en polyline ou polygon; les courbes sont approximées. L'analyse n'interprète ni contenu sémantique ni apparence rendue.",
+        "description": "Analyse uniquement un SVG XML strict composé d'un élément racine simple, de primitives enfants directs et d'un sous-ensemble path explicitement borné, puis émet la structure JSON exacte {width,height,elements} consommée par svg.synthesize.primitives. Les paths sont convertis en polyline ou polygon; les courbes Bézier et arcs elliptiques sont approximés. L'analyse n'interprète ni contenu sémantique ni apparence rendue.",
         "inputs": [
           {
             "port_id": "document",
@@ -86,12 +86,13 @@
             "Seuls les enfants directs rect, circle, ellipse, line, polygon, polyline et path sont admis, sans enfants imbriqués. Les espaces XML seuls sont tolérés entre les éléments et dans leur contenu; tout texte significatif est refusé. Chaque primitive exige ses champs géométriques propres: rect x/y/width/height avec width/height positifs et rx/ry facultatifs non négatifs; circle cx/cy/r avec r positif; ellipse cx/cy/rx/ry avec rx/ry positifs; line x1/y1/x2/y2; polygon/polyline points. Un path exige d et est aplati vers polygon ou polyline. Les autres attributs géométriques et tous les attributs inconnus sont refusés.",
             "Les seuls attributs de présentation partagés sont fill, stroke, stroke-width et opacity. fill/stroke acceptent les mots none, black, white, red, green, blue, transparent ou une couleur #RRGGBB. stroke-width doit être un nombre positif; opacity doit être dans [0,1]. Styles CSS, attributs style/class, héritage, transforms, filtres, animations et références ne sont pas pris en charge.",
             "Toutes les valeurs numériques source et calculées doivent être finies et d'une valeur absolue ≤1000000. Les nombres sont des tokens numériques complets, sans unité; un token décimal non nul qui sous-déborde lors de sa conversion en binary64 vers 0.0 est refusé. Le fichier contient au plus 1000 formes et 10000 paires de points polygon/polyline au total; polygon requiert au moins 3 paires de points et polyline au moins 2. La profondeur de parsing est plafonnée à 16; le profil sémantique n'autorise toutefois que la racine et un niveau d'enfants directs.",
-            "Un path comporte un attribut d non vide et commence par un unique M/m; la suite ne forme qu'un sous-chemin. Les commandes admises sont M/m, L/l, H/h, V/v, C/c, S/s, Q/q, T/t et Z/z, avec répétitions de jeux de paramètres; après la première paire M/m, ses paires répétées sont interprétées comme L/l implicites. Un Z/z est terminal: selon la sémantique SVG2, toute commande de tracé après Z/z ouvrirait un autre sous-chemin et est refusée. Toute autre moveto, tout deuxième sous-chemin, A/a, token invalide ou donnée restante/tronquée est refusé.",
+            "Un path comporte un attribut d non vide et commence par un unique M/m; la suite ne forme qu'un sous-chemin. Les commandes admises sont M/m, L/l, H/h, V/v, C/c, S/s, Q/q, T/t, A/a et Z/z, avec répétitions de jeux de paramètres; après la première paire M/m, ses paires répétées sont interprétées comme L/l implicites. Un Z/z est terminal: selon la sémantique SVG2, toute commande de tracé après Z/z ouvrirait un autre sous-chemin et est refusée. Toute autre moveto, tout deuxième sous-chemin, token invalide ou donnée restante/tronquée est refusé.",
+            "Un jeu A/a suit l'ordre rx, ry, rotation d'axe en degrés, large-arc-flag, sweep-flag, x, y. Chaque drapeau est exactement un caractère ASCII 0 ou 1; un séparateur est requis avant le large-arc-flag, mais les drapeaux peuvent être adjacents (exemple `01`) et le x final peut suivre le sweep-flag sans séparateur. Les deux champs d'extrémité x/y seulement sont relatifs pour a. La conversion endpoint→centre suit SVG2: les rayons négatifs deviennent positifs, les deux rayons sont uniformément agrandis s'ils ne peuvent atteindre l'extrémité, un rayon nul produit un segment droit et des extrémités identiques omettent l'arc. Les drapeaux sélectionnent le grand/petit arc et le sens de balayage. Les rayons corrigés et le centre calculé, comme les points générés, restent finis et dans ±1000000.",
             "La grammaire des nombres path suit le sous-ensemble lexical SVG2: nombres complets sans point décimal terminal; espaces XML et comma-wsp sont admis. Le séparateur peut être omis seulement lorsque le token suivant commence par +, - ou . (par exemple `M10-20` ou `M0.6.5`). Chaque paquet de paramètres répété est interprété selon sa commande; S/s réfléchit le contrôle précédent uniquement après C/c/S/s, sinon son premier contrôle est le point courant. T/t suit la même règle après Q/q/T/t. Les coordonnées relatives sont ajoutées au point courant; coordonnées, contrôles et résultats calculés sont vérifiés après relativisation et doivent rester finis dans ±1000000.",
-            "Chaque cubique C/c/S/s et quadratique Q/q/T/t est aplatie par subdivision Bézier déterministe avec une erreur géométrique maximale déclarée de 0.25 unité utilisateur du viewBox. Le subdiviseur s'arrête au plus à la profondeur 16 et 256 segments par courbe; si la tolérance ne peut être démontrée sous ces deux plafonds, l'opération entière échoue avant de produire un artefact. L/l, H/h et V/v restent exactes. Un chemin fermé Z/z devient polygon après retrait d'un éventuel point terminal égal au point initial; un chemin ouvert devient polyline. L'ouverture exige au moins 2 paires de points pour une polyline et la fermeture au moins 3 paires après retrait pour un polygon, selon le synthétiseur natif.",
-            "Les budgets s'appliquent globalement au document: au plus 10000 lettres de commande path explicites (M initial et Z/z inclus); au plus 10000 instances de commandes/segments source (une répétition de paquet est une instance, le M initial seul n'en est pas une, chaque paire M supplémentaire devient une L/l implicite et Z/z compte comme segment); au plus 10000 segments de sortie (segments linéaires exacts, cordes de Bézier et segment de fermeture); au plus 10000 paires de points JSON polygon/polyline. Chaque courbe produit au plus 256 cordes. Les formes hors path et tous les chemins partagent les plafonds de 1000 formes et de points.",
-            "DOCTYPE, déclarations ENTITY, sections CDATA, références externes, namespaces autres que SVG, éléments/tags/attributs inconnus, groupes/nesting, chemins multiples ou troués, arcs A/a, fill-rule, texte, script, unités, styles hérités/CSS, transformations et instructions de traitement autres que la déclaration XML initiale sont refusés. Les références XML prédéfinies ou numériques sont admises seulement si la valeur décodée est valide dans son attribut. Les commentaires XML sont admis puis perdus; aucune donnée de traitement ou forme inconnue n'est transférée silencieusement.",
-            "Le payload de sortie est exactement un objet JSON avec width, height et elements; chaque élément contient type et attributes, selon l'entrée du synthétiseur natif. Les listes points deviennent des tableaux plats de nombres JSON. Les segments de path deviennent des points polygon/polyline, et les formes restent dans l'ordre documentaire. La sérialisation complète est bornée à 8 MiB avant exposition; l'entrée source reste inchangée et le résultat est un nouvel artefact."
+            "Chaque cubique C/c/S/s et quadratique Q/q/T/t est aplatie par subdivision Bézier déterministe avec une erreur géométrique maximale déclarée de 0.25 unité utilisateur du viewBox. Chaque arc elliptique est échantillonné en cordes dont la borne conservative de flèche, calculée depuis le plus grand rayon corrigé, reste ≤0.25 unité utilisateur; au plus 256 segments par courbe Bézier ou arc, et profondeur 16 pour les Bézier. Si la tolérance ne peut être démontrée sous ces plafonds, l'opération entière échoue avant de produire un artefact. L/l, H/h, V/v et les rayons nuls convertis en ligne restent exacts. Un chemin fermé Z/z devient polygon après retrait d'un éventuel point terminal égal au point initial; un chemin ouvert devient polyline. L'ouverture exige au moins 2 paires de points pour une polyline et la fermeture au moins 3 paires après retrait pour un polygon, selon le synthétiseur natif.",
+            "Les budgets s'appliquent globalement au document: au plus 10000 lettres de commande path explicites (M initial et Z/z inclus); au plus 10000 instances de commandes/segments source (une répétition de paquet est une instance, le M initial seul n'en est pas une, chaque paire M supplémentaire devient une L/l implicite et Z/z compte comme segment); au plus 10000 segments de sortie (segments linéaires exacts, cordes de Bézier, cordes d'arcs et segment de fermeture); au plus 10000 paires de points JSON polygon/polyline. Chaque courbe Bézier et chaque arc produit au plus 256 cordes. Les formes hors path et tous les chemins partagent les plafonds de 1000 formes et de points.",
+            "DOCTYPE, déclarations ENTITY, sections CDATA, références externes, namespaces autres que SVG, éléments/tags/attributs inconnus, groupes/nesting, chemins multiples ou troués, fill-rule, texte, script, unités, styles hérités/CSS, transformations et instructions de traitement autres que la déclaration XML initiale sont refusés. Les arcs A/a restent limités aux paramètres et règles décrits; tout drapeau hors des caractères ASCII 0/1, résultat non fini, coordonnée générée hors ±1000000, arc trop coûteux ou construction hors profil est refusé. Les références XML prédéfinies ou numériques sont admises seulement si la valeur décodée est valide dans son attribut. Les commentaires XML sont admis puis perdus; aucune donnée de traitement ou forme inconnue n'est transférée silencieusement.",
+            "Le payload de sortie est exactement un objet JSON avec width, height et elements; chaque élément contient type et attributes, selon l'entrée du synthétiseur natif. Les listes points deviennent des tableaux plats de nombres JSON. Les segments de path deviennent des points polygon/polyline, et les formes restent dans l'ordre documentaire. Les commandes Bézier et arc d'origine, leurs paramètres, la structure de courbe et leur graphie source sont perdus; seule l'approximation en points est représentée. La sérialisation complète est bornée à 8 MiB avant exposition; l'entrée source reste inchangée et le résultat est un nouvel artefact."
           ]
         },
         "cost_profile": {
@@ -99,7 +100,7 @@
           "peak_memory_mb": 128,
           "external_cost_minor_units": 0,
           "currency": "EUR",
-          "estimate_basis": "Estimation locale non mesurée pour 8 MiB XML, 1000 formes, 10000 points et au plus 10000 commandes/segments path, avec subdivisions bornées à 256 segments par courbe et une sortie JSON de 8 MiB maximum; elle ne constitue pas une limite de temps ou de RSS imposée."
+          "estimate_basis": "Estimation locale non mesurée pour 8 MiB XML, 1000 formes, 10000 points et au plus 10000 commandes/segments path, avec approximations bornées à 256 segments par courbe Bézier ou arc et une sortie JSON de 8 MiB maximum; elle ne constitue pas une limite de temps ou de RSS imposée."
         },
         "reversibility": {
           "reversible": false,
@@ -107,7 +108,7 @@
           "loss_profile": "known_loss",
           "losses": [
             "Les graphies numériques, espaces, ordre lexical des attributs, déclaration XML et fins de ligne ne sont pas conservés; l'ordre des primitives dans elements est conservé.",
-            "Les courbes Bézier sont approximées par segments avec tolérance géométrique maximale 0.25 unité utilisateur; seules les commandes linéaires restent exactes. L'IR ne conserve pas les commandes path, paramètres, structure de courbe ni leur graphie source.",
+            "Les courbes Bézier et arcs elliptiques sont approximés par segments avec tolérance géométrique maximale déclarée 0.25 unité utilisateur; seules les commandes linéaires et les arcs à rayon nul restent exacts. L'IR ne conserve pas les commandes path, paramètres, structure de courbe ni leur graphie source.",
             "Les commentaires sont perdus; seuls width, height, les primitives du profil et les attributs de présentation admis sont représentés. Toute autre sémantique SVG est refusée plutôt que supprimée.",
             "La composition avec svg.synthesize.primitives reconstruit uniquement un SVG de primitives du profil; elle ne garantit pas les mêmes octets, métadonnées XML ou rendu dans tous les lecteurs."
           ],
@@ -148,6 +149,13 @@
             "maximum_bezier_segments_per_curve": 256,
             "maximum_bezier_subdivision_depth": 16,
             "bezier_maximum_geometric_error_user_units": 0.25,
+            "maximum_elliptical_arc_segments_per_arc": 256,
+            "elliptical_arc_maximum_geometric_error_user_units": 0.25,
+            "elliptical_arc_parameter_order": "rx ry x-axis-rotation large-arc-flag sweep-flag x y; repeated parameter packs allowed",
+            "elliptical_arc_flag_policy": "large-arc-flag and sweep-flag are each exactly one ASCII character 0 or 1; adjacent flags such as 01 are supported",
+            "elliptical_arc_flag_separator_policy": "a separator is required before the large-arc-flag; separators between flags and between sweep-flag and endpoint x are optional; adjacent one-character flags such as 01 are supported",
+            "elliptical_arc_endpoint_to_center_policy": "SVG2: absolute radii; uniformly scale up radii if needed to reach endpoint; either zero radius becomes exact line; identical endpoints omit arc; flags select large/small arc and sweep direction; corrected radii, center and generated points finite with absolute value at most 1000000",
+            "elliptical_arc_flattening": "deterministic chord sampling; for corrected r=max(rx,ry), use step=min(pi,2*acos(1-0.25/r)), or pi if r<=0.25; n=ceil(abs(sweep_radians)/step), at most 256; conservative affine-ellipse error bound r*(1-cos(step/2))<=0.25; reject non-finite/out-of-range generated values or if tolerance cannot be achieved",
             "path_number_separator_policy": "SVG2-comma-wsp; separator omission only when next numeric token begins with plus, minus or decimal point",
             "maximum_xml_element_nodes": 1001,
             "maximum_xml_depth": 16,
@@ -263,6 +271,7 @@
                 "S/s",
                 "Q/q",
                 "T/t",
+                "A/a",
                 "Z/z"
               ],
               "implicit_parameter_repetition": true,
@@ -278,16 +287,29 @@
                 "T",
                 "t"
               ],
+              "arc_parameter_order": [
+                "rx",
+                "ry",
+                "x-axis-rotation",
+                "large-arc-flag",
+                "sweep-flag",
+                "x",
+                "y"
+              ],
+              "arc_flag_policy": "Each large-arc-flag and sweep-flag is exactly one ASCII character 0 or 1; adjacent flags are supported; other values are rejected",
+              "arc_flag_separator_policy": "separator required before large-arc-flag; optional between flags and between sweep-flag and endpoint x; adjacent flags such as 01 are supported",
+              "arc_radius_correction": "SVG2 endpoint-to-center conversion: use absolute radii; scale both uniformly if their ellipse cannot join the endpoints; a zero radius is an exact line; identical endpoints omit the arc; corrected radii, center and generated points are finite and each absolute value <=1000000",
+              "arc_direction": "large-arc-flag selects the >=180-degree versus <=180-degree sweep; the two choices coincide at 180 degrees; sweep-flag selects increasing versus decreasing ellipse angle",
               "closepath": "Z/z terminal only; remove duplicate final point equal to start before emitting polygon; any draw after Z/z would begin a second SVG subpath and is rejected",
               "open_path_output": "polyline; require at least two point pairs",
               "closed_path_output": "polygon; require at least three point pairs after duplicate endpoint removal",
               "curve_flattening": "deterministic Bezier subdivision, geometric error <=0.25 user units, max depth 16 and max 256 output segments per curve; fail the whole artifact if not achieved",
+              "arc_flattening": "for corrected r=max(rx,ry), step=min(pi,2*acos(1-0.25/r)), or pi if r<=0.25; n=ceil(abs(sweep_radians)/step), at most 256; conservative affine-ellipse error bound r*(1-cos(step/2))<=0.25 user units; fail if tolerance cannot be achieved",
               "linear_commands_exact": true,
               "relative_coordinates": "resolve against the current point per SVG2; validate all resolved controls/endpoints/generated values as finite and within absolute 1000000",
               "command_instance_budget": "at most 10000 semantic source instances across the document; each repeated parameter pack is an instance; initial M alone is excluded, extra M pairs count as implicit L/l",
-              "output_segment_budget": "at most 10000 exact line segments, Bezier chords and path close segments aggregate",
+              "output_segment_budget": "at most 10000 exact line segments, Bezier chords, elliptical-arc chords and path close segments aggregate",
               "unsupported_path_features": [
-                "A/a elliptical arcs",
                 "multiple moveto commands or subpaths",
                 "any draw command after terminal Z/z",
                 "fill-rule, holes or multiple contours",
@@ -319,7 +341,7 @@
               "transforms, filters or animations",
               "units, unknown namespaces, tags or attributes",
               "other SVG features outside the native primitive synthesizer",
-              "SVG path arcs, multiple contours, holes or unsupported path syntax"
+              "multiple contours, holes or unsupported SVG path syntax"
             ],
             "comments_and_xml_lexemes": "not-preserved",
             "interpretation_or_rendering": false
