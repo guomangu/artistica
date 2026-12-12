@@ -452,6 +452,40 @@
     a7a6891..HEAD` propre. Les validations comportementales restent
     `DEFERRED_USER`; aucun test/build/install/import/CLI/runtime/handler/plugin,
     outil CAD/slicer, média, modèle, VastAI ou téléchargement.
+- [ ] **Jalon 20 — WebVTT → vidéo de cartons textuels** (`PENDING`)
+  - L'audit guidé par `CULTURE.md` constate une lacune directe dans la demande
+    « texte → vidéo » : J14 ajoute des sous-titres à une vidéo existante, mais
+    aucun chemin ne produit de vidéo lorsqu'un texte horodaté est la seule
+    source visuelle. Ajouter au plugin FFmpeg facultatif une opération de
+    synthèse qui reçoit le WebVTT strict J14, génère un fond uni local puis
+    grave les cues avec le filtre `subtitles`; conserver aussi les cues comme
+    piste MP4 `mov_text`, pour réutiliser l'extraction inverse J14. Le résultat
+    est un carton vidéo silencieux à 640×360, 24 fps, durée ≤30 s; l'entrée VTT
+    reste ≤1 Mio/4096 cues et la sortie MP4 ≤64 Mio. Il ne résume, n'interprète
+    ni n'illustre la prose. Exiger FFmpeg/ffprobe déjà présents, le filtre
+    `subtitles` compilé avec `libass`, l'encodeur `mpeg4`, `mov_text` et le
+    muxer MP4; vérifier les capacités avant lancement et échouer sans publier
+    si un prérequis manque. Plafonner à un thread, 64 Mio de staging et 60 s;
+    aucune installation, aucun modèle, réseau, GPU ou outil média exécuté
+    pendant le développement. L'inverse MP4→WebVTT restitue les cues
+    textuels admissibles, pas le fond, les pixels, le style, les octets source
+    ni le conteneur exact. Priorité audit : I=10, A=10, E=7, S=14,3.
+    Benchmark officiel FFmpeg : source `color`, filtre `subtitles` (dépendant
+    de libass), WebVTT et licence LGPL 2.1+ avec composants optionnels GPL;
+    le build système demeure sous le contrôle de l'opérateur. Aucun code,
+    binaire, asset ou dépendance FFmpeg n'est repris. OpenTimelineIO est un
+    format/API d'interchange éditorial sous Apache-2.0; son modèle de montage
+    général est pertinent mais plus coûteux et ne résout pas seul le chemin
+    texte seul→vidéo, donc reporté pour réévaluation ultérieure. Aucun code,
+    schéma ou dépendance OTIO n'est repris. Sources :
+    [dépôt FFmpeg](https://github.com/FFmpeg/FFmpeg),
+    [filtres FFmpeg](https://ffmpeg.org/ffmpeg-filters.html),
+    [formats FFmpeg](https://ffmpeg.org/ffmpeg-formats.html),
+    [licences FFmpeg](https://ffmpeg.org/legal.html),
+    [OpenTimelineIO](https://github.com/AcademySoftwareFoundation/OpenTimelineIO),
+    [licence Apache-2.0](https://github.com/AcademySoftwareFoundation/OpenTimelineIO/blob/main/LICENSE.txt).
+    Toutes validations restent `DEFERRED_USER`; aucune commande FFmpeg/ffprobe,
+    aucun test/build/import/CLI/runtime/plugin, rendu ou média ne sera lancé.
 - [ ] **Validation comportementale après achèvement** (`DEFERRED_USER`)
   - Tests, exécution locale et intégrations de médias ne seront lancés qu'après
     la fin du développement et sur demande ultérieure de l'utilisateur.
@@ -503,10 +537,10 @@
     un profil 3MF Core mesh ↔ glTF J10 en ZIP/XML standard-library, avec
     conversion explicite d'unités/axes et contrôle des prérequis topologiques
     d'un objet 3MF `model`; extensions, matériaux, CAD précis, auto-intersections
-    et validation par slicer restent hors profil. La prochaine amélioration
-    sera choisie après l'audit interne fondé sur `CULTURE.md`, puis le benchmark
-    des références configurées/déclarées; elle devra répondre à un manque
-    vérifiable sans ajouter de dépendance lourde ni exécuter le projet. Le texte
+    et validation par slicer restent hors profil. L'audit interne fondé sur
+    `CULTURE.md` et l'examen des références publiques a sélectionné J20 pour
+    relier WebVTT à une vidéo de cartons textuels et garder une piste texte
+    extractible. Le texte
     libre→géométrie sémantique, les matériaux, textures, CAD précis, le rendu
     vidéo intégré et les autres codecs restent des extensions à évaluer.
     Aucun code, cache, asset ou dépendance DVC n'est repris; l'inspiration
