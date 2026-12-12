@@ -57,6 +57,38 @@ qu'un contrat dont les formats et ports correspondent; une opération retour
 doit être explicitement déclarée. Les rapports d'analyse sont des dérivés, pas
 des copies réversibles de leur source.
 
+## Sorties de ports multi-artefacts
+
+Le contrat d'un handler associe ses sorties aux ports par un mapping
+`port_id → AdapterOutput | AdapterOutputBatch`. Un `AdapterOutput` simple est
+un flux de chunks `bytes` qui produit un artefact pour ce port. Si le port
+produit plusieurs artefacts, le handler renvoie
+`AdapterOutputBatch(streams: tuple[Iterable[bytes], ...])` : chaque élément de
+`streams` est le flux indépendant d'un artefact, dans l'ordre des
+`PlannedArtifact` du port. Il ne faut pas concaténer plusieurs artefacts dans
+un même flux.
+
+Le nombre de flux doit correspondre exactement au nombre de `PlannedArtifact`
+prévu pour le port. Le planner actuel génère ce nombre à partir de
+`port.min_artifacts`. Un flux manquant ou supplémentaire fait échouer l'étape
+avec `output_stream_count_mismatch`; le runtime ne publie pas de sous-ensemble
+des sorties de cette étape.
+
+Les budgets s'appliquent aux flux et aux étapes :
+
+| Limite | Portée |
+| --- | --- |
+| `max_output_bytes_per_artifact` | Octets émis dans le flux d'un artefact. |
+| `max_total_output_bytes_per_plan` | Octets cumulés des sorties du plan. |
+| `max_output_chunk_bytes` | Taille maximale d'un chunk de sortie. |
+| `max_output_streams_per_step` | Nombre maximal de flux d'artefacts rendus par étape. |
+| `max_output_chunks_per_step` | Nombre maximal de chunks comptés pour l'ensemble des sorties d'une étape. |
+
+Le runtime vérifie les cardinalités et budgets pendant le streaming. Un
+dépassement ou une cardinalité incorrecte rejette la sortie concernée; aucun
+artefact partiel de cette étape n'est publié. Cette section décrit le contrat
+et ne lance ni handler ni transformation.
+
 ## Sondage des formats image, audio et 3D
 
 Le manifeste du sondage média marque `probe_only=true`. Il reconnaît les
