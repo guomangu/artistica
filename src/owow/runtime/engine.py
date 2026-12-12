@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import hashlib
 import os
+import platform
+import sysconfig
 import tempfile
 import uuid
 from contextlib import ExitStack
@@ -19,12 +21,15 @@ from pathlib import Path
 from typing import Any, Iterable, Mapping, Sequence
 
 from ..adapters.base import (
+    AdapterUnavailableError,
     AdapterHandler,
     AdapterManifest,
     AdapterOperation,
     AdapterOutputBatch,
     AdapterRegistry,
     ArtifactReader,
+    ExecutionContext,
+    source_tree_sha256,
 )
 from ..graph.registry import TransformRegistry
 from ..graph.types import ResourcePolicy
@@ -53,9 +58,10 @@ class _Step:
     contract: Any
     adapter: AdapterManifest
     operation: AdapterOperation
-    handler: AdapterHandler
+    handler: AdapterHandler | None
     input_ports: Mapping[str, Any]
     output_ports: Mapping[str, Any]
+    environment: Mapping[str, Any] | None = None
 
 
 class _SharedReadBudget:
@@ -168,14 +174,13 @@ class RuntimeEngine:
     contracts. Python in-process handlers cannot be given a hard RSS/CPU limit;
     a declared timeout is reported as not guaranteed unless the caller requires
     a hard timeout, in which case execution fails closed before handler entry.
-    Loading a plugin entrypoint is a separate explicit action and does not yet
-    bind its handlers; media/video plugins remain non-executable until that
-    lifecycle is implemented. Side-effecting operations stay blocked, and
-    interrupted non-deterministic runs are not replayed, until handlers receive
-    a stable idempotency context. No entrypoint is loaded here.
+    Loading a plugin entrypoint is a separate explicit action. Side-effecting
+    operations require a declared idempotency key and operation approval;
+    interrupted non-deterministic runs are not replayed automatically. No
+    entrypoint is loaded here.
     """
 
-    VERSION = "1.0.0"
+    VERSION = "1.1.0"
 
     def __init__(
         self,
@@ -288,6 +293,28 @@ class RuntimeEngine:
             )
         policy = self._resource_policy(request)
         resolved_steps = self._resolve_steps(steps_data, policy)
+        unactivated = [
+            step
+            for step in resolved_steps
+            if step.handler is None
+            and (step.adapter.entrypoint or step.operation.contract.plugin.entrypoint)
+        ]
+        if unactivated:
+            step = unactivated[0]
+            raise _Blocked(
+                "plugin_activation_required",
+                f"Le plugin {step.adapter.adapter_id}@{step.adapter.version} doit être explicitement activé avec son digest de consentement.",
+                details={"sequence": step.sequence, "adapter_id": step.adapter.adapter_id},
+            )
+        try:
+            self.adapters.validate_active_plugins(
+                {(step.adapter.adapter_id, step.adapter.version) for step in resolved_steps}
+            )
+        except AdapterUnavailableError as exc:
+            raise _Blocked(
+                "plugin_fingerprint_invalid",
+                "Un plugin activé ne correspond plus au fingerprint explicitement consenti.",
+            ) from exc
         source_records = self._source_records(source_ids)
         parameter_hashes = self._parameter_hashes(steps_data, request.parameters_by_step)
         contract_records = [self._contract_record(step) for step in resolved_steps]
@@ -314,6 +341,10 @@ class RuntimeEngine:
                     "sha256": sha256_json(adapter.to_dict()),
                 }
             )
+        runtime_environments = [
+            {"sequence": step.sequence, "environment": step.environment}
+            for step in resolved_steps
+        ]
         execution_plan_sha256 = sha256_json(
             {
                 "runtime_version": self.VERSION,
@@ -324,8 +355,14 @@ class RuntimeEngine:
                 "adapters": adapter_records,
                 "contract_fingerprints": contract_fingerprints,
                 "adapter_fingerprints": adapter_fingerprints,
+                "runtime_environments": runtime_environments,
             }
         )
+        if request.resume:
+            consume_pause = getattr(self.store, "consume_plan_pause_request", None)
+            if callable(consume_pause):
+                # A stale one-shot request from an earlier pause must not stop this resume again.
+                consume_pause(execution_plan_sha256)
         approvals = self._approval_requests(execution_plan_sha256, resolved_steps, source_records, parameter_hashes)
         required_approvals = tuple(item for item in approvals.values() if item is not None)
         unknown_approvals = set(request.approvals).difference(item.approval_digest for item in required_approvals)
@@ -335,12 +372,16 @@ class RuntimeEngine:
                 "Une décision référence un autre plan ou un ancien digest d'approbation.",
                 details={"unknown_digests": sorted(unknown_approvals)},
             )
-        side_effect_steps = [step for step in resolved_steps if step.contract.execution.side_effects]
+        side_effect_steps = [
+            step
+            for step in resolved_steps
+            if step.contract.execution.side_effects and not step.operation.supports_idempotency_key
+        ]
         if side_effect_steps:
             side_effect_blockers = {
                 step.index: _failure(
                     "side_effects_not_idempotent",
-                    "Le runtime J4 ne fournit pas encore d'ExecutionContext/idempotency key pour garantir la reprise sûre de cette étape.",
+                    "L'opération avec effets de bord ne déclare pas de prise en charge explicite de la clé d'idempotence.",
                     contract_id=step.contract.contract_id,
                 )
                 for step in side_effect_steps
@@ -582,6 +623,46 @@ class RuntimeEngine:
             total_output_bytes += step_output_bytes
             completed_steps += 1
             resumable = bool(result.checkpoint_id) or resumable
+            if (
+                index + 1 < len(resolved_steps)
+                and result.status == "succeeded"
+                and result.checkpoint_id is not None
+            ):
+                consume_pause = getattr(self.store, "consume_plan_pause_request", None)
+                try:
+                    pause_requested = bool(consume_pause(execution_plan_sha256)) if callable(consume_pause) else False
+                except Exception as exc:
+                    blocker = _failure(
+                        "pause_state_unavailable",
+                        "Le runtime ne peut pas vérifier l'état de pause après le checkpoint; l'étape suivante n'a pas démarré.",
+                        error_type=type(exc).__name__,
+                    )
+                    return ExecutionResult(
+                        status="blocked",
+                        plan_sha256=execution_plan_sha256,
+                        steps=tuple(step_results) + self._not_started_steps(resolved_steps[index + 1 :]),
+                        completed_steps=completed_steps,
+                        blocked_step=resolved_steps[index + 1].sequence,
+                        blockers=(blocker,),
+                        outputs=tuple(outputs),
+                        planned_to_artifact_ids=dict(plan_map),
+                        approval_requests=required_approvals,
+                        resumable=True,
+                        limits=self.limits.to_dict(),
+                    )
+                if pause_requested:
+                    return ExecutionResult(
+                        status="paused",
+                        plan_sha256=execution_plan_sha256,
+                        steps=tuple(step_results) + self._not_started_steps(resolved_steps[index + 1 :]),
+                        completed_steps=completed_steps,
+                        outputs=tuple(outputs),
+                        planned_to_artifact_ids=dict(plan_map),
+                        approval_requests=required_approvals,
+                        resumable=True,
+                        limits=self.limits.to_dict(),
+                        paused_at_sequence=step.sequence,
+                    )
 
         return ExecutionResult(
             status="succeeded",
@@ -602,6 +683,108 @@ class RuntimeEngine:
             return ResourcePolicy.from_dict(request.resource_policy)
         manifest = self.store.load_manifest()
         return ResourcePolicy.from_manifest(manifest)
+
+    def _runtime_environment(self, step: _Step) -> dict[str, Any] | None:
+        """Return a stable cache basis, or disable cache when native code is opaque."""
+
+        manifest_sha256 = sha256_json(step.adapter.to_dict())
+        try:
+            runtime_code_sha256 = source_tree_sha256("owow")
+        except AdapterUnavailableError:
+            return None
+        # The complete local package tree covers adapters plus their runtime and
+        # storage helpers; using that same bounded digest avoids omitting a helper.
+        adapter_tree_sha256 = runtime_code_sha256
+        entrypoint = step.adapter.entrypoint or step.operation.contract.plugin.entrypoint
+        if entrypoint:
+            try:
+                fingerprint = self.adapters.activation_fingerprint(
+                    step.adapter.adapter_id, step.adapter.version
+                )
+            except AdapterUnavailableError as exc:
+                raise _Blocked(
+                    "plugin_fingerprint_unavailable",
+                    "Le fingerprint complet du plugin est indisponible; l'exécution et le cache sont bloqués.",
+                ) from exc
+            code_sha256 = fingerprint.get("package_source_sha256")
+            plugin_sha256 = fingerprint.get("fingerprint_sha256")
+            dependency_versions = fingerprint.get("dependency_versions")
+            handler_sha256 = sha256_json(
+                {
+                    "adapter_source_tree_sha256": adapter_tree_sha256,
+                    "plugin_package_source_sha256": code_sha256,
+                }
+            )
+        else:
+            code_sha256 = adapter_tree_sha256
+            dependency_versions = {}
+            plugin_sha256 = sha256_json(
+                {
+                    "adapter_id": step.adapter.adapter_id,
+                    "adapter_version": step.adapter.version,
+                    "manifest_sha256": manifest_sha256,
+                    "handler_source_sha256": code_sha256,
+                }
+            )
+            handler_sha256 = adapter_tree_sha256
+        if (
+            not isinstance(code_sha256, str)
+            or len(code_sha256) != 64
+            or not isinstance(handler_sha256, str)
+            or len(handler_sha256) != 64
+            or not isinstance(runtime_code_sha256, str)
+            or len(runtime_code_sha256) != 64
+            or not isinstance(plugin_sha256, str)
+            or len(plugin_sha256) != 64
+            or not isinstance(dependency_versions, Mapping)
+        ):
+            if entrypoint:
+                raise _Blocked("runtime_environment_incomplete", "La base de cache du plugin ne contient pas tous les fingerprints requis.")
+            return None
+        dependency_fingerprint = sha256_json(dict(sorted(dependency_versions.items())))
+        python_abi = sysconfig.get_config_var("SOABI")
+        python_implementation = platform.python_implementation()
+        python_version = platform.python_version()
+        platform_tag = sysconfig.get_platform()
+        if not all(isinstance(item, str) and item for item in (python_abi, python_implementation, python_version, platform_tag)):
+            return None
+        return {
+            "runtime_version": self.VERSION,
+            "runtime_code_sha256": runtime_code_sha256,
+            "python_implementation": python_implementation,
+            "python_version": python_version,
+            "python_abi": python_abi,
+            "platform_tag": platform_tag,
+            "adapter_id": step.adapter.adapter_id,
+            "adapter_version": step.adapter.version,
+            "adapter_definition_sha256": manifest_sha256,
+            "adapter_handler_sha256": handler_sha256,
+            "plugin_id": step.contract.plugin_id,
+            "plugin_version": step.contract.plugin_version,
+            "plugin_code_sha256": plugin_sha256,
+            "dependency_fingerprint_sha256": dependency_fingerprint,
+        }
+
+    @staticmethod
+    def _cache_environment_ready(environment: Mapping[str, Any] | None) -> bool:
+        if not isinstance(environment, Mapping):
+            return False
+        required = (
+            "runtime_version", "runtime_code_sha256", "python_implementation", "python_version", "python_abi", "platform_tag",
+            "adapter_id", "adapter_version", "adapter_definition_sha256", "adapter_handler_sha256",
+            "plugin_id", "plugin_version", "plugin_code_sha256", "dependency_fingerprint_sha256",
+        )
+        if any(not isinstance(environment.get(key), str) or not environment[key] for key in required):
+            return False
+        digest_fields = (
+            "runtime_code_sha256", "adapter_definition_sha256", "adapter_handler_sha256", "plugin_code_sha256",
+            "dependency_fingerprint_sha256",
+        )
+        return all(
+            len(environment[key]) == 64
+            and all(char in "0123456789abcdef" for char in environment[key])
+            for key in digest_fields
+        )
 
     def _resolve_steps(self, steps: Sequence[Mapping[str, Any]], policy: ResourcePolicy) -> tuple[_Step, ...]:
         resolved: list[_Step] = []
@@ -646,8 +829,6 @@ class RuntimeEngine:
             if operation is None or not operation.implementation_available:
                 raise _Blocked("implementation_unavailable", f"L'opération {contract_id} n'a pas d'implémentation disponible.")
             handler = self.adapters.native_handler(plugin_id, plugin_version, operation.operation_id)
-            if handler is None:
-                raise _Blocked("handler_not_registered", f"Aucun handler déjà enregistré pour {operation.operation_id}; aucun plugin ne sera chargé implicitement.")
             if data.get("direction") != contract.direction:
                 raise _Blocked("direction_mismatch", f"La direction planifiée de {contract_id} ne correspond plus au contrat.")
             input_ports = {port.port_id: port for port in contract.inputs}
@@ -687,7 +868,20 @@ class RuntimeEngine:
                     details={"estimated_total_minor_units": total_cost, "budget_minor_units": policy.max_external_cost_minor_units, "currency": policy.currency},
                 )
             resolved.append(
-                _Step(index, sequence, data, contract, adapter, operation, handler, input_ports, output_ports)
+                _Step(
+                    index,
+                    sequence,
+                    data,
+                    contract,
+                    adapter,
+                    operation,
+                    handler,
+                    input_ports,
+                    output_ports,
+                    self._runtime_environment(
+                        _Step(index, sequence, data, contract, adapter, operation, handler, input_ports, output_ports)
+                    ),
+                )
             )
         return tuple(resolved)
 
@@ -1080,6 +1274,12 @@ class RuntimeEngine:
                 "parameter_sha256": parameter_hash,
             }
         )[:48]
+        environment = step.environment
+        if self._runtime_environment(step) != environment:
+            raise _Blocked(
+                "runtime_environment_changed",
+                "Le fingerprint du runtime ou adaptateur a changé depuis le calcul du digest de plan.",
+            )
         expected_outputs = self._actual_output_ids(step, run_id)
         output_budget = min(
             self.limits.max_total_output_bytes_per_plan - total_output_bytes,
@@ -1088,26 +1288,48 @@ class RuntimeEngine:
         )
         if expected_outputs and output_budget <= 0:
             raise _Blocked("output_budget_exceeded", "Le plan a épuisé son budget de sortie avant l'étape.")
+        prepared_run = self.store.prepare_transform_run(
+            step.contract.to_dict(),
+            list(input_ids),
+            parameters,
+            environment=environment,
+            run_id=run_id,
+        )
         run = self.store.get_run(run_id)
         if run is None:
-            run = self.store.prepare_transform_run(
-                step.contract.to_dict(),
-                list(input_ids),
-                parameters,
-                environment={"runtime_version": self.VERSION, "adapter_id": step.adapter.adapter_id, "adapter_version": step.adapter.version},
-                run_id=run_id,
-            )
+            run = prepared_run
+            if not self._cache_environment_ready(environment):
+                cache_record = run.get("cache")
+                if isinstance(cache_record, dict):
+                    cache_record["eligible"] = False
+                    cache_record["state"] = "not_eligible"
+                    cache_record.pop("key_sha256", None)
+                    cache_record.pop("basis", None)
             run["extensions"] = {
                 "owow.runtime": {
                     "plan_sha256": plan_sha256,
                     "sequence": step.sequence,
                     "planned_to_artifact_ids": dict(plan_map),
                     "approval_digest": approval.approval_digest if approval else None,
+                    "environment": environment,
                 }
             }
             run = self.store.record_run(run)
+        elif run.get("status") == "skipped_cache":
+            self._verify_cached_record_identity(
+                run,
+                step=step,
+                input_ids=input_ids,
+                input_hashes=input_hashes,
+                parameter_hash=parameter_hash,
+                prepared_run=prepared_run,
+                run_id=run_id,
+                plan_sha256=plan_sha256,
+            )
         else:
-            self._verify_existing_run(run, step, input_ids, input_hashes, parameter_hash, plan_sha256)
+            self._verify_existing_run(
+                run, step, input_ids, input_hashes, parameter_hash, plan_sha256, environment
+            )
 
         if run["status"] == "blocked":
             failure = run.get("failure", {"code": "step_blocked", "message": "Le run a déjà été bloqué."})
@@ -1188,6 +1410,203 @@ class RuntimeEngine:
             approval_state = "approved"
         else:
             approval_state = "not_required"
+
+        prepared_cache = run.get("cache", {}) if isinstance(run.get("cache", {}), Mapping) else {}
+        cache_key = prepared_cache.get("key_sha256")
+        if run.get("status") == "skipped_cache":
+            source_run_id = run.get("cached_from_run_id")
+            source_run = self.store.get_run(str(source_run_id)) if isinstance(source_run_id, str) else None
+            artifacts = self._verify_cached_source(
+                source_run,
+                step=step,
+                input_ids=input_ids,
+                input_hashes=input_hashes,
+                parameter_hash=parameter_hash,
+                environment=environment,
+                cache_key=cache_key,
+                require_hit_state=False,
+            )
+            if (
+                not isinstance(source_run_id, str)
+                or source_run_id == run_id
+                or run.get("output_artifact_ids") != [str(item["artifact_id"]) for item in artifacts]
+                or run.get("cache", {}).get("state") != "hit"
+            ):
+                raise _Blocked("cached_run_identity_mismatch", "Le run skipped_cache ne correspond plus à sa source vérifiée.")
+            self._validate_output_budgets(artifacts, total_output_bytes)
+            mapping = self._mapping_for_outputs(artifacts, expected_outputs)
+            return self._cached_step_result(
+                step=step,
+                run_id=run_id,
+                source_run_id=source_run_id,
+                artifacts=artifacts,
+                mapping=mapping,
+                approval=approval,
+                approval_state=approval_state,
+                cache_key=cache_key,
+            )
+
+        if (
+            run.get("status") == "planned"
+            and (approval is None or approval_state == "approved")
+            and self._cache_environment_ready(environment)
+            and not step.contract.execution.side_effects
+            and step.contract.execution.deterministic
+            and step.contract.execution.cacheable
+            and isinstance(cache_key, str)
+        ):
+            try:
+                cached_run = self.store.find_cached_run(
+                    step.contract.to_dict(),
+                    list(input_ids),
+                    parameters,
+                    environment=environment,
+                )
+            except Exception as exc:
+                raise _Blocked("cache_lookup_failed", "Le cache n'a pas pu être vérifié; l'étape est bloquée.") from exc
+            if isinstance(cached_run, Mapping):
+                cached_from_run_id = cached_run.get("run_id")
+                candidate_errors = {
+                    "cache_source_missing",
+                    "cache_source_invalid",
+                    "cache_basis_mismatch",
+                    "cache_output_mapping_mismatch",
+                    "cache_verification_missing",
+                    "cache_output_missing",
+                    "cache_output_provenance_mismatch",
+                    "cache_output_hash_invalid",
+                    "cache_output_hash_mismatch",
+                    "cache_verified_output_mismatch",
+                }
+                try:
+                    cached_artifacts = self._verify_cached_source(
+                        cached_run,
+                        step=step,
+                        input_ids=input_ids,
+                        input_hashes=input_hashes,
+                        parameter_hash=parameter_hash,
+                        environment=environment,
+                        cache_key=cache_key,
+                        require_hit_state=True,
+                    )
+                except _Blocked as exc:
+                    if exc.code not in candidate_errors:
+                        raise
+                    # A stale or inconsistent inter-run candidate is a safe
+                    # miss. Current inputs, policy, run and storage integrity
+                    # failures are outside this catch and remain fail-closed.
+                    cached_artifacts = []
+                    cached_from_run_id = None
+                if isinstance(cached_from_run_id, str) and cached_from_run_id == run_id:
+                    # A run cannot be its own cache source. Treat this as a
+                    # malformed candidate and execute the planned operation.
+                    cached_from_run_id = None
+                if isinstance(cached_from_run_id, str):
+                    cache_record = self.store.record_cached_run(
+                        step.contract.to_dict(),
+                        list(input_ids),
+                        parameters,
+                        environment=environment,
+                        cached_from_run_id=cached_from_run_id,
+                        run_id=run_id,
+                    )
+                    if isinstance(cache_record, Mapping):
+                        if (
+                            cache_record.get("status") != "skipped_cache"
+                            or cache_record.get("cached_from_run_id") != cached_from_run_id
+                            or cache_record.get("cache", {}).get("state") != "hit"
+                            or cache_record.get("cache", {}).get("key_sha256") != cache_key
+                            or cache_record.get("output_artifact_ids")
+                            != [str(item["artifact_id"]) for item in cached_artifacts]
+                        ):
+                            raise _Blocked("cache_record_mismatch", "Le store n'a pas confirmé un hit de cache exact.")
+                        source_after_record = self.store.get_run(cached_from_run_id)
+                        verified_after_record = self._verify_cached_source(
+                            source_after_record,
+                            step=step,
+                            input_ids=input_ids,
+                            input_hashes=input_hashes,
+                            parameter_hash=parameter_hash,
+                            environment=environment,
+                            cache_key=cache_key,
+                            require_hit_state=False,
+                        )
+                        verified_ids = [str(item["artifact_id"]) for item in verified_after_record]
+                        if verified_ids != cache_record.get("output_artifact_ids"):
+                            raise _Blocked(
+                                "cache_record_outputs_changed",
+                                "Les artefacts vérifiés après l'enregistrement du cache ont changé.",
+                            )
+                        self._validate_output_budgets(verified_after_record, total_output_bytes)
+                        mapping = self._mapping_for_outputs(verified_after_record, expected_outputs)
+                        return self._cached_step_result(
+                            step=step,
+                            run_id=run_id,
+                            source_run_id=cached_from_run_id,
+                            artifacts=verified_after_record,
+                            mapping=mapping,
+                            approval=approval,
+                            approval_state=approval_state,
+                            cache_key=cache_key,
+                        )
+                    refreshed = self.store.get_run(run_id)
+                    if isinstance(refreshed, Mapping) and refreshed.get("status") == "skipped_cache":
+                        source_id = refreshed.get("cached_from_run_id")
+                        source = self.store.get_run(str(source_id)) if isinstance(source_id, str) else None
+                        artifacts = self._verify_cached_source(
+                            source,
+                            step=step,
+                            input_ids=input_ids,
+                            input_hashes=input_hashes,
+                            parameter_hash=parameter_hash,
+                            environment=environment,
+                            cache_key=cache_key,
+                            require_hit_state=False,
+                        )
+                        self._validate_output_budgets(artifacts, total_output_bytes)
+                        mapping = self._mapping_for_outputs(artifacts, expected_outputs)
+                        return self._cached_step_result(
+                            step=step,
+                            run_id=run_id,
+                            source_run_id=str(source_id),
+                            artifacts=artifacts,
+                            mapping=mapping,
+                            approval=approval,
+                            approval_state=approval_state,
+                            cache_key=cache_key,
+                        )
+                    if isinstance(refreshed, Mapping) and refreshed.get("status") != "planned":
+                        raise _Blocked(
+                            "cache_finalize_race",
+                            "Le run a changé pendant la vérification du cache; aucun handler n'a été appelé.",
+                        )
+
+        if step.handler is None and run.get("status") != "succeeded":
+            failure = {
+                "code": "handler_not_registered",
+                "message": "Aucun handler déjà activé et enregistré pour cette opération.",
+                "retryable": False,
+            }
+            if run.get("status") == "planned":
+                try:
+                    self.store.append_run_event(
+                        run_id,
+                        "step.blocked",
+                        {"sequence": step.sequence, "failure": failure},
+                        event_id=f"{run_id}:step.blocked",
+                    )
+                except Exception:
+                    pass
+                self.store.transition_run(
+                    run_id,
+                    "blocked",
+                    updates={"failure": failure, "finished_at": _utc_now()},
+                )
+            raise _Blocked(
+                "handler_not_registered",
+                failure["message"],
+                details={"run_id": run_id, "retryable": False},
+            )
 
         if run["status"] == "succeeded":
             artifacts = self._verify_output_artifacts(run.get("output_artifact_ids", ()), expected_outputs)
@@ -1379,7 +1798,22 @@ class RuntimeEngine:
                         details={"run_id": run_id, "error_type": type(exc).__name__},
                     ) from exc
                 try:
-                    result = step.handler(handler_inputs, parameters)
+                    context = ExecutionContext(
+                        run_id=run_id,
+                        idempotency_key="owow-idem-" + sha256_json(
+                            {
+                                "run_id": run_id,
+                                "sequence": step.sequence,
+                                "contract_id": step.contract.contract_id,
+                                "contract_version": step.contract.version,
+                            }
+                        ),
+                        plan_sha256=plan_sha256,
+                        sequence=step.sequence,
+                        contract_id=step.contract.contract_id,
+                        contract_version=step.contract.version,
+                    )
+                    result = step.handler(handler_inputs, parameters, context)
                     if not isinstance(result, Mapping):
                         raise _Blocked("invalid_handler_result", "Le handler doit retourner un mapping port→chunks.")
                     expected_ports = {str(item["port_id"]) for item in expected_outputs}
@@ -1827,6 +2261,7 @@ class RuntimeEngine:
         input_hashes: Sequence[str],
         parameter_hash: str,
         plan_sha256: str,
+        environment: Mapping[str, Any],
     ) -> None:
         runtime = run.get("extensions", {}).get("owow.runtime", {})
         if (
@@ -1839,8 +2274,48 @@ class RuntimeEngine:
             or run.get("parameter_sha256") != parameter_hash
             or runtime.get("plan_sha256") != plan_sha256
             or runtime.get("sequence") != step.sequence
+            or runtime.get("environment") != dict(environment)
         ):
             raise _Blocked("run_identity_conflict", "Le run existant ne correspond pas au plan, versions, hashes ou paramètres actuels.")
+
+    def _verify_cached_record_identity(
+        self,
+        run: Mapping[str, Any],
+        *,
+        step: _Step,
+        input_ids: Sequence[str],
+        input_hashes: Sequence[str],
+        parameter_hash: str,
+        prepared_run: Mapping[str, Any],
+        run_id: str,
+        plan_sha256: str,
+    ) -> None:
+        cache = run.get("cache", {})
+        expected_cache = prepared_run.get("cache", {})
+        extensions = run.get("extensions", {})
+        runtime = extensions.get("owow.runtime", {}) if isinstance(extensions, Mapping) else {}
+        if (
+            run.get("run_id") != run_id
+            or run.get("contract_id") != step.contract.contract_id
+            or run.get("contract_version") != step.contract.version
+            or run.get("plugin_id") != step.contract.plugin_id
+            or run.get("plugin_version") != step.contract.plugin_version
+            or run.get("input_artifact_ids") != list(input_ids)
+            or run.get("input_sha256") != list(input_hashes)
+            or run.get("parameter_sha256") != parameter_hash
+            or runtime.get("plan_sha256") != plan_sha256
+            or runtime.get("sequence") != step.sequence
+            or runtime.get("environment") != step.environment
+            or not isinstance(cache, Mapping)
+            or not isinstance(expected_cache, Mapping)
+            or cache.get("eligible") is not True
+            or cache.get("state") != "hit"
+            or cache.get("key_sha256") != expected_cache.get("key_sha256")
+            or not isinstance(run.get("cached_from_run_id"), str)
+            or not run.get("cached_from_run_id")
+            or run.get("cached_from_run_id") == run_id
+        ):
+            raise _Blocked("cached_run_identity_mismatch", "Le run skipped_cache ne correspond pas à l'identité et au cache actuels.")
 
     def _approval_event(self, run_id: str, digest: str) -> str | None:
         for event in self.store.list_run_events(run_id):
@@ -1896,6 +2371,148 @@ class RuntimeEngine:
             self.store.verify_artifact(artifact_id)
             result.append(artifact)
         return result
+
+    def _verify_cached_source(
+        self,
+        cached_run: Mapping[str, Any] | None,
+        *,
+        step: _Step,
+        input_ids: Sequence[str],
+        input_hashes: Sequence[str],
+        parameter_hash: str,
+        environment: Mapping[str, Any],
+        cache_key: str | None,
+        require_hit_state: bool,
+    ) -> list[dict[str, Any]]:
+        """Recheck a cache source against this exact operation and output ports."""
+
+        if not isinstance(cached_run, Mapping):
+            raise _Blocked("cache_source_missing", "Le run source du cache est absent.")
+        if not self._cache_environment_ready(environment):
+            raise _Blocked("cache_environment_unavailable", "Le fingerprint de l'environnement du cache n'est plus disponible.")
+        source_id = cached_run.get("run_id")
+        cache = cached_run.get("cache")
+        extensions = cached_run.get("extensions", {})
+        runtime = extensions.get("owow.runtime", {}) if isinstance(extensions, Mapping) else {}
+        if not isinstance(source_id, str) or not source_id or not isinstance(cache, Mapping):
+            raise _Blocked("cache_source_invalid", "Le run source du cache est incomplet.")
+        if (
+            cached_run.get("status") != "succeeded"
+            or cached_run.get("contract_id") != step.contract.contract_id
+            or cached_run.get("contract_version") != step.contract.version
+            or cached_run.get("plugin_id") != step.contract.plugin_id
+            or cached_run.get("plugin_version") != step.contract.plugin_version
+            or cached_run.get("input_artifact_ids") != list(input_ids)
+            or cached_run.get("input_sha256") != list(input_hashes)
+            or cached_run.get("parameter_sha256") != parameter_hash
+            or runtime.get("environment") != dict(environment)
+            or cache.get("eligible") is not True
+            or not isinstance(cache_key, str)
+            or cache.get("key_sha256") != cache_key
+            or (require_hit_state and cache.get("state") != "hit")
+            or (not step.contract.execution.deterministic)
+            or (not step.contract.execution.cacheable)
+            or step.contract.execution.side_effects
+        ):
+            raise _Blocked("cache_basis_mismatch", "La source ne correspond pas au contrat, aux hashes, paramètres ou environnement actuels.")
+
+        expected = self._expected_outputs(step, source_id)
+        output_ids = cached_run.get("output_artifact_ids")
+        expected_ids = [str(item["actual_id"]) for item in expected]
+        if not isinstance(output_ids, list) or output_ids != expected_ids:
+            raise _Blocked("cache_output_mapping_mismatch", "Les sorties en cache ne suivent pas la cardinalité et l'ordre des ports prévus.")
+        verified: list[Any] = []
+        if require_hit_state:
+            verified_value = cached_run.get("verified_outputs")
+            if not isinstance(verified_value, list) or [
+                item.get("artifact_id") if isinstance(item, Mapping) else None for item in verified_value
+            ] != output_ids:
+                raise _Blocked("cache_verification_missing", "Le store n'a pas retourné les sorties vérifiées dans l'ordre exact.")
+            verified = verified_value
+
+        artifacts: list[dict[str, Any]] = []
+        expected_owner = "framework" if step.adapter.adapter_id == "owow.native.text" else "plugin"
+        for output_index, (artifact_id, spec) in enumerate(zip(output_ids, expected)):
+            artifact = self.store.get_artifact(str(artifact_id))
+            if artifact is None or self.store.artifact_is_stale(str(artifact_id)):
+                raise _Blocked("cache_output_missing", f"La sortie en cache {artifact_id} est absente ou périmée.")
+            provenance = artifact.get("provenance", {})
+            metadata = artifact.get("metadata", {})
+            if (
+                any(artifact.get(key) != spec[key] for key in ("kind", "media_type", "format"))
+                or artifact.get("owner") != expected_owner
+                or artifact.get("locked") is not True
+                or artifact.get("overwrite_policy") != "never"
+                or not isinstance(provenance, Mapping)
+                or provenance.get("transform_run_id") != source_id
+                or provenance.get("source_artifact_ids") != list(input_ids)
+                or not isinstance(metadata, Mapping)
+                or metadata.get("contract_id") != step.contract.contract_id
+                or metadata.get("port_id") != spec["port_id"]
+                or metadata.get("adapter_id") != step.adapter.adapter_id
+                or metadata.get("adapter_version") != step.adapter.version
+            ):
+                raise _Blocked("cache_output_provenance_mismatch", f"La sortie {artifact_id} ne correspond pas à sa source en cache.")
+            try:
+                actual_hash = self.store.verify_artifact(str(artifact_id))
+            except Exception as exc:
+                raise _Blocked("cache_output_hash_invalid", f"Le hash de {artifact_id} n'est pas vérifiable.") from exc
+            if (
+                not isinstance(actual_hash, str)
+                or len(actual_hash) != 64
+                or artifact.get("sha256") != actual_hash
+                or not isinstance(artifact.get("size_bytes"), int)
+                or isinstance(artifact.get("size_bytes"), bool)
+                or artifact["size_bytes"] < 0
+            ):
+                raise _Blocked("cache_output_hash_mismatch", f"Le hash ou la taille de {artifact_id} ne correspond plus au registre.")
+            if require_hit_state:
+                verified_record = verified[output_index]
+                if (
+                    not isinstance(verified_record, Mapping)
+                    or verified_record.get("sha256") != actual_hash
+                    or verified_record.get("size_bytes") != artifact.get("size_bytes")
+                ):
+                    raise _Blocked("cache_verified_output_mismatch", f"Le résumé vérifié de {artifact_id} ne correspond plus à l'artefact.")
+            artifacts.append(artifact)
+        return artifacts
+
+    def _cached_step_result(
+        self,
+        *,
+        step: _Step,
+        run_id: str,
+        source_run_id: str,
+        artifacts: Sequence[Mapping[str, Any]],
+        mapping: Mapping[str, str],
+        approval: ApprovalRequest | None,
+        approval_state: str,
+        cache_key: str | None,
+    ) -> tuple[ExecutionStepResult, list[dict[str, Any]], dict[str, str], int]:
+        normalized = [dict(item) for item in artifacts]
+        ids = tuple(str(item["artifact_id"]) for item in normalized)
+        byte_count = sum(int(item["size_bytes"]) for item in normalized)
+        return (
+            ExecutionStepResult(
+                sequence=step.sequence,
+                contract_id=step.contract.contract_id,
+                status="skipped_cache",
+                run_id=run_id,
+                approval_state=approval_state,
+                approval_digest=approval.approval_digest if approval else None,
+                output_artifact_ids=ids,
+                outputs=tuple(normalized),
+                resource_estimates=self._resource_estimates(step),
+                outputs_final=True,
+                cache_state="hit",
+                cache_source_run_id=source_run_id,
+                cached_from_run_id=source_run_id,
+                cache_key_sha256=cache_key,
+            ),
+            normalized,
+            dict(mapping),
+            byte_count,
+        )
 
     def _ensure_output_events(self, run_id: str, artifacts: Sequence[Mapping[str, Any]]) -> None:
         """Repair the idempotent output.published journal event for persisted outputs."""
@@ -2167,21 +2784,53 @@ class RuntimeEngine:
                 }
             )[:48]
             run = self.store.get_run(run_id)
-            if run is None or run.get("status") != "succeeded":
+            if run is None:
                 raise _Blocked("checkpoint_run_missing", f"Le run achevé de l'étape {step.sequence} est absent.")
-            artifacts = self._verify_output_artifacts(run.get("output_artifact_ids", ()), self._actual_output_ids(step, run_id))
+            environment = self._runtime_environment(step)
+            if run.get("status") == "skipped_cache":
+                source_run_id = run.get("cached_from_run_id")
+                source_run = self.store.get_run(str(source_run_id)) if isinstance(source_run_id, str) else None
+                artifacts = self._verify_cached_source(
+                    source_run,
+                    step=step,
+                    input_ids=input_ids,
+                    input_hashes=hashes,
+                    parameter_hash=sha256_json(parameters.get(step.sequence, {})),
+                    environment=environment,
+                    cache_key=run.get("cache", {}).get("key_sha256"),
+                    require_hit_state=False,
+                )
+                if (
+                    run.get("cache", {}).get("state") != "hit"
+                    or run.get("output_artifact_ids") != [str(item["artifact_id"]) for item in artifacts]
+                    or not isinstance(source_run_id, str)
+                    or source_run_id == run_id
+                ):
+                    raise _Blocked("checkpoint_cache_identity_mismatch", "Le cache restauré ne correspond plus à la source validée.")
+            elif run.get("status") == "succeeded":
+                artifacts = self._verify_output_artifacts(
+                    run.get("output_artifact_ids", ()), self._actual_output_ids(step, run_id)
+                )
+            else:
+                raise _Blocked("checkpoint_run_missing", f"Le run achevé de l'étape {step.sequence} est absent.")
             restored_output_bytes += self._validate_output_budgets(artifacts, restored_output_bytes)
             approval = approvals.get(step.index)
             approval_state = "not_required"
             approval_digest = None
             if approval is not None:
-                approval_state = self._approval_event(run_id, approval.approval_digest) or "approved"
+                approval_state = self._approval_event(run_id, approval.approval_digest) or "required"
+                if approval_state != "approved":
+                    raise _Blocked(
+                        "checkpoint_approval_missing",
+                        "Le checkpoint référence une étape dont le digest d'approbation n'est pas approuvé.",
+                    )
                 approval_digest = approval.approval_digest
+            cached_from = run.get("cached_from_run_id") if run.get("status") == "skipped_cache" else None
             restored.append(
                 ExecutionStepResult(
                     sequence=step.sequence,
                     contract_id=step.contract.contract_id,
-                    status="succeeded",
+                    status="skipped_cache" if cached_from else "succeeded",
                     run_id=run_id,
                     approval_state=approval_state,
                     approval_digest=approval_digest,
@@ -2189,6 +2838,10 @@ class RuntimeEngine:
                     outputs=tuple(artifacts),
                     checkpoint_id=(self.store.latest_checkpoint(run_id) or {}).get("checkpoint_id"),
                     resource_estimates=self._resource_estimates(step),
+                    cache_state="hit" if cached_from else None,
+                    cache_source_run_id=str(cached_from) if cached_from else None,
+                    cached_from_run_id=str(cached_from) if cached_from else None,
+                    cache_key_sha256=run.get("cache", {}).get("key_sha256") if cached_from else None,
                 )
             )
         return restored

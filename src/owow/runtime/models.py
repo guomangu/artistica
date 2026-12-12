@@ -139,6 +139,7 @@ class ExecutionStepResult:
     partial_output_artifact_ids: tuple[str, ...] = ()
     cache_state: str | None = None
     cache_source_run_id: str | None = None
+    cached_from_run_id: str | None = None
     cache_key_sha256: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
@@ -157,7 +158,7 @@ class ExecutionStepResult:
         }
         for name in (
             "run_id", "approval_digest", "checkpoint_id", "failure", "cache_state",
-            "cache_source_run_id", "cache_key_sha256",
+            "cache_source_run_id", "cached_from_run_id", "cache_key_sha256",
         ):
             value = getattr(self, name)
             if value is not None:

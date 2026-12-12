@@ -143,6 +143,12 @@ def _entrypoint_source(module_name: str) -> dict[str, Any]:
     }
 
 
+def source_tree_sha256(module_name: str) -> str:
+    """Return a bounded hash of a local regular-file package tree, without import."""
+
+    return str(_entrypoint_source(module_name)["package_source_sha256"])
+
+
 class AdapterManifestError(ValueError):
     """An adapter manifest is malformed or internally inconsistent."""
 
@@ -592,6 +598,13 @@ class AdapterRegistry:
         supplied = dict(handlers or {})
         if any(not callable(handler) for handler in supplied.values()):
             raise AdapterManifestError("Chaque handler doit être appelable.")
+        has_plugin_entrypoint = bool(item.entrypoint) or any(
+            operation.contract.plugin.entrypoint for operation in item.operations
+        )
+        if supplied and (item.adapter_id != "owow.native.text" or has_plugin_entrypoint):
+            raise AdapterManifestError(
+                "Les handlers de plugins externes doivent être liés par activate_plugin_explicitly après consentement."
+            )
         operation_ids = {operation.operation_id for operation in item.operations}
         unknown = set(supplied).difference(operation_ids)
         if unknown:

@@ -1,0 +1,404 @@
+"""Inert service layer for local OWOW operator actions.
+
+Importing this module does not open a project, read an artifact, activate a
+plugin, or invoke a transform. Each effect is tied to an explicit method call.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import re
+import sys
+from contextlib import ExitStack, contextmanager
+from pathlib import Path
+from typing import Any, Iterable, Mapping, Sequence
+
+from ..adapters.base import (
+    AdapterManifestError,
+    AdapterRegistry,
+    discover_adapter_manifests,
+    load_adapter_manifest,
+)
+from ..adapters.native_text import register_native_text_adapters
+from ..graph.planner import TransformationPlanner
+from ..graph.registry import TransformRegistry
+from ..graph.types import ArtifactTarget, ResourcePolicy
+from ..runtime import ExecutionRequest, RuntimeEngine
+from ..storage.hashing import canonical_json_bytes, sha256_json
+from ..storage.store import ProjectStore
+
+_MAX_PLAN_BYTES = 8 * 1024 * 1024
+_MAX_JSON_BYTES = 1 * 1024 * 1024
+_CHUNK_BYTES = 64 * 1024
+_SHA256_RE = re.compile(r"^[a-f0-9]{64}$")
+
+
+def _read_json(path: str | Path, *, maximum: int) -> Any:
+    candidate = Path(path).expanduser()
+    try:
+        if candidate.is_symlink() or not candidate.is_file():
+            raise ValueError("Le fichier JSON est absent ou traverse un lien symbolique.")
+        with candidate.open("rb") as source:
+            data = source.read(maximum + 1)
+        if len(data) > maximum:
+            raise ValueError("Le document JSON dépasse la taille maximale autorisée.")
+        return json.loads(data.decode("utf-8", errors="strict"))
+    except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+        raise ValueError("Impossible de lire un document JSON valide.") from exc
+
+
+def _write_json_no_clobber(path: str | Path, value: Any) -> None:
+    target = Path(path).expanduser()
+    payload = canonical_json_bytes(value) + b"\n"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
+    fd = os.open(target, flags, 0o600)
+    try:
+        with os.fdopen(fd, "wb", closefd=False) as output:
+            output.write(payload)
+            output.flush()
+            os.fsync(output.fileno())
+    except Exception:
+        target.unlink(missing_ok=True)
+        raise
+    finally:
+        os.close(fd)
+
+
+class OperatorService:
+    """Explicit local control plane over the project store and graph runtime."""
+
+    def __init__(self, project_dir: str | Path) -> None:
+        self.project_dir = Path(project_dir).expanduser().resolve()
+        self.store = ProjectStore(self.project_dir)
+
+    def _manifest_paths(self, extra: Iterable[str | Path] = ()) -> tuple[Path, ...]:
+        candidates: list[Path] = []
+        for directory in (self.project_dir / "adapters", self.project_dir / ".owow" / "adapters"):
+            if directory.is_dir():
+                candidates.append(directory)
+        candidates.extend(Path(item).expanduser() for item in extra)
+        return tuple(candidates)
+
+    @contextmanager
+    def _explicit_plugin_import_root(self, manifest_path: str | Path):
+        """Expose a local package root only during an explicit inspect/activation command."""
+
+        root = str(Path(manifest_path).expanduser().resolve().parent)
+        already_present = root in sys.path
+        if not already_present:
+            sys.path.insert(0, root)
+        try:
+            yield
+        finally:
+            if not already_present:
+                try:
+                    sys.path.remove(root)
+                except ValueError:
+                    pass
+
+    def _registry(
+        self,
+        extra_manifests: Iterable[str | Path] = (),
+    ) -> tuple[TransformRegistry, AdapterRegistry]:
+        transforms = TransformRegistry()
+        adapters = AdapterRegistry(transforms)
+        register_native_text_adapters(adapters)
+        paths = self._manifest_paths(extra_manifests)
+        if paths:
+            for manifest in discover_adapter_manifests(paths):
+                if adapters.get(manifest.adapter_id, manifest.version) is not None:
+                    raise AdapterManifestError(
+                        f"Le manifeste {manifest.adapter_id}@{manifest.version} est déclaré plusieurs fois."
+                    )
+                adapters.register_manifest(manifest)
+        return transforms, adapters
+
+    def discover(self) -> dict[str, Any]:
+        """Report registry inventory without loading plugins or opening content."""
+
+        transforms, adapters = self._registry()
+        artifacts = self.store.list_artifacts(include_stale=True)
+        formats = sorted({format_id for manifest in adapters.all() for format_id in manifest.formats})
+        return {
+            "status": "ready",
+            "project_id": self.store.load_manifest()["project_id"],
+            "artifacts": [
+                {
+                    "artifact_id": item.get("artifact_id"),
+                    "kind": item.get("kind"),
+                    "media_type": item.get("media_type"),
+                    "format": item.get("format"),
+                    "size_bytes": item.get("size_bytes"),
+                    "sha256": item.get("sha256"),
+                    "owner": item.get("owner"),
+                    "locked": item.get("locked"),
+                    "stale": self.store.artifact_is_stale(str(item["artifact_id"])),
+                    "provenance": {
+                        key: value
+                        for key, value in item.get("provenance", {}).items()
+                        if key in {"origin", "source_artifact_ids", "transform_run_id", "content_hash_algorithm"}
+                    },
+                }
+                for item in artifacts
+            ],
+            "plugins": [manifest.to_dict() for manifest in adapters.all()],
+            "formats": [adapters.inspect_format(format_id).to_dict() for format_id in formats],
+            "registered_contracts": [
+                contract.to_dict() for contract in transforms.all()
+            ],
+        }
+
+    def inspect_plugin(self, manifest_path: str | Path) -> dict[str, Any]:
+        manifest = load_adapter_manifest(manifest_path)
+        _, adapters = self._registry((manifest_path,))
+        with self._explicit_plugin_import_root(manifest_path):
+            fingerprint = adapters.activation_fingerprint(manifest.adapter_id, manifest.version)
+        return {"status": "consent_required", "plugin": manifest.to_dict(), "fingerprint": fingerprint}
+
+    def activate_plugin(self, manifest_path: str | Path, consent_digest: str) -> dict[str, Any]:
+        manifest = load_adapter_manifest(manifest_path)
+        _, adapters = self._registry((manifest_path,))
+        with self._explicit_plugin_import_root(manifest_path):
+            activation = adapters.activate_plugin_explicitly(
+                manifest.adapter_id,
+                manifest.version,
+                consent_digest=consent_digest,
+            )
+        return {
+            "status": "activated_for_this_process",
+            "activation": activation,
+            "lifecycle": "process_local; bindings end when this command exits",
+        }
+
+    def plan(
+        self,
+        source_ids: Sequence[str],
+        target_value: Mapping[str, Any],
+        *,
+        resource_policy: Mapping[str, Any] | None = None,
+        output_path: str | Path | None = None,
+    ) -> dict[str, Any]:
+        transforms, _ = self._registry()
+        sources = []
+        for artifact_id in source_ids:
+            artifact = self.store.get_artifact(artifact_id)
+            if artifact is None:
+                raise ValueError(f"Artefact source inconnu : {artifact_id}.")
+            sources.append(artifact)
+        manifest = self.store.load_manifest()
+        policy = ResourcePolicy.from_dict(resource_policy) if resource_policy else ResourcePolicy.from_manifest(manifest)
+        result = TransformationPlanner(transforms).plan(
+            sources,
+            ArtifactTarget.from_dict(target_value),
+            resource_policy=policy,
+        )
+        plan = result.to_dict()
+        report = {"status": result.status, "plan": plan, "plan_sha256": sha256_json(plan)}
+        if output_path is not None:
+            _write_json_no_clobber(output_path, plan)
+            report["plan_written"] = True
+        return report
+
+    def execute(
+        self,
+        plan_path: str | Path,
+        *,
+        approvals: Iterable[str] = (),
+        plugin_activation: tuple[str | Path, str] | None = None,
+        plugin_activations: Sequence[tuple[str | Path, str]] = (),
+        resume: bool = False,
+    ) -> dict[str, Any]:
+        plan = _read_json(plan_path, maximum=_MAX_PLAN_BYTES)
+        if not isinstance(plan, Mapping):
+            raise ValueError("Le plan JSON doit être un objet.")
+        activations = tuple(plugin_activations) + ((plugin_activation,) if plugin_activation else ())
+        manifests = tuple(item[0] for item in activations)
+        transforms, adapters = self._registry(manifests)
+        activate_for_run = bool(activations) and plan.get("status") == "ready"
+        if activate_for_run:
+            with ExitStack() as stack:
+                for manifest_path, consent_digest in activations:
+                    stack.enter_context(self._explicit_plugin_import_root(manifest_path))
+                    manifest = load_adapter_manifest(manifest_path)
+                    adapters.activate_plugin_explicitly(
+                        manifest.adapter_id,
+                        manifest.version,
+                        consent_digest=consent_digest,
+                    )
+                policy = ResourcePolicy.from_manifest(self.store.load_manifest())
+                engine = RuntimeEngine(self.store, transforms, adapters)
+                result = engine.execute(
+                    ExecutionRequest(
+                        plan=plan,
+                        approvals={digest: True for digest in approvals},
+                        resume=resume,
+                        resource_policy=policy,
+                    )
+                )
+        else:
+            policy = ResourcePolicy.from_manifest(self.store.load_manifest())
+            engine = RuntimeEngine(self.store, transforms, adapters)
+            result = engine.execute(
+                ExecutionRequest(
+                    plan=plan,
+                    approvals={digest: True for digest in approvals},
+                    resume=resume,
+                    resource_policy=policy,
+                )
+            )
+        return result.to_dict()
+
+    def request_pause(self, plan_sha256: str) -> dict[str, Any]:
+        if not _SHA256_RE.fullmatch(plan_sha256):
+            raise ValueError("Le plan_sha256 doit être un SHA-256 hexadécimal.")
+        request = getattr(self.store, "request_plan_pause", None)
+        if not callable(request):
+            raise RuntimeError("Le store ne prend pas en charge les pauses coopératives.")
+        saved = request(plan_sha256)
+        return {"status": "pause_requested", "plan_sha256": plan_sha256, "requested": saved}
+
+    def approve(self, digest: str, decision: bool) -> dict[str, Any]:
+        if not _SHA256_RE.fullmatch(digest):
+            raise ValueError("Le digest d'approbation doit être un SHA-256 hexadécimal.")
+        matches: list[tuple[str, str]] = []
+        for run in self.store.list_runs():
+            run_id = str(run.get("run_id", ""))
+            events = self.store.list_run_events(run_id)
+            required = [
+                event for event in events
+                if event.get("event_type") == "approval.required"
+                and event.get("details", {}).get("approval_digest") == digest
+            ]
+            decisions = [
+                event for event in events
+                if event.get("event_type") in {"approved", "denied"}
+                and event.get("details", {}).get("approval_digest") == digest
+            ]
+            if required and not decisions:
+                matches.append((run_id, str(required[-1]["details"].get("approval_id", ""))))
+        if len(matches) != 1:
+            raise ValueError("Le digest doit désigner exactement une approbation en attente.")
+        run_id, approval_id = matches[0]
+        event_type = "approved" if decision else "denied"
+        self.store.append_run_event(
+            run_id,
+            event_type,
+            {"approval_id": approval_id, "approval_digest": digest},
+            event_id=f"{approval_id}:{event_type}",
+        )
+        return {
+            "status": "approved" if decision else "denied",
+            "decision": "approve" if decision else "deny",
+            "approval_digest": digest,
+            "run_id": run_id,
+        }
+
+    def export_artifact(self, artifact_id: str, output_path: str | Path) -> dict[str, Any]:
+        artifact = self.store.get_artifact(artifact_id)
+        if artifact is None or self.store.artifact_is_stale(artifact_id):
+            raise ValueError("L'artefact demandé est absent ou périmé.")
+        verified_sha256 = self.store.verify_artifact(artifact_id)
+        if not isinstance(verified_sha256, str) or not _SHA256_RE.fullmatch(verified_sha256):
+            raise ValueError("Le contenu de l'artefact ne possède pas de hash local vérifiable.")
+        target = Path(output_path).expanduser()
+        target.parent.mkdir(parents=True, exist_ok=True)
+        flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
+        fd = os.open(target, flags, 0o600)
+        digest = hashlib.sha256()
+        size = 0
+        try:
+            with os.fdopen(fd, "wb", closefd=False) as output:
+                with self.store.open_artifact_reader(artifact_id, max_read_bytes=_CHUNK_BYTES) as source:
+                    while block := source.read(_CHUNK_BYTES):
+                        size += len(block)
+                        digest.update(block)
+                        output.write(block)
+                output.flush()
+                os.fsync(output.fileno())
+            if digest.hexdigest() != verified_sha256 or size != artifact.get("size_bytes"):
+                raise ValueError("Le hash exporté ne correspond pas au hash vérifié du registre.")
+        except Exception:
+            target.unlink(missing_ok=True)
+            raise
+        finally:
+            os.close(fd)
+        return {
+            "status": "exported",
+            "artifact_id": artifact_id,
+            "output_written": True,
+            "size_bytes": size,
+            "sha256": verified_sha256,
+        }
+
+    def scaffold_plugin(self, directory: str | Path, adapter_id: str, version: str) -> dict[str, Any]:
+        """Write a non-loadable starter package without importing it."""
+
+        if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._-]{0,159}", adapter_id):
+            raise ValueError("Identifiant plugin invalide.")
+        if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(?:[-+][0-9A-Za-z.-]+)?", version):
+            raise ValueError("Version plugin invalide.")
+        root = Path(directory).expanduser()
+        root.mkdir(parents=True, exist_ok=True)
+        package_name = "owow_plugin_" + re.sub(r"[^a-zA-Z0-9_]", "_", adapter_id)
+        package_dir = root / package_name
+        package_dir.mkdir(parents=True, exist_ok=False)
+        (package_dir / "__init__.py").write_text("\"\"\"Plugin starter; complete the manifest before activation.\"\"\"\n", encoding="utf-8")
+        handler_source = (
+            "\"\"\"Explicit plugin handler starter. Discovery never imports this file.\"\"\"\n\n"
+            "def handlers():\n"
+            "    # Return {operation_id: callable}; input/output shapes are in the manifest.\n"
+            "    return {}\n"
+        )
+        (package_dir / "plugin.py").write_text(handler_source, encoding="utf-8")
+        contract_id = adapter_id + ".replace-me"
+        placeholder_contract = {
+            "schema_version": "1.0.0",
+            "contract_id": contract_id,
+            "version": version,
+            "plugin": {
+                "plugin_id": adapter_id,
+                "version": version,
+                "entrypoint": f"{package_name}.plugin:handlers",
+            },
+            "direction": "convert",
+            "inputs": [{"port_id": "input", "kinds": ["replace-me"], "formats": ["replace-me"]}],
+            "outputs": [{"port_id": "output", "kinds": ["replace-me"], "formats": ["replace-me"]}],
+            "capabilities": ["replace-me"],
+            "reversibility": {"reversible": False, "loss_profile": "unknown"},
+            "execution": {
+                "deterministic": False,
+                "output_policy": "new_artifact",
+                "side_effects": False,
+                "cacheable": False,
+            },
+            "cost_profile": {"external_cost_minor_units": 0},
+        }
+        manifest = {
+            "schema_version": "1.0.0",
+            "adapter_id": adapter_id,
+            "version": version,
+            "entrypoint": f"{package_name}.plugin:handlers",
+            "formats": ["replace-me"],
+            "capabilities": ["replace-me"],
+            "operations": [
+                {
+                    "operation_id": "replace-me",
+                    "contract": placeholder_contract,
+                    "implementation_available": False,
+                    "description": "Replace the placeholder with a real, reviewed transform contract.",
+                }
+            ],
+            "description": "Starter only. Placeholder operation is unavailable until replaced with a real contract.",
+        }
+        manifest_path = root / f"{package_name}.owow-adapter.json"
+        _write_json_no_clobber(manifest_path, manifest)
+        return {
+            "status": "scaffolded_placeholder",
+            "adapter_id": adapter_id,
+            "version": version,
+            "manifest_name": manifest_path.name,
+            "note": "Discovery can display the placeholder as unavailable; it cannot execute or satisfy a transform.",
+        }
