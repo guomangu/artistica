@@ -270,10 +270,11 @@ def _validate_text(value: Any, label: str) -> str:
         character in "{}<>\\\r\n"
         or (ord(character) < 0x20)
         or 0x7F <= ord(character) <= 0x9F
+        or character in "\u2028\u2029"
         or character == "\ufeff"
         for character in value
     ):
-        raise KaraokeAdapterError(f"{label} contient une directive ASS ou un caractère de contrôle refusé.")
+        raise KaraokeAdapterError(f"{label} contient une directive ASS ou un séparateur/contrôle refusé.")
     return value
 
 
