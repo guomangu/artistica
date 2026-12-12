@@ -904,6 +904,32 @@ def _parse_number(token: str, label: str, *, positive: bool = False, nonnegative
     return value
 
 
+def _parse_opacity(token: str) -> float:
+    """Parse the historical unitless opacity or the bounded CSS percent form."""
+
+    if isinstance(token, str) and token.endswith("%"):
+        number_token = token[:-1]
+        if not number_token or number_token[0] in "+-":
+            raise SvgPrimitiveAdapterError(
+                "opacity en pourcentage exige un nombre décimal sans signe unaire suivi de %."
+            )
+        percent = _parse_number(number_token, "opacity")
+        if not 0.0 <= percent <= 100.0:
+            raise SvgPrimitiveAdapterError(
+                "opacity en pourcentage doit rester dans l'intervalle [0%, 100%]."
+            )
+        opacity = percent / 100.0
+        if percent != 0.0 and opacity == 0.0:
+            raise SvgPrimitiveAdapterError("opacity en pourcentage sous-déborde vers zéro et est refusée.")
+        return opacity
+
+    # Keep the pre-percentage parsing and range checks byte-for-byte in behavior.
+    number = _parse_number(token, "opacity")
+    if not 0.0 <= number <= 1.0:
+        raise SvgPrimitiveAdapterError("opacity doit rester dans l'intervalle [0, 1].")
+    return number
+
+
 def _parse_length(
     token: str,
     label: str,
@@ -1270,6 +1296,8 @@ def _shape_attributes(
         viewport_transform is not None
         and viewport_transform[0] != viewport_transform[1]
     )
+    opacity_value: float | None = None
+    opacity_parsed = False
     if anisotropic:
         if "stroke-width" in raw_attributes:
             raise SvgPrimitiveAdapterError(
@@ -1277,8 +1305,10 @@ def _shape_attributes(
             )
         stroke = raw_attributes.get("stroke")
         has_visible_stroke = stroke is not None and stroke not in {"none", "transparent"}
-        if has_visible_stroke and raw_attributes.get("opacity") is not None:
-            has_visible_stroke = _parse_number(raw_attributes["opacity"], "opacity") != 0.0
+        if has_visible_stroke and "opacity" in raw_attributes:
+            opacity_value = _parse_opacity(raw_attributes["opacity"])
+            opacity_parsed = True
+            has_visible_stroke = opacity_value != 0.0
         if has_visible_stroke:
             raise SvgPrimitiveAdapterError(
                 "Un trait visible n'est pas représentable sous preserveAspectRatio none anisotrope."
@@ -1324,9 +1354,10 @@ def _shape_attributes(
             ) or name == "stroke-width"
             nonnegative = name in {"rx", "ry"} and shape == "rect"
             if name == "opacity":
-                number = _parse_number(value, name)
-                if not 0.0 <= number <= 1.0:
-                    raise SvgPrimitiveAdapterError("opacity doit rester dans l'intervalle [0, 1].")
+                if not opacity_parsed:
+                    opacity_value = _parse_opacity(value)
+                    opacity_parsed = True
+                number = opacity_value
             else:
                 number = _parse_length(value, name, positive=positive, nonnegative=nonnegative)
             normalized[name] = number
@@ -1336,7 +1367,7 @@ def _shape_attributes(
                 raise SvgPrimitiveAdapterError(
                     "Plusieurs sous-chemins exigent fill=none explicite pour éviter le remplissage composé."
                 )
-            if "opacity" in normalized and normalized["opacity"] != 1.0:
+            if opacity_value is not None and opacity_value != 1.0:
                 raise SvgPrimitiveAdapterError(
                     "Plusieurs sous-chemins exigent opacity absente ou égale à 1 après leur décomposition."
                 )
