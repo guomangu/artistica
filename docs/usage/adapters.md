@@ -153,6 +153,8 @@ Le plugin de référence est fourni sous
 | `video.analyze.metadata-and-frame` | Port `video` (MP4) → `metadata` (JSON), puis `sampled_frame` (PNG) | Extrait des métadonnées et une frame au milieu; sans transcription, OCR ni analyse sémantique. |
 | `video.synthesize.png-sequence-wav-to-mp4` | `frames` (1–120 PNG) + `audio` (WAV PCM16 J12) → `video` (MP4) | Muxage explicite d'une séquence à 24 fps et d'une piste AAC; exige une durée exacte compatible. |
 | `audio.analyze.mp4-stream-to-pcm16-wav` | `video` (MP4), paramètres explicites `audio_stream_index`, `sample_rate`, `channels` → `wav` (WAV PCM16 J12) | Extrait uniquement le flux audio indexé; refuse le flux absent et la piste complète de plus de 30 s. |
+| `video.synthesize.webvtt-to-mp4` | `video` (MP4) + `captions` (WebVTT) → `video` (MP4) | Copie l'unique vidéo source et tous ses flux audio mappés; ajoute les cues en piste `mov_text`; ne crée ni ne comprend du texte. |
+| `video.analyze.mp4-subtitles-to-webvtt` | `video` (MP4), paramètre explicite `subtitle_stream_index` → `captions` (`text.subtitle_track`, `text/vtt`, `webvtt`) | Extrait un flux textuel `mov_text` choisi; refuse les flux bitmap, codecs non déclarés et indices absents. |
 
 Le plugin requiert les exécutables système `ffmpeg` et `ffprobe`; ils ne sont
 pas des dépendances Python du noyau et OWOW ne les installe ni ne les
@@ -204,6 +206,16 @@ explicitement demandées dans le profil PCM16. Une piste complète de plus de
 30 secondes n'est pas tronquée : l'opération échoue. Consulte le
 [guide du pont PNG/WAV/MP4](audiovisual-bridge.md) pour les ports, paramètres,
 plafonds, pertes et statuts différés.
+
+Le pont J14 étend le même plugin avec `video.synthesize.webvtt-to-mp4` et
+`video.analyze.mp4-subtitles-to-webvtt`; il ne change pas les contrats J9, J13
+ou WAV J12. Ses contrats déclarent `webvtt`, `text/vtt` et le type d'artefact
+`text.subtitle_track` comme formats connus, non opaques. Cela ne signifie
+pas que le noyau sache analyser ou convertir les sous-titres : sans plugin
+explicitement activé et prérequis FFmpeg compatibles, ces opérations restent
+indisponibles. Voir le
+[guide du pont WebVTT/MP4](audiovisual-bridge.md) pour les limites, pertes et
+validations différées.
 
 Les détails de prérequis, de consentement et d'installation manuelle sont
 dans [Développer un adaptateur](plugin-development.md) et
