@@ -1113,13 +1113,17 @@ class RuntimeEngine:
             failure = run.get("failure", {"code": "step_blocked", "message": "Le run a déjà été bloqué."})
             code = str(failure.get("code", "step_blocked"))
             details: dict[str, Any] = {}
-            if code == "nondeterministic_replay_blocked":
-                details = {
-                    "run_id": run_id,
-                    "partial_output_artifact_ids": [str(item) for item in run.get("output_artifact_ids", ())],
-                    "outputs_final": False,
-                    "retryable": False,
-                }
+            if code in {"nondeterministic_replay_blocked", "output_id_conflict"}:
+                persisted_details = failure.get("details", {})
+                details = dict(persisted_details) if isinstance(persisted_details, Mapping) else {}
+                details.update(
+                    {
+                        "run_id": run_id,
+                        "partial_output_artifact_ids": list(details.get("partial_output_artifact_ids", ())),
+                        "outputs_final": False,
+                        "retryable": False,
+                    }
+                )
             raise _Blocked(code, str(failure.get("message", "Le run a déjà été bloqué.")), details=details)
         if run["status"] == "failed":
             failure = run.get("failure", {"code": "step_failed", "message": "Le run a déjà échoué."})
@@ -1287,18 +1291,47 @@ class RuntimeEngine:
             )
 
         if run["status"] == "running" and not step.contract.execution.deterministic:
-            partial_ids = [str(item) for item in run.get("output_artifact_ids", ())]
+            partial_ids: list[str] = []
+            expected_by_id = {str(item["actual_id"]): item for item in expected_outputs}
+            for candidate_id in run.get("output_artifact_ids", ()):
+                candidate_id = str(candidate_id)
+                spec = expected_by_id.get(candidate_id)
+                if spec is None:
+                    continue
+                try:
+                    self._verify_output_artifacts([candidate_id], [spec])
+                except Exception:
+                    continue
+                partial_ids.append(candidate_id)
+            for spec in expected_outputs:
+                artifact_id = str(spec["actual_id"])
+                if artifact_id in partial_ids or self.store.get_artifact(artifact_id) is None:
+                    continue
+                try:
+                    self._verify_output_artifacts([artifact_id], [spec])
+                except Exception:
+                    continue
+                partial_ids.append(artifact_id)
+            partial_ids = _unique(partial_ids)
             failure = {
                 "code": "nondeterministic_replay_blocked",
                 "message": "Le run non déterministe interrompu exige une reprise attestée.",
                 "retryable": False,
+                "details": {
+                    "partial_output_artifact_ids": partial_ids,
+                    "outputs_final": False,
+                    "retryable": False,
+                },
             }
-            self.store.append_run_event(
-                run_id,
-                "step.blocked",
-                {"sequence": step.sequence, "failure": failure, "partial_output_artifact_ids": partial_ids},
-                event_id=f"{run_id}:step.blocked",
-            )
+            try:
+                self.store.append_run_event(
+                    run_id,
+                    "step.blocked",
+                    {"sequence": step.sequence, "failure": failure, "partial_output_artifact_ids": partial_ids},
+                    event_id=f"{run_id}:step.blocked",
+                )
+            except Exception:
+                pass
             self.store.transition_run(
                 run_id,
                 "blocked",
@@ -1320,57 +1353,108 @@ class RuntimeEngine:
         staged: list[_StagedOutput] = []
         chunk_budget = _SharedChunkBudget(self.limits.max_output_chunks_per_step)
         try:
-            self.store.append_run_event(run_id, "step.started", {"sequence": step.sequence, "contract_id": step.contract.contract_id}, event_id=f"{run_id}:step.started")
+            try:
+                self.store.append_run_event(run_id, "step.started", {"sequence": step.sequence, "contract_id": step.contract.contract_id}, event_id=f"{run_id}:step.started")
+            except Exception as exc:
+                raise _Blocked(
+                    "step_start_event_failed",
+                    "L'événement de démarrage n'a pas pu être journalisé; le handler n'a pas été appelé.",
+                    details={"run_id": run_id, "error_type": type(exc).__name__},
+                ) from exc
             with ExitStack() as stack:
-                handler_inputs, _ = self._open_inputs(
-                    stack,
-                    step,
-                    input_mapping,
-                    input_records,
-                    total_input_bytes,
-                )
-                result = step.handler(handler_inputs, parameters)
-                if not isinstance(result, Mapping):
-                    raise _Blocked("invalid_handler_result", "Le handler doit retourner un mapping port→chunks.")
-                expected_ports = {str(item["port_id"]) for item in expected_outputs}
-                if set(result) != expected_ports:
-                    raise _Blocked("output_ports_mismatch", "Le handler a retourné des ports différents du contrat.")
-                expected_by_port: dict[str, list[Mapping[str, Any]]] = {}
-                for expected in expected_outputs:
-                    expected_by_port.setdefault(str(expected["port_id"]), []).append(expected)
-                for port_id, port_outputs in expected_by_port.items():
-                    returned = result[port_id]
-                    if isinstance(returned, AdapterOutputBatch):
-                        streams = returned.streams
-                    elif len(port_outputs) == 1:
-                        streams = (returned,)
-                    else:
-                        raise _Blocked(
-                            "output_stream_count_mismatch",
-                            f"Le port {port_id} exige AdapterOutputBatch avec {len(port_outputs)} flux.",
-                            details={"planned_streams": len(port_outputs), "returned_streams": 1},
+                try:
+                    handler_inputs, _ = self._open_inputs(
+                        stack,
+                        step,
+                        input_mapping,
+                        input_records,
+                        total_input_bytes,
+                    )
+                except _Blocked:
+                    raise
+                except Exception as exc:
+                    raise _Blocked(
+                        "input_open_failed",
+                        "Les artefacts d'entrée n'ont pas pu être ouverts ou vérifiés; le handler n'a pas été appelé.",
+                        details={"run_id": run_id, "error_type": type(exc).__name__},
+                    ) from exc
+                try:
+                    result = step.handler(handler_inputs, parameters)
+                    if not isinstance(result, Mapping):
+                        raise _Blocked("invalid_handler_result", "Le handler doit retourner un mapping port→chunks.")
+                    expected_ports = {str(item["port_id"]) for item in expected_outputs}
+                    if set(result) != expected_ports:
+                        raise _Blocked("output_ports_mismatch", "Le handler a retourné des ports différents du contrat.")
+                    expected_by_port: dict[str, list[Mapping[str, Any]]] = {}
+                    for expected in expected_outputs:
+                        expected_by_port.setdefault(str(expected["port_id"]), []).append(expected)
+                    for port_id, port_outputs in expected_by_port.items():
+                        returned = result[port_id]
+                        if isinstance(returned, AdapterOutputBatch):
+                            streams = returned.streams
+                        elif len(port_outputs) == 1:
+                            streams = (returned,)
+                        else:
+                            raise _Blocked(
+                                "output_stream_count_mismatch",
+                                f"Le port {port_id} exige AdapterOutputBatch avec {len(port_outputs)} flux.",
+                                details={"planned_streams": len(port_outputs), "returned_streams": 1},
+                            )
+                        if len(streams) != len(port_outputs):
+                            raise _Blocked(
+                                "output_stream_count_mismatch",
+                                f"Le handler a retourné un nombre incorrect de flux pour {port_id}.",
+                                details={"planned_streams": len(port_outputs), "returned_streams": len(streams)},
+                            )
+                        for expected, chunks in zip(port_outputs, streams):
+                            staged.append(self._stage_output(run_id, expected, chunks, output_budget, chunk_budget))
+                            output_budget -= staged[-1].size_bytes
+                            if output_budget < 0:
+                                raise _Blocked("output_budget_exceeded", "La sortie de l'étape dépasse son budget total.")
+                except _Blocked:
+                    raise
+                except Exception as exc:
+                    self._cleanup_staged(staged)
+                    failure = {
+                        "code": "handler_failed",
+                        "message": "Le handler a échoué avant publication.",
+                        "retryable": False,
+                        "error_type": type(exc).__name__,
+                    }
+                    try:
+                        self.store.append_run_event(
+                            run_id,
+                            "step.failed",
+                            {"sequence": step.sequence, "error_type": type(exc).__name__},
+                            event_id=f"{run_id}:step.failed",
                         )
-                    if len(streams) != len(port_outputs):
-                        raise _Blocked(
-                            "output_stream_count_mismatch",
-                            f"Le handler a retourné un nombre incorrect de flux pour {port_id}.",
-                            details={"planned_streams": len(port_outputs), "returned_streams": len(streams)},
-                        )
-                    for expected, chunks in zip(port_outputs, streams):
-                        staged.append(self._stage_output(run_id, expected, chunks, output_budget, chunk_budget))
-                        output_budget -= staged[-1].size_bytes
-                        if output_budget < 0:
-                            raise _Blocked("output_budget_exceeded", "La sortie de l'étape dépasse son budget total.")
+                    except Exception as event_exc:
+                        failure["event_error_type"] = type(event_exc).__name__
+                    try:
+                        self.store.transition_run(run_id, "failed", updates={"failure": failure, "finished_at": _utc_now()})
+                    except Exception as transition_exc:
+                        failure["transition_error_type"] = type(transition_exc).__name__
+                    raise _Blocked(
+                        "handler_failed",
+                        failure["message"],
+                        details={**failure, "run_id": run_id},
+                    ) from exc
         except _Blocked as exc:
             self._cleanup_staged(staged)
+            if exc.code == "handler_failed":
+                raise
             failure = {"code": exc.code, "message": str(exc), "details": exc.details}
-            self.store.append_run_event(
-                run_id,
-                "step.blocked",
-                {"sequence": step.sequence, "failure": failure},
-                event_id=f"{run_id}:step.blocked",
-            )
-            if run.get("status") == "running":
+            try:
+                self.store.append_run_event(
+                    run_id,
+                    "step.blocked",
+                    {"sequence": step.sequence, "failure": failure},
+                    event_id=f"{run_id}:step.blocked",
+                )
+            except Exception as event_exc:
+                failure["event_error_type"] = type(event_exc).__name__
+            current_run = self.store.get_run(run_id) or {}
+            if current_run.get("status") == "running":
                 self.store.transition_run(
                     run_id,
                     "blocked",
@@ -1379,11 +1463,25 @@ class RuntimeEngine:
             raise
         except Exception as exc:
             self._cleanup_staged(staged)
-            failure = {"code": "handler_failed", "message": "Le handler a échoué avant publication.", "retryable": False}
-            self.store.append_run_event(run_id, "step.failed", {"sequence": step.sequence, "error_type": type(exc).__name__}, event_id=f"{run_id}:step.failed")
-            self.store.transition_run(run_id, "failed", updates={"failure": failure, "finished_at": _utc_now()})
+            failure = {
+                "code": "input_verification_failed",
+                "message": "La vérification finale d'une entrée a échoué; le handler ne sera pas rejoué automatiquement.",
+                "error_type": type(exc).__name__,
+            }
+            try:
+                self.store.append_run_event(
+                    run_id,
+                    "step.blocked",
+                    {"sequence": step.sequence, "failure": failure},
+                    event_id=f"{run_id}:step.blocked",
+                )
+            except Exception:
+                pass
+            current_run = self.store.get_run(run_id) or {}
+            if current_run.get("status") == "running":
+                self.store.transition_run(run_id, "blocked", updates={"failure": failure, "finished_at": _utc_now()})
             raise _Blocked(
-                "handler_failed",
+                "input_verification_failed",
                 failure["message"],
                 details={"error_type": type(exc).__name__, "run_id": run_id},
             ) from exc
@@ -1394,7 +1492,14 @@ class RuntimeEngine:
             for staged_output in staged:
                 existing = self.store.get_artifact(staged_output.actual_id)
                 if existing is not None:
-                    current_hash = self.store.verify_artifact(staged_output.actual_id)
+                    try:
+                        current_hash = self.store.verify_artifact(staged_output.actual_id)
+                    except Exception as exc:
+                        raise _Blocked(
+                            "output_id_conflict",
+                            "Une sortie existe sous l'ID déterministe attendu, mais son contenu n'est pas vérifiable.",
+                            details={"artifact_id": staged_output.actual_id},
+                        ) from exc
                     if current_hash != staged_output.sha256 or existing.get("size_bytes") != staged_output.size_bytes:
                         raise _Blocked("output_id_conflict", "Une sortie existe sous le même ID avec un contenu différent.")
                     artifact = self.store.publish_run_output(
@@ -1455,15 +1560,7 @@ class RuntimeEngine:
                     error_type=type(exc).__name__,
                 )
             else:
-                try:
-                    self.store.append_run_event(
-                        run_id,
-                        "runtime.publish_failed",
-                        {"sequence": step.sequence, "error_type": type(exc).__name__},
-                        event_id=f"{run_id}:publish-failed:{len(published)}",
-                    )
-                except Exception:
-                    pass
+                output_id_conflict = isinstance(exc, _Blocked) and exc.code == "output_id_conflict"
                 attached_ids: list[str] = []
                 verified_partials: list[dict[str, Any]] = []
                 staged_by_id = {item.actual_id: item for item in staged}
@@ -1485,19 +1582,53 @@ class RuntimeEngine:
                         continue
                     attached_ids.append(artifact_id)
                     verified_partials.append(verified)
+                retryable = not output_id_conflict
+                if output_id_conflict:
+                    failure = {
+                        "code": "output_id_conflict",
+                        "message": str(exc),
+                        "retryable": False,
+                        "details": {"partial_output_artifact_ids": attached_ids},
+                    }
+                    try:
+                        self.store.append_run_event(
+                            run_id,
+                            "step.blocked",
+                            {"sequence": step.sequence, "failure": failure},
+                            event_id=f"{run_id}:step.blocked",
+                        )
+                    except Exception:
+                        pass
+                    current_run = self.store.get_run(run_id) or {}
+                    if current_run.get("status") == "running":
+                        self.store.transition_run(
+                            run_id,
+                            "blocked",
+                            updates={"failure": failure, "finished_at": _utc_now()},
+                        )
+                else:
+                    try:
+                        self.store.append_run_event(
+                            run_id,
+                            "runtime.publish_failed",
+                            {"sequence": step.sequence, "error_type": type(exc).__name__},
+                            event_id=f"{run_id}:publish-failed:{len(published)}",
+                        )
+                    except Exception:
+                        pass
                 try:
                     self._ensure_output_events(run_id, verified_partials)
                 except Exception:
                     pass
                 raise _Blocked(
-                    "output_publish_failed",
-                    "La publication des sorties est incomplète; le run reste récupérable par reprise idempotente.",
+                    "output_id_conflict" if output_id_conflict else "output_publish_failed",
+                    str(exc) if output_id_conflict else "La publication des sorties est incomplète; le run reste récupérable par reprise idempotente.",
                     details={
                         "run_id": run_id,
                         "partial_output_artifact_ids": list(attached_ids),
                         "published_artifact_ids": list(attached_ids),
                         "outputs_final": False,
-                        "retryable": True,
+                        "retryable": retryable,
                     },
                 ) from exc
         finally:
