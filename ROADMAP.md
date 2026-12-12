@@ -287,7 +287,7 @@
     séparément les faces dégénérées. `git diff --check` propre; validations
     fonctionnelles `DEFERRED_USER`. Aucun test, build, import OWOW, CLI,
     runtime, rendu, modèle, VastAI, outil média ou téléchargement.
-- [ ] **Jalon 16 — Extraction vidéo vers séquence d'images** (`PENDING`)
+- [x] **Jalon 16 — Extraction vidéo vers séquence d'images** (`DONE`)
   - Le dernier audit du plugin FFmpeg constate que `video.analyze.metadata-and-frame`
     ne produit qu'une seule frame médiane, ce qui ne permet pas de poursuivre
     un montage vidéo en tant que séquence d'images réutilisable. Ajouter une
@@ -309,11 +309,55 @@
     [documentation image2](https://ffmpeg.org/ffmpeg-formats.html),
     [documentation FFmpeg](https://ffmpeg.org/ffmpeg.html),
     [licence FFmpeg](https://ffmpeg.org/legal.html). Aucun code, binaire ou
-    asset externe ne sera repris.
+    asset externe ne sera repris. Livré dans `examples/plugins/ffmpeg_reference/`
+    sous `video.analyze.mp4-to-png-sequence`: une fenêtre MP4 ISO de cinq
+    secondes, commencée entre 0 et 295 000 ms, produit exactement 120 PNG
+    ordonnés à 24 fps. Le handler exige un flux vidéo unique, mappe `0:v:0`,
+    borne MP4 à 128 Mio, dimensions à 1920×1080, PNG à 32 Mio chacun/128 Mio
+    cumulés, staging à 256 Mio, délai à 60 s et un thread. Il valide les
+    signatures, chunks, IHDR/dimensions, CRC, IDAT/IEND et la cardinalité avant
+    de retourner `AdapterOutputBatch`; il ne décompresse pas les pixels. Les
+    fichiers temporaires restent jusqu'au drainage des sorties et sont fermés
+    en erreur/abandon. Le cache est désactivé et les pertes de cadence/audio/
+    timestamps sont explicites. Le commit d'intégration est `11b0fcb`;
+    `git diff --check` propre, validations comportementales `DEFERRED_USER`.
+    Aucun test/build/import/CLI/runtime/handler/plugin/FFmpeg/ffprobe/média,
+    modèle, VastAI ou téléchargement.
+- [ ] **Jalon 17 — STL binaire ↔ glTF embarqué** (`PENDING`)
+  - Le white paper demande des exports STL pour goodies et impression 3D, mais
+    OWOW ne fait actuellement qu'identifier la structure STL; la seule
+    conversion de maillage prend OBJ. Ajouter un plugin Python standard-library
+    optionnel qui lit un sous-ensemble binaire STL borné vers le glTF autonome
+    J10 et exporte ce profil glTF en STL binaire. Accepter de 1 à 10 000
+    triangles et 3 à 10 000 sommets distincts, limiter les coordonnées à
+    ±1 000 000 et le STL à 500 084 octets, vérifier que le fichier binaire fait
+    exactement `84 + 50*N`
+    octets et refuser le texte ASCII, les attributs couleur/non nuls et tout
+    fichier tronqué ou surlong. Dédupliquer les sommets float32 identiques
+    uniquement si le mesh reste dans la limite J10 de 10 000 sommets; préserver
+    ordre et winding des triangles. Rejeter les normales non finies; les
+    normales valides d'entrée, l'en-tête, les unités absentes et métadonnées ne
+    seront pas conservées. Borner le glTF d'entrée à 8 Mio et son buffer
+    embedded à 4 Mio, conformément à J10. Pour l'export, produire des normales
+    de facettes depuis les triangles ou zéro pour une face dégénérée; ne revendiquer ni
+    étanchéité, ni manifold, ni qualité/imprimabilité du mesh. Documenter les
+    pertes, l'ambiguïté d'unité STL et les caps J11/J10, sans charger de slicer,
+    CAD, modèle ou outil externe. Priorité audit : I=9, A=10, E=7, S=12,9.
+    La Library of Congress décrit STL comme un maillage de facettes triangulées
+    et note la prévalence de la forme binaire; `numpy-stl` (BSD-3-Clause) et
+    Trimesh (MIT, Python avec dépendances optionnelles) offrent des références
+    plus larges, mais OWOW garde son plugin borné en bibliothèque standard.
+    Aucun code, binaire ou asset n'est repris :
+    [description STL binaire de la Library of Congress](https://www.loc.gov/preservation/digital/formats/fdd/fdd000505.shtml),
+    [description STL générale](https://www.loc.gov/preservation/digital/formats/fdd/fdd000504.shtml),
+    [numpy-stl et sa licence](https://github.com/wolph/numpy-stl),
+    [Trimesh](https://github.com/mikedh/trimesh),
+    [spécification glTF 2.0](https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html).
+    Aucun test ou outil média ne sera exécuté; validations `DEFERRED_USER`.
 - [ ] **Validation comportementale après achèvement** (`DEFERRED_USER`)
   - Tests, exécution locale et intégrations de médias ne seront lancés qu'après
     la fin du développement et sur demande ultérieure de l'utilisateur.
-- [ ] **Cycle d'amélioration continue** (`IN_PROGRESS` — prochain J16)
+- [ ] **Cycle d'amélioration continue** (`IN_PROGRESS` — prochain J17)
   - Cycle post-J6 : J7 bootstrap `init` (I=9, A=9, E=2, S=40,5), puis J8
     enregistrement local d'artefacts (I=10, A=10, E=5, S=20). Le dernier audit
     conserve le graphe bidirectionnel, la provenance, les verrous humains, le
@@ -348,9 +392,13 @@
     créer/inspecter du contenu 3D textuel et de rejoindre le renderer. J15 est
     intégré; la revue statique couvre les contrats et limites, les validations
     fonctionnelles restant différées. Le nouvel audit constate que l'analyse
-    vidéo ne fournit qu'une image médiane; J16 ajoutera l'extraction bornée et
-    ordonnée de PNG, afin de rendre la déconstruction vidéo composable avec les
-    synthétiseurs d'images vers vidéo déjà présents. Le texte
+    vidéo ne fournit qu'une image médiane; J16 ajoute un lot fixe de 120 PNG à
+    24 fps pour une fenêtre vidéo de cinq secondes, composable avec J9/J13.
+    Après J16, l'audit du white paper et des adapters relève un nouveau manque
+    concret: STL est sondé mais aucun contenu 3D imprimable n'est converti.
+    J17 vise le sous-ensemble STL binaire ↔ glTF J10 pour relier OBJ/glTF aux
+    formats de fabrication, sans promettre de réparation de mesh ou
+    d'imprimabilité. Le texte
     libre→géométrie sémantique, les matériaux, textures, CAD précis, le rendu
     vidéo intégré et les autres codecs restent des extensions à évaluer.
     Aucun code, cache, asset ou dépendance DVC n'est repris; l'inspiration
