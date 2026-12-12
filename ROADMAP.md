@@ -1,6 +1,6 @@
 # Roadmap Autonome — uniw
 
-_Dernière mise à jour : 2026-12-12T19:38:39+01:00_
+_Dernière mise à jour : 2026-12-12T19:39:27+01:00_
 
 - [x] **Jalon 1 — Architecture bidirectionnelle & contrats** (`DONE` — 2026-12-12T02:53:42+01:00)
   - Contrats du graphe bidirectionnel, exemples UX, grille d’acceptation statique et quatre schémas JSON intégrés. Revue statique propre; aucune exécution ni aucun test du projet.
@@ -88,3 +88,7 @@ _Dernière mise à jour : 2026-12-12T19:38:39+01:00_
   - J35 traite les dimensions absolues de viewport racine. CSS Values & Units et svgelements (MIT) ont été comparés; aucun code ni dépendance repris. Revue statique achevée; validations comportementales différées selon le cahier des charges.
 - [x] **Jalon 35 — dimensions racine SVG en unités absolues** (`DONE` — 2026-12-12T19:38:39+01:00)
   - J35 intégré au SHA 02c2e37: width/height racine acceptent px, in, cm, mm, Q, pt et pc en casse ASCII libre, convertis vers px CSS (96 px/in) avant viewBox; valeurs sans unité conservent leur chemin exact. Unités relatives, pourcentages, calc, valeurs non finies/sous-débordées et résultats hors bornes refusés. Cinq fichiers dans cinq répertoires; dépôt et quatre worktrees propres/synchronisés; git diff --check propre. Aucun test/build/import/runtime/conversion SVG/rendu exécuté; validations comportementales DEFERRED_USER.
+- [ ] **Cycle d’amélioration continue — unités des primitives SVG** (`IN_PROGRESS` — 2026-12-12T19:39:27+01:00)
+  - Audit interne après J35: les dimensions root sont désormais en px canoniques, mais les longueurs des formes et stroke-width restent unitless seulement; les SVG d’impression courants emploient ces unités sur les formes. Aucun BENCHMARKS.md ni .env configuré; comparaison CSS Values & Units W3C et svgelements MIT (longueurs px/pt/pc/cm/mm/in); aucune dépendance ni code repris. Scores: longueurs absolues de géométrie et stroke-width I=9,A=10,E=6,S=15; sous-chemins multiples fill=none I=8,A=10,E=7,S≈11,4; matrices path arbitraires I=9,A=10,E=9,S=10. J36 étend les unités absolues aux longueurs primitives avec parsing borné et laisse points/path data numériques.
+- [ ] **Jalon 36 — unités absolues pour longueurs de primitives SVG** (`IN_PROGRESS` — 2026-12-12T19:39:27+01:00)
+  - Étendre la conversion CSS absolue J35 (px, in, cm, mm, Q, pt, pc, suffixe insensible à la casse ASCII, base 96 px/in) aux attributs longueur des primitives rect/circle/ellipse/line et stroke-width. Les valeurs unitless gardent exactement le parseur et les sorties existantes; converties en px user-space avant mapping viewBox J33/J34. Refuser unités relatives/contextuelles, %, calc, unités invalides, valeurs source/dérivées non finies, sous-débordées ou hors ±1e6. Garder points et nombres de path d strictement unitless car leur grammaire est numérique; toutes les autres limites et le refus des traits anisotropes J34 restent. Aligner handler, manifeste, README, guide et grille statique; aucune dépendance. Revue statique seulement, exécution différée.
