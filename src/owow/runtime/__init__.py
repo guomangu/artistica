@@ -3,6 +3,7 @@
 from .engine import RuntimeEngine
 from .models import (
     ApprovalRequest,
+    ExecutionContext,
     ExecutionRequest,
     ExecutionResult,
     ExecutionStepResult,
@@ -11,6 +12,7 @@ from .models import (
 
 __all__ = [
     "ApprovalRequest",
+    "ExecutionContext",
     "ExecutionRequest",
     "ExecutionResult",
     "ExecutionStepResult",

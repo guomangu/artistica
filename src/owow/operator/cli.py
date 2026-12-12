@@ -1,0 +1,282 @@
+"""Stdlib command-line interface; parsing/importing it performs no project work."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import re
+import sys
+from pathlib import Path
+from typing import Any, Mapping, Sequence
+
+from .service import OperatorService
+
+_SAFE_REPORT_KEYS = frozenset(
+    {
+        "status", "project_id", "adapter_id", "version", "plugin_id", "plugin_version",
+        "contract_id", "contract_version", "operation_id", "direction", "sequence",
+        "steps", "plan", "plan_sha256", "plan_written", "source_artifact_ids",
+        "artifact_id", "artifact_ids", "kind", "kind_options", "media_type",
+        "media_type_options", "format", "format_options", "port_id", "role",
+        "source_contract_id", "required_capabilities", "capabilities", "formats",
+        "opaque", "operations", "implementation_available", "loaded", "dependencies",
+        "optional",
+        "target", "input_matches", "outputs", "output_artifact_ids", "output_index",
+        "blockers", "code", "details", "missing_capabilities",
+        "missing_packages", "retryable", "outputs_final", "partial_output_artifact_ids",
+        "estimated_total_minor_units", "budget_minor_units", "currency",
+        "max_external_cost_minor_units", "estimated_seconds", "peak_memory_mb",
+        "external_cost_minor_units", "estimated_peak_memory_mb",
+        "declared_minimum_memory_mb", "declared_estimated_seconds", "declared_timeout_seconds",
+        "memory_enforcement", "cpu_estimate_status", "cpu_enforcement", "timeout_enforcement",
+        "requirements", "network", "gpu", "packages", "minimum_memory_mb",
+        "cost_profile", "reversibility", "reversible", "inverse_contract_id",
+        "loss_profile", "execution", "deterministic", "output_policy",
+        "side_effects", "cacheable", "cache", "eligible", "state", "key_sha256",
+        "basis", "cache_state", "cache_key_sha256", "cache_source_run_id",
+        "cached_from_run_id", "run_id", "transform_run_id", "source_artifact_ids",
+        "origin", "content_hash_algorithm", "provenance", "sha256", "size_bytes",
+        "owner", "locked", "overwrite_policy", "stale", "artifacts", "plugins",
+        "registered_contracts", "dependency_versions", "fingerprint", "fingerprint_sha256",
+        "consent_digest", "manifest_sha256", "entrypoint_sha256", "package_source_sha256",
+        "package_file_count", "package_source_bytes", "activated_operations", "activation",
+        "approval_id", "approval_digest", "approval_reasons", "approval_state",
+        "approval_requests", "decision", "completed_steps", "blocked_step", "failed_step",
+        "blockers", "outputs_final", "partial_output_artifact_ids", "checkpoint_id",
+        "resumable", "limits", "paused_at_sequence", "planned_to_artifact_ids", "resource_estimates",
+        "resource_usage", "loss_report", "failure", "output_written",
+        "manifest_name", "scaffold_created", "output_written", "plan_sha256", "requested",
+        "cache_source_run_id", "cached_from_run_id", "cache_key_sha256", "cache_state",
+        "plugin_code_sha256", "adapter_definition_sha256", "adapter_handler_sha256",
+        "dependency_fingerprint_sha256", "runtime_version", "plugin_fingerprint_sha256",
+        "artifact_sha256", "input_sha256", "parameter_sha256", "input_bytes", "output_bytes",
+        "max_input_bytes", "total_input_bytes", "partial_output_artifact_ids", "error_type",
+    }
+)
+_ID_KEYS = frozenset(
+    {
+        "project_id", "adapter_id", "plugin_id", "contract_id", "operation_id", "artifact_id",
+        "source_contract_id", "port_id", "run_id", "transform_run_id", "checkpoint_id", "approval_id",
+        "cached_from_run_id", "cache_source_run_id",
+    }
+)
+_DIGEST_KEYS = frozenset(
+    {
+        "plan_sha256", "sha256", "cache_key_sha256", "key_sha256", "consent_digest",
+        "approval_digest", "fingerprint_sha256", "manifest_sha256", "entrypoint_sha256",
+        "package_source_sha256", "plugin_code_sha256", "adapter_definition_sha256",
+        "adapter_handler_sha256", "dependency_fingerprint_sha256", "artifact_sha256",
+        "input_sha256", "parameter_sha256",
+    }
+)
+_ENUM_KEYS = frozenset(
+    {
+        "status", "direction", "state", "cache_state", "approval_state", "approval_reasons",
+        "origin", "owner", "overwrite_policy", "loss_profile", "network", "gpu", "currency",
+        "memory_enforcement", "cpu_estimate_status", "cpu_enforcement", "timeout_enforcement",
+        "output_policy", "decision", "code", "version", "contract_version", "plugin_version",
+        "runtime_version", "basis",
+    }
+)
+_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$")
+_LABEL_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+-]{0,199}$")
+_FORMAT_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+-]{0,99}(?:/[A-Za-z0-9][A-Za-z0-9._+-]{0,99})?$")
+_PACKAGE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+-]{0,159}$")
+_SHA_RE = re.compile(r"^[a-f0-9]{64}$")
+
+
+class _SafeArgumentParser(argparse.ArgumentParser):
+    def error(self, message: str) -> None:
+        del message
+        raise ValueError("La ligne de commande est invalide.")
+
+
+def _safe_report_value(value: Any, key: str | None = None) -> Any:
+    """Project reports onto metadata-only allowlists before writing stdout."""
+
+    if isinstance(value, Mapping):
+        if key == "planned_to_artifact_ids":
+            return {
+                str(plan_id): artifact_id
+                for plan_id, artifact_id in value.items()
+                if isinstance(plan_id, str)
+                and re.fullmatch(r"planned:[A-Za-z0-9._:-]{1,200}", plan_id)
+                and _safe_string("artifact_id", artifact_id) is not None
+            }
+        return {
+            str(child_key): _safe_report_value(item, str(child_key))
+            for child_key, item in value.items()
+            if isinstance(child_key, str) and child_key in _SAFE_REPORT_KEYS
+        }
+    if isinstance(value, (list, tuple)):
+        result = []
+        for item in value:
+            safe_item = _safe_report_value(item, key)
+            if safe_item is not None:
+                result.append(safe_item)
+        return result
+    if isinstance(value, str):
+        return _safe_string(key, value)
+    if isinstance(value, float) and not math.isfinite(value):
+        return None
+    if isinstance(value, (int, float, bool)) or value is None:
+        return value
+    return None
+
+
+def _safe_string(key: str | None, value: Any) -> str | None:
+    if not isinstance(value, str) or key is None:
+        return None
+    if key in _DIGEST_KEYS:
+        return value if _SHA_RE.fullmatch(value) else None
+    if key in _ID_KEYS or key in {
+        "artifact_ids", "source_artifact_ids", "sequence", "output_index",
+    }:
+        return value if _ID_RE.fullmatch(value) else None
+    if key in {"format", "media_type", "kind"}:
+        return value if _FORMAT_RE.fullmatch(value) else None
+    if key in _ENUM_KEYS or key in {
+        "version", "contract_version", "plugin_version", "runtime_version", "adapter_version",
+        "dependency_fingerprint_sha256",
+    }:
+        return value if _LABEL_RE.fullmatch(value) else None
+    if key in {
+        "capabilities", "required_capabilities", "missing_capabilities", "missing_packages",
+        "formats", "activated_operations", "approval_reasons", "content_hash_algorithm", "error_type",
+    }:
+        pattern = _PACKAGE_RE if key == "missing_packages" else _LABEL_RE
+        return value if pattern.fullmatch(value) else None
+    if key == "manifest_name":
+        return value if _PACKAGE_RE.fullmatch(value) else None
+    if key in {"format_options", "kind_options", "media_type_options"}:
+        return value if _FORMAT_RE.fullmatch(value) else None
+    return None
+
+
+def _safe_error(exc: Exception) -> dict[str, str]:
+    messages = {
+        "FileExistsError": "Le fichier de destination existe déjà; aucun fichier n'a été remplacé.",
+        "FileNotFoundError": "Un fichier ou enregistrement local requis est absent.",
+        "PermissionError": "L'accès local requis a été refusé.",
+        "ValueError": "Les arguments, manifestes ou enregistrements locaux sont invalides.",
+        "RuntimeError": "L'opération est indisponible dans l'état courant.",
+    }
+    return {
+        "status": "error",
+        "code": type(exc).__name__ if type(exc).__name__ in messages else "OperatorError",
+        "message": messages.get(type(exc).__name__, "La commande a échoué; aucun contenu brut n'est affiché."),
+    }
+
+
+def _json_object(raw: str, label: str) -> dict[str, Any]:
+    try:
+        value = json.loads(raw)
+    except json.JSONDecodeError as exc:
+        raise argparse.ArgumentTypeError(f"{label} doit être un objet JSON valide.") from exc
+    if not isinstance(value, dict):
+        raise argparse.ArgumentTypeError(f"{label} doit être un objet JSON.")
+    return value
+
+
+def _parser() -> argparse.ArgumentParser:
+    parser = _SafeArgumentParser(prog="owow", description="Contrôle local explicite des projets OWOW.")
+    parser.add_argument("--project", required=True, type=Path, help="Dossier d'un projet OWOW initialisé.")
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("discover", help="Lister artefacts et capacités déclarées sans charger de plugin.")
+
+    preview = commands.add_parser("preview", help="Prévisualiser un plan sans exécution.")
+    _add_plan_arguments(preview)
+    plan = commands.add_parser("plan", help="Créer un plan JSON sans exécution.")
+    _add_plan_arguments(plan)
+    plan.add_argument("--output", required=True, type=Path, help="Nouveau fichier JSON; un fichier existant est refusé.")
+
+    plugin = commands.add_parser("plugin", help="Inspecter ou activer explicitement un plugin.")
+    plugin_commands = plugin.add_subparsers(dest="plugin_command", required=True)
+    inspect = plugin_commands.add_parser("inspect", help="Calculer le fingerprint sans importer l'entrypoint.")
+    inspect.add_argument("--manifest", required=True, type=Path)
+    activate = plugin_commands.add_parser("activate", help="Activer un plugin après consentement digest-bound.")
+    activate.add_argument("--manifest", required=True, type=Path)
+    activate.add_argument("--consent-digest", required=True)
+    scaffold = plugin_commands.add_parser("scaffold", help="Écrire un squelette incomplet sans le charger.")
+    scaffold.add_argument("directory", type=Path)
+    scaffold.add_argument("--id", required=True, dest="adapter_id")
+    scaffold.add_argument("--version", default="0.1.0")
+
+    consent = commands.add_parser("consent", help="Approuver ou refuser un digest en attente.")
+    consent.add_argument("--digest", required=True)
+    consent.add_argument("--decision", required=True, choices=("approve", "deny"))
+
+    run = commands.add_parser("run", help="Exécuter un plan prêt après les contrôles requis.")
+    _add_run_arguments(run)
+    resume = commands.add_parser("resume", help="Reprendre un plan depuis un checkpoint valide.")
+    _add_run_arguments(resume)
+    pause = commands.add_parser("pause", help="Demander une pause à la prochaine frontière checkpointée.")
+    pause.add_argument("--plan-sha256", required=True)
+
+    export = commands.add_parser("export", help="Exporter localement un artefact vérifié sans écrasement.")
+    export.add_argument("--artifact-id", required=True)
+    export.add_argument("--output", required=True, type=Path)
+    return parser
+
+
+def _add_plan_arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--sources", nargs="+", required=True, metavar="ARTIFACT_ID")
+    parser.add_argument("--target-json", required=True, type=lambda raw: _json_object(raw, "target-json"))
+    parser.add_argument("--policy-json", type=lambda raw: _json_object(raw, "policy-json"))
+
+
+def _add_run_arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--plan", required=True, type=Path)
+    parser.add_argument("--approval-digest", action="append", default=[])
+    parser.add_argument("--activate-manifest", action="append", type=Path, default=[])
+    parser.add_argument("--plugin-consent-digest", action="append", default=[])
+
+
+def _dispatch(args: argparse.Namespace) -> dict[str, Any]:
+    service = OperatorService(args.project)
+    if args.command == "discover":
+        return service.discover()
+    if args.command in {"preview", "plan"}:
+        return service.plan(
+            args.sources,
+            args.target_json,
+            resource_policy=args.policy_json,
+            output_path=args.output if args.command == "plan" else None,
+        )
+    if args.command == "plugin":
+        if args.plugin_command == "inspect":
+            return service.inspect_plugin(args.manifest)
+        if args.plugin_command == "activate":
+            return service.activate_plugin(args.manifest, args.consent_digest)
+        return service.scaffold_plugin(args.directory, args.adapter_id, args.version)
+    if args.command == "consent":
+        return service.approve(args.digest, args.decision == "approve")
+    if args.command in {"run", "resume"}:
+        if len(args.activate_manifest) != len(args.plugin_consent_digest):
+            raise ValueError("--activate-manifest et --plugin-consent-digest doivent être fournis ensemble.")
+        activations = tuple(zip(args.activate_manifest, args.plugin_consent_digest))
+        return service.execute(
+            args.plan,
+            approvals=args.approval_digest,
+            plugin_activations=activations,
+            resume=args.command == "resume",
+        )
+    if args.command == "pause":
+        return service.request_pause(args.plan_sha256)
+    if args.command == "export":
+        return service.export_artifact(args.artifact_id, args.output)
+    raise ValueError("Commande non prise en charge.")
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    try:
+        args = _parser().parse_args(argv)
+        report = _dispatch(args)
+        safe_report = _safe_report_value(report)
+        sys.stdout.write(json.dumps(safe_report, ensure_ascii=False, allow_nan=False, sort_keys=True, separators=(",", ":")) + "\n")
+        return 0
+    except Exception as exc:
+        error = _safe_error(exc)
+        sys.stderr.write(json.dumps(error, ensure_ascii=False, allow_nan=False, sort_keys=True, separators=(",", ":")) + "\n")
+        return 2

@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any, Mapping
 
+from ..adapters.base import ExecutionContext
 from ..graph.types import PlanResult, ResourcePolicy
 
 
@@ -136,6 +137,10 @@ class ExecutionStepResult:
     warnings: tuple[Mapping[str, Any], ...] = ()
     outputs_final: bool = True
     partial_output_artifact_ids: tuple[str, ...] = ()
+    cache_state: str | None = None
+    cache_source_run_id: str | None = None
+    cached_from_run_id: str | None = None
+    cache_key_sha256: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
         result: dict[str, Any] = {
@@ -151,7 +156,10 @@ class ExecutionStepResult:
             "outputs_final": self.outputs_final,
             "partial_output_artifact_ids": list(self.partial_output_artifact_ids),
         }
-        for name in ("run_id", "approval_digest", "checkpoint_id", "failure"):
+        for name in (
+            "run_id", "approval_digest", "checkpoint_id", "failure", "cache_state",
+            "cache_source_run_id", "cached_from_run_id", "cache_key_sha256",
+        ):
             value = getattr(self, name)
             if value is not None:
                 result[name] = dict(value) if name == "failure" else value
@@ -172,6 +180,7 @@ class ExecutionResult:
     approval_requests: tuple[ApprovalRequest, ...] = ()
     resumable: bool = False
     limits: Mapping[str, Any] = field(default_factory=dict)
+    paused_at_sequence: int | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -187,4 +196,5 @@ class ExecutionResult:
             "approval_requests": [request.to_dict() for request in self.approval_requests],
             "resumable": self.resumable,
             "limits": dict(self.limits),
+            "paused_at_sequence": self.paused_at_sequence,
         }
