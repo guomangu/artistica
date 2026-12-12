@@ -252,8 +252,11 @@ n'est pas présenté comme réussi.
 L'assemblage borne chaque PNG à 32 Mio, les images cumulées à 128 Mio, les
 dimensions à 1920 × 1080, la vidéo à 256 Mio et la durée à 5 secondes. L'analyse
 borne l'entrée MP4 à 128 Mio, 300 secondes, 1920 × 1080 et 8 flux; le JSON à
-1 Mio et la frame PNG à 16 Mio. Le sous-processus est borné à 60 secondes et
-un thread.
+1 Mio et la frame PNG à 16 Mio. Une deadline de 60 secondes est contrôlée
+entre les opérations et les chunks, ainsi qu'autour des sous-processus; un
+`ArtifactReader.read()` ou une écriture disque locale qui bloque n'est pas
+interrompu par ce contrôle. Ce n'est pas une borne dure sur la durée totale
+du handler. Le plugin utilise un thread.
 Les estimations de mémoire sont de 512 Mio minimum et 1024 Mio en pointe,
 sans limite RSS imposée. L'adaptateur n'exige ni GPU, ni réseau, ni coût
 externe et désactive le cache, faute de fingerprint des exécutables FFmpeg.
