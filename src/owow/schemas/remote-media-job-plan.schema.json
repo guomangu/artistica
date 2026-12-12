@@ -115,6 +115,7 @@
           },
           "cost_plan": {
             "properties": {
+              "provider_quote_id": { "$ref": "#/$defs/id" },
               "durations_hours": {
                 "properties": {
                   "local_preparation": { "type": "number", "minimum": 0 },
@@ -166,6 +167,14 @@
                   "blockers": { "maxItems": 0 }
                 }
               }
+            }
+          },
+          "human_review": {
+            "properties": {
+              "max_wait_hours": { "type": "number", "exclusiveMinimum": 0 },
+              "total_hours": { "type": "number", "minimum": 0 },
+              "correction_hours": { "type": "number", "minimum": 0 },
+              "budget_usd": { "type": "number", "minimum": 0 }
             }
           }
         }
@@ -380,6 +389,7 @@
     "costPlan": {
       "type": "object",
       "additionalProperties": false,
+      "description": "provider_quote_id must equal provider_offer.quote_id. JSON Schema cannot validate that equality, quote freshness, cost arithmetic, or review duration inequalities; semantic preflight must check them before launch.",
       "required": ["provider_quote_id", "durations_hours", "volumes", "storage", "prior_confirmed_spend_usd", "line_items_usd", "subtotal_usd", "reserve_usd", "estimated_total_usd", "hard_cap_usd", "formula", "launch_gate"],
       "properties": {
         "provider_quote_id": { "$ref": "#/$defs/nullableString" },
@@ -468,7 +478,7 @@
         "correction_hours": { "$ref": "#/$defs/nullableNumber" },
         "budget_usd": { "$ref": "#/$defs/nullableNumber" }
       },
-      "description": "Human review must have a finite wait, round count, time allocation and budget before launch; no indefinite review wait is allowed."
+      "description": "Human review must have a finite wait, round count, time allocation and budget before launch; no indefinite review wait is allowed. Semantic preflight enforces review <= max_wait_hours, corrections <= correction_hours, and their sum <= total_hours."
     },
     "recovery": {
       "type": "object",
