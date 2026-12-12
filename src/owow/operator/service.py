@@ -39,10 +39,17 @@ _SHA256_RE = re.compile(r"^[a-f0-9]{64}$")
 def _read_json(path: str | Path, *, maximum: int) -> Any:
     candidate = Path(path).expanduser()
     try:
+        path_stat = os.lstat(candidate)
+        if not stat.S_ISREG(path_stat.st_mode):
+            raise ValueError("Le document JSON doit être un fichier régulier local.")
         flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
         fd = os.open(candidate, flags)
         try:
-            if not stat.S_ISREG(os.fstat(fd).st_mode):
+            opened_stat = os.fstat(fd)
+            if (
+                not stat.S_ISREG(opened_stat.st_mode)
+                or (opened_stat.st_dev, opened_stat.st_ino) != (path_stat.st_dev, path_stat.st_ino)
+            ):
                 raise ValueError("Le document JSON doit être un fichier régulier local.")
             with os.fdopen(fd, "rb", closefd=False) as source:
                 data = source.read(maximum + 1)

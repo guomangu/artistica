@@ -47,10 +47,12 @@ mais ils restent consultables comme ressources installées.
 
 ## Chemins, fichiers et contenus
 
-- Les fichiers JSON de plan sont lus avec une limite de 8 Mio. Le manifeste
-  d’adaptateur est lu avec une limite de 1 Mio via un descripteur de fichier
-  régulier; `O_NOFOLLOW` est demandé quand le système le fournit. Le chargeur
-  de plan rejette le lien symbolique au dernier composant avant la lecture.
+- Les fichiers JSON de plan sont lus avec une limite de 8 Mio et les manifestes
+  d’adaptateur avec une limite de 1 Mio. Les deux lecteurs vérifient par
+  `lstat` que le chemin désigne un fichier régulier et comparent son device/inode
+  à celui du descripteur réellement ouvert; ils demandent aussi `O_NOFOLLOW`
+  quand le système le fournit. Cette comparaison couvre le système sans ce
+  drapeau et réduit la course entre la vérification du chemin et son ouverture.
 - L’écriture des plans et l’export utilisent une création exclusive
   `O_EXCL`, le mode `0600` et `O_NOFOLLOW` quand disponible. Les exports
   relisent l’artefact par blocs de 64 Kio, recalculent son hash et sa taille,
