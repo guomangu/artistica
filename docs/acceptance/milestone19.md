@@ -40,7 +40,7 @@ exécutable autorisée.
 | Limites | Taille ZIP totale ≤8 Mio; total décompressé ≤8 Mio; modèle XML ≤8 Mio; content types et relations ≤16 Kio chacun. Les plafonds sont contrôlés pendant la lecture décompressée bornée, pas seulement après extraction. |
 | ZIP | Seules les méthodes Store et Deflate sont admises. Les doublons, entrées chiffrées, chemins ou membres inattendus, méthodes autres, tailles incohérentes, dépassements et CRC invalides sont refusés. Aucun chemin d'archive n'est extrait sur disque. |
 | Relations/content types | La relation StartPart interne unique pointe vers `3D/3dmodel.model`, avec type et media type 3MF attendus. Toute cible externe, relation supplémentaire ou type de contenu inattendu est refusé. |
-| XML | DTD, déclarations/références d'entités, namespaces, extensions, éléments, attributs et champs non prévus sont refusés. Le parseur n'effectue aucune résolution externe. |
+| XML et namespaces | Seuls les namespaces requis sont acceptés : OPC Content Types `http://schemas.openxmlformats.org/package/2006/content-types`, OPC Relationships `http://schemas.openxmlformats.org/package/2006/relationships` et 3MF Core `http://schemas.microsoft.com/3dmanufacturing/core/2015/02`. Les namespaces étrangers, DTD, déclarations/références d'entités, extensions, éléments, attributs et champs non prévus sont refusés. Le parseur n'effectue aucune résolution externe. |
 | Sous-ensemble de modèle | Un objet unique de type `model`, un mesh triangulaire et exactement un item de build sans transform. Composants, transforms, matériaux, métadonnées, thumbnails, protection, ressources externes et éléments additionnels sont refusés. |
 
 ## Géométrie, unités et topologie
