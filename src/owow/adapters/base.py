@@ -370,15 +370,20 @@ def discover_adapter_manifests(paths: Iterable[str | Path]) -> tuple[AdapterMani
 class FormatInspection:
     format: str
     opaque: bool
-    operations: tuple[tuple[str, str, str], ...]
+    operations: tuple[tuple[str, str, str, bool], ...]
 
     def to_dict(self) -> dict[str, Any]:
         return {
             "format": self.format,
             "opaque": self.opaque,
             "operations": [
-                {"adapter_id": adapter_id, "version": version, "operation_id": operation_id}
-                for adapter_id, version, operation_id in self.operations
+                {
+                    "adapter_id": adapter_id,
+                    "version": version,
+                    "operation_id": operation_id,
+                    "implementation_available": available,
+                }
+                for adapter_id, version, operation_id, available in self.operations
             ],
         }
 
@@ -414,6 +419,15 @@ class AdapterRegistry:
         unknown = set(supplied).difference(operation_ids)
         if unknown:
             raise AdapterManifestError("Handler sans opération déclarée : " + ", ".join(sorted(unknown)))
+        available_operations = tuple(
+            operation for operation in item.operations if operation.implementation_available
+        )
+        active_capabilities = {
+            capability
+            for operation in available_operations
+            for capability in operation.capabilities
+        }
+        unavailable_capabilities = set(item.capabilities).difference(active_capabilities)
         for operation in item.operations:
             if operation.operation_id in supplied and not operation.implementation_available:
                 raise AdapterManifestError(
@@ -424,14 +438,14 @@ class AdapterRegistry:
                 raise AdapterUnavailableError(
                     f"{operation.operation_id} se déclare disponible, mais aucun handler n'est fourni."
                 )
-        for operation in item.operations:
+        for operation in available_operations:
             contract = operation.contract
             if self.transforms.get(contract.contract_id, contract.version) is not None:
                 raise AdapterManifestError(f"Contrat déjà enregistré : {contract.contract_id}@{contract.version}.")
         plugin_entrypoint = item.entrypoint or next(
             (
                 operation.contract.plugin.entrypoint
-                for operation in item.operations
+                for operation in available_operations
                 if operation.contract.plugin.entrypoint
             ),
             None,
@@ -442,15 +456,26 @@ class AdapterRegistry:
                 PluginDescriptor(
                     plugin_id=item.adapter_id,
                     version=item.version,
-                    capabilities=item.capabilities,
+                    capabilities=tuple(sorted(active_capabilities)),
                     entrypoint=plugin_entrypoint,
+                    enabled=bool(available_operations),
                 )
             )
-        elif not set(item.capabilities).issubset(plugin.capabilities):
-            raise AdapterManifestError(
-                f"Le registre plugin ne déclare pas toutes les capacités de {item.adapter_id}."
-            )
-        for operation in item.operations:
+        else:
+            plugin_capabilities = set(plugin.capabilities)
+            missing = active_capabilities.difference(plugin_capabilities)
+            falsely_available = unavailable_capabilities.intersection(plugin_capabilities)
+            if missing:
+                raise AdapterManifestError(
+                    f"Le registre plugin ne déclare pas les capacités actives de {item.adapter_id}: "
+                    + ", ".join(sorted(missing))
+                )
+            if plugin.enabled and falsely_available:
+                raise AdapterManifestError(
+                    f"Le registre plugin expose des capacités sans opération disponible : "
+                    + ", ".join(sorted(falsely_available))
+                )
+        for operation in available_operations:
             contract = operation.contract
             try:
                 self.transforms.register(contract, require_plugin_descriptor=True)
@@ -471,7 +496,7 @@ class AdapterRegistry:
         return tuple(self._manifests[key] for key in sorted(self._manifests))
 
     def inspect_format(self, format_id: str) -> FormatInspection:
-        """Match only exact declared format identifiers; extensions are ignored."""
+        """Match exact declarations and mark formats opaque if no operation is available."""
 
         matches = tuple(
             sorted(
@@ -479,13 +504,18 @@ class AdapterRegistry:
                     manifest.adapter_id,
                     manifest.version,
                     operation.operation_id,
+                    operation.implementation_available,
                 )
                 for manifest in self._manifests.values()
                 for operation in manifest.operations
                 if format_id in operation.formats
             )
         )
-        return FormatInspection(format=format_id, opaque=not bool(matches), operations=matches)
+        return FormatInspection(
+            format=format_id,
+            opaque=not any(available for _, _, _, available in matches),
+            operations=matches,
+        )
 
     def native_handler(
         self, adapter_id: str, version: str, operation_id: str
