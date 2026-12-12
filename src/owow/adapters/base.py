@@ -571,6 +571,7 @@ class AdapterRegistry:
         self.transforms = transforms or TransformRegistry()
         self._manifests: dict[tuple[str, str], AdapterManifest] = {}
         self._handlers: dict[tuple[str, str, str], AdapterHandler] = {}
+        self._activated_fingerprints: dict[tuple[str, str], str] = {}
 
     def register_manifest(
         self,
@@ -816,6 +817,7 @@ class AdapterRegistry:
             raise AdapterUnavailableError("Le code, le manifeste ou les dépendances ont changé pendant l'activation.")
         for operation_id, handler in handlers.items():
             self._handlers[(adapter_id, version, operation_id)] = handler
+        self._activated_fingerprints[(adapter_id, version)] = after["fingerprint_sha256"]
         return {
             "adapter_id": adapter_id,
             "version": version,
@@ -823,6 +825,34 @@ class AdapterRegistry:
             "consent_digest": after["consent_digest"],
             "activated_operations": sorted(handlers),
         }
+
+    def validate_active_plugins(
+        self, identities: Iterable[tuple[str, str]] | None = None
+    ) -> None:
+        """Revalidate code and dependency fingerprints before each execution."""
+
+        selected = set(identities) if identities is not None else None
+        for (adapter_id, version), expected in tuple(self._activated_fingerprints.items()):
+            if selected is not None and (adapter_id, version) not in selected:
+                continue
+            try:
+                current = self.activation_fingerprint(adapter_id, version)
+            except Exception as exc:
+                self._invalidate_activation(adapter_id, version)
+                raise AdapterUnavailableError(
+                    f"Le plugin {adapter_id}@{version} ne peut plus être vérifié avant exécution."
+                ) from exc
+            if not hmac.compare_digest(expected, current["fingerprint_sha256"]):
+                self._invalidate_activation(adapter_id, version)
+                raise AdapterUnavailableError(
+                    f"Le fingerprint du plugin {adapter_id}@{version} a changé depuis le consentement."
+                )
+
+    def _invalidate_activation(self, adapter_id: str, version: str) -> None:
+        self._activated_fingerprints.pop((adapter_id, version), None)
+        for key in tuple(self._handlers):
+            if key[0] == adapter_id and key[1] == version:
+                self._handlers.pop(key, None)
 
     def load_plugin_explicitly(
         self,
@@ -861,13 +891,3 @@ class AdapterRegistry:
         """Return a registered handler reference; this does not call it."""
 
         return self._handlers.get((adapter_id, version, operation_id))
-
-    def load_plugin_explicitly(self, adapter_id: str, version: str | None = None) -> Any:
-        """Ask the graph plugin registry to import code after explicit consent."""
-
-        if self.get(adapter_id, version) is None:
-            raise AdapterUnavailableError(f"Adaptateur inconnu : {adapter_id}.")
-        try:
-            return self.transforms.plugins.load_explicitly(adapter_id, version)
-        except RegistryError as exc:
-            raise AdapterUnavailableError(str(exc)) from exc
