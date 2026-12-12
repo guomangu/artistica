@@ -12,7 +12,9 @@ import os
 import re
 import stat
 import sys
+import unicodedata
 from contextlib import ExitStack, contextmanager
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterable, Mapping, Sequence
 
@@ -34,6 +36,26 @@ _MAX_PLAN_BYTES = 8 * 1024 * 1024
 _MAX_JSON_BYTES = 1 * 1024 * 1024
 _CHUNK_BYTES = 64 * 1024
 _SHA256_RE = re.compile(r"^[a-f0-9]{64}$")
+_PROJECT_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
+_PROJECT_ID_FALLBACK = "owow-project"
+_PROJECT_TITLE_FALLBACK = "Nouveau projet OWOW"
+
+
+def _project_id_from_basename(name: str) -> str:
+    ascii_name = unicodedata.normalize("NFKD", name).encode("ascii", errors="ignore").decode("ascii").lower()
+    slug = re.sub(r"[^a-z0-9]+", "-", ascii_name).strip("-")
+    slug = slug[:64].rstrip("-")
+    return slug if _PROJECT_ID_RE.fullmatch(slug) else _PROJECT_ID_FALLBACK
+
+
+def _project_title_from_basename(name: str) -> str:
+    normalized = unicodedata.normalize("NFC", name)
+    readable = "".join(
+        " " if unicodedata.category(character).startswith("C") or character.isspace() else character
+        for character in normalized
+    )
+    title = re.sub(r"\s+", " ", readable).strip()[:240].strip()
+    return title or _PROJECT_TITLE_FALLBACK
 
 
 def _read_json(path: str | Path, *, maximum: int) -> Any:
@@ -128,6 +150,55 @@ class OperatorService:
                     )
                 adapters.register_manifest(manifest)
         return transforms, adapters
+
+    def initialize_project(
+        self,
+        *,
+        project_id: str | None = None,
+        title: str | None = None,
+    ) -> dict[str, Any]:
+        """Create a fresh local project without touching pre-existing state."""
+
+        resolved_project_id = _project_id_from_basename(self.project_dir.name) if project_id is None else project_id
+        if not isinstance(resolved_project_id, str) or not _PROJECT_ID_RE.fullmatch(resolved_project_id):
+            raise ValueError("Identifiant de projet invalide.")
+        if title is None:
+            resolved_title = _project_title_from_basename(self.project_dir.name)
+        elif isinstance(title, str):
+            resolved_title = unicodedata.normalize("NFC", title.strip())
+            if (
+                not resolved_title
+                or len(resolved_title) > 240
+                or any(unicodedata.category(character).startswith("C") for character in resolved_title)
+            ):
+                raise ValueError("Titre de projet invalide.")
+        else:
+            raise ValueError("Titre de projet invalide.")
+
+        manifest = {
+            "schema_version": "1.0.0",
+            "project_id": resolved_project_id,
+            "title": resolved_title,
+            "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z"),
+            "artifact_ids": [],
+            "desired_outputs": [],
+            "human_input_policy": {
+                "default_locked": True,
+                "overwrite_mode": "never",
+                "unlock_requires_explicit_action": True,
+            },
+            "resource_policy": {
+                "allow_network": False,
+                "allow_gpu": False,
+                "max_external_cost_minor_units": 0,
+            },
+        }
+        self.store.initialize_new(manifest)
+        return {
+            "status": "initialized",
+            "project_id": resolved_project_id,
+            "manifest_name": "project-manifest.json",
+        }
 
     def discover(self) -> dict[str, Any]:
         """Report registry inventory without loading plugins or opening content."""
