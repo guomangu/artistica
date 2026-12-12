@@ -39,7 +39,7 @@ _MAX_ABSOLUTE_NUMBER = 1_000_000.0
 
 _NUMBER_TOKEN = re.compile(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?")
 _PATH_NUMBER_TOKEN = re.compile(r"[+-]?(?:[0-9]+\.[0-9]+|\.[0-9]+|[0-9]+)(?:[eE][+-]?[0-9]+)?")
-_PATH_COMMANDS = set("MmLlHhVvCcSsQqTtZz")
+_PATH_COMMANDS = set("MmLlHhVvCcSsQqTtAaZz")
 _PATH_WHITESPACE = " \t\r\n"
 _XML_DECLARATION = re.compile(r"\A<\?xml(?:[ \t\r\n])([^?]*)\?>")
 _XML_ENCODING = re.compile(r"\bencoding\s*=\s*(['\"])(.*?)\1", re.IGNORECASE | re.DOTALL)
@@ -103,7 +103,7 @@ class _SvgPathTokenReader:
 
         comma_before = False
         if self.value[self.index] == ",":
-            if self.previous_kind != "number":
+            if self.previous_kind not in {"number", "arc_flag"}:
                 raise SvgPrimitiveAdapterError("Une virgule de chemin SVG doit suivre un nombre.")
             comma_before = True
             self.index += 1
@@ -135,6 +135,33 @@ class _SvgPathTokenReader:
 
         self.previous_kind = token[0]
         return token
+
+    def next_arc_flag(self, *, require_separator: bool = False) -> str:
+        """Read one SVG arc flag, allowing the two flags to be adjacent."""
+
+        separator_start = self.index
+        while self.index < len(self.value) and self.value[self.index] in _PATH_WHITESPACE:
+            self.index += 1
+        had_separator = self.index > separator_start
+        if self.index < len(self.value) and self.value[self.index] == ",":
+            if self.previous_kind not in {"number", "arc_flag"}:
+                raise SvgPrimitiveAdapterError("Une virgule de chemin SVG doit suivre un nombre.")
+            had_separator = True
+            self.index += 1
+            while self.index < len(self.value) and self.value[self.index] in _PATH_WHITESPACE:
+                self.index += 1
+            if self.index >= len(self.value) or self.value[self.index] == ",":
+                raise SvgPrimitiveAdapterError("Un séparateur virgule de chemin est incomplet.")
+
+        if require_separator and not had_separator:
+            raise SvgPrimitiveAdapterError("Un séparateur est requis avant le premier drapeau d'arc.")
+
+        if self.index >= len(self.value) or self.value[self.index] not in "01":
+            raise SvgPrimitiveAdapterError("Les drapeaux d'arc SVG doivent être le caractère 0 ou 1.")
+        flag = self.value[self.index]
+        self.index += 1
+        self.previous_kind = "arc_flag"
+        return flag
 
 
 def _checked_path_point(x: float, y: float, label: str) -> tuple[float, float]:
@@ -221,6 +248,117 @@ def _flatten_curve(
         pending.append((right, depth + 1))
         pending.append((left, depth + 1))
     return endpoints
+
+
+def _flatten_arc(
+    start: tuple[float, float],
+    end: tuple[float, float],
+    radius_x: float,
+    radius_y: float,
+    rotation_degrees: float,
+    large_arc: bool,
+    sweep: bool,
+) -> list[tuple[float, float]]:
+    """Flatten one SVG endpoint-parameterized elliptical arc within 0.25 units."""
+
+    if start == end:
+        return []
+    radius_x = abs(radius_x)
+    radius_y = abs(radius_y)
+    if radius_x == 0.0 or radius_y == 0.0:
+        return [end]
+
+    phi = math.radians(rotation_degrees % 360.0)
+    cos_phi = math.cos(phi)
+    sin_phi = math.sin(phi)
+    half_dx = (start[0] - end[0]) / 2.0
+    half_dy = (start[1] - end[1]) / 2.0
+    x_prime = cos_phi * half_dx + sin_phi * half_dy
+    y_prime = -sin_phi * half_dx + cos_phi * half_dy
+
+    ratio_x = x_prime / radius_x
+    ratio_y = y_prime / radius_y
+    radius_ratio = math.hypot(ratio_x, ratio_y)
+    if not math.isfinite(radius_ratio):
+        raise SvgPrimitiveAdapterError("La correction des rayons d'arc n'est pas finie.")
+
+    corrected = radius_ratio > 1.0
+    if corrected:
+        radius_x *= radius_ratio
+        radius_y *= radius_ratio
+        if (
+            not math.isfinite(radius_x)
+            or not math.isfinite(radius_y)
+            or radius_x > _MAX_ABSOLUTE_NUMBER
+            or radius_y > _MAX_ABSOLUTE_NUMBER
+        ):
+            raise SvgPrimitiveAdapterError("Les rayons corrigés de l'arc dépassent ±1000000.")
+        # Scaling the radii makes the unique center the midpoint of the endpoints.
+        center_x_prime = 0.0
+        center_y_prime = 0.0
+    else:
+        lambda_value = radius_ratio * radius_ratio
+        if lambda_value <= 0.0:
+            raise SvgPrimitiveAdapterError("Les paramètres de centre de l'arc sont dégénérés.")
+        center_factor = math.sqrt(max(0.0, (1.0 - lambda_value) / lambda_value))
+        if large_arc == sweep:
+            center_factor = -center_factor
+        center_x_prime = center_factor * radius_x * ratio_y
+        center_y_prime = -center_factor * radius_y * ratio_x
+
+    midpoint_x = (start[0] + end[0]) / 2.0
+    midpoint_y = (start[1] + end[1]) / 2.0
+    center = _checked_path_point(
+        cos_phi * center_x_prime - sin_phi * center_y_prime + midpoint_x,
+        sin_phi * center_x_prime + cos_phi * center_y_prime + midpoint_y,
+        "Le centre d'arc",
+    )
+
+    unit_start_x = (x_prime - center_x_prime) / radius_x
+    unit_start_y = (y_prime - center_y_prime) / radius_y
+    unit_end_x = (-x_prime - center_x_prime) / radius_x
+    unit_end_y = (-y_prime - center_y_prime) / radius_y
+    if not all(
+        math.isfinite(value)
+        for value in (unit_start_x, unit_start_y, unit_end_x, unit_end_y)
+    ):
+        raise SvgPrimitiveAdapterError("Les angles d'arc calculés ne sont pas finis.")
+    start_angle = math.atan2(unit_start_y, unit_start_x)
+    end_angle = math.atan2(unit_end_y, unit_end_x)
+    delta = end_angle - start_angle
+    if sweep and delta < 0.0:
+        delta += 2.0 * math.pi
+    elif not sweep and delta > 0.0:
+        delta -= 2.0 * math.pi
+
+    maximum_radius = max(radius_x, radius_y)
+    if maximum_radius <= _CURVE_TOLERANCE:
+        maximum_angle = math.pi
+    else:
+        cosine = 1.0 - _CURVE_TOLERANCE / maximum_radius
+        maximum_angle = min(math.pi, 2.0 * math.acos(cosine))
+    if not math.isfinite(maximum_angle) or maximum_angle <= 0.0:
+        raise SvgPrimitiveAdapterError("La tolérance d'arc ne produit pas un pas angulaire fini.")
+    segment_count = max(1, math.ceil(abs(delta) / maximum_angle))
+    if segment_count > _MAX_CURVE_SEGMENTS:
+        raise SvgPrimitiveAdapterError("Un arc dépasse 256 segments aplatis à la tolérance 0.25.")
+
+    points: list[tuple[float, float]] = []
+    for index in range(1, segment_count + 1):
+        if index == segment_count:
+            points.append(end)
+            continue
+        angle = start_angle + delta * index / segment_count
+        ellipse_x = radius_x * math.cos(angle)
+        ellipse_y = radius_y * math.sin(angle)
+        points.append(
+            _checked_path_point(
+                cos_phi * ellipse_x - sin_phi * ellipse_y + center[0],
+                sin_phi * ellipse_x + cos_phi * ellipse_y + center[1],
+                "Un point d'arc",
+            )
+        )
+    return points
 
 
 class _SvgPathParser:
@@ -318,6 +456,28 @@ class _SvgPathParser:
             self._reset_controls()
             return
 
+        if normalized == "A":
+            radius_x, radius_y, rotation = self._read_values(3)
+            large_arc = self.reader.next_arc_flag(require_separator=True) == "1"
+            sweep = self.reader.next_arc_flag() == "1"
+            x, y = self._read_values(2)
+            endpoint = self._point_from_pair(x, y, relative, "L'extrémité elliptique")
+            flattened = _flatten_arc(
+                self.current,
+                endpoint,
+                radius_x,
+                radius_y,
+                rotation,
+                large_arc,
+                sweep,
+            )
+            self.budget.add_output_segments(len(flattened))
+            for point in flattened:
+                self._append_point(point)
+            self.current = endpoint
+            self._reset_controls()
+            return
+
         if normalized == "C":
             values = self._read_values(6)
             control_one = self._point_from_pair(values[0], values[1], relative, "Le premier contrôle cubique")
@@ -399,8 +559,6 @@ class _SvgPathParser:
             if token[0] == "command":
                 command = token[1]
                 self.budget.add_command()
-                if command in {"A", "a"}:
-                    raise SvgPrimitiveAdapterError("Les arcs A/a ne sont pas pris en charge.")
                 if command not in _PATH_COMMANDS:
                     raise SvgPrimitiveAdapterError(f"La commande de chemin {command} est inconnue.")
                 if command in {"M", "m"}:
