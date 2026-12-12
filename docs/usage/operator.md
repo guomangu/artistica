@@ -171,13 +171,18 @@ Les liens symboliques dans le chemin source ou destination, les fichiers
 spéciaux, URI distantes, destinations déjà présentes ou hors projet, chemins
 ambigus, conflits d'identifiant et sources modifiées pendant la copie sont
 refusés. Le contenu est copié en flux borné et contrôlé par SHA-256/taille.
-En cas d'échec après création, OWOW ne retire que le fichier de destination
-créé par cette opération et dont l'identité correspond encore; il ne supprime
-jamais la source ni un fichier préexistant. La provenance détaillée conserve
-l'URI source dans le registre du projet, mais le rapport opérateur ne l'affiche
-pas. Il s'agit d'une copie supplémentaire locale : prévois l'espace disque
-nécessaire. `artifact add` reste adapté aux fichiers déjà sous la racine du
-projet et ne les copie pas.
+Le fichier de destination est visible pendant la copie. Si le processus ou la
+machine s'arrête brutalement, une copie partielle non enregistrée peut rester.
+En cas d'échec détecté après création, OWOW ne retire que le fichier créé par
+cette opération et dont l'identité correspond encore; les répertoires parents
+créés peuvent rester vides. Si l'état de validation dans le registre est
+incertain, le fichier créé est conservé par prudence. Avant toute nouvelle
+tentative, vérifie `discover` et l'état du chemin de destination. OWOW ne
+supprime jamais la source ni un fichier préexistant. La provenance détaillée
+conserve l'URI source dans le registre du projet, mais le rapport opérateur ne
+l'affiche pas. Il s'agit d'une copie supplémentaire locale : prévois l'espace
+disque nécessaire. `artifact add` reste adapté aux fichiers déjà sous la racine
+du projet et ne les copie pas.
 
 1. **`discover`** lit les manifestes disponibles et présente les formats,
    capacités, opérations et dépendances déclarées. Il ne fait aucun import de
