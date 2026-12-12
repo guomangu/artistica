@@ -368,39 +368,79 @@
     grille statique sont intégrés dans `b1afbbe`; `git diff --check` propre,
     validations `DEFERRED_USER`. Aucun test/build/import/CLI/runtime/handler/
     plugin/média/CAD/slicer/modèle/VastAI/téléchargement.
-- [ ] **Jalon 18 — STL ASCII ↔ glTF embarqué** (`PENDING`)
-  - L'audit du white paper et des formats locaux montre que le plugin J17 ne
-    couvre que la variante binaire STL; le sondage du noyau reconnaît également
-    STL ASCII, sans adapter de création ou déconstruction. Étendre le plugin
-    facultatif par deux opérations inverses distinctes ASCII STL→glTF J10 et
-    glTF J10→ASCII STL, en bibliothèque standard uniquement. Borner le texte
-    d'entrée et de sortie à 8 Mio, lignes physiques à 100 000, lignes à 64 Kio,
-    facettes à 1–10 000, sommets distincts à 3–10 000, valeurs absolues à
-    1 000 000 et buffer/JSON glTF aux caps J10 de 4/8 Mio. Accepter une grammaire
-    explicitement définie (`solid`, `facet normal`, `outer loop`, exactement
-    trois `vertex`, `endloop`, `endfacet`, `endsolid`); refuser BOM, non-ASCII,
-    nombre mal formé/non fini, facette ou extension non représentable, contenu
-    final ambigu et tout dépassement. Préserver géométrie, winding et ordre;
-    quantifier/dédupliquer comme float32 J10, déclarer la perte des normales
-    source, du nom et de la forme lexicale, et émettre un STL ASCII canonique
-    avec normales recalculées (zéro si dégénéré). Ne revendiquer ni unités,
-    watertightness, ni imprimabilité. Priorité audit : I=8, A=9, E=7, S=10,3.
-    La Library of Congress décrit la variante ASCII comme un texte structuré
-    de facettes triangulées et la variante binaire comme plus courante; le
-    profil étend donc l'interopérabilité sans rendre les deux encodages
-    universels. `numpy-stl` (BSD-3-Clause, NumPy) et Trimesh (MIT, dépendances
-    optionnelles) servent de repères conceptuels; aucune ligne de code, asset
-    ou dépendance n'est repris :
+- [x] **Jalon 18 — STL ASCII ↔ glTF embarqué** (`DONE`)
+  - Le plugin STL facultatif ajoute les deux opérations inverses
+    `scene3d.synthesize.ascii-stl-to-gltf` et
+    `scene3d.analyze.embedded-gltf-to-ascii-stl`, en bibliothèque standard.
+    L'entrée ASCII 7-bit sans BOM est bornée à 8 Mio, 100 000 lignes physiques
+    et 64 Kio par ligne; le profil accepte `solid`, facettes triangulaires
+    strictes et `endsolid`, sans commentaires ni extension silencieusement
+    ignorée. Les lignes vides sont comptées dans le plafond; le nom final est
+    indépendant et facultatif, mais s'il existe il doit correspondre au nom
+    initial. Les normales source sont validées puis perdues. Les sommets sont
+    bornés à ±1 000 000, quantifiés en float32 et dédupliqués par triplet de 12
+    octets : les collisions et sous-débordements sont déclarés, `+0` et `-0`
+    restent distincts. Le retour sérialise un ASCII canonique à normales
+    recalculées (zéro si dégénéré). Le profil glTF J10 conserve ses caps JSON/
+    buffer de 8/4 Mio; aucune unité, étanchéité ou imprimabilité n'est
+    inférée. Manifeste, handler, README, guides et grille statique sont
+    intégrés au commit `c47bb8d`: 6 fichiers dans 5 répertoires contenant les
+    fichiers. `git diff --check 6a5b1aa..HEAD` est propre; validations
+    comportementales `DEFERRED_USER`. Aucun test/build/import/CLI/runtime/
+    handler/plugin/média/CAD/slicer/modèle/VastAI/téléchargement.
+    Benchmark : la Library of Congress décrit la variante ASCII comme texte
+    structuré à facettes triangulées; `numpy-stl` (BSD-3-Clause) et Trimesh
+    (MIT) servent de repères sans reprise de code, asset ou dépendance :
     [description STL ASCII de la Library of Congress](https://www.loc.gov/preservation/digital/formats/fdd/fdd000506.shtml),
     [fiche STL binaire](https://www.loc.gov/preservation/digital/formats/fdd/fdd000505.shtml),
     [numpy-stl et sa licence](https://github.com/wolph/numpy-stl),
     [Trimesh](https://github.com/mikedh/trimesh),
     [spécification Khronos glTF 2.0](https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html).
+- [ ] **Jalon 19 — 3MF Core mesh ↔ glTF embarqué** (`PENDING`)
+  - L'audit du white paper relève que les goodies et exports d'impression
+    demandent `.3mf`, tandis que les seuls ponts actuels de maillage ciblent
+    OBJ et STL. Ajouter un plugin Python standard-library facultatif avec
+    deux opérations explicites glTF J10→3MF Core et 3MF Core→glTF J10; aucune
+    extension 3MF, bibliothèque native, dépendance, modèle, CAD ou slicer.
+    Cibler un seul objet triangulaire `model` et un seul élément `build`, sans
+    matériaux, composants, transform, métadonnées, thumbnail, protection,
+    ressources externes ou extensions. Le package OPC ZIP contient exactement
+    les trois parties canoniques `[Content_Types].xml`, `_rels/.rels` et
+    `3D/3dmodel.model`; plafonner le ZIP à 8 Mio, le total décompressé à
+    8 Mio (manifestes compris), le XML modèle à 8 Mio et chaque manifeste/
+    relations à 16 Kio. Refuser les
+    entrées ZIP dupliquées, chiffrées, hors méthode Store/Deflate ou hors
+    plafond; borner chaque lecture décompressée, puis refuser DTD, entités,
+    extensions/éléments/attributs inconnus et toute relation ou cible externe.
+    Accepter le glTF strict J10 (JSON ≤8 Mio, buffer embedded ≤4 Mio) et un
+    maillage 3MF `model` à 4–10 000 triangles/sommets, coordonnées finies et
+    plafonnées après conversion. Vérifier les arêtes manifold à exactement
+    deux faces et leur orientation cohérente; chaque composante connexe doit
+    avoir une orientation extérieure et un volume signé positif avant émission
+    ou acceptation d'un objet 3MF de type `model`. Les faces dégénérées sont
+    refusées. Convertir unités explicitement (glTF
+    mètres, 3MF valeurs d'unité déclarée ou millimètre par défaut), aligner
+    les axes glTF Y-up avec le repère fabrication 3MF Z-up et inverser le
+    winding si la transformation d'axes a un déterminant négatif. Préserver
+    l'ordre et les positions dans la précision float32 J10; déclarer pertes
+    lexicales, métadonnées, scène, unités et conventions d'axes. Ne réparer ni
+    ne promettre l'absence d'auto-intersections, la fabricabilité réelle ou
+    l'interopérabilité d'extensions. Priorité audit : I=9, A=10, E=9, S=10.
+    La spécification actuelle 3MF Core v1.4.0 décrit un package ZIP/OPC, des
+    parties XML liées, des unités, meshes triangulaires et contraintes de
+    topologie. `lib3mf` (BSD-2-Clause) illustre un lecteur/écrivain large mais
+    apporte une implémentation C++ et des dépendances natives; OWOW garde un
+    profil local borné sans reprendre code, binaire ou asset :
+    [spécification 3MF Core v1.4.0](https://github.com/3MFConsortium/spec_core/blob/master/3MF%20Core%20Specification.md),
+    [catalogue officiel des spécifications 3MF](https://3mf.io/spec/),
+    [lib3mf](https://github.com/3MFConsortium/lib3mf),
+    [licence BSD-2-Clause de lib3mf](https://github.com/3MFConsortium/lib3mf/blob/master/LICENSE),
+    [glTF 2.0](https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html).
     Aucun test, outil, modèle ou téléchargement; validations `DEFERRED_USER`.
 - [ ] **Validation comportementale après achèvement** (`DEFERRED_USER`)
   - Tests, exécution locale et intégrations de médias ne seront lancés qu'après
     la fin du développement et sur demande ultérieure de l'utilisateur.
-- [ ] **Cycle d'amélioration continue** (`IN_PROGRESS` — prochain J18)
+- [ ] **Cycle d'amélioration continue** (`IN_PROGRESS` — prochain J19)
   - Cycle post-J6 : J7 bootstrap `init` (I=9, A=9, E=2, S=40,5), puis J8
     enregistrement local d'artefacts (I=10, A=10, E=5, S=20). Le dernier audit
     conserve le graphe bidirectionnel, la provenance, les verrous humains, le
@@ -441,8 +481,14 @@
     conversion pour la fabrication. J17 a ajouté le sous-ensemble STL binaire ↔
     glTF J10 avec pertes et limites d'imprimabilité explicites. Le nouvel audit
     constate que le noyau reconnaît aussi STL ASCII, mais que cette variante
-    reste sans création/analyse; J18 couvrira une grammaire ASCII triangulaire
-    stricte ↔ glTF afin d'élargir l'interopérabilité. Le texte
+    reste sans création/analyse; J18 a livré une grammaire ASCII triangulaire
+    stricte ↔ glTF, avec noms asymétriques explicites, caps et pertes
+    documentés. Le nouvel audit constate que le white paper demande le format
+    industriel 3MF alors que le graphe ne le traverse pas encore. J19 ajoutera
+    un profil 3MF Core mesh ↔ glTF J10 en ZIP/XML standard-library, avec
+    conversion explicite d'unités/axes et contrôle des prérequis topologiques
+    d'un objet 3MF `model`; extensions, matériaux, CAD précis, auto-intersections
+    et validation par slicer restent hors profil. Le texte
     libre→géométrie sémantique, les matériaux, textures, CAD précis, le rendu
     vidéo intégré et les autres codecs restent des extensions à évaluer.
     Aucun code, cache, asset ou dépendance DVC n'est repris; l'inspiration
