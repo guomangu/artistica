@@ -1,0 +1,451 @@
+{
+  "schema_version": "1.0.0",
+  "adapter_id": "owow.text.karaoke-reference",
+  "version": "0.1.0",
+  "formats": [
+    "json",
+    "owow-karaoke-cues-v1",
+    "ass"
+  ],
+  "capabilities": [
+    "text.karaoke.timeline-sync.project",
+    "text.karaoke.ass.synthesize",
+    "text.karaoke.ass.analyze"
+  ],
+  "entrypoint": "karaoke_reference.plugin:handlers",
+  "description": "Plugin facultatif Python standard-library qui projette un sous-ensemble déclaré de timeline_sync v2 vers un format de cues OWOW, le sérialise en profil ASS canonique, puis relit uniquement ce profil. Il ne rend pas les sous-titres et n'invente aucune synchronisation phonémique.",
+  "operations": [
+    {
+      "operation_id": "text.karaoke.timeline-sync-to-cues",
+      "implementation_available": true,
+      "direction": "convert",
+      "formats": [
+        "json",
+        "owow-karaoke-cues-v1"
+      ],
+      "capabilities": [
+        "text.karaoke.timeline-sync.project"
+      ],
+      "description": "Projette les champs word/start/end et le speaker sûr optionnel d'un timeline_sync v2 vers les cues canoniques owow.karaoke-cues/1.0.0. Les champs auxiliaires de la liste blanche et phonemes sont validés au périmètre déclaré puis ignorés/perdus.",
+      "input_mode": "bounded-buffer",
+      "max_input_bytes": 1048576,
+      "contract": {
+        "schema_version": "1.0.0",
+        "contract_id": "text.karaoke.timeline-sync-to-cues",
+        "version": "1.0.0",
+        "plugin": {
+          "plugin_id": "owow.text.karaoke-reference",
+          "version": "0.1.0",
+          "entrypoint": "karaoke_reference.plugin:handlers"
+        },
+        "direction": "convert",
+        "description": "Produit un nouvel artefact JSON canonique OWOW. Les secondes décimales sont quantifiées séparément au centième par ROUND_HALF_UP; les intervalles nuls après arrondi sont refusés.",
+        "inputs": [
+          {
+            "port_id": "timeline_sync",
+            "role": "timeline_sync_v2_word_timing_source",
+            "kinds": [
+              "data.timeline"
+            ],
+            "media_types": [
+              "application/json"
+            ],
+            "formats": [
+              "json"
+            ],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          }
+        ],
+        "outputs": [
+          {
+            "port_id": "cues",
+            "role": "canonical_owow_karaoke_cues_v1",
+            "kinds": [
+              "text.karaoke_cues"
+            ],
+            "media_types": [
+              "application/json"
+            ],
+            "formats": [
+              "owow-karaoke-cues-v1"
+            ],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          }
+        ],
+        "capabilities": [
+          "text.karaoke.timeline-sync.project"
+        ],
+        "requirements": {
+          "network": "not_required",
+          "gpu": "not_required",
+          "minimum_memory_mb": 128,
+          "notes": [
+            "Python standard library seulement. Aucun sous-processus, renderer ASS, libass, FFmpeg, réseau, GPU, modèle, téléchargement ou fichier temporaire n'est utilisé.",
+            "Entrée UTF-8 stricte, sans deviner d'encodage. Le JSON est borné à 1 MiB; clés dupliquées et constantes NaN/Infinity sont refusées. L'objet racine exige schema_version=2.0.0, duration_sec et words; seules les clés optionnelles connues audio_source, bpm, beats, downbeats, sections et shot_cut_grid sont tolérées. Ces champs auxiliaires sont ignorés et ne sont pas recopiés. Toute autre clé racine est refusée.",
+            "Chaque élément words est un objet borné qui accepte uniquement word, start, end, phonemes et speaker. word est un texte UTF-8 non vide d'au plus 1 KiB; les caractères de contrôle et les caractères pouvant injecter des commandes/overrides ASS (antislash, accolades, retours ligne et chevrons) sont refusés. start/end sont des nombres JSON décimaux finis avec 0 <= start < end <= duration_sec; l'intervalle demeure positif après ROUND_HALF_UP vers le centième.",
+            "duration_sec est fini, strictement positif et inférieur à 100 heures; il est quantifié au centième par Decimal et ROUND_HALF_UP en duration_cs avec 1 <= duration_cs <= 35 999 999 (une durée qui s'arrondirait à 100 heures est refusée). L'écart maximal déclaré est 5 ms par borne et 10 ms pour une durée. Après quantification, chaque intervalle vérifie 0 <= start_cs < end_cs <= duration_cs. Le tableau words peut être vide; au plus 4096 mots/cues.",
+            "phonemes optionnel est une liste de zéro à 128 chaînes non vides; chaque chaîne fait au plus 64 octets UTF-8 et ne contient aucun caractère de contrôle. Les phonèmes sont validés puis perdus, sans synchronisation intra-mot.",
+            "speaker timeline_sync est optionnel; s'il est présent, il doit être un identifiant ASCII sûr correspondant à [A-Za-z0-9][A-Za-z0-9_-]{0,63}. Un speaker source absent devient speaker=null dans le format IR; le null explicite source et toute autre forme sont refusés. Les mots doivent être fournis par start non décroissant; les égalités conservent l'ordre source. Un ordre décroissant est refusé pour préserver l'ordre canonique.",
+            "Le format JSON logique est owow.karaoke-cues/1.0.0; schema_version vaut 1.0.0 et le format d'artefact est owow-karaoke-cues-v1. L'IR contient exactement schema_version, duration_cs et cues; chaque cue contient exactement text, start_cs, end_cs et speaker, ce dernier étant une chaîne sûre ou null. Les sorties sont bornées à 8 MiB et complètement sérialisées/contrôlées avant exposition.",
+            "La sortie perd phonemes, audio_source, bpm, beats, downbeats, sections et shot_cut_grid. Elle ne contient pas les octets source ni une synchronisation plus fine que les centisecondes; elle ne promet pas une réversibilité vers timeline_sync. Aucun média n'est rendu ou lu."
+          ]
+        },
+        "cost_profile": {
+          "estimated_seconds": 10,
+          "peak_memory_mb": 128,
+          "external_cost_minor_units": 0,
+          "currency": "EUR",
+          "estimate_basis": "Estimation locale non mesurée pour 1 MiB, 4096 mots et une sortie JSON au plus 8 MiB; ce n'est pas une borne CPU/RSS imposée."
+        },
+        "reversibility": {
+          "reversible": false,
+          "loss_profile": "known_loss",
+          "losses": [
+            "Les champs source phonemes, audio_source, bpm, beats, downbeats, sections et shot_cut_grid sont omis du format canonique.",
+            "Les secondes sont arrondies au centième par ROUND_HALF_UP: erreur maximale 5 ms sur chaque borne et 10 ms sur une durée; un intervalle devenu nul après arrondi est refusé.",
+            "L'ordre source des words doit déjà être non décroissant par start; un ordre décroissant est refusé et aucune normalisation/tri n'est effectué. Les formes lexicales JSON, la mise en forme et les octets source ne sont pas récupérables."
+          ],
+          "notes": "Le format canonique conserve uniquement texte, centisecondes et speaker sur le profil accepté; il n'est pas un inverse du timeline_sync complet."
+        },
+        "execution": {
+          "deterministic": true,
+          "output_policy": "new_artifact",
+          "side_effects": false,
+          "cacheable": false
+        },
+        "extensions": {
+          "owow.adapter": {
+            "input_mode": "bounded-buffer",
+            "max_input_bytes": 1048576
+          },
+          "owow.execution": {
+            "requires_human_approval": false,
+            "parameters": {
+              "required": [],
+              "additional_properties": false
+            }
+          },
+          "owow.karaoke": {
+            "profile_id": "owow.karaoke-cues/1.0.0",
+            "operation_profile": "timeline-sync-v2-to-canonical-cues",
+            "schema_version": "1.0.0",
+            "format_id": "owow-karaoke-cues-v1",
+            "timeline_sync_schema_version": "2.0.0",
+            "root_required_fields": [
+              "schema_version",
+              "duration_sec",
+              "words"
+            ],
+            "root_allowed_optional_fields_ignored": [
+              "audio_source",
+              "bpm",
+              "beats",
+              "downbeats",
+              "sections",
+              "shot_cut_grid"
+            ],
+            "unknown_or_duplicate_keys": "reject",
+            "nan_inf": "reject",
+            "maximum_input_bytes": 1048576,
+            "maximum_output_bytes": 8388608,
+            "maximum_words": 4096,
+            "maximum_utf8_bytes_per_word": 1024,
+            "maximum_duration_hours_exclusive": 100,
+            "duration_cs_range": [
+              1,
+              35999999
+            ],
+            "cue_interval": "0 <= start_cs < end_cs <= duration_cs; reject zero intervals after rounding",
+            "rounding": "Decimal ROUND_HALF_UP to centiseconds",
+            "maximum_error_per_boundary_ms": 5,
+            "maximum_error_per_duration_ms": 10,
+            "zero_interval_after_rounding": "reject",
+            "phonemes_profile": "optional list of 0..128 nonempty strings, each <=64 UTF-8 bytes and control-free; validate then discard",
+            "speaker_profile": "optional ASCII identifier [A-Za-z0-9][A-Za-z0-9_-]{0,63}; absent maps to null in cues; explicit source null rejected",
+            "output_profile": "JSON UTF-8 without BOM; exact keys schema_version,duration_cs,cues; cue keys text,start_cs,end_cs,speaker; schema_version=1.0.0"
+          }
+        }
+      }
+    },
+    {
+      "operation_id": "text.karaoke.cues-to-ass",
+      "implementation_available": true,
+      "direction": "synthesize",
+      "formats": [
+        "owow-karaoke-cues-v1",
+        "ass"
+      ],
+      "capabilities": [
+        "text.karaoke.ass.synthesize"
+      ],
+      "description": "Sérialise des cues OWOW canoniques en un profil ASS OWOW strict, avec un événement Dialogue par mot et un tag de balayage karaoké \\kf au niveau du mot entier.",
+      "input_mode": "bounded-buffer",
+      "max_input_bytes": 1048576,
+      "contract": {
+        "schema_version": "1.0.0",
+        "contract_id": "text.karaoke.cues-to-ass",
+        "version": "1.0.0",
+        "plugin": {
+          "plugin_id": "owow.text.karaoke-reference",
+          "version": "0.1.0",
+          "entrypoint": "karaoke_reference.plugin:handlers"
+        },
+        "direction": "synthesize",
+        "description": "Crée un nouvel artefact texte ASS UTF-8/LF dans le profil canonique OWOW. Chaque cue produit un Dialogue; \\kf encode la durée totale du mot en centisecondes, sans découpage phonémique.",
+        "inputs": [
+          {
+            "port_id": "cues",
+            "role": "canonical_owow_karaoke_cues_v1",
+            "kinds": [
+              "text.karaoke_cues"
+            ],
+            "media_types": [
+              "application/json"
+            ],
+            "formats": [
+              "owow-karaoke-cues-v1"
+            ],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          }
+        ],
+        "outputs": [
+          {
+            "port_id": "ass",
+            "role": "canonical_owow_ass_karaoke_script",
+            "kinds": [
+              "text.subtitle_track"
+            ],
+            "media_types": [
+              "text/plain"
+            ],
+            "formats": [
+              "ass"
+            ],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          }
+        ],
+        "capabilities": [
+          "text.karaoke.ass.synthesize"
+        ],
+        "requirements": {
+          "network": "not_required",
+          "gpu": "not_required",
+          "minimum_memory_mb": 128,
+          "notes": [
+            "Python standard library seulement; aucun renderer ASS, Aegisub, pysubs2, codec, libass, subprocess, réseau, GPU, modèle ou fichier temporaire n'est requis.",
+            "Entrée cues JSON strictement bornée à 1 MiB, avec schema_version=1.0.0, duration_cs et cues; objets et cues aux clés exactes du profil seulement, aucune clé dupliquée, inconnue, NaN ou Infinity. Le tableau cues peut être vide; au plus 4096 cues, duration_cs dans [1, 35 999 999] et strictement inférieur à 100 heures; chaque cue vérifie 0 <= start_cs < end_cs <= duration_cs, texte sûr ≤1 KiB UTF-8 et speaker string sûr ou null.",
+            "Les textes qui peuvent injecter une override/commande ASS, un retour de ligne, des caractères de contrôle, antislash, accolades ou balisage < > sont refusés. Les IDs speaker utilisent le profil ASCII sûr commun. Un speaker null est sérialisé par un champ Name vide.",
+            "Une ligne Dialogue est produite par cue/mot, avec une seule override canonique \\kf<durée-centisecondes> pour la durée complète du mot. Aucune syllabe ou synchronisation phonémique n'est inventée. Les cues doivent être fournis par start_cs non décroissant, sans tri ni réécriture; les égalités conservent l'ordre d'entrée. L'algorithme affecte de façon déterministe la première lane libre de 0 à 7, réutilisable dès que end_cs <= start suivant; plus de huit lanes simultanément actives est refusé. Name conserve le speaker; la disposition visuelle dépend du lecteur/résolution et n'est pas garantie.",
+            "Le profil ASS produit est OWOW-only: UTF-8 sans BOM, LF final. [Script Info] contient exactement ScriptType: v4.00+, PlayResX: 1280, PlayResY: 720 et OWOWDurationCS:<1..35999999>, suivi d'une ligne vide. [V4+ Styles] utilise exactement le Format canonique fixe du writer et contient toujours les huit styles OWOW_Lane01..08 dans l'ordre, y compris si la piste est vide; aucune ligne de style utilisateur n'est admise. Les styles suivent ce gabarit: `Style: OWOW_LaneNN,Arial,48,&H00FFFFFF,&H0000FFFF,&H00000000,&H64000000,0,0,0,0,100,100,0,0,1,2,0,2,40,40,<40+64*(lane-1)>,1`. [Events] utilise exactement Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text. Il y a un Dialogue par cue au format `Dialogue: <lane-1>,<Start>,<End>,OWOW_LaneNN,<speaker-ou-vide>,0,0,0,,{\\kf<end-start>}<texte>`; Layer est lane-1 (0..7), Style OWOW_LaneNN correspond à Layer+1, Name est speaker ou vide, MarginL/R/V valent 0 et Effect est vide. Les temps sont H:MM:SS.cc, heure non rembourrée 0..99, autres champs à deux chiffres. OWOWDurationCS conserve duration_cs même si les cues finissent plus tôt ou si la piste est vide; les lecteurs ASS généraux peuvent ignorer ce champ OWOW. Les cues d'entrée sont exigés dans l'ordre start_cs non décroissant, les égalités gardant l'ordre d'entrée, pour préserver l'aller-retour. Sortie complète bornée à 8 MiB avant exposition."
+          ]
+        },
+        "cost_profile": {
+          "estimated_seconds": 5,
+          "peak_memory_mb": 128,
+          "external_cost_minor_units": 0,
+          "currency": "EUR",
+          "estimate_basis": "Estimation locale non mesurée pour 1 MiB d'entrée et au plus 4096 événements dans 8 MiB de sortie; aucun plafond RSS/CPU dur n'est imposé."
+        },
+        "reversibility": {
+          "reversible": true,
+          "inverse_contract_id": "text.karaoke.ass-to-cues",
+          "loss_profile": "none",
+          "losses": [],
+          "notes": "Réversible dans le seul profil canonique OWOW; le parser inverse exige le même header/style/events, le champ OWOWDurationCS et les tags \\kf générés. Ce n'est pas une prise en charge générale d'ASS."
+        },
+        "execution": {
+          "deterministic": true,
+          "output_policy": "new_artifact",
+          "side_effects": false,
+          "cacheable": false
+        },
+        "extensions": {
+          "owow.adapter": {
+            "input_mode": "bounded-buffer",
+            "max_input_bytes": 1048576
+          },
+          "owow.execution": {
+            "requires_human_approval": false,
+            "parameters": {
+              "required": [],
+              "additional_properties": false
+            }
+          },
+          "owow.karaoke": {
+            "profile_id": "owow.karaoke-cues/1.0.0",
+            "operation_profile": "canonical-cues-to-owow-ass",
+            "maximum_input_bytes": 1048576,
+            "maximum_output_bytes": 8388608,
+            "maximum_cues": 4096,
+            "maximum_utf8_bytes_per_word": 1024,
+            "maximum_duration_hours_exclusive": 100,
+            "duration_cs_range": [
+              1,
+              35999999
+            ],
+            "cue_interval": "0 <= start_cs < end_cs <= duration_cs",
+            "maximum_simultaneous_lanes": 8,
+            "lane_assignment": "stable cue order; assign lowest free lane 0..7; free lane when end_cs <= next start_cs",
+            "dialogue_events_per_word": true,
+            "karaoke_tag": "one exact \\kf duration tag for the whole word; no phoneme subdivision",
+            "ass_duration_metadata": "single canonical Script Info OWOWDurationCS:<n>; required by reverse parser; OWOW-only extension",
+            "ass_timestamp_format": "H:MM:SS.cc; hour unpadded 0..99; minute, second, centisecond exactly two digits; parser accepts canonical spelling only",
+            "ass_script_info": [
+              "ScriptType: v4.00+",
+              "PlayResX: 1280",
+              "PlayResY: 720",
+              "OWOWDurationCS:<1..35999999>"
+            ],
+            "ass_style_policy": "always emit exactly all eight fixed OWOW_Lane01..08 rows in order, even for an empty track; reject any other style",
+            "ass_style_template": "Style: OWOW_LaneNN,Arial,48,&H00FFFFFF,&H0000FFFF,&H00000000,&H64000000,0,0,0,0,100,100,0,0,1,2,0,2,40,40,<40+64*(lane-1)>,1",
+            "ass_event_format": "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text; Dialogue: <lane-1>,<Start>,<End>,OWOW_LaneNN,<speaker-or-empty>,0,0,0,,{\\kf<end-start>}<text>; Layer=0..7; one event/cue",
+            "lane_style_mapping": "Layer 0..7 maps to OWOW_Lane01..08; allocate earliest free lane; lane freed when end_cs <= next start_cs",
+            "speaker_policy": "ASS Name preserves safe ID; null maps to empty Name; lane layout depends on reader and resolution",
+            "cache_enabled": false
+          }
+        }
+      }
+    },
+    {
+      "operation_id": "text.karaoke.ass-to-cues",
+      "implementation_available": true,
+      "direction": "analyze",
+      "formats": [
+        "ass",
+        "owow-karaoke-cues-v1"
+      ],
+      "capabilities": [
+        "text.karaoke.ass.analyze"
+      ],
+      "description": "Lit uniquement le profil ASS canonique émis par OWOW et l'extrait en cues canoniques. Les scripts ASS généraux, styles, overrides et directives non générées sont refusés.",
+      "input_mode": "bounded-buffer",
+      "max_input_bytes": 1048576,
+      "contract": {
+        "schema_version": "1.0.0",
+        "contract_id": "text.karaoke.ass-to-cues",
+        "version": "1.0.0",
+        "plugin": {
+          "plugin_id": "owow.text.karaoke-reference",
+          "version": "0.1.0",
+          "entrypoint": "karaoke_reference.plugin:handlers"
+        },
+        "direction": "analyze",
+        "description": "Extrait exactement le profil canonique OWOW ASS vers le format JSON owow.karaoke-cues/1.0.0. Tous les champs générés, dont OWOWDurationCS, les lanes et les tags \\kf de mot entier, sont contrôlés; rien n'est rendu.",
+        "inputs": [
+          {
+            "port_id": "ass",
+            "role": "strict_owow_canonical_ass_karaoke_script",
+            "kinds": [
+              "text.subtitle_track"
+            ],
+            "media_types": [
+              "text/plain"
+            ],
+            "formats": [
+              "ass"
+            ],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          }
+        ],
+        "outputs": [
+          {
+            "port_id": "cues",
+            "role": "canonical_owow_karaoke_cues_v1",
+            "kinds": [
+              "text.karaoke_cues"
+            ],
+            "media_types": [
+              "application/json"
+            ],
+            "formats": [
+              "owow-karaoke-cues-v1"
+            ],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          }
+        ],
+        "capabilities": [
+          "text.karaoke.ass.analyze"
+        ],
+        "requirements": {
+          "network": "not_required",
+          "gpu": "not_required",
+          "minimum_memory_mb": 128,
+          "notes": [
+            "Python standard library seulement; aucun renderer, codec, libass, subprocess, réseau, GPU, modèle ou fichier temporaire n'est utilisé.",
+            "Entrée ASS UTF-8/LF bornée à 1 MiB, sans BOM. Le parseur accepte uniquement les lignes et l'ordre exacts du profil émis: Script Info avec ScriptType: v4.00+, PlayResX: 1280, PlayResY: 720 et l'unique OWOWDurationCS:1..35999999; exactement huit styles OWOW_Lane01..08, même pour une piste vide; Format/Dialogue canonique. Les temps sont H:MM:SS.cc (heure non rembourrée 0..99, minutes/secondes/centisecondes à deux chiffres). Il refuse tout commentaire, style ou événement hors profil, autre directive, override ou tag autre que le \\kf canonique unique au début de chaque texte.",
+            "Chaque événement Dialogue doit correspondre à un mot sûr≤1 KiB, une paire de temps ASS canonique au centième, une lane 0..7, un speaker vide ou un identifiant ASCII sûr, et une unique durée \\kf égale à end_cs-start_cs. Layer 0..7 se mappe à OWOW_Lane01..08; Name préserve speaker, vide devient null; MarginL/R/V valent 0 et Effect est vide. Les événements doivent respecter l'ordre stable du profil; les cues extraits vérifient 0 <= start_cs < end_cs <= duration_cs et ne dépassent ni 4096 cues ni la durée. Les dépassements et scripts ASS généraux sont refusés, pas normalisés.",
+            "Le champ OWOWDurationCS est obligatoire pour restituer duration_cs même si aucun cue n'est présent ou si le dernier cue finit plus tôt; les pistes sans événements sont acceptées. Une seule occurrence valide est admise. La sortie JSON canonique est bornée à 8 MiB et entièrement vérifiée avant exposition."
+          ]
+        },
+        "cost_profile": {
+          "estimated_seconds": 5,
+          "peak_memory_mb": 128,
+          "external_cost_minor_units": 0,
+          "currency": "EUR",
+          "estimate_basis": "Estimation locale non mesurée pour 1 MiB d'ASS et 4096 cues; aucun plafond RSS/CPU dur n'est imposé."
+        },
+        "reversibility": {
+          "reversible": true,
+          "inverse_contract_id": "text.karaoke.cues-to-ass",
+          "loss_profile": "none",
+          "losses": [],
+          "notes": "Réversible dans le profil ASS canonique OWOW, avec duration_cs restauré par OWOWDurationCS. Le format général ASS n'est pas interprété."
+        },
+        "execution": {
+          "deterministic": true,
+          "output_policy": "new_artifact",
+          "side_effects": false,
+          "cacheable": false
+        },
+        "extensions": {
+          "owow.adapter": {
+            "input_mode": "bounded-buffer",
+            "max_input_bytes": 1048576
+          },
+          "owow.execution": {
+            "requires_human_approval": false,
+            "parameters": {
+              "required": [],
+              "additional_properties": false
+            }
+          },
+          "owow.karaoke": {
+            "profile_id": "owow.karaoke-cues/1.0.0",
+            "operation_profile": "strict-owow-ass-to-canonical-cues",
+            "maximum_input_bytes": 1048576,
+            "maximum_output_bytes": 8388608,
+            "maximum_cues": 4096,
+            "maximum_utf8_bytes_per_word": 1024,
+            "maximum_duration_hours_exclusive": 100,
+            "duration_cs_range": [
+              1,
+              35999999
+            ],
+            "cue_interval": "0 <= start_cs < end_cs <= duration_cs",
+            "maximum_simultaneous_lanes": 8,
+            "ass_profile": "only exact OWOW header/style/event profile; no comments, arbitrary styles, overrides, or general ASS syntax",
+            "ass_style_template": "Style: OWOW_LaneNN,Arial,48,&H00FFFFFF,&H0000FFFF,&H00000000,&H64000000,0,0,0,0,100,100,0,0,1,2,0,2,40,40,<40+64*(lane-1)>,1",
+            "ass_event_format": "Dialogue: <lane-1>,<Start>,<End>,OWOW_LaneNN,<speaker-or-empty>,0,0,0,,{\\kf<end-start>}<text>",
+            "ass_timestamp_format": "H:MM:SS.cc; hour unpadded 0..99; other fields two digits",
+            "lane_style_mapping": "Layer 0..7 maps to OWOW_Lane01..08; exactly all eight styles emitted even for an empty track",
+            "ass_duration_metadata": "require one OWOWDurationCS value and restore duration_cs from it",
+            "karaoke_tag": "one exact \\kf duration tag per whole word, equal to end_cs-start_cs",
+            "cache_enabled": false
+          }
+        }
+      }
+    }
+  ]
+}
