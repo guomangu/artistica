@@ -58,7 +58,7 @@
     humaines et ressources prudentes, création stricte no-clobber, messages
     filtrés, guide et grille statique. Les validations comportementales restent
     `DEFERRED_USER`; aucun test, build, import ou lancement d'OWOW.
-- [ ] **Jalon 8 — Enregistrement local d'artefacts humains** (`IN_PROGRESS`)
+- [x] **Jalon 8 — Enregistrement local d'artefacts humains** (`DONE`)
   - Ajouter `owow --project PATH artifact add` pour enregistrer un fichier
     régulier déjà présent dans le projet, avec métadonnées explicites ou une
     description opaque prudente. Calculer taille et SHA-256 par blocs, refuser
@@ -67,9 +67,11 @@
     copier, modifier ou supprimer les octets source. Le rapport CLI omet le
     chemin. Compléter guide et grille; validations fonctionnelles
     `DEFERRED_USER`. Priorité : I=10, A=10, E=5, S=20; sans cette étape, le
-    premier parcours exige encore un script Python après `init`.
-    Priorité du cycle : I=9, A=9, E=2, S=40,5; la friction observée est
-    l'obligation d'écrire un script Python avant la première commande opérateur.
+    premier parcours exigeait encore un script Python après `init`. Livré :
+    commande `artifact add`, API stockage fd-relative et SHA-256 streaming,
+    protection contre chemins/symlinks/hardlinks gérés, verrou humain, rapport
+    filtré, guide et grille statique. Revue statique achevée; validations
+    comportementales `DEFERRED_USER`.
 - [ ] **Validation comportementale après achèvement** (`DEFERRED_USER`)
   - Tests, exécution locale et intégrations de médias ne seront lancés qu'après
     la fin du développement et sur demande ultérieure de l'utilisateur.
