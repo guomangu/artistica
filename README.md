@@ -464,9 +464,15 @@ antérieures.
 
 J47 admet sur une primitive prise en charge ou un groupe `<g>` un seul attribut
 `transform` contenant exactement un `translate(x)` ou `translate(x,y)`. Le
-premier argument est obligatoire; le second, s’il est absent, vaut zéro. Les arguments
-sont des nombres ASCII unitless, finis et de valeur absolue ≤1 000 000. Deux
-arguments sont séparés par une virgule ou par des espaces XML admis. Les groupes
+premier argument est obligatoire; le second, s’il est absent, vaut zéro. Les
+arguments sont des nombres ASCII unitless, finis et de valeur absolue
+≤1 000 000. Le nom de fonction doit être exactement `translate` en minuscules
+ASCII, immédiatement suivi de la parenthèse ouvrante; `Translate` et tout
+espace entre le nom et `(` sont refusés. Seuls SP, TAB, CR et LF peuvent
+entourer l'appel et la liste
+d'arguments à l'intérieur des parenthèses; ce sont les seuls espaces permis
+dans cette grammaire. Deux arguments sont séparés par une virgule entourée ou
+non de ces espaces, ou par un ou plusieurs de ces espaces XML. Les groupes
 imbriqués additionnent leurs décalages et celui de la primitive feuille. La
 translation s’applique aux coordonnées de l’espace utilisateur avant le mapping
 `viewBox`; les centres et coordonnées changent, tandis que les dimensions et

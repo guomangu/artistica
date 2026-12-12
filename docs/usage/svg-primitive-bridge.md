@@ -291,11 +291,15 @@ Une primitive prise en charge ou un groupe `<g>` peut porter un attribut
 `transform` égal à une seule fonction `translate(x)` ou `translate(x,y)`. Le
 premier argument est requis; sans second argument, le décalage vertical vaut
 zéro. Les arguments sont des nombres ASCII unitless, finis et bornés à
-±1 000 000. Deux arguments sont séparés par une virgule, éventuellement
-entourée d’espaces, ou par un ou plusieurs espaces XML (SP, TAB, CR ou LF). La
-grammaire reprend les nombres
-décimaux signés et exposants admis par le profil géométrique. Aucun espace n'est
-requis entre `translate` et `(`. Plusieurs fonctions dans un même attribut,
+±1 000 000. Le nom est sensible à la casse ASCII et doit être exactement
+`translate` en minuscules, avec `(` immédiatement après; `Translate` et tout
+espace entre le nom et la parenthèse sont refusés. L'attribut peut être
+entouré des espaces XML SP, TAB, CR et LF, qui sont rognés. Dans les parenthèses,
+ces mêmes espaces XML peuvent être rognés autour de la liste d'arguments. Ce
+sont les seuls espaces permis dans cette grammaire. Deux arguments sont
+séparés par une virgule, éventuellement entourée de ces espaces, ou par un ou
+plusieurs espaces XML. La grammaire reprend les nombres décimaux signés et
+exposants admis par le profil géométrique. Plusieurs fonctions dans un même attribut,
 `rotate()`, `scale()`, `matrix()`, `skewX()`/`skewY()`, valeurs avec unités et
 la propriété CSS `transform` dans `style` restent refusés; `transform` est
 également refusé sur la racine `svg`.
