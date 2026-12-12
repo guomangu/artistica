@@ -88,12 +88,22 @@ def _artifact_label(artifact: object) -> str:
 def _port_label(port: object) -> str:
     if isinstance(port, str):
         return port
-    port_id = _first(port, "port_id", "artifact_id", "id")
-    kinds = _items(_first(port, "kinds", "kind", "artifact_kind"))
-    formats = _items(_first(port, "formats", "format"))
-    detail = ", ".join(_text(item) for item in kinds + formats)
-    suffix = f" ({detail})" if detail else ""
-    return f"{_text(port_id)}{suffix}"
+    artifact_id = _first(port, "artifact_id", "id")
+    port_id = _first(port, "port_id")
+    label = _text(artifact_id if artifact_id is not None else port_id)
+    kinds = _items(_first(port, "kind_options", "kinds", "kind", "artifact_kind"))
+    media_types = _items(_first(port, "media_type_options", "media_types", "media_type"))
+    formats = _items(_first(port, "format_options", "formats", "format"))
+    details = []
+    if kinds:
+        details.append("kind: " + _join(kinds))
+    if media_types:
+        details.append("média: " + _join(media_types))
+    if formats:
+        details.append("format: " + _join(formats))
+    suffix = f" ({'; '.join(details)})" if details else ""
+    port_suffix = f" [port {port_id}]" if port_id and port_id != label else ""
+    return f"{label}{suffix}{port_suffix}"
 
 
 def _step_contract(step: object) -> object:
@@ -203,7 +213,14 @@ def _format_step(step: object, index: int) -> list[str]:
     if plugin_version is not None:
         plugin_label += f" v{_text(plugin_version)}"
 
-    inputs = _first(step, "matched_inputs", "input_artifacts", "input_artifact_ids", default=[])
+    inputs = _first(
+        step,
+        "input_matches",
+        "matched_inputs",
+        "input_artifacts",
+        "input_artifact_ids",
+        default=[],
+    )
     outputs = _items(
         _first(step, "planned_outputs", "output_artifacts", "output_ports", "outputs", default=[])
     )
@@ -215,6 +232,7 @@ def _format_step(step: object, index: int) -> list[str]:
     provided_capabilities = _first(
         step,
         "provided_capabilities",
+        "capabilities",
         default=_get(contract, "capabilities", []),
     )
 
@@ -230,6 +248,14 @@ def _format_step(step: object, index: int) -> list[str]:
         lines.append(f"   Capacités annoncées : {_join(provided_capabilities)}")
     lines.append(f"   Ressources : {_format_resources(step, contract)}")
     lines.append(f"   {_format_losses(step, contract)}")
+    step_blockers = _items(_get(step, "blockers", []))
+    if step_blockers:
+        lines.append("   Blocages de l'étape :")
+        lines.extend(f"   - {_describe_reason(item)}" for item in step_blockers)
+    step_warnings = _items(_get(step, "warnings", []))
+    if step_warnings:
+        lines.append("   Points à vérifier :")
+        lines.extend(f"   - {_describe_reason(item)}" for item in step_warnings)
     return lines
 
 
@@ -246,7 +272,7 @@ def _format_inputs(inputs: object) -> str:
     labels = []
     for item in items:
         port_id = _get(item, "port_id")
-        artifacts = _first(item, "artifacts", "matched_artifacts")
+        artifacts = _first(item, "artifact_ids", "artifacts", "matched_artifacts")
         if port_id is not None and artifacts is not None:
             labels.append(f"{_text(port_id)}: {_join([_artifact_label(a) for a in _items(artifacts)])}")
         else:
@@ -264,6 +290,13 @@ def _describe_reason(reason: object) -> str:
     if missing:
         missing_text = _join(missing)
         text = f"{text} — manquant : {missing_text}" if text else f"manquant : {missing_text}"
+    details = _get(reason, "details", {})
+    if isinstance(details, Mapping) and details:
+        detail_text = "; ".join(
+            f"{key}={_join(value) if isinstance(value, (str, Sequence)) else _text(value)}"
+            for key, value in details.items()
+        )
+        text = f"{text} — détails : {detail_text}" if text else f"détails : {detail_text}"
     if code and text:
         return f"{_text(code)} : {text}"
     if code:
