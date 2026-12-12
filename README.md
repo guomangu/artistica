@@ -296,13 +296,21 @@ des extrémités identiques omettent l'arc.
 Les chemins sans arc gardent le comportement et les sérialisations J27.
 Ce n'est pas un lecteur général ni un moteur de rendu: les sous-chemins
 multiples, transforms, `fill-rule`, trous, CSS, texte, groupes, références
-externes, unités sur les formes enfants et constructions inconnues restent
-refusés. J35 accepte désormais pour `width` et `height` de la racine les
-dimensions unitless existantes et les unités absolues CSS `px`, `in`, `cm`,
-`mm`, `Q`, `pt` et `pc`, converties en pixels CSS (96 px par pouce) avant le
-mapping du `viewBox`. Les suffixes sont insensibles à la casse ASCII; unités
-relatives/contextuelles, pourcentages, `calc()` et unités inconnues restent
-refusés. Les sorties des dimensions unitless antérieures restent inchangées.
+externes, unités relatives/contextuelles et constructions inconnues restent
+refusés. J35 accepte pour `width` et `height` de la racine les dimensions
+unitless existantes et les unités absolues CSS `px`, `in`, `cm`, `mm`, `Q`,
+`pt` et `pc`, converties en pixels CSS (96 px par pouce) avant le mapping du
+`viewBox`. J36 étend ces mêmes suffixes aux longueurs de `rect`, `circle`,
+`ellipse`, `line` et à `stroke-width`; elles sont converties en pixels CSS de
+l'espace utilisateur avant le mapping `viewBox`. Les suffixes sont
+insensibles à la casse ASCII et doivent suivre immédiatement le nombre. Les
+valeurs unitless conservent leurs sorties antérieures. `opacity`, les listes
+`points`, les nombres du `path d` et les nombres du `viewBox` restent
+unitless. Pourcentages, unités relatives/contextuelles, `calc()`, espaces
+entre nombre et unité et unités inconnues sont refusés. La limite ±1 000 000
+est appliquée aux valeurs source et converties. J36 ne lève pas la restriction
+J34: lorsque les échelles `sx` et `sy` diffèrent, tout trait visible et tout
+`stroke-width` explicite restent refusés, même avec une unité absolue.
 Le document source UTF-8 strict sans BOM reste borné à 8 Mio, 1 000 formes et
 10 000 points de sortie; les plafonds incluent 10 000 lettres de commande,
 10 000 segments d'entrée, 10 000 segments de sortie et 10 000 paires de points.
@@ -318,10 +326,10 @@ pas une largeur de trait anisotrope; quand les échelles sont égales, les trait
 restent pris en charge. La tolérance d'aplatissement des paths est ajustée pour
 garder l'erreur finale ≤ 0,25 unité du viewport. Les valeurs calculées restent
 bornées à ±1 000 000; `none` avec un token supplémentaire, `slice`, les unités
-sur les formes enfants et les transformations explicites restent hors profil.
-La nouvelle branche ne change pas les sorties admises par J26–J34; l'absence
-de `viewBox` ou un viewBox identique à `0 0 width height` garde les sorties
-antérieures.
+relatives/contextuelles sur les formes enfants et les transformations
+explicites restent hors profil. La nouvelle branche ne change pas les sorties
+admises par J26–J36; l'absence de `viewBox` ou un viewBox identique à
+`0 0 width height` garde les sorties antérieures.
 Voir le
 [guide SVG ↔ primitives](docs/usage/svg-primitive-bridge.md) et les
 [grilles J26](docs/acceptance/milestone26.md),
@@ -329,7 +337,8 @@ Voir le
 [J32](docs/acceptance/milestone32.md) et
 [J33](docs/acceptance/milestone33.md) et
 [J34](docs/acceptance/milestone34.md) et
-[J35](docs/acceptance/milestone35.md); les validations restent
+[J35](docs/acceptance/milestone35.md) et
+[J36](docs/acceptance/milestone36.md); les validations restent
 **`DEFERRED_USER`**.
 
 Le plugin facultatif `examples/plugins/pdf_vector_reference/` relie le même
