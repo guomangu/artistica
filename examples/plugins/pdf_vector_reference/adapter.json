@@ -6,16 +6,20 @@
     "json",
     "pdf-1.7-owow-vector-v1",
     "pdf-1.7-owow-annotated-vector-v1",
-    "pdf-text-annotations-v1"
+    "pdf-text-annotations-v1",
+    "pdf-1.7-owow-multipage-vector-v1",
+    "pdf-vector-document-v1"
   ],
   "capabilities": [
     "scene2d.synthesize.primitives-to-pdf",
     "scene2d.analyze.pdf-to-primitives",
     "scene2d.synthesize.annotated-primitives-to-pdf",
-    "scene2d.analyze.pdf-to-annotated-primitives"
+    "scene2d.analyze.pdf-to-annotated-primitives",
+    "scene2d.synthesize.multipage-vector-to-pdf",
+    "scene2d.analyze.pdf-to-multipage-vector"
   ],
   "entrypoint": "pdf_vector_reference.plugin:handlers",
-  "description": "Plugin facultatif standard-library pour échanger svg_primitive_spec avec une page PDF 1.7 canonique, avec un profil distinct de labels WinAnsi positionnés. Le lecteur inverse accepte exclusivement les PDF canoniques qu’il peut reconstruire; ce n’est pas un lecteur PDF général.",
+  "description": "Plugin facultatif standard-library pour convertir svg_primitive_spec et des annotations WinAnsi positionnées en pages PDF 1.7 vectorielles canoniques, incluant un profil multipage borné. Les lecteurs inverses acceptent exclusivement les PDF canoniques qu’ils peuvent reconstruire; ce n’est pas un lecteur PDF général.",
   "operations": [
     {
       "operation_id": "scene2d.synthesize.primitives-to-pdf",
@@ -759,6 +763,255 @@
             "rendering_performed": false,
             "inverse_direction": true,
             "none_text_color_policy": "reject; labels are always visible"
+          }
+        }
+      }
+    },
+    {
+      "operation_id": "scene2d.synthesize.multipage-vector-to-pdf",
+      "implementation_available": true,
+      "direction": "synthesize",
+      "formats": ["pdf-vector-document-v1", "pdf-1.7-owow-multipage-vector-v1"],
+      "capabilities": ["scene2d.synthesize.multipage-vector-to-pdf"],
+      "description": "Valide un pdf_vector_document_spec borné puis produit un PDF 1.7 vectoriel canonique, déterministe et multipage. Chaque entrée pages correspond à une page PDF de mêmes dimensions, dans le même ordre; la scène est dessinée avant ses labels. Aucun PDF général ni outil externe n'est utilisé.",
+      "input_mode": "bounded-buffer",
+      "max_input_bytes": 8388608,
+      "contract": {
+        "schema_version": "1.0.0",
+        "contract_id": "scene2d.synthesize.multipage-vector-to-pdf",
+        "version": "1.0.0",
+        "plugin": {
+          "plugin_id": "owow.scene2d.pdf-vector-reference",
+          "version": "0.2.0",
+          "entrypoint": "pdf_vector_reference.plugin:handlers"
+        },
+        "direction": "synthesize",
+        "description": "Convertit exactement un pdf_vector_document_spec borné en document PDF 1.7 multipage-vector-v1. Le payload privé conserve le document canonique complet pour son analyse inverse stricte.",
+        "inputs": [
+          {
+            "port_id": "document",
+            "role": "native_pdf_vector_document_specification",
+            "kinds": ["pdf_vector_document_spec"],
+            "media_types": ["application/json"],
+            "formats": ["pdf-vector-document-v1"],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          }
+        ],
+        "outputs": [
+          {
+            "port_id": "pdf",
+            "role": "canonical_owow_pdf_17_multipage_vector_document",
+            "kinds": ["document"],
+            "media_types": ["application/pdf"],
+            "formats": ["pdf-1.7-owow-multipage-vector-v1"],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          }
+        ],
+        "capabilities": ["scene2d.synthesize.multipage-vector-to-pdf"],
+        "requirements": {
+          "network": "not_required",
+          "gpu": "not_required",
+          "minimum_memory_mb": 128,
+          "notes": [
+            "Python standard library uniquement; aucune dépendance ajoutée, subprocess, accès réseau, GPU, navigateur, modèle, téléchargement ou binaire externe. Les plafonds ne sont pas un confinement CPU/RSS.",
+            "L'entrée est un unique JSON UTF-8 strict plafonné à 8388608 octets; l'objet pdf_vector_document_spec/pdf-vector-document-v1 a exactement la clé racine pages. Il contient de 2 à 32 pages, dans l'ordre JSON; chaque page a exactement scene et annotations, respectivement svg_primitive_spec (J28) et pdf_text_annotations (J29). Clés inconnues/dupliquées, valeurs JSON non finies et types ou nombres hors profil sont refusés.",
+            "Toutes les scènes partagent exactement les mêmes dimensions width et height, strictement positives et ≤14400 points PDF. L'unité vaut le point PDF, l'origine de scène est en haut à gauche et les nombres/coordonnées calculés sont bornés en valeur absolue à 1000000.",
+            "Chaque scène conserve les caps J28: au plus 1000 primitives par page et 10000 paires polygon/polyline par page. Les caps document sont 8000 primitives et 100000 paires au total. Seuls rect, circle, ellipse, line, polyline et polygon, avec les géométries, peintures et styles J28, sont admis; l'ordre des primitives est conservé.",
+            "Chaque annotations conserve le schéma et les validations J29. Le document est plafonné à 256 labels et 65536 octets CP1252/WinAnsi agrégés; textes, tailles, couleurs et coordonnées suivent J29. Les chaînes non encodables et caractères Cc, Cf ou Cs sont refusés.",
+            "Chaque page PDF correspond à une entrée pages, sans pagination automatique. Le page tree canonique a un Count égal au nombre de pages et un Kids ordonné de façon identique à pages. Les objets, références et flux de contenu sont déterministes et bornés; une ressource Helvetica Type1 standard-14, WinAnsiEncoding non embarquée est partagée. Les primitives sont peintes dans leur ordre, puis les labels de cette page dans leur ordre.",
+            "Le payload privé conserve la représentation JSON canonique du document complet. Le PDF final, payload inclus, est plafonné à 8388608 octets; tout dépassement fait échouer entièrement l'opération sans artefact partiel.",
+            "Aucun tableau, flux de paragraphes, pagination automatique, image, texte riche, police embarquée, shaping Unicode, PDF général ou autre format n'est admis. Cette opération ne réalise pas de rendu indépendant ni de contrôle d'impression/PDF-A/PDF-UA."
+          ]
+        },
+        "cost_profile": {
+          "estimated_seconds": 10,
+          "peak_memory_mb": 128,
+          "external_cost_minor_units": 0,
+          "currency": "EUR",
+          "estimate_basis": "Estimation locale non mesurée pour 32 pages, 8000 primitives, 100000 paires, 256 labels et les buffers ≤8 MiB; ce n'est pas un plafond CPU/RSS."
+        },
+        "reversibility": {
+          "reversible": true,
+          "inverse_contract_id": "scene2d.analyze.pdf-to-multipage-vector",
+          "loss_profile": "known_loss",
+          "losses": [
+            "L'apparence graphique des cercles et ellipses suit l'approximation cubique de J28; les valeurs exactes de scène et annotations sont conservées dans le payload privé canonique.",
+            "Le profil ne transporte ni contenu extérieur au document source, ni images, tableaux, flux de paragraphes, texte riche ou sémantique d'un PDF arbitraire."
+          ],
+          "notes": "Réversible exactement au niveau de pdf_vector_document_spec uniquement pour le PDF canonique de ce profil, après reconstruction intégrale et égalité octet à octet."
+        },
+        "execution": {
+          "deterministic": true,
+          "output_policy": "new_artifact",
+          "side_effects": false,
+          "cacheable": true
+        },
+        "extensions": {
+          "owow.adapter": {"input_mode": "bounded-buffer", "max_input_bytes": 8388608},
+          "owow.execution": {"requires_human_approval": false, "parameters": {"required": [], "additional_properties": false}},
+          "owow.pdf_vector_reference": {
+            "profile_id": "pdf-1.7-owow-multipage-vector-v1",
+            "logical_schema": "pdf-vector-document-v1",
+            "document_kind": "pdf_vector_document_spec",
+            "pdf_version": "1.7",
+            "pdf_format_id": "pdf-1.7-owow-multipage-vector-v1",
+            "maximum_json_bytes": 8388608,
+            "maximum_source_json_bytes": 8388608,
+            "maximum_output_bytes": 8388608,
+            "minimum_pages": 2,
+            "maximum_pages": 32,
+            "minimum_indirect_objects": 8,
+            "indirect_objects_formula": "2 * page_count + 4",
+            "maximum_indirect_objects": 68,
+            "maximum_primitives_per_page": 1000,
+            "maximum_primitives_document": 8000,
+            "maximum_points_per_page": 10000,
+            "maximum_points_document": 100000,
+            "maximum_labels_document": 256,
+            "maximum_text_bytes_cp1252_document": 65536,
+            "maximum_absolute_coordinate": 1000000,
+            "maximum_page_dimension_points": 14400,
+            "maximum_absolute_stroke_width": 1000000,
+            "font_size_points": {"minimum": 1, "maximum": 72},
+            "json_root_exact_keys": ["pages"],
+            "page_exact_keys": ["scene", "annotations"],
+            "scene_schema": "svg-primitive-spec-v1",
+            "annotation_schema": "pdf-text-annotations-v1",
+            "same_dimensions_required": true,
+            "page_order": "input pages array order is preserved in PDF page tree Kids",
+            "content_paint_order": "scene primitives in JSON order, then page labels in JSON order",
+            "shared_font_resource": "Helvetica, Type1, standard-14, WinAnsiEncoding, not embedded",
+            "page_tree": "canonical Pages node with exact Count and ordered Kids; one Page and one content stream per input page",
+            "source_payload": "Canonical pdf_vector_document_spec bytes retained as hexadecimal private source data for strict inverse validation",
+            "inverse_acceptance": "Accept only this canonical 2-32-page writer profile; validate the document payload, rebuild the complete PDF and require byte-for-byte equality",
+            "unsupported_features": ["arbitrary PDF documents", "tables", "paragraph flow", "automatic pagination", "images", "rich text", "embedded fonts", "other formats"],
+            "human_file_policy": "input remains immutable; output is a new artifact",
+            "semantic_interpretation": false,
+            "rendering_performed": false
+          }
+        }
+      }
+    },
+    {
+      "operation_id": "scene2d.analyze.pdf-to-multipage-vector",
+      "implementation_available": true,
+      "direction": "analyze",
+      "formats": ["pdf-1.7-owow-multipage-vector-v1", "pdf-vector-document-v1"],
+      "capabilities": ["scene2d.analyze.pdf-to-multipage-vector"],
+      "description": "Accepte seulement un PDF multipage-vector-v1 produit selon le profil canonique, reconstruit tout le fichier et vérifie l'égalité octet à octet avant de restituer un pdf_vector_document_spec JSON. Aucun PDF général n'est lu ou rendu.",
+      "input_mode": "bounded-buffer",
+      "max_input_bytes": 8388608,
+      "contract": {
+        "schema_version": "1.0.0",
+        "contract_id": "scene2d.analyze.pdf-to-multipage-vector",
+        "version": "1.0.0",
+        "plugin": {
+          "plugin_id": "owow.scene2d.pdf-vector-reference",
+          "version": "0.2.0",
+          "entrypoint": "pdf_vector_reference.plugin:handlers"
+        },
+        "direction": "analyze",
+        "description": "Accepte uniquement le PDF 1.7 canonique de 2 à 32 pages du profil multipage-vector-v1, valide son payload document, reconstruit le PDF complet et exige l'égalité de tous les octets avant de restituer le JSON canonique.",
+        "inputs": [
+          {
+            "port_id": "pdf",
+            "role": "canonical_owow_pdf_17_multipage_vector_document",
+            "kinds": ["document"],
+            "media_types": ["application/pdf"],
+            "formats": ["pdf-1.7-owow-multipage-vector-v1"],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          }
+        ],
+        "outputs": [
+          {
+            "port_id": "document",
+            "role": "native_pdf_vector_document_specification",
+            "kinds": ["pdf_vector_document_spec"],
+            "media_types": ["application/json"],
+            "formats": ["pdf-vector-document-v1"],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          }
+        ],
+        "capabilities": ["scene2d.analyze.pdf-to-multipage-vector"],
+        "requirements": {
+          "network": "not_required",
+          "gpu": "not_required",
+          "minimum_memory_mb": 128,
+          "notes": [
+            "Python standard library uniquement; aucun subprocess, réseau, GPU, navigateur, téléchargement, dépendance ou rendu.",
+            "L'entrée PDF binaire est plafonnée à 8388608 octets. Le lecteur ne prend en charge aucun PDF général: il accepte exclusivement le profil PDF 1.7 OWOW multipage-vector-v1 à 2–32 pages et son arbre canonique ordonné.",
+            "Le marqueur et le payload privé sont validés comme pdf_vector_document_spec/pdf-vector-document-v1, avec exactement la racine pages, les pages scene + annotations, dimensions communes et tous les caps J28/J29 plus les plafonds globaux du profil.",
+            "Le document complet est resérialisé puis le PDF entier est reconstruit; l'entrée n'est acceptée que si tous ses octets sont identiques au PDF canonique. Le JSON restitué est le document source canonique; aucun contenu n'est inféré d'un PDF arbitraire.",
+            "La sortie JSON canonique est plafonnée à 8388608 octets. L'entrée PDF reste intacte; un nouvel artefact JSON est émis. Aucune validation visuelle indépendante ni conformité d'impression/PDF-A/PDF-UA n'est affirmée."
+          ]
+        },
+        "cost_profile": {
+          "estimated_seconds": 10,
+          "peak_memory_mb": 128,
+          "external_cost_minor_units": 0,
+          "currency": "EUR",
+          "estimate_basis": "Estimation locale non mesurée pour un PDF ≤8 MiB, 32 pages, 8000 primitives, 100000 paires et 256 labels; ce n'est pas un plafond CPU/RSS."
+        },
+        "reversibility": {
+          "reversible": true,
+          "inverse_contract_id": "scene2d.synthesize.multipage-vector-to-pdf",
+          "loss_profile": "known_loss",
+          "losses": ["Les informations externes au payload canonique et le contenu de tout PDF arbitraire sont hors profil et ne sont pas restitués."],
+          "notes": "Restitue exactement le document source uniquement depuis un PDF canonique de ce profil après reconstruction complète et comparaison octet par octet."
+        },
+        "execution": {
+          "deterministic": true,
+          "output_policy": "new_artifact",
+          "side_effects": false,
+          "cacheable": true
+        },
+        "extensions": {
+          "owow.adapter": {"input_mode": "bounded-buffer", "max_input_bytes": 8388608},
+          "owow.execution": {"requires_human_approval": false, "parameters": {"required": [], "additional_properties": false}},
+          "owow.pdf_vector_reference": {
+            "profile_id": "pdf-1.7-owow-multipage-vector-v1",
+            "logical_schema": "pdf-vector-document-v1",
+            "document_kind": "pdf_vector_document_spec",
+            "pdf_version": "1.7",
+            "pdf_format_id": "pdf-1.7-owow-multipage-vector-v1",
+            "maximum_input_bytes": 8388608,
+            "maximum_output_bytes": 8388608,
+            "minimum_pages": 2,
+            "maximum_pages": 32,
+            "minimum_indirect_objects": 8,
+            "indirect_objects_formula": "2 * page_count + 4",
+            "maximum_indirect_objects": 68,
+            "maximum_primitives_per_page": 1000,
+            "maximum_primitives_document": 8000,
+            "maximum_points_per_page": 10000,
+            "maximum_points_document": 100000,
+            "maximum_labels_document": 256,
+            "maximum_text_bytes_cp1252_document": 65536,
+            "maximum_absolute_coordinate": 1000000,
+            "maximum_page_dimension_points": 14400,
+            "font_size_points": {"minimum": 1, "maximum": 72},
+            "json_root_exact_keys": ["pages"],
+            "page_exact_keys": ["scene", "annotations"],
+            "scene_schema": "svg-primitive-spec-v1",
+            "annotation_schema": "pdf-text-annotations-v1",
+            "same_dimensions_required": true,
+            "page_order": "PDF page tree Kids order is preserved in returned pages array",
+            "page_tree": "canonical Pages node with exact Count, ordered Kids, and one Page/content pair per child",
+            "shared_font_resource": "Helvetica, Type1, standard-14, WinAnsiEncoding, not embedded",
+            "inverse_acceptance": "Reject any file outside the canonical J30 profile; validate source JSON, rebuild the full PDF and require byte-for-byte equality",
+            "arbitrary_pdf_policy": "reject",
+            "output_json": "canonical pdf_vector_document_spec serialization",
+            "human_file_policy": "input remains immutable; output is a new artifact",
+            "semantic_interpretation": false,
+            "rendering_performed": false
           }
         }
       }
