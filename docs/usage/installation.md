@@ -225,6 +225,47 @@ peut guider une nouvelle création vidéo ou 3D, mais ce n'est pas un inverse
 exact. Pour les formats et pertes, voir
 [les parcours bidirectionnels détaillés](../architecture/operator_examples.md).
 
+## Plugin vidéo FFmpeg facultatif
+
+Le plugin de référence se trouve sous `examples/plugins/ffmpeg_reference/`.
+Il propose l'assemblage local de 1 à 120 PNG compatibles en MP4 à 24 fps
+(MPEG-4 Part 2) et l'analyse d'un MP4 en métadonnées JSON et image PNG extraite
+au milieu. Il ne crée pas les images, ne transcrit pas le son et ne lit pas le
+sens des images. La vidéo et ses images extraites ne permettent pas de
+reconstituer la scène ou les fichiers sources d'origine. Une frame
+échantillonnée peut alimenter une nouvelle synthèse vidéo; elle ne restaure
+ni le mouvement, ni l'audio, ni les frames omises et ne constitue pas un
+aller-retour inverse.
+
+Ce plugin requiert les exécutables système `ffmpeg` et `ffprobe`, ainsi que les
+codecs pris en charge par le binaire installé. Si ces outils sont déjà
+disponibles dans le `PATH`, aucun ajout n'est requis. Sinon, l'utilisateur les
+installe séparément avec un mécanisme système de confiance. OWOW n'inclut
+aucun binaire, n'installe aucun outil, paquet, codec ou modèle, et ne
+télécharge rien. L'activation explicite du plugin ne lance pas ces binaires.
+Leurs chemins sont résolus par le handler à l'invocation `run`, après le
+consentement; l'absence d'un binaire ou encodeur bloque alors l'opération.
+
+L'assemblage borne chaque PNG à 32 Mio, les images cumulées à 128 Mio, les
+dimensions à 1920 × 1080, la vidéo à 256 Mio et la durée à 5 secondes. L'analyse
+borne l'entrée MP4 à 128 Mio, 300 secondes, 1920 × 1080 et 8 flux; le JSON à
+1 Mio et la frame PNG à 16 Mio. Le sous-processus est borné à 60 secondes et
+un thread.
+Les estimations de mémoire sont de 512 Mio minimum et 1024 Mio en pointe,
+sans limite RSS imposée. L'adaptateur n'exige ni GPU, ni réseau, ni coût
+externe et désactive le cache, faute de fingerprint des exécutables FFmpeg.
+Les limites de temps, taille et threads ne garantissent pas une borne ferme de
+CPU/RSS et ne sandboxent pas le décodeur multimédia.
+
+Quand l'utilisation concrète aura été demandée, inspecte le manifeste et le
+fingerprint, donne le consentement plugin explicite, puis active le plugin
+dans l'invocation `run` qui en a besoin. L'inspection, la planification et
+l'activation n'exécutent pas les binaires. Le handler résout leurs chemins au
+début de l'invocation, après consentement; si un binaire manque, il bloque
+avant le sous-processus. Pour le détail du cycle et des pertes, voir
+[le guide adaptateur](plugin-development.md#adaptateur-vidéo-ffmpeg-de-référence)
+et [les capacités](adapters.md#plugin-vidéo-ffmpeg-de-référence-facultatif).
+
 ## Limites d'installation et d'exécution
 
 - Les plugins Python tiers s'exécutent dans le processus OWOW. Le fingerprint,

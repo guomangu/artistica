@@ -41,6 +41,41 @@ format sans opération active reste opaque. Un sondage de signature ou de
 structure n'est pas un décodeur; il ne doit pas revendiquer des pixels, du son,
 une géométrie calculée ou un rendu s'il ne les produit pas réellement.
 
+## Adaptateur vidéo FFmpeg de référence
+
+Le plugin facultatif de référence se trouve sous
+`examples/plugins/ffmpeg_reference/`. Son manifeste est `adapter.json` et
+l'entrypoint est `ffmpeg_reference.plugin:handlers`. Les deux contrats sont
+`video.synthesize.png-sequence-to-mp4` (séquence d'images PNG vers une vidéo
+MP4) et `video.analyze.metadata-and-frame` (vidéo MP4 vers métadonnées JSON et
+image PNG échantillonnée). L'assemblage n'engendre aucune image; l'analyse
+n'effectue ni OCR, ni transcription, ni compréhension sémantique. Les pertes
+et limites déclarées dans le manifeste sont la source de vérité.
+
+Le plugin dépend des exécutables système `ffmpeg` et `ffprobe`, pas de paquets
+Python. OWOW ne les installe ni ne les télécharge. Leurs chemins sont résolus
+par chaque handler au début de `run`, après le consentement plugin : la
+synthèse requiert `ffmpeg`; l'analyse requiert `ffprobe` et `ffmpeg`. La
+découverte, la planification, l'inspection et l'activation n'exécutent aucun
+binaire. Si un exécutable ou encodeur est absent, l'opération échoue fermé
+avec un motif explicite.
+
+Le contrat de synthèse prend 1–120 images sur le port `frames` et produit une
+vidéo sur le port `video`, à 24 fps en MPEG-4 Part 2. Il borne chaque PNG à
+32 Mio, les images cumulées à 128 Mio, les dimensions à 1920 × 1080, la vidéo
+à 256 Mio et la durée à 5 secondes. Le contrat d'analyse lit le port `video`
+(MP4) et produit le JSON `metadata` puis la frame PNG `sampled_frame`; il borne
+l'entrée à 128 Mio, 300 secondes, 1920 × 1080 et 8 flux, le JSON à 1 Mio et la
+frame à 16 Mio. L'invocation FFmpeg est bornée à 60 secondes et un thread.
+Les estimations déclarées de mémoire sont 512 Mio minimum et 1024 Mio en
+pointe; ce ne sont pas des plafonds RSS imposés. Le code doit passer les
+arguments de sous-processus comme liste sans shell, lire/écrire par flux ou
+fichiers bornés plutôt que tamponner un média complet en mémoire, et arrêter
+le processus au timeout. Les limites de temps et de threads ne constituent
+pas une isolation CPU/RSS ou une sandbox du décodeur. Aucun GPU, réseau ou
+coût externe n'est requis. Le cache est désactivé, car l'environnement ne
+fingerprint pas les exécutables système.
+
 ## Entry point et consentement
 
 L'entrypoint explicite `module:attribute` retourne le mapping exact
