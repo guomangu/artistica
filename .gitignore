@@ -1,0 +1,17 @@
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+*.p12
+*.pfx
+*.seed
+wallet*.json
+node_modules/
+.venv/
+__pycache__/
+*.py[cod]
+*.log
+dist/
+build/
+target/
