@@ -282,8 +282,10 @@ déterministes (par exemple `0001.wav`; `.bin` si aucun suffixe sûr n'est connu
 `manifest.json` du dossier associe chaque fichier à son `artifact_id`, son type
 de média, son format, sa taille et son SHA-256, ainsi qu'au run et au contrat
 source. Le contenu de chaque artefact est vérifié avant et après sa copie.
-Le rapport JSON donne le manifeste et les fichiers exportés, sans révéler le
-chemin absolu du dossier.
+Le manifeste est limité à 1 Mio; si sa sérialisation dépasse cette taille,
+l'export est refusé avant la création du dossier de destination. Le rapport
+JSON donne le manifeste et les fichiers exportés, sans révéler le chemin absolu
+du dossier.
 
 Une erreur détectée pendant l'opération déclenche le retrait des fichiers créés
 par cette commande; le dossier de destination est retiré s'il est encore vide.
