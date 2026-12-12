@@ -568,6 +568,11 @@ prend de paramètre, et une direction n'est disponible que lorsque son
 contrat est explicitement déclaré. Les entrées et sorties sont bornées et
 validées avant toute exposition d'artefact. Le plugin ne fait aucune
 interprétation sémantique des textes et ne produit ni audio ni vidéo.
+Une entrée SRT sans cue est zéro octet (ou BOM initial seul); les fichiers
+formés de lignes vides seules sont refusés. Une entrée WebVTT sans cue doit
+être exactement `WEBVTT\n\n` après retrait d'un éventuel BOM initial et
+normalisation des CRLF; les lignes vides supplémentaires sont refusées. Ces
+cas vides donnent respectivement une sortie SRT zéro octet et `WEBVTT\n\n`.
 
 Voir le [guide du pont SRT ↔ WebVTT](subtitle-bridge.md) pour la grammaire,
 les limites, les formes canoniques et les pertes. Aucun test fonctionnel ou

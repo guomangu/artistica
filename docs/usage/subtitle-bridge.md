@@ -32,9 +32,14 @@ FFmpeg.
   caractères de contrôle non admis sont refusés. LF/CRLF nécessaires à la
   structure et aux lignes de texte sont traités comme des séparateurs.
 - Les sorties sont en UTF-8, avec LF et sans BOM.
-- Un fichier SRT vide et un WebVTT composé de l'en-tête et de sa ligne vide
-  sont des pistes sans cue acceptées. La sortie correspondante est soit un
-  SRT vide, soit exactement `WEBVTT\n\n`.
+- Une entrée SRT sans cue est acceptée seulement si elle fait zéro octet ou ne
+  contient que le BOM UTF-8 initial facultatif. Un fichier contenant une ou
+  plusieurs lignes vides sans autre contenu est invalide.
+- Une entrée WebVTT sans cue est acceptée seulement si, après retrait du BOM
+  UTF-8 initial facultatif et normalisation des CRLF, elle est exactement
+  `WEBVTT\n\n`. Des lignes vides supplémentaires sont invalides.
+- Les sorties vides sont canoniques : SRT émet zéro octet; WebVTT émet
+  exactement `WEBVTT\n\n`.
 
 Une entrée invalide, un dépassement ou un texte de cue qui pourrait être
 interprété comme balisage fait échouer l'opération. Aucun résultat partiel
