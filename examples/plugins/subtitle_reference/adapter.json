@@ -86,7 +86,7 @@
             "Lecture bornée à 1 MiB. Le décodage UTF-8 est strict; un BOM UTF-8 est accepté uniquement au début et retiré. LF et CRLF sont acceptés; CR isolé, NUL, tabulations et autres caractères de contrôle C0/C1 sont refusés. Aucun encodage n'est deviné.",
             "Le profil SRT accepte des blocs séparés par des lignes vides, chacun avec une ligne compteur décimale positive strictement croissante et une ligne temporelle exacte HH:MM:SS,mmm --> HH:MM:SS,mmm. Les compteurs peuvent comporter des trous; les valeurs d'heures vont de 00 à 99, minutes et secondes de 00 à 59, millisecondes de 000 à 999. Chaque début précède sa fin; les cues sont ordonnés et non chevauchants. Un cue doit contenir au moins une ligne de texte non vide.",
             "Au plus 4096 cues; texte UTF-8 de chaque cue au plus 16 KiB. Le texte multiligne est conservé. Les lignes vides délimitent les cues. Les caractères < et >, HTML/markup/style, champs supplémentaires, contrôles et toute construction hors profil sont refusés, pas supprimés.",
-            "Un fichier vide (y compris après retrait du BOM initial) est une piste vide valide. Il produit le WebVTT canonique exact WEBVTT suivi de deux LF (WEBVTT\\n\\n). L'entrée non vide produit une sortie UTF-8/LF sans BOM, avec un en-tête WEBVTT, une ligne vide, des timestamps à point et des cues séparés par une ligne vide.",
+            "L'entrée SRT vide est acceptée uniquement si le fichier contient zéro octet ou seulement le BOM UTF-8 initial; un fichier composé uniquement de lignes LF/CRLF vides est refusé. Cette piste vide produit exactement le WebVTT canonique WEBVTT\\n\\n. L'entrée non vide produit UTF-8/LF sans BOM, avec un en-tête WEBVTT, une ligne vide, des timestamps à point et des cues séparés par une ligne vide.",
             "Le WebVTT de sortie est plafonné à 8 MiB. Chaque caractère & du texte SRT est encodé en &amp; afin d'éviter une interprétation d'entité; les autres caractères de cue restent inchangés s'ils respectent le profil. Aucune entité HTML ni donnée de style n'est inventée.",
             "La conversion est déterministe et sans effets de bord, mais aucun cache n'est activé ou utilisé par ce plugin. Les ressources indiquées sont des estimations, pas des limites du processus."
           ]
@@ -143,7 +143,8 @@
             ],
             "lone_carriage_return": "reject",
             "control_characters": "reject C0/C1, including NUL and tab, except LF/CRLF structural line endings",
-            "empty_track": "accept; output exact WEBVTT\\n\\n",
+            "empty_input_policy": "accept zero-byte SRT or BOM-only SRT; reject newline-only/blank-line-only SRT",
+            "empty_output": "exact WEBVTT\\n\\n",
             "output_encoding": "UTF-8 without BOM",
             "output_line_ending": "LF",
             "output_cue_separator": "one blank line",
@@ -228,7 +229,7 @@
             "L'en-tête est exactement WEBVTT, suivi d'une ligne vide; aucun texte de métadonnées d'en-tête n'est accepté. Les lignes de cue ont la forme exacte HH:MM:SS.mmm --> HH:MM:SS.mmm, avec heures 00–99, minutes/secondes 00–59 et millisecondes 000–999. Les cues sont strictement ordonnés, non chevauchants, ont start < end et contiennent au moins une ligne de texte non vide.",
             "Le profil accepte au plus 4096 cues et 16 KiB UTF-8 de texte par cue. Identifiants, cue settings, STYLE, REGION, NOTE, tags, HTML/markup, <, >, contrôles et constructions hors profil sont refusés. Les lignes vides délimitent les cues et ne peuvent pas apparaître dans un corps de cue.",
             "Une référence d'entité WebVTT exacte &amp; est acceptée et décodée en ampersand littéral pour le SRT. Toute autre référence ou toute esperluette brute non échappée est refusée; les chevrons < et > restent interdits. La sortie SRT encode le texte en UTF-8/LF sans BOM, utilise une ligne compteur canonique 1..N, des timestamps à virgule et une ligne vide entre les blocs.",
-            "Un WebVTT réduit à son en-tête canonique WEBVTT suivi de deux LF est une piste vide valide et produit un fichier SRT vide. La sortie est bornée à 8 MiB; le nombre de cues et leur texte restent dans les caps déclarés.",
+            "Une piste WebVTT vide est acceptée uniquement si, après retrait du BOM UTF-8 optionnel et normalisation des CRLF, l'entrée est exactement WEBVTT suivi de deux LF (WEBVTT\\n\\n); toute ligne vide supplémentaire est refusée. Elle produit un SRT de zéro octet. La sortie est bornée à 8 MiB; le nombre de cues et leur texte restent dans les caps déclarés.",
             "La conversion est déterministe et sans effets de bord, mais aucun cache n'est activé ou utilisé par ce plugin. Les ressources indiquées sont des estimations, pas des limites du processus."
           ]
         },
@@ -284,7 +285,8 @@
             ],
             "lone_carriage_return": "reject",
             "control_characters": "reject C0/C1, including NUL and tab, except LF/CRLF structural line endings",
-            "empty_track": "accept exact WEBVTT\\n\\n; output empty SRT",
+            "empty_input_policy": "after optional leading BOM removal and CRLF normalization, accept exactly WEBVTT\\n\\n; reject extra blank lines",
+            "empty_output": "zero-byte SRT",
             "output_encoding": "UTF-8 without BOM",
             "output_line_ending": "LF",
             "output_counter_policy": "renumber consecutively from one",
