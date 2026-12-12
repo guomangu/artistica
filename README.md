@@ -323,6 +323,17 @@ refusés et pertes sont décrits dans le
 [grille J29](docs/acceptance/milestone29.md). La revue est statique; les
 validations comportementales et visuelles restent **`DEFERRED_USER`**.
 
+J30 ajoute un profil PDF 1.7 multipage distinct,
+`pdf-1.7-owow-multipage-vector-v1`, pour des dossiers ordonnés de 2 à 32 pages
+vectorielles et annotées. Chaque page combine la scène J28 et les annotations
+J29; toutes partagent les mêmes dimensions. Le format JSON
+`pdf-vector-document-v1` conserve l'ordre des pages, dessine les formes puis
+leurs labels et borne les ressources globales du document. Le lecteur inverse
+ne reconnaît que les PDF canoniques produits par ce profil. Les profils et
+octets J28/J29 restent inchangés. Les limites et exclusions sont dans le
+[guide PDF ↔ primitives](docs/usage/pdf-vector-bridge.md); la revue est statique
+et les validations comportementales restent **`DEFERRED_USER`**.
+
 L'extracteur vidéo J16, facultatif et livré dans le plugin FFmpeg, transforme
 une fenêtre MP4 explicite de cinq secondes en exactement 120 PNG ordonnés à
 24 fps. Le paramètre entier `window_start_ms` (0–295 000 inclus) choisit son
@@ -416,4 +427,5 @@ et [J23](docs/acceptance/milestone23.md), ainsi que
 validations comportementales restent **`DEFERRED_USER`**. La grille
 [J28](docs/acceptance/milestone28.md) et la grille
 [J29](docs/acceptance/milestone29.md) suivent les profils PDF vectoriel et
-PDF annoté.
+PDF annoté; la [grille J30](docs/acceptance/milestone30.md) suit le profil
+PDF vectoriel multipage.

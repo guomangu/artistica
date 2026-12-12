@@ -115,6 +115,62 @@ chaque octet. Il ne lit pas les PDF arbitraires. J29 ne revendique ni
 accessibilité balisée, ni PDF/A ou PDF/UA, ni conformité à un procédé
 d'impression.
 
+## Profil J30 : dossier vectoriel multipage borné
+
+J30 ajoute au plugin deux opérations distinctes des profils J28 et J29. Le
+format PDF `pdf-1.7-owow-multipage-vector-v1` contient de 2 à 32 pages PDF 1.7
+ordonnées. L'artefact d'entrée et de sortie JSON a le kind
+`pdf_vector_document_spec` et le format `pdf-vector-document-v1` : sa racine
+contient exactement la clé `pages`, une liste de pages dont chaque objet a
+exactement les clés `scene` et `annotations`.
+
+| Opération | Entrée → sortie | Résultat |
+| --- | --- | --- |
+| `scene2d.synthesize.multipage-vector-to-pdf` | `document` (`pdf_vector_document_spec`, `application/json`, `pdf-vector-document-v1`) → `pdf` (`document`, `application/pdf`, `pdf-1.7-owow-multipage-vector-v1`) | Valide le dossier puis écrit un PDF vectoriel canonique. |
+| `scene2d.analyze.pdf-to-multipage-vector` | `pdf` (`document`, `application/pdf`, `pdf-1.7-owow-multipage-vector-v1`) → `document` (`pdf_vector_document_spec`, `application/json`, `pdf-vector-document-v1`) | Restitue le document uniquement depuis un PDF exact du profil J30. |
+
+Chaque `scene` suit le contrat `svg_primitive_spec` de J28 et chaque
+`annotations` le contrat `pdf_text_annotations` de J29. Chaque page est
+validée selon ces profils, et toutes doivent avoir les mêmes largeur et
+hauteur; une dimension de page ne dépasse pas 14 400 points. L'ordre des
+éléments est conservé dans chaque scène. La sérialisation construit un
+page tree canonique dont les enfants suivent l'ordre de `pages`; le flux de
+contenu de chaque page dessine d'abord les formes de la scène, puis ses labels
+dans l'ordre des annotations. Le nombre de pages, leur ordre et leurs contenus
+sont donc déterministes pour le même document JSON canonique.
+
+Les plafonds J30 s'appliquent à l'ensemble du dossier : JSON ≤ 8 Mio, PDF ≤
+8 Mio, 8 000 primitives, 100 000 paires de points polygon/polyline, 256 labels
+et 65 536 octets CP1252 agrégés. Les limites par page J28/J29 s'appliquent
+aussi : J28 borne chaque scène à 1 000 primitives et 10 000 paires de points;
+J29 borne ses labels, leur encodage et leurs champs. Les nombres restent finis
+et de valeur absolue ≤ 1 000 000, avec les contraintes de type, dimensions,
+coordonnées, couleur et police des deux profils de page. Le texte reste limité
+à une ligne par label, encodée en CP1252/WinAnsi avec Helvetica Type 1
+standard.
+
+Le lecteur inverse ne lit aucun PDF général. Il accepte uniquement le profil
+J30 produit par ce plugin, vérifie le payload du document, valide à nouveau
+l'IR, reconstruit tout le fichier PDF canonique et exige l'égalité octet par
+octet avant de restituer le JSON canonique. Il rejette les fichiers modifiés,
+les sorties d'autres outils et toute construction hors profil.
+
+J30 ne fournit ni pagination automatique, tableaux, paragraphes à flux,
+images, texte riche ou autre format. Il ne rend pas les pixels, ne promet pas
+une conformité d'impression et ne revendique ni PDF/A ni PDF/UA. Les formats
+et octets J28/J29 ne changent pas.
+
+Les validations J30 de génération PDF, lecture inverse, ordre des pages et
+interopérabilité restent **`DEFERRED_USER`**. Les références utilisées comme
+comparaisons de concepts uniquement sont
+[PDF Association — ISO 32000-1 et page tree](https://pdfa.org/resource/iso-32000-1),
+[Adobe — PDF 1.7, objets pages et ordre des pages](https://opensource.adobe.com/dc-acrobat-sdk-docs/standards/pdfstandards/pdf/PDF32000_2008.pdf),
+[ReportLab — `showPage` et dessins vectoriels](https://docs.reportlab.com/reportlab/userguide/ch2_graphics/)
+et sa [licence BSD](https://docs.reportlab.com/developerfaqs/), et
+[fpdf2 — texte, tableaux et Unicode](https://github.com/py-pdf/fpdf2/blob/master/docs/index.md)
+et sa [licence LGPL-3](https://github.com/py-pdf/fpdf2/blob/master/LICENSE).
+Aucun code, texte ou asset n'est repris, et aucune dépendance n'est ajoutée.
+
 ## Découverte et activation explicite
 
 Le manifeste est
