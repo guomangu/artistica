@@ -579,3 +579,47 @@ la sortie SRT; un `&` brut/non échappé ou toute autre référence est refusé.
 Voir le [guide du pont SRT ↔ WebVTT](subtitle-bridge.md) pour la grammaire,
 les limites, les formes canoniques et les pertes. Aucun test fonctionnel ou
 fichier média n'a été exécuté; les validations restent **`DEFERRED_USER`**.
+
+## Plugin karaoké ASS (J22, facultatif)
+
+`examples/plugins/karaoke_reference/` ajoute trois conversions locales en
+bibliothèque standard Python :
+
+| Contrat | Entrée → sortie | Opération |
+| --- | --- | --- |
+| `text.karaoke.timeline-sync-to-cues` | `data.timeline` (`application/json`, `json`) → `text.karaoke_cues` (`application/json`, `owow-karaoke-cues-v1`) | Projette les mots de `timeline_sync.json` v2 vers un format IR de cues karaoké centiseconde. |
+| `text.karaoke.cues-to-ass` | `text.karaoke_cues` (`application/json`, `owow-karaoke-cues-v1`) → `text.subtitle_track` (`text/plain`, `ass`) | Écrit un fichier ASS canonique, un événement par mot, avec un tag `\kf` de durée entière en centisecondes. |
+| `text.karaoke.ass-to-cues` | `text.subtitle_track` (`text/plain`, `ass`) → `text.karaoke_cues` (`application/json`, `owow-karaoke-cues-v1`) | Extrait uniquement le profil ASS canonique émis par le plugin. |
+
+Le plugin ne lit pas d'audio et ne rend ni ASS, ni vidéo. Le profil de départ
+ignore explicitement `audio_source`, `bpm`, `beats`, `downbeats`, `sections`,
+`shot_cut_grid` et les phonèmes; les mots, temps et voix disponibles sont
+projetés vers les cues. Les secondes sont arrondies en centisecondes avec
+`Decimal`/demi supérieur; l'erreur est plafonnée à 5 ms par bord et à 10 ms
+sur une durée. Les départs décroissants sont refusés; les départs égaux
+conservent l'ordre source. `\kf` couvre un mot entier : aucune précision
+phonémique n'est inventée. `speaker` est préservé dans `Name`; les entrées
+sans voix donnent un `null` dans l'IR. La disposition est déterministe et
+réutilise la première lane libre; huit lanes simultanément actives au total
+sont admises, sans plafond séparé sur le nombre de speakers. Au-delà, le
+traitement échoue sans éliminer de mots.
+
+Les entrées sont bornées à 1 Mio, les sorties à 8 Mio, la durée doit rester
+inférieure à 100 heures (IR : 1 à 35 999 999 centisecondes), le compte à 4096
+mots/cues et chaque texte à 1 Kio.
+Le parseur refuse les clés JSON dupliquées/inconnues, NaN/Inf, les
+temporisations invalides et le texte non vide contenant un BOM, `{}`, `<>`,
+un antislash ou un caractère de contrôle. Il refuse aussi les
+styles/overrides/directives hors profil canonique; seuls les huit styles
+`OWOW_Lane01..08` et le tag `\kf`
+exact sont admis. Les huit styles sont toujours présents, y compris si aucun
+cue n'est émis. Le temps ASS utilise `H:MM:SS.cc`, avec l'heure non rembourrée
+de 0 à 99. L'IR→ASS→IR préserve le
+sous-ensemble structuré; le formatage général ASS n'est pas réversible. Les
+phonèmes, `audio_source`, bpm, beats/downbeats, sections et `shot_cut_grid` ne
+sont pas récupérés. Aucune dépendance, cache, E/S temporaire, processus,
+réseau ou GPU n'est utilisé. Les opérations J14, J20 et J21 restent inchangées.
+
+Voir le [guide du pont karaoké](karaoke-bridge.md) pour le schéma IR, les
+formats, la grammaire ASS, les pertes et les références. Toutes les validations
+comportementales restent **`DEFERRED_USER`**.

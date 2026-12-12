@@ -141,6 +141,23 @@ standard, sans FFmpeg, sous-processus, réseau ou GPU. Voir le
 [guide SRT ↔ WebVTT](docs/usage/subtitle-bridge.md); toutes les validations
 fonctionnelles restent **`DEFERRED_USER`**.
 
+Le plugin facultatif `examples/plugins/karaoke_reference/` ajoute le pont J22
+`timeline_sync.json` v2 → cues karaoké canoniques → ASS, ainsi que l'extraction
+ASS → cues sur le seul profil ASS qu'il génère. `\kf` porte une durée entière
+de mot en centisecondes; aucun découpage phonémique ni rendu audio/vidéo n'est
+produit. L'analyse de timeline ignore les phonèmes, l'audio source, le BPM, les
+beats/downbeats, sections et grille de plans. Les bords sont quantifiés au
+centiseconde, avec perte maximale de 5 ms par bord et 10 ms pour la durée. Le
+profil refuse les départs de mots décroissants et conserve l'ordre source en
+cas d'égalité. Le placement déterministe permet au plus huit lanes actives
+simultanément au total. La durée IR est de 1 à 35 999 999 cs; l'heure ASS est
+`H:MM:SS.cc` avec `H` non rembourrée de 0 à 99. Le profil ASS contient toujours
+ses huit styles fixes, même si aucun cue n'est présent. Les formats, caps,
+refus et limites de réversibilité
+sont détaillés dans le [guide du pont karaoké](docs/usage/karaoke-bridge.md).
+Toutes les validations comportementales restent **`DEFERRED_USER`**; J14, J20
+et J21 ne sont pas modifiés.
+
 Le plugin OBJ J15, facultatif et livré sous `examples/plugins/obj_reference/`,
 relie un sous-ensemble strict de maillage Wavefront OBJ au glTF autonome du
 profil J10, dans les deux sens avec `scene3d.synthesize.wavefront-obj-to-gltf`
