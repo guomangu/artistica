@@ -2396,6 +2396,15 @@ class RuntimeEngine:
         runtime = extensions.get("owow.runtime", {}) if isinstance(extensions, Mapping) else {}
         if not isinstance(source_id, str) or not source_id or not isinstance(cache, Mapping):
             raise _Blocked("cache_source_invalid", "Le run source du cache est incomplet.")
+        expected_cache_basis = [
+            "contract_version",
+            "contract_definition",
+            "input_hashes",
+            "parameters",
+            "plugin_version",
+            "plugin_definition",
+            "environment",
+        ]
         if (
             cached_run.get("status") != "succeeded"
             or cached_run.get("contract_id") != step.contract.contract_id
@@ -2407,6 +2416,9 @@ class RuntimeEngine:
             or cached_run.get("parameter_sha256") != parameter_hash
             or runtime.get("environment") != dict(environment)
             or cache.get("eligible") is not True
+            or cache.get("key_version") != 2
+            or cache.get("environment") != dict(environment)
+            or cache.get("basis") != expected_cache_basis
             or not isinstance(cache_key, str)
             or cache.get("key_sha256") != cache_key
             or (require_hit_state and cache.get("state") != "hit")

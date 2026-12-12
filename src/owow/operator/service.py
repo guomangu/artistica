@@ -265,23 +265,38 @@ class OperatorService:
             raise ValueError("Le digest d'approbation doit être un SHA-256 hexadécimal.")
         matches: list[tuple[str, str]] = []
         for run in self.store.list_runs():
-            run_id = str(run.get("run_id", ""))
+            if not isinstance(run, Mapping) or run.get("status") != "planned":
+                continue
+            run_id = run.get("run_id")
+            if not isinstance(run_id, str) or not run_id:
+                continue
             events = self.store.list_run_events(run_id)
             required = [
                 event for event in events
-                if event.get("event_type") == "approval.required"
-                and event.get("details", {}).get("approval_digest") == digest
+                if isinstance(event, Mapping)
+                and event.get("event_type", event.get("type")) == "approval.required"
+                and isinstance(event.get("details"), Mapping)
+                and event["details"].get("approval_digest") == digest
             ]
             decisions = [
                 event for event in events
-                if event.get("event_type") in {"approved", "denied"}
-                and event.get("details", {}).get("approval_digest") == digest
+                if isinstance(event, Mapping)
+                and event.get("event_type", event.get("type")) in {
+                    "approved", "denied", "approval.approved", "approval.denied",
+                }
+                and isinstance(event.get("details"), Mapping)
+                and event["details"].get("approval_digest") == digest
             ]
-            if required and not decisions:
-                matches.append((run_id, str(required[-1]["details"].get("approval_id", ""))))
+            if len(required) == 1 and not decisions:
+                approval_id = required[0]["details"].get("approval_id")
+                if isinstance(approval_id, str) and approval_id:
+                    matches.append((run_id, approval_id))
         if len(matches) != 1:
             raise ValueError("Le digest doit désigner exactement une approbation en attente.")
         run_id, approval_id = matches[0]
+        current_run = self.store.get_run(run_id)
+        if not isinstance(current_run, Mapping) or current_run.get("status") != "planned":
+            raise ValueError("Le run n'est plus en attente d'approbation.")
         event_type = "approved" if decision else "denied"
         self.store.append_run_event(
             run_id,
