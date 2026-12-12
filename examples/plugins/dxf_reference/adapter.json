@@ -1,0 +1,502 @@
+{
+  "schema_version": "1.0.0",
+  "adapter_id": "owow.scene2d.dxf-reference",
+  "version": "0.1.0",
+  "formats": [
+    "dxf-r12",
+    "owow-dxf-2d-v1"
+  ],
+  "capabilities": [
+    "scene2d.analyze.dxf-r12-to-geometry-ir",
+    "scene2d.synthesize.geometry-ir-to-dxf-r12"
+  ],
+  "entrypoint": "dxf_reference.plugin:handlers",
+  "description": "Plugin facultatif en bibliothèque standard Python pour le sous-ensemble strict ASCII DXF R12 AC1009 et une IR canonique de géométrie 2D. Il ne réalise pas de CAO B-Rep, ne déduit pas d'unités et ne revendique ni échange STEP/IGES ni fabricabilité.",
+  "operations": [
+    {
+      "operation_id": "scene2d.analyze.dxf-r12-to-geometry-ir",
+      "implementation_available": true,
+      "direction": "analyze",
+      "formats": [
+        "dxf-r12",
+        "owow-dxf-2d-v1"
+      ],
+      "capabilities": [
+        "scene2d.analyze.dxf-r12-to-geometry-ir"
+      ],
+      "description": "Analyse uniquement le profil ASCII DXF R12 AC1009 déclaré et crée une nouvelle IR JSON ordonnée. Les codes DXF, nombres lexicaux, espacements, fins de ligne et structure de conteneur ne sont pas préservés.",
+      "input_mode": "bounded-buffer",
+      "max_input_bytes": 8388608,
+      "contract": {
+        "schema_version": "1.0.0",
+        "contract_id": "scene2d.analyze.dxf-r12-to-geometry-ir",
+        "version": "1.0.0",
+        "plugin": {
+          "plugin_id": "owow.scene2d.dxf-reference",
+          "version": "0.1.0",
+          "entrypoint": "dxf_reference.plugin:handlers"
+        },
+        "direction": "analyze",
+        "description": "Valide un document ASCII DXF R12 dans le profil strict puis projette ses entités géométriques prises en charge vers owow.dxf-2d-geometry/1.0.0. L'ordre des entités et des sommets est conservé; l'IR n'est pas une représentation du document DXF complet.",
+        "inputs": [
+          {
+            "port_id": "dxf",
+            "role": "strict_ascii_dxf_r12_2d_geometry",
+            "kinds": [
+              "scene.2d"
+            ],
+            "media_types": [
+              "text/plain"
+            ],
+            "formats": [
+              "dxf-r12"
+            ],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          }
+        ],
+        "outputs": [
+          {
+            "port_id": "geometry",
+            "role": "canonical_owow_dxf_2d_geometry_v1",
+            "kinds": [
+              "scene.2d"
+            ],
+            "media_types": [
+              "application/json"
+            ],
+            "formats": [
+              "owow-dxf-2d-v1"
+            ],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          }
+        ],
+        "capabilities": [
+          "scene2d.analyze.dxf-r12-to-geometry-ir"
+        ],
+        "requirements": {
+          "network": "not_required",
+          "gpu": "not_required",
+          "minimum_memory_mb": 128,
+          "notes": [
+            "Python standard library uniquement; aucune dépendance, sous-processus, outil CAO, accès réseau, GPU, modèle ou téléchargement n'est requis. Cette estimation n'est pas un confinement RSS ou CPU.",
+            "L'entrée est limitée à 8 MiB d'ASCII, 100000 lignes physiques et 65536 octets par ligne. Seules les fins LF et CRLF sont admises; CR isolé, BOM, octets non ASCII, lignes vides et valeurs vides sont refusés. Un trim externe SP/HT est appliqué aux lignes code/valeur; les valeurs numériques doivent être un token complet sans espace interne. Un code de groupe est composé de 1 à 4 chiffres ASCII et vaut de 0 à 1071. Les valeurs décimales sont converties en binary64 fini; une valeur décimale non nulle sous-débordant vers zéro est refusée.",
+            "L'enveloppe exacte et ordonnée est (0 SECTION),(2 HEADER),(9 $ACADVER),(1 AC1009),(0 ENDSEC),(0 SECTION),(2 ENTITIES), les records géométriques, (0 ENDSEC),(0 EOF). Aucune autre variable, section, table, bloc, paire après EOF ni construction hors profil n'est acceptée. Aucun calque, unité physique, attribut inconnu ni intention CAD n'est inféré.",
+            "Au plus 10000 entités sont acceptées et l'agrégat des sommets de polylignes est limité à 10000. Les formes IR sont exactement: line avec start/end [x,y]; point avec position [x,y]; circle avec center [x,y] et radius; arc avec center, radius, start_angle_deg et end_angle_deg; polyline avec vertices [[x,y],...] et closed booléen. La racine JSON est exactement {schema_version:'1.0.0',entities:[...]}; aucun champ inconnu n'est autorisé.",
+            "Sur POINT, LINE, CIRCLE, ARC, l'en-tête POLYLINE, chaque VERTEX et SEQEND, les attributs communs omissibles ou par défaut sont admis: layer 8='0', linetype 6='BYLAYER', color 62=256, thickness 39=0 et extrusion 210/220/230=(0,0,1). Les handles, noms et autres attributs ne sont pas représentés et sont refusés, pas supprimés silencieusement.",
+            "POINT requiert 10/20 et n'accepte que 30=0; LINE requiert 10/20/11/21 et n'accepte que 30/31=0; CIRCLE requiert 10/20/40, un rayon fini dans (0,1000000] et n'accepte que 30=0; ARC requiert en plus 50/51 finis, distincts et dans [0,360), interprétés dans le sens antihoraire avec passage possible par zéro.",
+            "POLYLINE est une polyligne 2D simple: groupe 66=1, flag 70 uniquement 0 ou 1, position d'en-tête 10/20 et élévation 30 à zéro; VERTEX porte 10/20, Z 30=0, flag 70=0, largeurs 40/41=0 et bulge 42=0; SEQEND est obligatoire. Une polyligne ouverte a au moins deux sommets, une fermée au moins trois. Les sommets sont ordonnés et le flag fermé est préservé.",
+            "Les sorties JSON sont entièrement sérialisées puis bornées à 8 MiB avant exposition. Les contrôles lexicaux, l'enveloppe DXF, unités, étendue de dessin et attributs de conteneur ne font pas partie de l'IR. La source reste intacte et la sortie est un nouvel artefact."
+          ]
+        },
+        "cost_profile": {
+          "estimated_seconds": 10,
+          "peak_memory_mb": 128,
+          "external_cost_minor_units": 0,
+          "currency": "EUR",
+          "estimate_basis": "Estimation locale non mesurée pour 8 MiB, 100000 lignes, 10000 entités et 10000 sommets de polylignes. Il s'agit d'une estimation, non d'une limite CPU/RSS imposée."
+        },
+        "reversibility": {
+          "reversible": false,
+          "loss_profile": "known_loss",
+          "losses": [
+            "L'IR conserve la géométrie et l'ordre du sous-ensemble, mais pas les codes de groupe, espaces, précision lexicale, fins de ligne ou organisation du fichier source.",
+            "Seuls les attributs DXF explicitement admis par le profil sont acceptés; les autres sections et attributs sont refusés. Les unités, étendues, annotations, contraintes, calques non par défaut et entités non géométriques ne sont pas représentés."
+          ],
+          "notes": "L'analyse n'est pas un inverse du document DXF. Les données source restent inchangées; l'IR ne décrit que les primitives 2D explicitement déclarées."
+        },
+        "execution": {
+          "deterministic": true,
+          "output_policy": "new_artifact",
+          "side_effects": false,
+          "cacheable": true
+        },
+        "extensions": {
+          "owow.adapter": {
+            "input_mode": "bounded-buffer",
+            "max_input_bytes": 8388608
+          },
+          "owow.execution": {
+            "requires_human_approval": false,
+            "parameters": {
+              "required": [],
+              "additional_properties": false
+            }
+          },
+          "owow.dxf_reference": {
+            "profile_id": "ascii-dxf-r12-ac1009-to-owow-dxf-2d-v1",
+            "logical_schema": "owow.dxf-2d-geometry/1.0.0",
+            "format_id": "owow-dxf-2d-v1",
+            "payload_schema_version": "1.0.0",
+            "maximum_input_bytes": 8388608,
+            "maximum_output_bytes": 8388608,
+            "maximum_physical_lines": 100000,
+            "maximum_line_bytes": 65536,
+            "maximum_entities": 10000,
+            "maximum_polyline_vertices_aggregate": 10000,
+            "maximum_absolute_coordinate": 1000000,
+            "maximum_absolute_radius": 1000000,
+            "numeric_values": "finite",
+            "decimal_to_binary64": "shortest-roundtrip-value; reject-nonzero-underflow-to-zero",
+            "ascii_bom": "reject",
+            "line_endings": [
+              "LF",
+              "CRLF"
+            ],
+            "blank_lines": "reject",
+            "empty_group_values": "reject",
+            "isolated_carriage_return": "reject",
+            "line_outer_whitespace_trim": [
+              "SP",
+              "HT"
+            ],
+            "numeric_value_whitespace": "trim-outer-only; reject-internal-whitespace",
+            "group_code_lexical_form": "1-to-4-ASCII-digits",
+            "group_code_numeric_range": [
+              0,
+              1071
+            ],
+            "document_sections_exact": [
+              "HEADER",
+              "ENTITIES",
+              "EOF"
+            ],
+            "header_acadver": "AC1009",
+            "record_envelope_exact_order": [
+              "0 SECTION",
+              "2 HEADER",
+              "9 $ACADVER",
+              "1 AC1009",
+              "0 ENDSEC",
+              "0 SECTION",
+              "2 ENTITIES",
+              "geometry-records-in-source-order",
+              "0 ENDSEC",
+              "0 EOF"
+            ],
+            "other_sections": "reject",
+            "pairs_after_eof": "reject",
+            "supported_entity_types": [
+              "POINT",
+              "LINE",
+              "CIRCLE",
+              "ARC",
+              "POLYLINE-2D-with-VERTEX-and-SEQEND"
+            ],
+            "unsupported_entities_records_and_attributes": "reject",
+            "common_group_codes": {
+              "layer_8": "0-only-or-omitted",
+              "linetype_6": "BYLAYER-only-or-omitted",
+              "color_62": "256-only-or-omitted",
+              "thickness_39": "0-only-or-omitted",
+              "extrusion_210_220_230": "(0,0,1)-only-or-omitted",
+              "handle_5": "reject"
+            },
+            "common_group_codes_applies_to": [
+              "POINT",
+              "LINE",
+              "CIRCLE",
+              "ARC",
+              "POLYLINE-header",
+              "VERTEX",
+              "SEQEND"
+            ],
+            "point_groups": {
+              "required": [
+                10,
+                20
+              ],
+              "default_z_30": 0
+            },
+            "line_groups": {
+              "required": [
+                10,
+                20,
+                11,
+                21
+              ],
+              "default_z_groups": {
+                "30": 0,
+                "31": 0
+              }
+            },
+            "circle_groups": {
+              "required": [
+                10,
+                20,
+                40
+              ],
+              "default_z_30": 0,
+              "radius": "finite-positive-at-most-1000000"
+            },
+            "arc_groups": {
+              "required": [
+                10,
+                20,
+                40,
+                50,
+                51
+              ],
+              "default_z_30": 0,
+              "angles_degrees": "finite-distinct-values-in-[0,360),-counterclockwise-with-wrap",
+              "radius": "finite-positive-at-most-1000000"
+            },
+            "polyline_2d": {
+              "required_header_group_66": 1,
+              "allowed_flag_group_70": [
+                0,
+                1
+              ],
+              "header_position_groups_10_20": "required",
+              "header_elevation_group_30": "zero-or-omitted",
+              "vertex_required_groups": [
+                10,
+                20
+              ],
+              "vertex_z_group_30": "zero-or-omitted",
+              "vertex_flag_group_70": "zero-or-omitted",
+              "vertex_width_groups_40_41": "zero-or-omitted",
+              "vertex_bulge_group_42": "zero-or-omitted",
+              "minimum_vertices_open": 2,
+              "minimum_vertices_closed": 3,
+              "sequence_end_required": true,
+              "vertex_order": "preserve"
+            },
+            "coordinate_system": "unitless-2d; no physical-unit inference",
+            "json_root_exact_keys": [
+              "schema_version",
+              "entities"
+            ],
+            "entity_order": "preserve",
+            "empty_entity_list": "allowed",
+            "duplicate_json_keys": "reject",
+            "non_finite_json_numbers": "reject",
+            "entity_fields": {
+              "line": [
+                "type",
+                "start",
+                "end"
+              ],
+              "point": [
+                "type",
+                "position"
+              ],
+              "circle": [
+                "type",
+                "center",
+                "radius"
+              ],
+              "arc": [
+                "type",
+                "center",
+                "radius",
+                "start_angle_deg",
+                "end_angle_deg"
+              ],
+              "polyline": [
+                "type",
+                "vertices",
+                "closed"
+              ]
+            },
+            "json_unknown_keys": "reject",
+            "text_free_semantic_interpretation": false
+          }
+        }
+      }
+    },
+    {
+      "operation_id": "scene2d.synthesize.geometry-ir-to-dxf-r12",
+      "implementation_available": true,
+      "direction": "synthesize",
+      "formats": [
+        "owow-dxf-2d-v1",
+        "dxf-r12"
+      ],
+      "capabilities": [
+        "scene2d.synthesize.geometry-ir-to-dxf-r12"
+      ],
+      "description": "Valide une IR JSON de géométrie 2D strictement bornée puis produit un nouveau document ASCII DXF R12 AC1009 canonique. Aucun dessin, fichier humain ou artefact source n'est modifié.",
+      "input_mode": "bounded-buffer",
+      "max_input_bytes": 8388608,
+      "contract": {
+        "schema_version": "1.0.0",
+        "contract_id": "scene2d.synthesize.geometry-ir-to-dxf-r12",
+        "version": "1.0.0",
+        "plugin": {
+          "plugin_id": "owow.scene2d.dxf-reference",
+          "version": "0.1.0",
+          "entrypoint": "dxf_reference.plugin:handlers"
+        },
+        "direction": "synthesize",
+        "description": "Sérialise l'IR owow.dxf-2d-geometry/1.0.0 en document ASCII DXF R12 canonique. L'analyse de la sortie doit restituer exactement l'IR validée; l'encodage DXF, ses groupes, ses espacements et ses fins de ligne sont générés canoniquement.",
+        "inputs": [
+          {
+            "port_id": "geometry",
+            "role": "canonical_owow_dxf_2d_geometry_v1",
+            "kinds": [
+              "scene.2d"
+            ],
+            "media_types": [
+              "application/json"
+            ],
+            "formats": [
+              "owow-dxf-2d-v1"
+            ],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          }
+        ],
+        "outputs": [
+          {
+            "port_id": "dxf",
+            "role": "canonical_ascii_dxf_r12_2d_geometry",
+            "kinds": [
+              "scene.2d"
+            ],
+            "media_types": [
+              "text/plain"
+            ],
+            "formats": [
+              "dxf-r12"
+            ],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          }
+        ],
+        "capabilities": [
+          "scene2d.synthesize.geometry-ir-to-dxf-r12"
+        ],
+        "requirements": {
+          "network": "not_required",
+          "gpu": "not_required",
+          "minimum_memory_mb": 128,
+          "notes": [
+            "Python standard library uniquement; aucune dépendance, sous-processus, outil CAO, réseau, GPU, modèle ou téléchargement n'est requis. L'estimation mémoire ne constitue pas un confinement RSS ou CPU.",
+            "L'entrée JSON UTF-8 stricte est limitée à 8 MiB, 10000 entités et 10000 sommets de polylignes au total. Les clés inconnues/dupliquées, constantes non finies, types d'entités inconnus, champs non déclarés et nombres non finis sont refusés. Les nombres sont interprétés en binary64 fini; les valeurs décimales non nulles qui sous-débordent vers zéro sont refusées.",
+            "Le JSON logique owow.dxf-2d-geometry/1.0.0 a schema_version='1.0.0' et exactement les clés racine schema_version et entities. Les formes d'entités sont celles du profil; coordonnées absolues ≤1000000, rayon strictement positif ≤1000000, angles d'arc finis distincts dans [0,360) et polylignes ouvertes/fermées ayant au moins 2/3 sommets.",
+            "La sortie est limitée à 8 MiB et 100000 lignes physiques et suit un document ASCII R12 canonique avec HEADER ($ACADVER=AC1009), ENTITIES et EOF. Les nombres binary64 sont écrits avec la représentation shortest-roundtrip de Python; aucune précision décimale arbitraire n'est garantie. Chaque primitive est sérialisée en groupes DXF compatibles avec le profil d'analyse; ordre des entités/sommets et fermeture de polyligne sont conservés.",
+            "Les coordonnées sont unitless. Le plugin ne fait pas d'interprétation de texte libre, de dessin assisté, de CAO B-Rep, de cotation, d'échange STEP/IGES, de rendu ni d'estimation d'imprimabilité."
+          ]
+        },
+        "cost_profile": {
+          "estimated_seconds": 10,
+          "peak_memory_mb": 128,
+          "external_cost_minor_units": 0,
+          "currency": "EUR",
+          "estimate_basis": "Estimation locale non mesurée pour 8 MiB JSON, 10000 entités/sommets de polylignes cumulés et une sortie ASCII limitée à 8 MiB. Ce n'est pas une limite CPU/RSS imposée."
+        },
+        "reversibility": {
+          "reversible": true,
+          "inverse_contract_id": "scene2d.analyze.dxf-r12-to-geometry-ir",
+          "loss_profile": "none",
+          "losses": [],
+          "notes": "Dans le profil déclaré, une analyse de la sortie DXF canonique restitue exactement les champs, nombres et l'ordre de l'IR. La forme lexicale du DXF généré n'est pas un champ de l'IR."
+        },
+        "execution": {
+          "deterministic": true,
+          "output_policy": "new_artifact",
+          "side_effects": false,
+          "cacheable": true
+        },
+        "extensions": {
+          "owow.adapter": {
+            "input_mode": "bounded-buffer",
+            "max_input_bytes": 8388608
+          },
+          "owow.execution": {
+            "requires_human_approval": false,
+            "parameters": {
+              "required": [],
+              "additional_properties": false
+            }
+          },
+          "owow.dxf_reference": {
+            "profile_id": "owow-dxf-2d-v1-to-canonical-ascii-dxf-r12-ac1009",
+            "logical_schema": "owow.dxf-2d-geometry/1.0.0",
+            "format_id": "owow-dxf-2d-v1",
+            "payload_schema_version": "1.0.0",
+            "maximum_input_bytes": 8388608,
+            "maximum_output_bytes": 8388608,
+            "maximum_output_physical_lines": 100000,
+            "maximum_entities": 10000,
+            "maximum_polyline_vertices_aggregate": 10000,
+            "maximum_absolute_coordinate": 1000000,
+            "maximum_absolute_radius": 1000000,
+            "numeric_values": "finite",
+            "json_number_model": "binary64; reject-nonzero-underflow-to-zero",
+            "json_root_exact_keys": [
+              "schema_version",
+              "entities"
+            ],
+            "entity_order": "preserve",
+            "entity_fields": {
+              "line": [
+                "type",
+                "start",
+                "end"
+              ],
+              "point": [
+                "type",
+                "position"
+              ],
+              "circle": [
+                "type",
+                "center",
+                "radius"
+              ],
+              "arc": [
+                "type",
+                "center",
+                "radius",
+                "start_angle_deg",
+                "end_angle_deg"
+              ],
+              "polyline": [
+                "type",
+                "vertices",
+                "closed"
+              ]
+            },
+            "arc_sweep": "counterclockwise-with-wrap; endpoints-distinct",
+            "polyline_vertex_minimums": {
+              "open": 2,
+              "closed": 3
+            },
+            "output_profile_id": "ascii-dxf-r12-ac1009-2d-default-attributes-v1",
+            "output_sections_exact": [
+              "HEADER",
+              "ENTITIES",
+              "EOF"
+            ],
+            "output_record_envelope_exact_order": [
+              "0 SECTION",
+              "2 HEADER",
+              "9 $ACADVER",
+              "1 AC1009",
+              "0 ENDSEC",
+              "0 SECTION",
+              "2 ENTITIES",
+              "geometry-records-in-IR-order",
+              "0 ENDSEC",
+              "0 EOF"
+            ],
+            "output_acadver": "AC1009",
+            "output_coordinate_system": "unitless-2d; no physical-unit inference",
+            "output_numeric_format": "Python-binary64-shortest-roundtrip; not-arbitrary-decimal-precision",
+            "output_entity_order": "preserve",
+            "output_polyline_vertex_order_and_closed_flag": "preserve",
+            "output_canonical_line_endings": "LF",
+            "output_text_encoding": "ASCII",
+            "text_free_semantic_interpretation": false
+          }
+        }
+      }
+    }
+  ]
+}
