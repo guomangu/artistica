@@ -535,7 +535,7 @@
     validations comportementales restent `DEFERRED_USER`. Aucun test/build/
     import/CLI/runtime/handler/plugin, média, modèle, VastAI ou téléchargement
     n'a été lancé.
-- [ ] **Jalon 22 — Pont de cues karaoké ↔ ASS** (`IN_PROGRESS`)
+- [x] **Jalon 22 — Pont de cues karaoké ↔ ASS** (`DONE`)
   - L'audit du white paper retrouve en T8 une sortie `*.ass` produite depuis
     `timeline_sync.json`, sans chemin ASS dans OWOW. Ajouter un plugin Python
     standard-library facultatif avec trois arêtes composables : projection des
@@ -549,7 +549,7 @@
     sont au centième de seconde : projection `ROUND_HALF_UP`, écart maximal de
     5 ms par borne, 10 ms par durée, et refus d'intervalles qui deviennent
     nuls. Entrée ≤1 Mio, sortie ≤8 Mio, durée <100 h, ≤4096 mots, texte
-    ≤1 Kio par mot et ≤8 lignes de voix; les voix distinctes reçoivent des
+    ≤1 Kio par mot et ≤8 lanes actives simultanément. Les cues reçoivent des
     lignes d'affichage déterministes. Aucun rendu, libass, FFmpeg, modèle, installation,
     réseau ou GPU. Priorité audit : I=10, A=10, E=8, S=12,5. Aegisub documente
     les tags karaoke `\k`/`\kf` avant chaque syllabe et leur durée en
@@ -563,10 +563,24 @@
     Toutes validations comportementales restent `DEFERRED_USER`; aucun test,
     build, import, CLI, runtime, handler, plugin, rendu ou conversion média ne
     sera lancé pendant le développement.
+    Livré dans `examples/plugins/karaoke_reference/` avec les contrats
+    `text.karaoke.timeline-sync-to-cues`, `text.karaoke.cues-to-ass` et
+    `text.karaoke.ass-to-cues`. Le format IR conserve exactement la durée,
+    les cues et les speakers dans l'aller-retour; `OWOWDurationCS` restitue la
+    piste même sans événement. L'ASS fixe huit styles et huit lanes actives au
+    plus, `\kf` au niveau mot, et le parser vérifie byte à byte le profil
+    régénéré. Le texte de cue refuse aussi U+2028/U+2029; les clés dupliquées,
+    les clés racine/mot hors schéma, les dépassements et les temps non
+    représentables sont rejetés sans réordonnancement. 7 fichiers dans 4
+    sous-dossiers ont été
+    intégrés au SHA `a1d1134`; `git diff --check 860e048..HEAD` est propre.
+    Revue statique achevée; toutes validations comportementales restent
+    `DEFERRED_USER`. Aucun test/build/install/import/CLI/runtime/handler/plugin,
+    FFmpeg/libass/rendu/média/modèle/VastAI/téléchargement n'a été exécuté.
 - [ ] **Validation comportementale après achèvement** (`DEFERRED_USER`)
   - Tests, exécution locale et intégrations de médias ne seront lancés qu'après
     la fin du développement et sur demande ultérieure de l'utilisateur.
-- [ ] **Cycle d'amélioration continue** (`IN_PROGRESS` — Jalon 22)
+- [ ] **Cycle d'amélioration continue** (`IN_PROGRESS` — audit post-J22)
   - Cycle post-J6 : J7 bootstrap `init` (I=9, A=9, E=2, S=40,5), puis J8
     enregistrement local d'artefacts (I=10, A=10, E=5, S=20). Le dernier audit
     conserve le graphe bidirectionnel, la provenance, les verrous humains, le
@@ -625,11 +639,14 @@
     normalisations et pertes documentées. Il est intégré au SHA `f24936d` après
     revue statique; validations comportementales différées. Le prochain audit
     repart des autres besoins non couverts du white paper et de `CULTURE.md`.
-    J22 est en cours pour traiter le pont ASS manquant de T8 à partir de la
-    projection `timeline_sync.json` → cues canoniques → ASS, avec extraction
-    inverse du profil généré. L'audit ultérieur continuera à évaluer le texte
-    libre→géométrie sémantique, matériaux, textures, CAD précis, rendu vidéo
-    intégré et autres codecs utiles.
+    J22 traite le pont ASS manquant de T8 par une projection
+    `timeline_sync.json` → cues canoniques → ASS, avec extraction inverse
+    strictement limitée au profil généré. Il est intégré au SHA `a1d1134` après
+    revue statique des sept fichiers dans quatre sous-dossiers; aucune
+    validation comportementale n'a été exécutée. Le cycle repart maintenant
+    d'un nouvel audit des besoins utiles du white paper et de `CULTURE.md`.
+    Le texte libre→géométrie sémantique, matériaux, textures, CAD précis,
+    rendu vidéo intégré et autres codecs seront évalués avant toute sélection.
     Aucun code, cache, asset ou dépendance DVC n'est repris; l'inspiration
     locale Musicamical n'a pas de licence globale vérifiée.
 
