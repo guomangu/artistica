@@ -15,7 +15,7 @@ import math
 import re
 import xml.etree.ElementTree as ET
 from collections import Counter
-from typing import Any, Iterable, Iterator, Mapping, Sequence
+from typing import Any, Callable, Iterable, Iterator, Mapping, Sequence
 
 from ..graph.types import (
     ArtifactPort,
@@ -26,7 +26,7 @@ from ..graph.types import (
     TransformContract,
     SCHEMA_VERSION,
 )
-from .base import AdapterHandler, AdapterInput, AdapterManifest, AdapterOperation, AdapterRegistry
+from .base import AdapterHandler, AdapterInput, AdapterManifest, AdapterOperation, AdapterRegistry, ExecutionContext
 
 NATIVE_TEXT_ADAPTER_ID = "owow.native.text"
 NATIVE_TEXT_ADAPTER_VERSION = "1.0.0"
@@ -793,17 +793,31 @@ def native_text_manifest() -> AdapterManifest:
     )
 
 
+def _with_execution_context(handler: Callable[..., Mapping[str, Iterable[bytes]]]) -> AdapterHandler:
+    """Adapt a pure, side-effect-free native handler to the contextual API."""
+
+    def invoke(
+        inputs: Mapping[str, Sequence[AdapterInput]],
+        parameters: Mapping[str, Any],
+        context: ExecutionContext,
+    ) -> Mapping[str, Iterable[bytes]]:
+        del context
+        return handler(inputs, parameters)
+
+    return invoke
+
+
 _NATIVE_HANDLERS: dict[str, AdapterHandler] = {
-    "text.analyze.statistics": analyze_text_statistics,
-    "text.synthesize.concat": synthesize_text_concat,
-    "json.analyze.structure": analyze_json_structure,
-    "json.synthesize.array": synthesize_json_array,
-    "json.convert.canonicalize": convert_json_canonical,
-    "csv.analyze.table": analyze_csv_table,
-    "csv.convert.to-json-records": convert_csv_to_json_records,
-    "csv.synthesize.from-json-records": synthesize_csv_from_json_records,
-    "svg.analyze.structure": analyze_svg_structure,
-    "svg.synthesize.primitives": synthesize_svg_primitives,
+    "text.analyze.statistics": _with_execution_context(analyze_text_statistics),
+    "text.synthesize.concat": _with_execution_context(synthesize_text_concat),
+    "json.analyze.structure": _with_execution_context(analyze_json_structure),
+    "json.synthesize.array": _with_execution_context(synthesize_json_array),
+    "json.convert.canonicalize": _with_execution_context(convert_json_canonical),
+    "csv.analyze.table": _with_execution_context(analyze_csv_table),
+    "csv.convert.to-json-records": _with_execution_context(convert_csv_to_json_records),
+    "csv.synthesize.from-json-records": _with_execution_context(synthesize_csv_from_json_records),
+    "svg.analyze.structure": _with_execution_context(analyze_svg_structure),
+    "svg.synthesize.primitives": _with_execution_context(synthesize_svg_primitives),
 }
 
 

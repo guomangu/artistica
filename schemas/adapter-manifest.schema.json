@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://owow.local/schemas/adapter-manifest.schema.json",
+  "title": "OWOW Adapter Manifest",
+  "description": "Declarative plugin operations. Discovery validates this document without importing its entrypoint.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "adapter_id", "version", "formats", "capabilities", "operations"],
+  "properties": {
+    "schema_version": { "const": "1.0.0" },
+    "adapter_id": { "type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]{0,159}$" },
+    "version": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+(?:[-+][0-9A-Za-z.-]+)?$" },
+    "entrypoint": { "type": "string", "minLength": 3, "maxLength": 300, "pattern": "^[A-Za-z_][A-Za-z0-9_.]*:[A-Za-z_][A-Za-z0-9_]*$" },
+    "description": { "type": "string", "maxLength": 10000 },
+    "formats": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string", "minLength": 1, "maxLength": 80 } },
+    "capabilities": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string", "minLength": 1, "maxLength": 160 } },
+    "operations": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["operation_id", "contract", "implementation_available"],
+        "properties": {
+          "operation_id": { "type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]{0,159}$" },
+          "contract": { "$ref": "transform-contract.schema.json" },
+          "implementation_available": { "type": "boolean" },
+          "supports_idempotency_key": { "type": "boolean", "default": false },
+          "dependencies": { "type": "array", "items": { "$ref": "transform-contract.schema.json#/$defs/packageRequirement" } },
+          "description": { "type": "string", "maxLength": 2000 },
+          "direction": { "enum": ["analyze", "synthesize", "convert", "package"] },
+          "formats": { "type": "array", "uniqueItems": true, "items": { "type": "string", "minLength": 1, "maxLength": 80 } },
+          "capabilities": { "type": "array", "uniqueItems": true, "items": { "type": "string", "minLength": 1, "maxLength": 160 } },
+          "input_mode": { "enum": ["stream", "bounded-buffer"], "default": "stream" },
+          "max_input_bytes": { "type": "integer", "minimum": 1 }
+        },
+        "allOf": [
+          {
+            "if": { "properties": { "input_mode": { "const": "bounded-buffer" } }, "required": ["input_mode"] },
+            "then": { "required": ["max_input_bytes"] },
+            "else": { "not": { "required": ["max_input_bytes"] } }
+          }
+        ]
+      }
+    }
+  }
+}

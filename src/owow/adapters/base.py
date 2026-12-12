@@ -7,19 +7,140 @@ operation. Native handlers are registered separately by their owning module.
 
 from __future__ import annotations
 
+import hashlib
+import hmac
+import importlib.machinery
+import importlib.metadata
 import json
+import os
 import re
+import stat
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Iterable, Mapping, Protocol, Sequence
 
 from ..graph.registry import PluginRegistry, RegistryError, TransformRegistry
 from ..graph.types import PluginDescriptor, PluginRequirement, TransformContract
+from ..storage.hashing import sha256_json
 
 _MANIFEST_VERSION = "1.0.0"
 _MAX_MANIFEST_BYTES = 1_048_576
+_MAX_PLUGIN_SOURCE_FILE_BYTES = 16 * 1024 * 1024
+_MAX_PLUGIN_SOURCE_TREE_BYTES = 64 * 1024 * 1024
+_MAX_PLUGIN_SOURCE_FILES = 2_048
 _ID_RE = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9._-]{0,159}$")
 _VERSION_RE = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+(?:[-+][0-9A-Za-z.-]+)?$")
+
+
+def _entrypoint_source(module_name: str) -> dict[str, Any]:
+    """Fingerprint a local Python package without importing it.
+
+    The package tree is limited to 2,048 regular files, 16 MiB per file, and
+    64 MiB total. The only omitted entries are Python's ``__pycache__``
+    directories; symlinks, namespace packages and files outside the resolved
+    package root fail closed.
+    """
+
+    search_path: Sequence[str] | None = None
+    fullname = ""
+    spec: Any = None
+    top_level_spec: Any = None
+    for part in module_name.split("."):
+        fullname = f"{fullname}.{part}" if fullname else part
+        spec = importlib.machinery.PathFinder.find_spec(fullname, search_path)
+        if spec is None:
+            raise AdapterUnavailableError(f"Impossible de résoudre la source de l'entrypoint {module_name}.")
+        search_path = spec.submodule_search_locations
+        if fullname != module_name and search_path is None:
+            raise AdapterUnavailableError(f"Le parent de l'entrypoint {module_name} n'est pas un package.")
+        if top_level_spec is None:
+            top_level_spec = spec
+    origin = getattr(spec, "origin", None)
+    if not isinstance(origin, str) or not origin.endswith(".py"):
+        raise AdapterUnavailableError("L'entrypoint doit être un fichier source Python inspectable sans import.")
+    raw_path = Path(origin)
+    if raw_path.is_symlink() or any(parent.is_symlink() for parent in raw_path.parents):
+        raise AdapterUnavailableError("L'entrypoint ne peut pas traverser un symlink.")
+    path = raw_path.resolve(strict=True)
+    top_locations = getattr(top_level_spec, "submodule_search_locations", None)
+    if top_locations is None:
+        raise AdapterUnavailableError("L'entrypoint doit appartenir à un package local, pas à un module isolé.")
+    raw_roots = [Path(item) for item in top_locations]
+    if any(root.is_symlink() or any(parent.is_symlink() for parent in root.parents) for root in raw_roots):
+        raise AdapterUnavailableError("La racine du package ne peut pas traverser un symlink.")
+    roots = [root.resolve(strict=True) for root in raw_roots]
+    if len(roots) != 1 or not roots[0].is_dir():
+        raise AdapterUnavailableError("Le package doit avoir une racine source locale unique.")
+    package_root = roots[0]
+    if not path.is_relative_to(package_root):
+        raise AdapterUnavailableError("La source de l'entrypoint sort de la racine du package.")
+    source_paths: list[Path] = []
+    def fail_walk(error: OSError) -> None:
+        raise AdapterUnavailableError("Une partie de l'arbre source du plugin est illisible.") from error
+
+    for directory, subdirectories, filenames in os.walk(
+        package_root, followlinks=False, onerror=fail_walk
+    ):
+        directory_path = Path(directory)
+        for name in tuple(subdirectories):
+            candidate = directory_path / name
+            if candidate.is_symlink():
+                raise AdapterUnavailableError("Un package plugin contenant des symlinks ne peut pas être empreinté.")
+        subdirectories[:] = sorted(name for name in subdirectories if name != "__pycache__")
+        for name in sorted(filenames):
+            candidate = directory_path / name
+            if candidate.is_symlink():
+                raise AdapterUnavailableError("Un package plugin contenant des symlinks ne peut pas être empreinté.")
+            source_paths.append(candidate)
+            if len(source_paths) > _MAX_PLUGIN_SOURCE_FILES:
+                raise AdapterUnavailableError("Le package dépasse le nombre maximal de fichiers.")
+    entries: list[dict[str, str]] = []
+    total_bytes = 0
+    entrypoint_sha256: str | None = None
+    for candidate in sorted(source_paths):
+        resolved = candidate.resolve(strict=True)
+        if not resolved.is_relative_to(package_root) or resolved.is_symlink():
+            raise AdapterUnavailableError("Une source du package sort de sa racine ou est un symlink.")
+        flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+        try:
+            fd = os.open(resolved, flags)
+        except OSError as exc:
+            raise AdapterUnavailableError("Une source du package est illisible ou a changé.") from exc
+        try:
+            before = os.fstat(fd)
+            if not stat.S_ISREG(before.st_mode) or before.st_size > _MAX_PLUGIN_SOURCE_FILE_BYTES:
+                raise AdapterUnavailableError("Chaque fichier plugin doit être régulier et inférieur à 16 Mio.")
+            total_bytes += before.st_size
+            if total_bytes > _MAX_PLUGIN_SOURCE_TREE_BYTES:
+                raise AdapterUnavailableError("Le code source du package dépasse 64 Mio.")
+            digest = hashlib.sha256()
+            with os.fdopen(fd, "rb", closefd=False) as stream:
+                while block := stream.read(1024 * 1024):
+                    digest.update(block)
+            after = os.fstat(fd)
+            if (before.st_dev, before.st_ino, before.st_size, before.st_mtime_ns) != (
+                after.st_dev, after.st_ino, after.st_size, after.st_mtime_ns
+            ):
+                raise AdapterUnavailableError("Une source du package a changé pendant son empreinte.")
+            file_sha256 = digest.hexdigest()
+            relative = resolved.relative_to(package_root).as_posix()
+            entries.append({"path": relative, "sha256": file_sha256})
+            if resolved == path:
+                entrypoint_sha256 = file_sha256
+        finally:
+            os.close(fd)
+    if entrypoint_sha256 is None:
+        raise AdapterUnavailableError("La source de l'entrypoint est absente de l'arbre empreinté.")
+    return {
+        "entrypoint_path": path,
+        "entrypoint_sha256": entrypoint_sha256,
+        "package_root": package_root,
+        "package_files": entries,
+        "package_source_sha256": sha256_json(entries),
+        "package_file_count": len(entries),
+        "package_source_bytes": total_bytes,
+    }
 
 
 class AdapterManifestError(ValueError):
@@ -37,6 +158,36 @@ class ArtifactReader(Protocol):
 
 
 AdapterInput = ArtifactReader
+
+
+@dataclass(frozen=True, slots=True)
+class ExecutionContext:
+    """Stable per-step identity supplied to explicitly registered handlers."""
+
+    run_id: str
+    idempotency_key: str
+    plan_sha256: str
+    sequence: int
+    contract_id: str
+    contract_version: str
+
+    def __post_init__(self) -> None:
+        for name in ("run_id", "idempotency_key", "plan_sha256", "contract_id", "contract_version"):
+            value = getattr(self, name)
+            if not isinstance(value, str) or not value:
+                raise ValueError(f"ExecutionContext.{name} doit être une chaîne non vide.")
+        if not isinstance(self.sequence, int) or isinstance(self.sequence, bool) or self.sequence < 0:
+            raise ValueError("ExecutionContext.sequence doit être un entier positif ou nul.")
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "run_id": self.run_id,
+            "idempotency_key": self.idempotency_key,
+            "plan_sha256": self.plan_sha256,
+            "sequence": self.sequence,
+            "contract_id": self.contract_id,
+            "contract_version": self.contract_version,
+        }
 
 
 @dataclass(frozen=True, slots=True)
@@ -58,7 +209,7 @@ class AdapterOutputBatch:
 
 AdapterOutput = Iterable[bytes] | AdapterOutputBatch
 AdapterHandler = Callable[
-    [Mapping[str, Sequence[AdapterInput]], Mapping[str, Any]], Mapping[str, AdapterOutput]
+    [Mapping[str, Sequence[AdapterInput]], Mapping[str, Any], ExecutionContext], Mapping[str, AdapterOutput]
 ]
 
 
@@ -117,12 +268,15 @@ class AdapterOperation:
     description: str | None = None
     input_mode: str = "stream"
     max_input_bytes: int | None = None
+    supports_idempotency_key: bool = False
 
     def __post_init__(self) -> None:
         if not isinstance(self.implementation_available, bool):
             raise AdapterManifestError("implementation_available doit être booléen.")
         if not isinstance(self.input_mode, str):
             raise AdapterManifestError("input_mode doit être une chaîne.")
+        if not isinstance(self.supports_idempotency_key, bool):
+            raise AdapterManifestError("supports_idempotency_key doit être booléen.")
         if self.input_mode not in {"stream", "bounded-buffer"}:
             raise AdapterManifestError("input_mode doit être stream ou bounded-buffer.")
         if self.input_mode == "bounded-buffer":
@@ -158,6 +312,7 @@ class AdapterOperation:
             "formats": list(self.formats),
             "capabilities": list(self.capabilities),
             "implementation_available": self.implementation_available,
+            "supports_idempotency_key": self.supports_idempotency_key,
             "dependencies": [item.to_dict() for item in self.dependencies],
             "contract": self.contract.to_dict(),
             "input_mode": self.input_mode,
@@ -178,6 +333,7 @@ class AdapterOperation:
             allowed={
                 "operation_id", "contract", "implementation_available", "dependencies",
                 "description", "direction", "formats", "capabilities", "input_mode", "max_input_bytes",
+                "supports_idempotency_key",
             },
         )
         operation_id = data["operation_id"]
@@ -201,6 +357,7 @@ class AdapterOperation:
             description=description,
             input_mode=data.get("input_mode", "stream"),
             max_input_bytes=data.get("max_input_bytes"),
+            supports_idempotency_key=data.get("supports_idempotency_key", False),
         )
         for field_name, actual in (
             ("direction", result.direction),
@@ -535,6 +692,168 @@ class AdapterRegistry:
             opaque=not any(available for _, _, _, available in matches),
             operations=matches,
         )
+
+    def activation_fingerprint(self, adapter_id: str, version: str) -> dict[str, Any]:
+        """Describe plugin code/dependency versions without importing the plugin."""
+
+        manifest = self.get(adapter_id, version)
+        if manifest is None:
+            raise AdapterUnavailableError(f"Adaptateur inconnu : {adapter_id}@{version}.")
+        entrypoints = {
+            operation.contract.plugin.entrypoint
+            for operation in manifest.operations
+            if operation.contract.plugin.entrypoint
+        }
+        if manifest.entrypoint:
+            entrypoints.add(manifest.entrypoint)
+        if len(entrypoints) != 1:
+            raise AdapterUnavailableError("Le manifeste doit déclarer un entrypoint unique pour son activation.")
+        entrypoint = next(iter(entrypoints))
+        module_name, attribute_name = entrypoint.split(":", 1)
+        source_fingerprint = _entrypoint_source(module_name)
+        dependency_names = sorted(
+            {
+                requirement.name
+                for operation in manifest.operations
+                for requirement in (
+                    *operation.dependencies,
+                    *operation.contract.requirements.packages,
+                )
+            }
+        )
+        dependency_versions: dict[str, str] = {}
+        for name in dependency_names:
+            try:
+                dependency_versions[name] = importlib.metadata.version(name)
+            except importlib.metadata.PackageNotFoundError:
+                dependency_versions[name] = "missing"
+        missing_required = sorted(
+            {
+                requirement.name
+                for operation in manifest.operations
+                for requirement in (
+                    *operation.dependencies,
+                    *operation.contract.requirements.packages,
+                )
+                if not requirement.optional and dependency_versions.get(requirement.name) == "missing"
+            }
+        )
+        if missing_required:
+            raise AdapterUnavailableError(
+                "Dépendances requises absentes : " + ", ".join(missing_required)
+            )
+        manifest_sha256 = sha256_json(manifest.to_dict())
+        fingerprint_payload = {
+            "schema": "owow.plugin.activation-fingerprint.v1",
+            "adapter_id": adapter_id,
+            "version": version,
+            "manifest_sha256": manifest_sha256,
+            "entrypoint": entrypoint,
+            "entrypoint_module": module_name,
+            "entrypoint_attribute": attribute_name,
+            "entrypoint_path": str(source_fingerprint["entrypoint_path"]),
+            "entrypoint_sha256": source_fingerprint["entrypoint_sha256"],
+            "package_root": str(source_fingerprint["package_root"]),
+            "package_files": source_fingerprint["package_files"],
+            "package_source_sha256": source_fingerprint["package_source_sha256"],
+            "package_file_count": source_fingerprint["package_file_count"],
+            "package_source_bytes": source_fingerprint["package_source_bytes"],
+            "dependency_versions": dependency_versions,
+        }
+        fingerprint_sha256 = sha256_json(fingerprint_payload)
+        consent_digest = sha256_json(
+            {
+                "action": "activate_plugin",
+                "fingerprint_sha256": fingerprint_sha256,
+            }
+        )
+        return {
+            **fingerprint_payload,
+            "fingerprint_sha256": fingerprint_sha256,
+            "consent_digest": consent_digest,
+        }
+
+    def activate_plugin_explicitly(
+        self,
+        adapter_id: str,
+        version: str,
+        *,
+        consent_digest: str,
+    ) -> dict[str, Any]:
+        """Import and bind exactly the handlers covered by an explicit digest consent."""
+
+        before = self.activation_fingerprint(adapter_id, version)
+        if not isinstance(consent_digest, str) or not re.fullmatch(r"[a-f0-9]{64}", consent_digest) or not hmac.compare_digest(
+            consent_digest, before["consent_digest"]
+        ):
+            raise AdapterUnavailableError("Le digest de consentement ne correspond pas au code et manifeste actuels.")
+        manifest = self.get(adapter_id, version)
+        if manifest is None:  # Defensive against mutation between fingerprinting and lookup.
+            raise AdapterUnavailableError(f"Adaptateur inconnu : {adapter_id}@{version}.")
+        try:
+            provider = self.transforms.plugins.load_explicitly(adapter_id, version)
+        except RegistryError as exc:
+            raise AdapterUnavailableError(str(exc)) from exc
+        module_name = str(before["entrypoint_module"])
+        module = sys.modules.get(module_name)
+        module_path = getattr(module, "__file__", None)
+        if not isinstance(module_path, str) or Path(module_path).resolve() != Path(str(before["entrypoint_path"])):
+            raise AdapterUnavailableError("Le module importé ne correspond pas à la source explicitement consentie.")
+        handlers = provider() if callable(provider) else provider
+        if not isinstance(handlers, Mapping):
+            raise AdapterUnavailableError("L'entrypoint doit fournir un mapping operation_id → handler.")
+        available_ids = {
+            operation.operation_id for operation in manifest.operations if operation.implementation_available
+        }
+        if set(handlers) != available_ids:
+            raise AdapterUnavailableError(
+                "Les handlers de l'entrypoint doivent correspondre exactement aux opérations disponibles du manifeste."
+            )
+        if any(not isinstance(operation_id, str) or not callable(handler) for operation_id, handler in handlers.items()):
+            raise AdapterUnavailableError("Chaque handler du mapping doit être appelable et lié à un ID texte.")
+        after = self.activation_fingerprint(adapter_id, version)
+        if not hmac.compare_digest(before["fingerprint_sha256"], after["fingerprint_sha256"]):
+            raise AdapterUnavailableError("Le code, le manifeste ou les dépendances ont changé pendant l'activation.")
+        for operation_id, handler in handlers.items():
+            self._handlers[(adapter_id, version, operation_id)] = handler
+        return {
+            "adapter_id": adapter_id,
+            "version": version,
+            "fingerprint_sha256": after["fingerprint_sha256"],
+            "consent_digest": after["consent_digest"],
+            "activated_operations": sorted(handlers),
+        }
+
+    def load_plugin_explicitly(
+        self,
+        adapter_id: str,
+        version: str,
+        *,
+        consent_digest: str,
+    ) -> Any:
+        """Import plugin entrypoint only after code-bound explicit consent.
+
+        This method returns the entrypoint object without binding handlers;
+        `activate_plugin_explicitly` is the safer end-to-end lifecycle.
+        """
+
+        before = self.activation_fingerprint(adapter_id, version)
+        if not isinstance(consent_digest, str) or not re.fullmatch(r"[a-f0-9]{64}", consent_digest) or not hmac.compare_digest(
+            consent_digest, before["consent_digest"]
+        ):
+            raise AdapterUnavailableError("Le digest de consentement ne correspond pas au code et manifeste actuels.")
+        try:
+            provider = self.transforms.plugins.load_explicitly(adapter_id, version)
+        except RegistryError as exc:
+            raise AdapterUnavailableError(str(exc)) from exc
+        module = sys.modules.get(str(before["entrypoint_module"]))
+        module_path = getattr(module, "__file__", None)
+        if not isinstance(module_path, str) or Path(module_path).resolve() != Path(str(before["entrypoint_path"])):
+            raise AdapterUnavailableError("Le module importé ne correspond pas à la source explicitement consentie.")
+        after = self.activation_fingerprint(adapter_id, version)
+        if not hmac.compare_digest(before["fingerprint_sha256"], after["fingerprint_sha256"]):
+            raise AdapterUnavailableError("Le code ou les dépendances ont changé pendant l'import explicite.")
+        return provider
 
     def native_handler(
         self, adapter_id: str, version: str, operation_id: str
