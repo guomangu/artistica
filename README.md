@@ -104,9 +104,14 @@ visible dépend des polices locales; les glyphes peuvent être remplacés. Le
 texte des cues reste récupérable selon le profil J14, mais l'image brûlée, le
 positionnement et le minutage à la frame ne sont pas restitués exactement. Le
 filtre reçoit uniquement le nom relatif fixe du fichier WebVTT temporaire, pas
-un chemin fourni par l'utilisateur. Au moment de l'invocation, le précontrôle
-exige le filtre `subtitles` avec libass, l'encodeur natif `mpeg4` (MPEG-4
-Part 2) et le muxeur MP4. L'initialisation du filtre peut échouer si les
+un chemin fourni par l'utilisateur. J20 refuse chaque cue dont les bornes
+n'occupent aucun frame PTS à 24 fps :
+`ceil(start_ms * 24 / 1000) < ceil(end_ms * 24 / 1000)` doit être vrai. Le texte
+gravé contenant `{`, `}` ou `\` est également refusé; le profil des opérations
+J14 reste inchangé. Au moment de l'invocation, le précontrôle exige le
+périphérique d'entrée `lavfi`, les filtres `color` et `subtitles` construit avec
+libass, les encodeurs `mpeg4` (MPEG-4 Part 2) et `mov_text`, et le muxeur MP4.
+L'initialisation du filtre peut échouer si les
 polices ou leur provider manquent localement; alors aucun résultat n'est
 publié. Le fallback des glyphes dépend du système. L'encodage vidéo est avec
 perte. Aucune dépendance ou

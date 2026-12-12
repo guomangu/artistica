@@ -502,14 +502,20 @@ Le pont texte-seul→vidéo J20 est distinct de ces conversions :
 `video.synthesize.webvtt-to-burned-mp4` prend un WebVTT J14 strict et produit
 une vidéo silencieuse noire 640 × 360 à 24 fps, avec les mêmes cues gravés via
 le filtre FFmpeg `subtitles`/libass et conservés dans une piste `mov_text`.
-Zéro cue est refusé. La durée suit la fin du dernier cue, arrondie au nombre
+Zéro cue est refusé. Chaque cue doit couvrir au moins un instant d'image à
+24 fps : le handler refuse le cue si `ceil(start_ms * 24 / 1000)` n'est pas
+strictement inférieur à `ceil(end_ms * 24 / 1000)`. Les cues dont le texte
+gravé contient `{`, `}` ou `\` sont aussi refusés pour bloquer la syntaxe de
+directives ASS. Ces contrôles sont propres au rendu J20; les opérations J14
+restent inchangées. La durée suit la fin du dernier cue, arrondie au nombre
 entier de frames nécessaire, pour une durée maximale de 30 secondes (720
 frames). Le handler n'insère aucun texte dans l'expression du filtre : le
 fichier temporaire utilise un nom relatif fixe dans le répertoire de travail
 isolé. Au moment de l'invocation, le précontrôle FFmpeg exige `ffmpeg`,
-`ffprobe`, le filtre `subtitles` construit avec libass, l'encodeur natif
-`mpeg4` (MPEG-4 Part 2) et le muxeur MP4. La piste `mov_text` doit également
-être produite et vérifiée; son indisponibilité fait échouer le traitement
+`ffprobe`, le périphérique d'entrée `lavfi`, les filtres `color` et `subtitles`
+avec libass, les encodeurs `mpeg4` (MPEG-4 Part 2) et `mov_text`, et le muxeur
+MP4. La piste `mov_text` doit également être produite et vérifiée; son
+indisponibilité fait échouer le traitement
 avant publication. Aucun binaire ou codec n'est installé automatiquement.
 L'initialisation du filtre peut échouer si les polices ou leur provider
 manquent localement; aucun résultat n'est publié et le fallback des glyphes

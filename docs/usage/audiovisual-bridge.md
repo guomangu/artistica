@@ -246,6 +246,20 @@ non chevauchants, sans identifiants, styles, régions, notes, réglages ou
 markup. Un document sans cue est refusé. Les timestamps doivent rester valides
 et le dernier cue doit finir après zéro et au plus à 30 secondes.
 
+Le profil J20 ajoute des refus propres au rendu gravé, sans modifier le
+validateur ni les opérations de sous-titres J14. À 24 fps, chaque cue doit
+occuper au moins un instant d'image. Pour ses bornes en millisecondes, le
+handler exige :
+
+```text
+ceil(start_ms * 24 / 1000) < ceil(end_ms * 24 / 1000)
+```
+
+Un cue qui ne satisfait pas cette inégalité est refusé, car il ne couvre aucun
+frame PTS. Le texte de chaque cue gravé contenant `{`, `}` ou `\` est aussi
+refusé afin d'écarter les directives d'override ASS; le profil WebVTT/J14 reste
+inchangé.
+
 L'opération construit un fond noir uni, silencieux, 640 × 360 pixels à 24 fps.
 La durée est le nombre entier de frames obtenu en arrondissant vers le haut la
 fin du dernier cue à une frontière de frame :
@@ -257,17 +271,18 @@ duration_seconds = frame_count / 24
 ```
 
 Le même fichier WebVTT alimente le filtre de rendu FFmpeg `subtitles`/libass et
-le muxeur de texte `mov_text`; la sortie contient donc les cues gravés dans
+l'encodeur de sous-titres `mov_text`; la sortie contient donc les cues gravés dans
 l'image et une piste texte que l'extraction J14 peut lire. Le filtre reçoit
 uniquement un nom relatif constant, `captions.vtt`, depuis un répertoire de
 travail temporaire isolé. Aucun chemin d'entrée fourni par l'utilisateur ni
 contenu WebVTT n'est interpolé dans l'expression du filtre. Les processus sont
 appelés avec des arguments séparés, sans shell, protocoles limités à `file` et
 `pipe` et environnement restreint. Le précontrôle de capacités au moment de
-`run` exige `ffmpeg`, `ffprobe`, le filtre `subtitles` construit avec libass,
-l'encodeur natif `mpeg4` (MPEG-4 Part 2) et le muxeur MP4. La piste `mov_text`
-doit aussi être produite et vérifiée avant publication; son indisponibilité
-fait échouer le handler. L'initialisation réelle du filtre peut échouer si les
+`run` exige `ffmpeg`, `ffprobe`, le périphérique d'entrée `lavfi`, les filtres
+`color` et `subtitles` construits avec libass, les encodeurs vidéo `mpeg4`
+(MPEG-4 Part 2) et sous-titres `mov_text`, ainsi que le muxeur MP4. La piste
+`mov_text` doit aussi être produite et vérifiée avant publication; son
+indisponibilité fait échouer le handler. L'initialisation réelle du filtre peut échouer si les
 polices locales ou leur provider manquent; dans ce cas, aucun artefact n'est
 publié. Aucun outil de découverte de polices distinct n'est utilisé, et la
 substitution des glyphes dépend de la configuration locale. L'encodage vidéo
