@@ -56,7 +56,11 @@ revalidation juste avant lancement (`revalidated_at`). Les quatre taux
 USD s'appellent `compute_instance_usd_per_hour`,
 `storage_usd_per_gb_hour`, `ingress_usd_per_tb` et `egress_usd_per_tb` dans
 `provider_offer.rates`. `cost_plan` référence cette quote par
-`provider_quote_id`; il ne duplique ni les taux ni leur statut.
+`provider_quote_id`; `cost_plan.provider_quote_id` doit être égal à
+`provider_offer.quote_id`. Le prévol contrôle sémantiquement cette égalité,
+la fraîcheur temporelle réelle de la quote et l'arithmétique des coûts avant
+lancement; JSON Schema ne peut pas valider ces relations ou ces calculs. Le
+plan ne duplique ni les taux ni le statut de la quote.
 
 Ne présumer ni que l'image Docker, le modèle ou ses poids sont déjà présents.
 Les images de base Vast.ai sont souvent mises en cache chez certains hôtes, ce
