@@ -281,6 +281,20 @@ maximum et ses contrôles de rendu. Voir le
 [grille d'acceptation J25](docs/acceptance/milestone25.md); toutes les
 validations comportementales restent **`DEFERRED_USER`**.
 
+Le plugin facultatif `examples/plugins/svg_primitive_reference/` ajoute le
+parcours J26 SVG simple → `svg_primitive_spec` JSON, qui peut ensuite être
+fourni au synthétiseur natif `svg.synthesize.primitives` pour produire un
+nouveau SVG. Il ne rend pas le document et ne comprend ni chemins, texte,
+groupes, CSS ou SVG général. Il accepte seulement des formes géométriques
+directes et des attributs de présentation simples; DTD/entités, références
+externes, unités, extensions inconnues et constructions actives sont refusés.
+Le document source UTF-8 est plafonné à 8 Mio, 1 000 formes et 10 000 points.
+L'ordre des formes est conservé; commentaires, lexèmes, espaces, préfixes XML
+et ordre lexical des attributs ne sont pas restitués. Voir le
+[guide SVG ↔ primitives](docs/usage/svg-primitive-bridge.md) et la
+[grille d'acceptation J26](docs/acceptance/milestone26.md); les validations
+comportementales restent **`DEFERRED_USER`**.
+
 L'extracteur vidéo J16, facultatif et livré dans le plugin FFmpeg, transforme
 une fenêtre MP4 explicite de cinq secondes en exactement 120 PNG ordonnés à
 24 fps. Le paramètre entier `window_start_ms` (0–295 000 inclus) choisit son
@@ -368,5 +382,6 @@ concrète. Consulte les grilles d'acceptation [J11](docs/acceptance/milestone11.
 [J20](docs/acceptance/milestone20.md) et
 [J21](docs/acceptance/milestone21.md), [J22](docs/acceptance/milestone22.md)
 et [J23](docs/acceptance/milestone23.md), ainsi que
-[J24](docs/acceptance/milestone24.md), pour le statut précis. Toutes les
+[J24](docs/acceptance/milestone24.md), [J25](docs/acceptance/milestone25.md)
+et [J26](docs/acceptance/milestone26.md), pour le statut précis. Toutes les
 validations comportementales restent **`DEFERRED_USER`**.

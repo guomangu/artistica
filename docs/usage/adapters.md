@@ -57,6 +57,40 @@ qu'un contrat dont les formats et ports correspondent; une opération retour
 doit être explicitement déclarée. Les rapports d'analyse sont des dérivés, pas
 des copies réversibles de leur source.
 
+## Plugin facultatif SVG simple → primitives (J26)
+
+Le plugin standard-library `examples/plugins/svg_primitive_reference/`
+déclare `scene2d.analyze.svg-to-primitives`: un artefact
+`svg_document` (`image/svg+xml`, format `svg+xml`) devient un nouvel artefact
+`svg_primitive_spec` (`application/json`, format `json`). Le résultat peut
+ensuite entrer dans le synthétiseur natif `svg.synthesize.primitives`, dont le
+port `scene` attend ce même kind, media type et format. Cette seconde arête
+est celle du noyau; le plugin ne duplique pas la synthèse.
+
+| Capacité | Profil déclaré | Refus notables |
+| --- | --- | --- |
+| Racine | `svg`, dimensions numériques positives sans unité; `viewBox` absent ou égal numériquement à `0 0 width height` | Attribut de racine inconnu, dimensions invalides, unité ou namespace étranger/mixte |
+| Formes directes | `rect`, `circle`, `ellipse`, `line`, `polygon`, `polyline` | Groupes, nesting, `path`, texte visible, script, tags inconnus |
+| Présentation | `fill`/`stroke` parmi les couleurs simples supportées, `stroke-width`, `opacity` | CSS, héritage, `style`, URI externe, attribut inconnu ou namespacé |
+| Ressources | XML UTF-8 strict, ≤8 Mio, profondeur ≤16, ≤1 000 formes et ≤10 000 paires de points | BOM, UTF-16, DTD/ENTITY, références externes, valeurs non finies ou hors cap |
+
+Les listes `points` deviennent des paires numériques JSON. Les nombres sont
+finis, d'une valeur absolue ≤1 000 000; tailles de racine et attributs de
+longueur/rayon soumis au profil doivent aussi être positifs. Les formes
+conservent leur ordre dans `elements`; les commentaires, espaces et lexèmes
+XML, la déclaration, les préfixes et l'ordre lexical des attributs sont
+normalisés ou perdus. Les constructions non représentables sont refusées,
+jamais supprimées silencieusement. La synthèse native écrit un nouveau SVG,
+mais aucune identité XML ou restitution octet par octet n'est promise.
+
+Ce n'est pas un lecteur ni un moteur de rendu SVG général. Il n'interprète pas
+de prose, ne traite ni filtre, animation, police ou ressource externe, et ne
+calcule pas le rendu visuel. Le plugin reste facultatif, explicitement consenti
+et chargé uniquement lors d'une invocation autorisée. Les caps d'entrée ne
+confèrent pas de confinement dur du CPU/RSS. Consulter le
+[guide SVG ↔ primitives](svg-primitive-bridge.md); toutes les validations de
+comportement restent **`DEFERRED_USER`**.
+
 ## Sorties de ports multi-artefacts
 
 Le contrat d'un handler associe ses sorties aux ports par un mapping
