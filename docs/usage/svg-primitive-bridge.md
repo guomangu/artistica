@@ -6,7 +6,8 @@ synthétiseur natif `svg.synthesize.primitives`. J26 couvre les formes
 primitives; J27 ajoute un sous-ensemble des tracés `<path>`, complété par les
 arcs elliptiques J32. J33 mappe un `viewBox` borné avec `meet`; J34 ajoute le
 mapping non uniforme `preserveAspectRatio="none"`; J35 convertit les unités
-absolues des dimensions racine vers les pixels CSS. Le parcours reste
+absolues des dimensions racine vers les pixels CSS; J36 étend ces unités aux
+longueurs des primitives et à `stroke-width`. Le parcours reste
 explicite :
 
 ```text
@@ -60,7 +61,7 @@ namespacés sont refusés. La racine exige `width` et `height`, positifs, finis,
 et d'une valeur absolue au plus égale à 1 000 000. Depuis J35, chaque dimension
 peut être un nombre unitless ou un nombre suivi immédiatement d'une unité
 absolue admise; voir « Dimensions racine J35 » ci-dessous. `viewBox` est
-facultatif et suit les règles de mapping J33–J35. Tout attribut racine hors de
+facultatif et suit les règles de mapping J33–J36. Tout attribut racine hors de
 `width`, `height`, `viewBox` et `preserveAspectRatio` est refusé.
 
 ## Dimensions racine J35 : unités absolues
@@ -88,18 +89,52 @@ unitless avant le mapping `viewBox`; elles ne conservent donc ni le suffixe ni
 la graphie lexicale d'origine. Le JSON de sortie expose toujours des nombres
 `width` et `height` en pixels CSS.
 
-Les attributs géométriques des formes enfants et les quatre valeurs de
-`viewBox` restent unitless. Les pourcentages, unités relatives ou dépendantes
-du contexte (`em`, `rem`, `ex`, unités de viewport), `calc()`, espaces entre
+`viewBox`, `points` et les nombres du `path d` restent unitless. J36 accepte
+les unités absolues sur les attributs de longueur des primitives décrits dans
+la section suivante. Les pourcentages, unités relatives ou dépendantes du
+contexte (`em`, `rem`, `ex`, unités de viewport), `calc()`, espaces entre
 nombre et unité, unités inconnues et autres constructions sont refusés.
 
-## Mapping J33–J35 : `viewBox` vers viewport
+## Longueurs des primitives J36 : unités absolues
+
+J36 accepte les suffixes et facteurs CSS de la section « Dimensions racine
+J35 » sur les attributs de longueur ci-dessous. Les suffixes sont insensibles
+à la casse ASCII et doivent être accolés au nombre, sans espace.
+
+| Primitive | Attributs qui acceptent un nombre unitless ou une unité absolue |
+| --- | --- |
+| `rect` | `x`, `y`, `width`, `height`, `rx`, `ry` |
+| `circle` | `cx`, `cy`, `r` |
+| `ellipse` | `cx`, `cy`, `rx`, `ry` |
+| `line` | `x1`, `y1`, `x2`, `y2` |
+| Toutes les primitives prises en charge | `stroke-width` |
+
+Une valeur portant une unité est normalisée en pixels CSS de l'espace
+utilisateur avant l'application éventuelle du mapping `viewBox`. Les nombres
+unitless continuent d'employer le parseur historique et conservent les sorties
+JSON des versions précédentes. Les règles de signe ne changent pas : largeur,
+hauteur et rayon de cercle/ellipse sont positifs; les rayons de rectangle sont
+positifs ou nuls; les coordonnées et `stroke-width` suivent le profil déjà
+déclaré. `opacity`, les valeurs de `points`, les nombres dans `path d` et les
+quatre valeurs de `viewBox` restent des nombres sans suffixe.
+
+La valeur source et sa conversion doivent rester finies et bornées à
+±1 000 000; les sous-débordements non nuls vers zéro sont refusés. Les
+pourcentages, unités relatives/contextuelles (`em`, `rem`, `ex`, unités de
+viewport), `calc()`, espaces entre nombre et unité et suffixes inconnus sont
+refusés. Les transformations J33/J34 s'appliquent ensuite aux coordonnées et
+longueurs déjà normalisées; J34 continue de refuser un `stroke-width`
+explicite sous échelle anisotrope, même s'il porte une unité absolue.
+
+## Mapping J33–J36 : `viewBox` vers viewport
 
 J33 accepte un `viewBox` de quatre nombres finis `min-x min-y largeur hauteur`,
 de valeur absolue ≤ 1 000 000. `min-x` et `min-y` peuvent être signés; largeur
 et hauteur doivent être strictement positives. Le viewport reste celui des
 attributs root `width` et `height`, déjà normalisés en pixels CSS par J35 et
-bornés à 1 000 000.
+bornés à 1 000 000. Les longueurs des formes et le `stroke-width` qui portent
+une unité sont normalisés vers les pixels de l'espace utilisateur par J36
+avant ce mapping.
 Sans `viewBox`, la scène conserve le mapping J26–J32 et `preserveAspectRatio`
 est refusé.
 
@@ -127,7 +162,8 @@ Si `sx != sy`, seule une scène sans trait visible est représentable : une
 valeur `stroke` autre que `none` ou `transparent` fait refuser le document si
 l'opacité globale effective est non nulle (lorsqu'elle est absente, elle vaut
 1). En revanche, tout `stroke-width` explicite est refusé, quelle que soit
-l'opacité. L'IR ne possède qu'une largeur de trait scalaire et ne peut donc pas
+l'opacité, même si sa valeur comporte une unité J36. L'IR ne possède qu'une
+largeur de trait scalaire et ne peut donc pas
 conserver un contour déformé différemment sur les deux axes. Un `circle`
 devient une `ellipse` dont les deux rayons sont transformés séparément. Pour
 un `rect`, si un seul de `rx` ou `ry` est indiqué,
@@ -142,12 +178,13 @@ applicables. Les échelles, translations, coordonnées, dimensions, rayons et
 épaisseurs de trait calculées doivent rester finies et bornées à ±1 000 000;
 sinon toute l'opération est refusée.
 
-Les ajouts J34 et J35 n'altèrent pas les sorties précédemment admises par
-J26–J33. Les entrées dont `width` et `height` sont unitless conservent leurs
-sorties JSON octet pour octet. Sans `viewBox` ou avec le `viewBox` identité
+Les ajouts J34, J35 et J36 n'altèrent pas les sorties précédemment admises par
+J26–J35 lorsque les longueurs des formes et les dimensions racine sont
+unitless. Ces entrées conservent leurs sorties JSON octet pour octet. Sans
+`viewBox` ou avec le `viewBox` identité
 `0 0 width height`, les dimensions déjà converties restent le viewport de
-sortie. Le profil ne prend pas en charge les unités sur les formes enfants,
-`slice`, CSS,
+sortie. Le profil ne prend pas en charge les unités relatives/contextuelles
+sur les formes enfants, `slice`, CSS,
 `clipPath`, transformations SVG explicites, groupes ou autres viewports
 imbriqués. Le mapping du viewBox ne crée pas une prise en charge des autres
 attributs ou fonctions SVG.
@@ -167,26 +204,29 @@ propre, sans nesting :
 
 `width`, `height` du rectangle et `r` du cercle doivent être strictement
 positifs; `rx`/`ry` de rectangle, quand ils sont présents, doivent être ≥0.
-Les rayons `rx` et `ry` de l'ellipse doivent être strictement positifs. Les
-autres nombres géométriques peuvent être signés. Chaque forme doit porter au
-moins un attribut géométrique. Les seules présentations admises
+Les rayons `rx` et `ry` de l'ellipse doivent être strictement positifs. Ces
+règles s'appliquent aux nombres unitless comme aux longueurs converties J36.
+Les autres nombres géométriques peuvent être signés. Chaque forme doit porter
+au moins un attribut géométrique. Les seules présentations admises
 sont les attributs directs `fill`, `stroke`, `stroke-width` et `opacity`;
 `style`, `class`, l'héritage CSS et les feuilles de style ne sont pas pris en
 charge. `fill`/`stroke` acceptent seulement `none`, `black`, `white`, `red`,
 `green`, `blue`, `transparent` ou une couleur `#RRGGBB`. `stroke-width` est
 strictement positif; `opacity` appartient à `[0, 1]`.
 
-Tous les nombres sont des décimaux finis (notation signée ou exposant admise),
-avec valeur absolue ≤1 000 000. `NaN`, les infinis et un sous-débordement non
-nul vers zéro sont refusés. Les nombres de `points` sont séparés par une ou
-plusieurs espaces XML (SP, TAB, LF ou CR), ou par une virgule éventuellement
-entourée de ces espaces. Le total est plafonné à 10 000 paires de points.
+Les composantes numériques sont des décimaux finis (notation signée ou exposant
+admise), avec valeur absolue ≤1 000 000 avant et après conversion. `NaN`, les
+infinis et un sous-débordement non nul vers zéro sont refusés. Les nombres de
+`points` sont séparés par une ou plusieurs espaces XML (SP, TAB, LF ou CR),
+ou par une virgule éventuellement entourée de ces espaces. Le total est
+plafonné à 10 000 paires de points.
 Le document peut contenir au plus 1 000 formes et profondeur XML 16.
 
 Les blancs de formatage entre les formes sont ignorés. Un contenu textuel non
-blanc, les tags ou attributs inconnus, les unités, namespaces étrangers,
-groupes et tout nesting, texte visible, script, transformation, filtre,
-animation et autre construction SVG non déclarée sont refusés. `path` est
+blanc, les tags ou attributs inconnus, les unités relatives/contextuelles ou
+hors des attributs J35/J36, namespaces étrangers, groupes et tout nesting,
+texte visible, script, transformation, filtre, animation et autre construction
+SVG non déclarée sont refusés. `path` est
 admis uniquement selon le profil J27/J32 ci-dessous. Les commentaires et les
 blancs de mise en forme n'entrent pas dans l'IR. La limite d'octets reste
 8 Mio même si un document a peu de formes.
@@ -297,7 +337,7 @@ Le mapping du viewport J33 est comparé aux règles de
 Ces sources servent de références conceptuelles uniquement; aucun code,
 texte, asset ou dépendance n'est repris.
 
-Les facteurs d'unités J35 suivent les unités absolues et le pixel canonique de
+Les facteurs d'unités J35/J36 suivent les unités absolues et le pixel canonique de
 la spécification [CSS Values and Units du W3C](https://www.w3.org/TR/css-values-4/#absolute-lengths).
 Le support des longueurs SVG de [`svgelements`](https://github.com/meerk40t/svgelements)
 (MIT) a également été comparé; aucun code ni dépendance n'est repris.
@@ -317,5 +357,5 @@ constructions qui ne figurent pas dans l'IR.
 
 La revue de code et de documentation est statique. Aucune conversion SVG,
 opération native, validation fonctionnelle ou rendu n'a été exécuté pour J26,
-J27, J32, J33, J34 ou J35. Les critères comportementaux et visuels restent
+J27, J32, J33, J34, J35 ou J36. Les critères comportementaux et visuels restent
 **`DEFERRED_USER`** jusqu'à une demande ultérieure de l'utilisateur.
