@@ -143,7 +143,7 @@
             "runtime_code_sha256": { "type": "string", "pattern": "^[a-fA-F0-9]{64}$" },
             "python_implementation": { "type": "string", "minLength": 1, "maxLength": 160 },
             "python_version": { "type": "string", "minLength": 1, "maxLength": 80 },
-            "python_abi": { "type": "string", "minLength": 1, "maxLength": 160 },
+            "python_abi": { "type": "string", "minLength": 1, "maxLength": 160, "not": { "const": "unknown" } },
             "platform_tag": { "type": "string", "minLength": 1, "maxLength": 160 },
             "adapter_id": { "type": "string", "minLength": 1, "maxLength": 160 },
             "adapter_version": { "type": "string", "minLength": 1, "maxLength": 80 },
