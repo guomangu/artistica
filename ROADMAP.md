@@ -647,7 +647,7 @@
     est propre. Les validations comportementales restent `DEFERRED_USER`;
     aucun test, build, install, import OWOW, CLI, runtime, handler, plugin,
     conversion DXF/CAD, modèle, VastAI ou téléchargement n'a été exécuté.
-- [ ] **Jalon 25 — PLY ASCII ↔ Wavefront OBJ triangulaire** (`IN_PROGRESS`)
+- [x] **Jalon 25 — PLY ASCII ↔ Wavefront OBJ triangulaire** (`DONE` — SHA `4fb2a01`)
   - L'audit post-J24 constate que le graphe sait déjà transformer un OBJ
     triangulaire vers le glTF autonome J10 et l'inverse, puis que le rasteriseur
     J11 peut relier certains meshes à des images et à la vidéo. Il manque un
@@ -680,10 +680,48 @@
     Validations comportementales `DEFERRED_USER`; aucun test, build, install,
     import OWOW, CLI, runtime, handler, plugin, conversion de mesh, rendu,
     modèle, VastAI ou téléchargement ne sera exécuté pendant le développement.
+- [ ] **Jalon 26 — SVG → JSON de primitives** (`IN_PROGRESS`)
+  - L'audit post-J25 constate que le noyau sait synthétiser six formes SVG
+    depuis `svg_primitive_spec` et sonder la structure XML, mais ne décompose
+    aucune forme dessinée. Ajouter un plugin facultatif en bibliothèque
+    standard qui analyse un sous-ensemble SVG géométrique et émet exactement
+    le JSON `svg_primitive_spec` que l'opération native
+    `svg.synthesize.primitives` sait déjà convertir en SVG. Le graphe offre
+    ainsi le parcours SVG → JSON de primitives → SVG, sans dupliquer le
+    synthétiseur natif.
+  - Limiter le profil à une racine SVG simple avec `width`/`height` numériques
+    sans unité et un `viewBox` absent ou égal à `0 0 width height`; enfants
+    directs parmi `rect`, `circle`, `ellipse`, `line`, `polygon` et `polyline`;
+    formes, attributs de géométrie et styles simples admis par le synthétiseur
+    natif uniquement. Refuser DTD/entités, ressources externes, XML actif,
+    chemins, groupes, transformations, texte, CSS, filtres, animations et
+    attributs inconnus. Borne proposée : 8 Mio, 1000 formes, 10000 points,
+    profondeur XML 16 et coordonnées absolues ≤1 000 000. Aucune unité
+    physique n'est inférée; les commentaires, ordre/forme lexicale XML et
+    représentation d'attributs sont perdus. Toute forme hors profil est
+    refusée plutôt que supprimée.
+  - Priorité post-audit : extraction SVG→spécification native I=9, A=10,
+    E=6, S=15,0; PDF/documents I=9, A=10, E=9, S=10,0; STEP/IGES B-Rep exacts
+    I=9, A=10, E=10, S=9,0. SVG est retenu pour fermer le trajet d'analyse et
+    de synthèse d'un format vectoriel déjà présent dans le noyau, avec une
+    sortie directement consommée par son synthétiseur. La spécification W3C
+    définit les six formes géométriques prises en charge comme primitives SVG;
+    `svgpathtools` (MIT) sert de benchmark pour les chemins Bézier, mais son
+    paquet requiert NumPy, svgwrite et SciPy, et reste hors dépendance. Aucun
+    code ou texte n'est repris. Sources : [W3C SVG 2 — formes de base](https://www.w3.org/TR/SVG2/shapes.html),
+    [svgpathtools — dépôt et licence MIT](https://github.com/mathandy/svgpathtools),
+    [déclaration des dépendances de svgpathtools](https://github.com/mathandy/svgpathtools/blob/master/setup.py).
+  - Contrat prévu `scene2d.analyze.svg-to-primitives`; port de sortie
+    `svg_primitive_spec`, `application/json`, format `json`, compatible avec
+    `svg.synthesize.primitives`. Plugin facultatif, sans dépendance, processus
+    externe, réseau ou GPU. Validations comportementales `DEFERRED_USER`; aucun
+    test, build, install, import OWOW, CLI, runtime, handler, plugin,
+    conversion SVG, rendu, modèle, VastAI ou téléchargement ne sera lancé
+    pendant le développement.
 - [ ] **Validation comportementale après achèvement** (`DEFERRED_USER`)
   - Tests, exécution locale et intégrations de médias ne seront lancés qu'après
     la fin du développement et sur demande ultérieure de l'utilisateur.
-- [ ] **Cycle d'amélioration continue** (`IN_PROGRESS` — Jalon 25)
+- [ ] **Cycle d'amélioration continue** (`IN_PROGRESS` — Jalon 26)
   - Cycle post-J6 : J7 bootstrap `init` (I=9, A=9, E=2, S=40,5), puis J8
     enregistrement local d'artefacts (I=10, A=10, E=5, S=20). Le dernier audit
     conserve le graphe bidirectionnel, la provenance, les verrous humains, le
@@ -784,6 +822,19 @@
     rendu vidéo intégré et autres codecs seront évalués avant toute sélection.
     Aucun code, cache, asset ou dépendance DVC n'est repris; l'inspiration
     locale Musicamical n'a pas de licence globale vérifiée.
+    J25 est terminé au SHA `4fb2a01`; le plugin PLY/OBJ, son manifeste, ses
+    guides et sa grille sont intégrés dans 7 fichiers répartis sur 5 dossiers
+    contenant des fichiers. Les quatre worktrees sont propres/synchronisés;
+    la revue statique primaire et `git diff --check` sont propres, tandis que
+    toutes les validations comportementales restent `DEFERRED_USER`. Aucun
+    test, build, import, plugin, conversion de média, rendu, modèle, VastAI ou
+    téléchargement n'a été exécuté. L'audit post-J25 retient SVG→JSON de
+    primitives native pour rendre la géométrie des formes analysable et
+    composable avec le synthétiseur SVG natif déjà présent. Le benchmark W3C
+    définit les formes simples; `svgpathtools` MIT montre une couverture plus
+    générale des chemins mais ajoute NumPy, svgwrite et SciPy. I=9, A=10,
+    E=6, S=15,0; PDF/documents=10,0 et STEP/IGES exacts=9,0. Aucun code,
+    texte, asset ou dépendance benchmark n'est repris.
 
 ## Contraintes permanentes
 
