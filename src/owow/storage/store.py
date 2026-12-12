@@ -1154,8 +1154,6 @@ class ProjectStore:
         if cache_environment is not None and (
             cache_environment["plugin_id"] != plugin_id
             or cache_environment["plugin_version"] != plugin_version
-            or cache_environment["adapter_id"] != plugin_id
-            or cache_environment["adapter_version"] != plugin_version
         ):
             cache_environment = None
         eligible = (
