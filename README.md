@@ -301,11 +301,11 @@ multiple exige `fill="none"` explicite, hérité d'un groupe J43/J44 ou défini
 par style inline J46, et une opacité normalisée absente ou égale à 1; les
 remplissages composés et contours avec trous restent refusés. L'opacité de groupe reste refusée, car elle agit
 sur le groupe composé. Ce n'est pas un lecteur général ni un
-moteur de rendu: seul le `translate()` borné de J47 est admis comme
-transformation. Les autres fonctions `transform`, `fill-rule`, feuilles de style
-et règles CSS, texte, les groupes hors du sous-ensemble J43/J44, références
-externes, unités relatives/contextuelles et constructions inconnues restent
-refusés. J35 accepte pour `width` et
+moteur de rendu: seuls les profils bornés `translate()` de J47 et `scale(s)`
+uniforme de J48 sont admis comme transformations. Les autres fonctions
+`transform`, `fill-rule`, feuilles de style et règles CSS, texte, les groupes
+hors du sous-ensemble J43/J44, références externes, unités relatives/contextuelles
+et constructions inconnues restent refusés. J35 accepte pour `width` et
 `height` de la racine les dimensions
 unitless existantes et les unités absolues CSS `px`, `in`, `cm`, `mm`, `Q`,
 `pt` et `pc`, converties en pixels CSS (96 px par pouce) avant le mapping du
@@ -343,10 +343,10 @@ restent pris en charge. La tolérance d'aplatissement des paths est ajustée pou
 garder l'erreur finale ≤ 0,25 unité du viewport. Les valeurs calculées restent
 bornées à ±1 000 000; `none` avec un token supplémentaire, `slice` et les unités
 relatives/contextuelles sur les formes enfants restent hors profil. J47 permet
-uniquement un `translate()` borné sur une primitive ou un groupe; les autres
-transformations et tout `transform` sur la racine restent refusés. Sans attribut
-`transform`, les sorties antérieures restent inchangées; l'absence de `viewBox`
-ou un viewBox identique à
+un unique `translate()` borné sur une primitive ou un groupe; J48 y ajoute un
+unique `scale(s)` uniforme positif. Les autres transformations et tout
+`transform` sur la racine restent refusés. Sans attribut `transform`, les sorties
+antérieures restent inchangées; l'absence de `viewBox` ou un viewBox identique à
 `0 0 width height` garde les sorties antérieures.
 J38 accepte aussi les couleurs source `#RGB`, normalisées en `#RRGGBB` par
 répétition de chaque chiffre (`#fb0` devient `#ffbb00`). Les couleurs `#RRGGBB`
@@ -381,8 +381,8 @@ contrôle du trait visible sous `preserveAspectRatio="none"` anisotrope; la
 décomposition J37 de plusieurs sous-chemins exige toujours une opacité absente
 ou égale à `1` après normalisation, donc accepte `100%`. J46 ajoute un
 attribut `style` inline strictement borné; J47 accepte un unique déplacement
-`translate()` borné. Les feuilles de style, sélecteurs et le reste de CSS restent
-hors profil. J43/J44 ajoutent seulement
+`translate()` et J48 un unique `scale(s)` uniforme positif. Les feuilles de
+style, sélecteurs et le reste de CSS restent hors profil. J43/J44 ajoutent seulement
 l'héritage de présentation limité décrit ci-dessous.
 J42 ajoute à `rgb(r,g,b)` la forme legacy homogène `rgb(r%,g%,b%)` : trois
 pourcentages décimaux non signés, séparés par des virgules. Les espaces CSS
@@ -425,7 +425,8 @@ uniquement des formes primitives directes. J44 permet aussi d'imbriquer ces
 groupes jusqu'à la profondeur XML maximale du document. Chaque groupe peut
 porter `fill`, `stroke` et `stroke-width` comme attributs de présentation; ces
 valeurs sont héritées par les groupes descendants et les formes. J47 permet
-aussi un attribut `transform` limité à un déplacement `translate()`. À chaque
+aussi un attribut `transform` avec un unique déplacement `translate()`; J48
+permet à la place une mise à l'échelle uniforme `scale(s)`. À chaque
 niveau, la valeur du groupe courant remplace celle de ses ancêtres; un attribut
 explicite de la forme remplace ensuite la valeur héritée,
 puis le style inline de l'élément a priorité. Les formes émises sont aplaties
@@ -438,8 +439,8 @@ conservent leurs sorties JSON antérieures.
 L'attribut `opacity` sur `<g>` est refusé, y compris dans son style inline: son
 effet de composition sur le groupe n'est pas équivalent à une opacité appliquée
 séparément à chaque enfant. Les transformations de groupe autres que le
-`translate()` borné de J47, les classes, autres attributs, texte et contenus hors
-des groupes ou formes autorisés restent refusés.
+`translate()` de J47 et le `scale(s)` uniforme de J48, les classes, autres
+attributs, texte et contenus hors des groupes ou formes autorisés restent refusés.
 Un groupe doit contenir au moins une autre forme ou un groupe. Les groupes qui
 ne portent aucun attribut de présentation admis peuvent contenir ces
 descendants et sont simplement aplatis.
@@ -478,9 +479,32 @@ translation s’applique aux coordonnées de l’espace utilisateur avant le map
 `viewBox`; les centres et coordonnées changent, tandis que les dimensions et
 rayons restent inchangés. Tous les résultats restent finis et bornés à
 ±1 000 000. Le `transform` de la racine, les listes de fonctions, `rotate()`,
-`scale()`, `matrix()`, `skewX()`/`skewY()`, les unités et la propriété CSS
-`transform` restent refusés. Les budgets et gardes existants continuent de
-s’appliquer.
+`scale()` avec deux facteurs, `matrix()`, `skewX()`/`skewY()`, les unités et la
+propriété CSS `transform` restent refusés. Les budgets et gardes existants
+continuent de s’appliquer.
+
+J48 autorise sur une primitive prise en charge ou un groupe `<g>` le même
+attribut `transform` contenant, à la place de `translate()`, un seul appel
+`scale(s)`. Le nom ASCII minuscule doit être exactement `scale`, suivi
+immédiatement de `(`. L'unique argument est un nombre ASCII sans unité, fini,
+strictement positif et ≤1 000 000; `scale(0)`, les facteurs négatifs ou hors
+plage et `scale(sx,sy)` sont refusés. Seuls SP, TAB, CR et LF sont permis autour
+de l'appel et de l'argument. Un attribut ne peut contenir qu'un seul appel,
+`translate()` ou `scale()`. Le `transform` racine, les listes, les autres
+fonctions et la propriété CSS `transform` restent refusés.
+
+Les transformations des ancêtres et de l'élément local se composent dans
+l'ordre SVG CTM parent × transform local. La mise à l'échelle cumulée agit donc
+aussi sur la translation d'un descendant. Avant le mapping `viewBox`, chaque
+coordonnée devient `s*x + tx` et `s*y + ty`; les dimensions, rayons et
+`stroke-width` sont multipliés par l'échelle cumulée. Les paints et l'opacité ne
+changent pas, et un cercle reste un cercle. Pour les paths, la tolérance
+d'aplatissement du viewport est divisée par l'échelle cumulée afin de conserver
+l'erreur maximale déclarée de 0,25 unité du viewport. Les facteurs, valeurs
+dérivées et bornes de forme restent finis, sans sous-débordement non représenté
+ni dépassement de ±1 000 000; les quotas de courbes, segments, points et formes
+continuent de s'appliquer. Sans `transform`, les sorties admises avant J48 sont
+conservées; l'IR `svg_primitive_spec` ne change pas.
 Voir le
 [guide SVG ↔ primitives](docs/usage/svg-primitive-bridge.md) et les
 [grilles J26](docs/acceptance/milestone26.md),
@@ -498,8 +522,9 @@ Voir le
 [J42](docs/acceptance/milestone42.md),
 [J43](docs/acceptance/milestone43.md),
 [J44](docs/acceptance/milestone44.md),
-[J46](docs/acceptance/milestone46.md) et
-[J47](docs/acceptance/milestone47.md); les validations restent
+[J46](docs/acceptance/milestone46.md),
+[J47](docs/acceptance/milestone47.md) et
+[J48](docs/acceptance/milestone48.md); les validations restent
 **`DEFERRED_USER`**.
 
 Le plugin facultatif `examples/plugins/pdf_vector_reference/` relie le même
