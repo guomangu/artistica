@@ -27,7 +27,17 @@ et revue croisée des trois livrables.
   livrables obligatoires.
 - [ ] Chaque étape a un identifiant, un mode local ou distant, ses entrées,
   sorties, composants, paramètres, prompts, checkpoints et emplacement
-  d’archive.
+  d’archive. `execution.provider_id` est présent: `null` pour une étape locale,
+  et l’identifiant du fournisseur pour une étape distante.
+- [ ] Chaque composant emploie la forme canonique `cache_status` (`not_assumed`,
+  `unknown` ou `verified`); aucun champ parallèle tel que `cache_assumption`
+  ne remplace ce statut.
+- [ ] `resources.selection_basis` est le tableau des critères canoniques
+  d’offre, dont capacité, réseau/fiabilité et coût total estimé; il ne s’agit
+  pas d’un objet de booléens.
+- [ ] Chaque artefact contient `produced_by_stage`: l’étape productrice pour
+  les artefacts produits, ou `null` pour un artefact source. Les références
+  non nulles pointent vers des `stage_id` existants.
 - [ ] Les références d’identifiants et l’absence de cycle du DAG sont
   explicitement des validations sémantiques hors JSON Schema. Un schéma valide
   seul ne prouve ni l’existence des références ni l’absence de cycle.
@@ -59,6 +69,15 @@ et revue croisée des trois livrables.
   pas calculable, ou si total estimé plus réserve et dépense antérieure dépasse
   le plafond. La cause doit rester visible comme blocage; un brouillon incomplet
   ne vaut jamais permission de lancer.
+- [ ] `status=preflight_ready` interdit les valeurs nulles, absentes, non finies
+  ou incomplètes pour toutes les durées `cost_plan.durations_hours`, tous les
+  champs `cost_plan.volumes`, les valeurs de stockage (allocation, durée
+  création-à-destruction, GB-heures), `prior_confirmed_spend_usd`, chaque ligne
+  de `line_items_usd`, `subtotal_usd`, `reserve_usd`, `estimated_total_usd` et
+  `hard_cap_usd`. Les taux, quote ID, devis et revalidation sont aussi
+  renseignés et valides; les calculs et l’inégalité cumulée sont contrôlés
+  sémantiquement. Les `null` permis dans le schéma restent réservés au brouillon
+  ou au plan bloqué.
 - [ ] Le plan n’invente aucun prix lorsque le tarif de l’offre manque. Un devis
   ultérieur et toute reprise nécessitent une nouvelle vérification des prix.
 
