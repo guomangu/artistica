@@ -252,6 +252,19 @@ d'auto-intersections ou la fabricabilité. Voir le
 [guide 3MF](docs/usage/three-mf.md); toutes les validations comportementales
 restent **`DEFERRED_USER`**.
 
+Le plugin facultatif `examples/plugins/dxf_reference/` ajoute un pont
+standard-library entre un sous-ensemble ASCII DXF R12 (AC1009) et un IR JSON
+géométrique 2D : l'analyse produit les primitives déclarées, et la synthèse
+écrit un DXF R12 canonique. Il prend en charge les lignes, points, cercles,
+arcs et polylignes 2D simples; les artefacts sont limités à 8 Mio, le DXF à
+100 000 lignes/65 536 octets par ligne, et les entités/sommets à 10 000. Ce
+n'est pas un moteur de CAO et il ne prend pas en charge les plans cotés, B-Rep,
+STEP/IGES ni l'impression. Les unités ne sont pas inférées. Les conversions
+normalisent la sérialisation et perdent des éléments DXF non portés par l'IR. Voir le
+[guide DXF R12](docs/usage/dxf-bridge.md) et la
+[grille d'acceptation J24](docs/acceptance/milestone24.md); toutes les
+validations comportementales restent **`DEFERRED_USER`**.
+
 L'extracteur vidéo J16, facultatif et livré dans le plugin FFmpeg, transforme
 une fenêtre MP4 explicite de cinq secondes en exactement 120 PNG ordonnés à
 24 fps. Le paramètre entier `window_start_ms` (0–295 000 inclus) choisit son
@@ -338,5 +351,6 @@ concrète. Consulte les grilles d'acceptation [J11](docs/acceptance/milestone11.
 [J16](docs/acceptance/milestone16.md), [J19](docs/acceptance/milestone19.md),
 [J20](docs/acceptance/milestone20.md) et
 [J21](docs/acceptance/milestone21.md), [J22](docs/acceptance/milestone22.md)
-et [J23](docs/acceptance/milestone23.md) pour le statut précis. Toutes les
+et [J23](docs/acceptance/milestone23.md), ainsi que
+[J24](docs/acceptance/milestone24.md), pour le statut précis. Toutes les
 validations comportementales restent **`DEFERRED_USER`**.
