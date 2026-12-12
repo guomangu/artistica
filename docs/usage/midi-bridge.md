@@ -18,9 +18,9 @@ le plugin n'en déduit pas la hauteur ou le timbre d'un son.
 
 L'identifiant logique du schéma est `owow.smf-events/1.0.0`; le payload porte
 `schema_version: "1.0.0"` et l'identifiant de format d'artefact est
-`owow-smf-events-v1`. La racine contient exactement `file_type`,
-`ticks_per_quarter` et `tracks`. Chaque piste contient exactement `end_tick`
-et `events`. `file_type` vaut `0` ou `1`; `ticks_per_quarter` vaut de 1 à
+`owow-smf-events-v1`. La racine contient exactement `schema_version`,
+`file_type`, `ticks_per_quarter` et `tracks`. Chaque piste contient exactement
+`end_tick` et `events`. `file_type` vaut `0` ou `1`; `ticks_per_quarter` vaut de 1 à
 32 767. Chaque événement porte un `tick` absolu entier et son ordre dans le
 tableau fait foi, aussi lorsque plusieurs événements partagent le même tick.
 Les débuts doivent être non décroissants : aucune permutation silencieuse
@@ -114,7 +114,12 @@ inconnu n'est sauté pour récupérer un fichier partiellement pris en charge.
 
 ## Aller-retour et pertes
 
-Dans le profil accepté, l'aller-retour Type 0/1 préserve le type de fichier,
+L'analyse `SMF → IR` est à perte sur la représentation binaire, mais conserve
+toutes les valeurs et données structurées déclarées, incluant l'ordre,
+l'organisation des pistes et `end_tick`. La synthèse `IR → SMF` restaure
+l'IR structurée exactement (`file_type`, PPQ, événements et fins de piste),
+mais écrit une nouvelle représentation binaire canonique. Dans le profil
+accepté, l'aller-retour Type 0/1 préserve le type de fichier,
 PPQ, l'ordre et les valeurs des événements déclarés, les ticks absolus, les
 champs des méta-événements admis, les pistes et chaque `end_tick`. Le fichier
 SMF écrit est canonique : les deltas VLQ sont recalculés depuis les ticks

@@ -635,10 +635,13 @@ en bibliothèque standard :
 | `audio.analyze.smf-to-event-ir` | `audio.midi_sequence` (`audio/midi`, format `smf`) → `audio.midi_events` (`application/json`, format `owow-smf-events-v1`) | Lit les événements du sous-ensemble SMF déclaré et les exprime en ticks absolus. |
 | `audio.synthesize.event-ir-to-smf` | `audio.midi_events` (`application/json`, format `owow-smf-events-v1`) → `audio.midi_sequence` (`audio/midi`, format `smf`) | Sérialise le même sous-ensemble en fichier SMF Type 0/1 canonique. |
 
-L'IR logique est `owow.smf-events/1.0.0` et son champ payload
-`schema_version` vaut `1.0.0`. La racine contient exactement `file_type`,
-`ticks_per_quarter` et `tracks`; chaque piste porte `end_tick` et `events`.
+L'IR logique est `owow.smf-events/1.0.0`; sa racine contient exactement
+`schema_version`, `file_type`, `ticks_per_quarter` et `tracks`, avec
+`schema_version: "1.0.0"`. Chaque piste porte `end_tick` et `events`.
 Chaque événement garde son `tick` absolu et l'ordre du tableau, y compris
 quand plusieurs messages ont le même tick. Le [guide MIDI](midi-bridge.md)
 détaille les champs de chaque statut/meta, le profil SMF, les limites et la
-normalisation du conteneur. Tout comportement reste **`DEFERRED_USER`**.
+normalisation du conteneur. L'analyse SMF→IR est à perte sur l'encodage binaire
+(`known_loss`); la synthèse IR→SMF restaure l'IR structurée (`none`) mais
+écrit une nouvelle représentation canonique. Aucun aller-retour à l'octet
+n'est promis. Tout comportement reste **`DEFERRED_USER`**.
