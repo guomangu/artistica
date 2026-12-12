@@ -1,0 +1,303 @@
+{
+  "schema_version": "1.0.0",
+  "adapter_id": "owow.scene3d.stl-reference",
+  "version": "0.1.0",
+  "formats": [
+    "stl",
+    "gltf"
+  ],
+  "capabilities": [
+    "scene3d.mesh.synthesize.binary-stl-to-gltf",
+    "scene3d.mesh.analyze.gltf-to-binary-stl"
+  ],
+  "entrypoint": "stl_reference.plugin:handlers",
+  "description": "Plugin facultatif en bibliothèque standard pour un profil strict de STL binaire et le maillage glTF autonome embedded-triangle-mesh-v1 de J10. Il refuse le STL ASCII et les constructions hors profil, ne charge aucune ressource externe et ne prétend pas valider l'aptitude à l'impression.",
+  "operations": [
+    {
+      "operation_id": "scene3d.synthesize.binary-stl-to-gltf",
+      "implementation_available": true,
+      "direction": "synthesize",
+      "formats": [
+        "stl",
+        "gltf"
+      ],
+      "capabilities": [
+        "scene3d.mesh.synthesize.binary-stl-to-gltf"
+      ],
+      "description": "Décode uniquement le profil STL binaire borné, refuse les marqueurs d'extensions globales couleur/matériaux, déduplique les coordonnées de sommets identiques bit à bit en float32, puis crée un nouvel artefact glTF autonome J10. Aucun STL ASCII n'est accepté.",
+      "input_mode": "bounded-buffer",
+      "max_input_bytes": 500084,
+      "contract": {
+        "schema_version": "1.0.0",
+        "contract_id": "scene3d.synthesize.binary-stl-to-gltf",
+        "version": "1.0.0",
+        "plugin": {
+          "plugin_id": "owow.scene3d.stl-reference",
+          "version": "0.1.0",
+          "entrypoint": "stl_reference.plugin:handlers"
+        },
+        "direction": "synthesize",
+        "description": "Convertit un STL binaire strict en géométrie TRIANGLES glTF J10. Les positions float32 et l'ordre/winding des facettes sont conservés; les sommets répétés sont dédupliqués par égalité exacte de leurs 12 octets float32, y compris une distinction entre +0 et -0. L'en-tête et les normales fournis par STL ne sont pas conservés.",
+        "inputs": [
+          {
+            "port_id": "stl",
+            "role": "strict_binary_stl_triangle_mesh",
+            "kinds": [
+              "scene.mesh"
+            ],
+            "media_types": [
+              "model/stl"
+            ],
+            "formats": [
+              "stl"
+            ],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          }
+        ],
+        "outputs": [
+          {
+            "port_id": "gltf",
+            "role": "standalone_embedded_triangle_mesh",
+            "kinds": [
+              "scene.3d"
+            ],
+            "media_types": [
+              "model/gltf+json"
+            ],
+            "formats": [
+              "gltf"
+            ],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          }
+        ],
+        "capabilities": [
+          "scene3d.mesh.synthesize.binary-stl-to-gltf"
+        ],
+        "requirements": {
+          "network": "not_required",
+          "gpu": "not_required",
+          "minimum_memory_mb": 128,
+          "notes": [
+            "Bibliothèque standard Python uniquement; aucun package 3D, outil système, codec, slicer, CAD, modèle, téléchargement ou accès réseau n'est requis.",
+            "L'entrée est lue en mémoire bornée à 500084 octets maximum. Elle doit avoir exactement 80 octets d'en-tête, un uint32 little-endian de compte et autant de records de 50 octets que le compte; le compte doit être de 1 à 10000 et la longueur totale exactement 84 + 50 × count.",
+            "Chaque record contient 12 float32 little-endian finis (normale puis trois sommets) et un attribut uint16 little-endian égal à zéro. Toute valeur de coordonnée doit avoir une valeur absolue au plus 1000000. Les fichiers tronqués, surdimensionnés, ASCII ou avec une structure non conforme sont refusés; l'extension et le texte de l'en-tête ne déterminent pas le format.",
+            "L'en-tête de 80 octets est opaque et n'est pas copié dans la sortie, sauf que les marqueurs ASCII COLOR= ou MATERIAL= y sont refusés (comparaison insensible à la casse) pour exclure les conventions d'extensions couleur/matériaux qui ne sont pas représentées. Les autres octets d'en-tête ne sont pas interprétés.",
+            "Les triplets de coordonnées sont dédupliqués uniquement si leurs 12 octets float32 sont identiques; l'ordre de première apparition, l'ordre des triangles et leur winding sont conservés. Le résultat doit contenir 3–10000 sommets distincts et 1–10000 triangles. Un mesh ayant moins de trois sommets distincts ne peut pas satisfaire le profil glTF J10 et est refusé.",
+            "Le résultat suit strictement le profil glTF embedded-triangle-mesh-v1 de J10: une scène, un node, un mesh et une primitive TRIANGLES; POSITION float32 VEC3, indices uint16 SCALAR, accessors et bufferViews contigus et cohérents, un unique buffer data:application/octet-stream;base64 embedded. Le buffer est limité à 4 MiB et le document JSON complet à 8 MiB; URI externes, GLB, extensions, sparse accessors, matériaux, textures, animation et champs hors profil sont refusés.",
+            "Les unités STL ne sont pas déclarées et ne sont ni inférées ni converties. Ce plugin n'analyse pas la manifoldness, l'étanchéité, l'orientation globale, l'épaisseur ou l'aptitude à imprimer du maillage."
+          ]
+        },
+        "cost_profile": {
+          "estimated_seconds": 5,
+          "peak_memory_mb": 128,
+          "external_cost_minor_units": 0,
+          "currency": "EUR",
+          "estimate_basis": "Estimation locale non mesurée pour un STL binaire de 500084 octets maximum, jusqu'à 10000 facettes et sommets distincts, puis un glTF embedded avec JSON limité à 8 MiB et buffer à 4 MiB. Ce n'est pas une limite RSS imposée."
+        },
+        "reversibility": {
+          "reversible": false,
+          "loss_profile": "known_loss",
+          "losses": [
+            "L'en-tête STL binaire de 80 octets et les normales de facettes fournies par la source ne sont pas transférés; le glTF représente les positions et indices seulement.",
+            "Les attributs STL non nuls sont refusés plutôt que décodés ou ignorés. Les métadonnées ou conventions non incluses au profil, notamment des unités implicites, couleurs ou informations de fabrication, ne sont pas interprétées.",
+            "Le glTF résultant n'est pas une preuve que la géométrie est manifold, watertight, imprimable ou valide pour un slicer."
+          ],
+          "notes": "Le STL source demeure un artefact séparé et immuable. Le retour géométrique conserve positions float32, ordre et winding dans le profil, mais ne restaure ni l'en-tête ni les normales STL originales."
+        },
+        "execution": {
+          "deterministic": true,
+          "output_policy": "new_artifact",
+          "side_effects": false,
+          "cacheable": true
+        },
+        "extensions": {
+          "owow.adapter": {
+            "input_mode": "bounded-buffer",
+            "max_input_bytes": 500084
+          },
+          "owow.execution": {
+            "requires_human_approval": true
+          },
+          "owow.stl_reference": {
+            "profile_id": "strict-binary-stl-to-embedded-triangle-mesh-v1",
+            "stl_encoding": "binary-only",
+            "ascii_stl": "reject",
+            "header_bytes": 80,
+            "triangle_count_offset": 80,
+            "triangle_count_encoding": "uint32-little-endian",
+            "triangle_count_minimum": 1,
+            "triangle_count_maximum": 10000,
+            "triangle_record_bytes": 50,
+            "triangle_record_layout": "12-float32-little-endian-then-uint16-little-endian-attribute-count",
+            "expected_file_size_formula": "84 + 50 * triangle_count; exact match required",
+            "maximum_input_bytes": 500084,
+            "header_policy": "opaque-and-not-preserved; reject ASCII COLOR= and MATERIAL= extension markers case-insensitively",
+            "attribute_byte_count": "must-be-zero",
+            "all_float32_components": "must-be-finite",
+            "maximum_absolute_coordinate": 1000000,
+            "vertex_deduplication": "exact-12-byte-float32-triplet; bitwise equality; preserves signed-zero distinction and first-occurrence order",
+            "minimum_unique_vertices": 3,
+            "maximum_unique_vertices": 10000,
+            "output_profile_id": "embedded-triangle-mesh-v1",
+            "position_component_type": 5126,
+            "position_accessor_type": "VEC3",
+            "index_component_type": 5123,
+            "index_accessor_type": "SCALAR",
+            "primitive_mode": 4,
+            "maximum_embedded_buffer_bytes": 4194304,
+            "maximum_output_gltf_json_bytes": 8388608,
+            "buffer_uri_policy": "single-data-application-octet-stream-base64"
+          }
+        }
+      }
+    },
+    {
+      "operation_id": "scene3d.analyze.embedded-gltf-to-binary-stl",
+      "implementation_available": true,
+      "direction": "analyze",
+      "formats": [
+        "gltf",
+        "stl"
+      ],
+      "capabilities": [
+        "scene3d.mesh.analyze.gltf-to-binary-stl"
+      ],
+      "description": "Valide le sous-ensemble glTF embarqué J10 et émet un nouveau STL binaire canonique. Les normales de facettes sont recalculées depuis le winding et les dégénérés reçoivent une normale nulle; aucune unité n'est inférée ni mise à l'échelle.",
+      "input_mode": "bounded-buffer",
+      "max_input_bytes": 8388608,
+      "contract": {
+        "schema_version": "1.0.0",
+        "contract_id": "scene3d.analyze.embedded-gltf-to-binary-stl",
+        "version": "1.0.0",
+        "plugin": {
+          "plugin_id": "owow.scene3d.stl-reference",
+          "version": "0.1.0",
+          "entrypoint": "stl_reference.plugin:handlers"
+        },
+        "direction": "analyze",
+        "description": "Valide strictement un glTF autonome embedded-triangle-mesh-v1 J10 puis sérialise chaque triangle en STL binaire. Les positions et indices préservent les sommets, l'ordre des facettes et leur winding; les normales de source éventuelles ne sont pas présentes dans J10 et les nouvelles normales de facette sont calculées depuis la géométrie.",
+        "inputs": [
+          {
+            "port_id": "gltf",
+            "role": "standalone_embedded_triangle_mesh",
+            "kinds": [
+              "scene.3d"
+            ],
+            "media_types": [
+              "model/gltf+json"
+            ],
+            "formats": [
+              "gltf"
+            ],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          }
+        ],
+        "outputs": [
+          {
+            "port_id": "stl",
+            "role": "canonical_binary_stl_triangle_mesh",
+            "kinds": [
+              "scene.mesh"
+            ],
+            "media_types": [
+              "model/stl"
+            ],
+            "formats": [
+              "stl"
+            ],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          }
+        ],
+        "capabilities": [
+          "scene3d.mesh.analyze.gltf-to-binary-stl"
+        ],
+        "requirements": {
+          "network": "not_required",
+          "gpu": "not_required",
+          "minimum_memory_mb": 128,
+          "notes": [
+            "Bibliothèque standard Python uniquement; aucune dépendance 3D, outil système, codec, slicer, CAD, modèle, téléchargement ou accès réseau n'est requis.",
+            "L'entrée doit être un document JSON glTF autonome UTF-8 d'au plus 8 MiB contenant un unique buffer data:application/octet-stream;base64 embedded d'au plus 4 MiB. Seul le profil embedded-triangle-mesh-v1 de J10 est pris en charge: scène/node/mesh/primitive uniques, TRIANGLES, positions float32 VEC3, indices uint16 SCALAR, accessors et bufferViews contigus et cohérents; URI externes, GLB, extensions, sparse accessors et champs hors profil sont refusés.",
+            "Le profil accepte de 3 à 10000 sommets distincts et de 1 à 10000 triangles. Chaque position doit être finie et de valeur absolue au plus 1000000; les valeurs hors borne ne sont ni tronquées ni re-échelonnées.",
+            "La sortie est un STL binaire canonique de 84 + 50 × triangle_count octets, au plus 500084 octets, avec en-tête de 80 octets généré, normales unitaires du produit vectoriel dans le winding du triangle et attributs à zéro. Un triangle dégénéré reçoit la normale (0,0,0). Les coordonnées sont écrites en float32 et aucune unité implicite n'est appliquée.",
+            "Aucune garantie de manifoldness, de watertightness, d'orientation globale, d'épaisseur ou d'aptitude à l'impression n'est fournie; le résultat n'est pas validé par un CAD ou slicer."
+          ]
+        },
+        "cost_profile": {
+          "estimated_seconds": 5,
+          "peak_memory_mb": 128,
+          "external_cost_minor_units": 0,
+          "currency": "EUR",
+          "estimate_basis": "Estimation locale non mesurée pour un glTF JSON de 8 MiB et un buffer de 4 MiB, jusqu'à 10000 triangles, puis un STL binaire de 500084 octets maximum. Ce n'est pas une limite RSS imposée."
+        },
+        "reversibility": {
+          "reversible": false,
+          "loss_profile": "known_loss",
+          "losses": [
+            "Le document glTF est réduit à ses positions et indices: scène, champs JSON, métadonnées, éventuelles normales et représentation de buffer d'origine ne sont pas reproduits.",
+            "L'en-tête STL et les normales de facette sont générés canoniquement à nouveau; ils ne restituent pas de métadonnées ou de valeurs absentes du profil source.",
+            "Les unités glTF/STL n'étant pas encodées par ces profils, elles sont laissées telles quelles et ne sont ni détectées ni converties. Le résultat n'affirme pas que la géométrie soit imprimable ou manifold."
+          ],
+          "notes": "La source glTF reste un artefact distinct. Le STL garde la géométrie triangle float32, l'ordre des facettes et le winding, mais ne rétablit pas la scène ou les octets du conteneur glTF."
+        },
+        "execution": {
+          "deterministic": true,
+          "output_policy": "new_artifact",
+          "side_effects": false,
+          "cacheable": false
+        },
+        "extensions": {
+          "owow.adapter": {
+            "input_mode": "bounded-buffer",
+            "max_input_bytes": 8388608
+          },
+          "owow.execution": {
+            "requires_human_approval": true
+          },
+          "owow.stl_reference": {
+            "input_profile_id": "embedded-triangle-mesh-v1",
+            "maximum_input_gltf_json_bytes": 8388608,
+            "maximum_embedded_buffer_bytes": 4194304,
+            "minimum_vertices": 3,
+            "maximum_vertices": 10000,
+            "minimum_triangles": 1,
+            "maximum_triangles": 10000,
+            "maximum_absolute_input_coordinate": 1000000,
+            "position_component_type": 5126,
+            "position_accessor_type": "VEC3",
+            "index_component_type": 5123,
+            "index_accessor_type": "SCALAR",
+            "primitive_mode": 4,
+            "buffer_uri_policy": "single-data-application-octet-stream-base64",
+            "external_uris": "reject",
+            "glb": "reject",
+            "extensions": "reject",
+            "sparse_accessors": "reject",
+            "non_finite_numbers": "reject",
+            "output_profile_id": "canonical-binary-stl-v1",
+            "maximum_output_bytes": 500084,
+            "canonical_header_bytes": 80,
+            "triangle_count_encoding": "uint32-little-endian",
+            "triangle_record_bytes": 50,
+            "triangle_record_layout": "normalized-cross-product-normal-float32-xyz, three-position-float32-xyz, uint16-zero-attribute-count",
+            "degenerate_triangle_normal": [
+              0,
+              0,
+              0
+            ],
+            "units": "unspecified-no-scaling",
+            "normal_generation_cache_disabled_reason": "La fonction mathématique de normalisation peut dépendre de l'implémentation libm locale, absente de l'empreinte d'environnement du cache."
+          }
+        }
+      }
+    }
+  ]
+}
