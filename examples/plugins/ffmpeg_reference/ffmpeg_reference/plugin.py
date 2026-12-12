@@ -68,6 +68,11 @@ _WEBVTT_TIMESTAMP = re.compile(r"([0-9]{2}):([0-5][0-9]):([0-5][0-9])\.([0-9]{3}
 
 _PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 _MP4_BRANDS = {b"ftyp"}
+_ISO_MP4_BRANDS = {
+    "isom", "iso2", "iso3", "iso4", "iso5", "iso6", "iso7", "iso8", "iso9",
+    "mp41", "mp42", "avc1", "dash", "M4V ", "M4A ", "M4B ", "M4P ",
+    "M4VH", "M4VP", "F4V ", "F4P ", "MSNV",
+}
 _EOF = object()
 
 
@@ -1159,11 +1164,32 @@ def _probe_webvtt_video(raw: bytes) -> tuple[Decimal, list[Mapping[str, Any]]]:
     if duration is None or duration <= 0 or duration > _MAX_VIDEO_DURATION:
         raise FFmpegAdapterError("La durée MP4 doit être finie, positive et ne pas dépasser 300 secondes.")
     format_name = _bounded_text(format_value.get("format_name"), 128)
-    if format_name is None or not ({"mov", "mp4"} & set(format_name.split(","))):
-        raise FFmpegAdapterError("ffprobe n'a pas reconnu un conteneur MP4/MOV pris en charge.")
+    if format_name is None or "mp4" not in set(format_name.split(",")):
+        raise FFmpegAdapterError("ffprobe n'a pas reconnu un conteneur MP4 pris en charge.")
+    tags = format_value.get("tags")
+    if not isinstance(tags, Mapping):
+        raise FFmpegAdapterError("ffprobe n'a pas fourni la marque principale du conteneur MP4.")
+    major_brand = _bounded_text(tags.get("major_brand"), 4)
+    compatible_value = tags.get("compatible_brands", "")
+    compatible_brands = _bounded_text(compatible_value, 128) if compatible_value else ""
+    if major_brand is None or len(major_brand) != 4 or major_brand == "qt  ":
+        raise FFmpegAdapterError("Le conteneur QuickTime MOV ou une marque MP4 non reconnue est refusé.")
+    if compatible_brands:
+        if "," in compatible_brands:
+            brand_values = {brand for brand in compatible_brands.split(",") if len(brand) == 4}
+        else:
+            brand_values = {
+                compatible_brands[offset:offset + 4]
+                for offset in range(0, len(compatible_brands) - 3, 4)
+            }
+    else:
+        brand_values = set()
+    if major_brand not in _ISO_MP4_BRANDS and not (brand_values & _ISO_MP4_BRANDS):
+        raise FFmpegAdapterError("La marque du conteneur n'appartient pas au profil ISO MP4 accepté.")
 
     indices: set[int] = set()
     video_count = 0
+    video_duration: Decimal | None = None
     for item in streams:
         if not isinstance(item, Mapping):
             raise FFmpegAdapterError("ffprobe a retourné un flux vidéo invalide.")
@@ -1194,16 +1220,23 @@ def _probe_webvtt_video(raw: bytes) -> tuple[Decimal, list[Mapping[str, Any]]]:
                 or not 1 <= height <= _MAX_HEIGHT
             ):
                 raise FFmpegAdapterError("Les dimensions vidéo dépassent le profil maximal 1920×1080.")
+            video_duration = _parse_decimal(item.get("duration"))
+            if video_duration is None or video_duration <= 0 or video_duration > _MAX_VIDEO_DURATION:
+                raise FFmpegAdapterError(
+                    "La durée du flux vidéo doit être présente, finie, positive et ne pas dépasser 300 secondes."
+                )
     if video_count != 1:
         raise FFmpegAdapterError("Le profil MP4 exige exactement un flux vidéo.")
-    return duration, streams
+    if video_duration is None:
+        raise FFmpegAdapterError("ffprobe n'a pas fourni la durée du flux vidéo unique.")
+    return min(duration, video_duration), streams
 
 
 def _probe_mp4_file(ffprobe: str, video_path: Path, temp_dir: str, deadline: float) -> bytes:
     arguments = [
         "-v", "error", "-protocol_whitelist", "file,pipe", "-threads", "1",
         "-show_entries",
-        "format=format_name,duration:stream=index,codec_type,codec_name,width,height,duration",
+        "format=format_name,duration:format_tags=major_brand,compatible_brands:stream=index,codec_type,codec_name,width,height,duration",
         "-show_format", "-show_streams", "-of", "json", str(video_path),
     ]
     return b"".join(
