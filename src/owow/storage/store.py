@@ -7,16 +7,18 @@ large media files do not need to be loaded into memory.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
+import stat
 import sqlite3
 import tempfile
 import uuid
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Iterator, Mapping
+from typing import Any, BinaryIO, Iterator, Mapping
 from urllib.parse import unquote, urlsplit
 
 from .errors import (
@@ -70,6 +72,78 @@ _RUN_TRANSITIONS = {
     "skipped_cache": {"stale"},
     "stale": set(),
 }
+_RUNTIME_EVENT_TYPES = {
+    "approval.required", "approved", "denied", "step.started", "step.succeeded",
+    "step.failed", "step.blocked", "step.skipped", "output.published", "runtime.resumed",
+    "checkpoint.recorded",
+}
+_RUNTIME_STATE_FIELDS = {
+    "plan_sha256", "next_step_index", "source_artifacts", "outputs",
+    "step_parameters_sha256", "contracts", "adapters", "planned_to_artifact_ids",
+}
+
+
+class _BoundedArtifactReader:
+    """Read-only facade limiting memory per read while allowing streaming loops."""
+
+    def __init__(self, stream: BinaryIO, max_read_bytes: int) -> None:
+        self._stream = stream
+        self._max_read_bytes = max_read_bytes
+
+    def read(self, size: int = -1) -> bytes:
+        if size is None or size < 0:
+            size = self._max_read_bytes
+        return self._stream.read(min(size, self._max_read_bytes))
+
+    def read1(self, size: int = -1) -> bytes:
+        return self.read(size)
+
+    def readline(self, size: int = -1) -> bytes:
+        if size is None or size < 0:
+            size = self._max_read_bytes
+        return self._stream.readline(min(size, self._max_read_bytes))
+
+    def readinto(self, buffer: Any) -> int | None:
+        view = memoryview(buffer)
+        return self._stream.readinto(view[: self._max_read_bytes])
+
+    def readinto1(self, buffer: Any) -> int | None:
+        return self.readinto(buffer)
+
+    def seek(self, offset: int, whence: int = os.SEEK_SET) -> int:
+        return self._stream.seek(offset, whence)
+
+    def tell(self) -> int:
+        return self._stream.tell()
+
+    def readable(self) -> bool:
+        return True
+
+    def seekable(self) -> bool:
+        return True
+
+    def __iter__(self) -> "_BoundedArtifactReader":
+        return self
+
+    def __next__(self) -> bytes:
+        line = self.readline()
+        if not line:
+            raise StopIteration
+        return line
+
+
+def _hash_open_stream(stream: BinaryIO) -> tuple[str, int]:
+    digest = hashlib.sha256()
+    size = 0
+    stream.seek(0, os.SEEK_SET)
+    while True:
+        block = stream.read(1024 * 1024)
+        if not block:
+            break
+        size += len(block)
+        digest.update(block)
+    stream.seek(0, os.SEEK_SET)
+    return digest.hexdigest(), size
 
 
 def _utc_now() -> str:
@@ -1152,6 +1226,29 @@ class ProjectStore:
                 raise UnknownRunError(run_id)
             if status not in _RUN_TRANSITIONS.get(row["status"], set()):
                 raise InvalidRunTransitionError(f"Transition interdite : {row['status']} → {status}.")
+            if status == "running":
+                approval_rows = connection.execute(
+                    "SELECT sequence, event_json FROM run_events WHERE project_id=? AND run_id=? ORDER BY sequence",
+                    (project_id, run_id),
+                ).fetchall()
+                events = [json.loads(item["event_json"]) for item in approval_rows]
+                required_index = next(
+                    (index for index in range(len(events) - 1, -1, -1) if events[index].get("event_type") == "approval.required"),
+                    None,
+                )
+                if required_index is not None:
+                    required_event = events[required_index]
+                    digest = required_event.get("details", {}).get("approval_digest")
+                    decisions = [
+                        event.get("event_type")
+                        for event in events[required_index + 1 :]
+                        if event.get("event_type") in {"approved", "denied"}
+                        and event.get("details", {}).get("approval_digest") == digest
+                    ]
+                    if not decisions or decisions[-1] != "approved":
+                        raise InvalidRunTransitionError(
+                            "Un run avec approbation requise doit rester planned jusqu'au digest approuvé."
+                        )
             value = json.loads(row["payload_json"])
             value.update(changes)
             value["status"] = status
@@ -1213,10 +1310,10 @@ class ProjectStore:
         if value["project_id"] != project_id:
             raise InvalidRecordError("Checkpoint.project_id ne correspond pas au registre.")
         value.setdefault("created_at", _utc_now())
-        value.setdefault("metadata", {})
-        value.setdefault("extensions", {})
-        if not isinstance(value["metadata"], dict) or not isinstance(value["extensions"], dict):
-            raise InvalidRecordError("Checkpoint metadata/extensions doivent être des objets.")
+        _validate_datetime(value["created_at"], "Checkpoint.created_at")
+        value["metadata"] = _require_mapping(value.get("metadata", {}), "Checkpoint.metadata")
+        value["extensions"] = _require_mapping(value.get("extensions", {}), "Checkpoint.extensions")
+        _validate_extensions(value["extensions"], "Checkpoint.extensions")
         state_path = self._local_path(value["state_uri"])
         if state_path is None or not state_path.is_file():
             raise InvalidRecordError("Le checkpoint doit référencer un fichier local existant.")
@@ -1241,10 +1338,13 @@ class ProjectStore:
             ).fetchone()
             serialized = canonical_json_bytes(value).decode("utf-8")
             if existing:
-                if existing[0] != serialized:
+                stored_checkpoint = json.loads(existing[0])
+                candidate = dict(value)
+                candidate["created_at"] = stored_checkpoint.get("created_at")
+                if stored_checkpoint != candidate:
                     raise ArtifactConflictError("Un checkpoint immuable existe déjà sous cet ID.")
                 connection.commit()
-                return json.loads(existing[0])
+                return stored_checkpoint
             connection.execute(
                 "INSERT INTO checkpoints(checkpoint_id,project_id,run_id,contract_id,contract_version,checkpoint_format,checkpoint_version,state_uri,state_sha256,payload_json,created_at) "
                 "VALUES(?,?,?,?,?,?,?,?,?,?,?)",
@@ -1290,14 +1390,23 @@ class ProjectStore:
         return checkpoint
 
     def latest_checkpoint(self, run_id: str) -> dict[str, Any] | None:
-        """Return the newest checkpoint for a run after verifying its recorded hash."""
+        """Return the run's current checkpoint pointer, after verifying its hash."""
         project_id = self.load_manifest()["project_id"]
+        run = self.get_run(run_id)
+        if run is None:
+            raise UnknownRunError(run_id)
         with self._connection() as connection:
-            row = connection.execute(
-                "SELECT checkpoint_id FROM checkpoints WHERE project_id=? AND run_id=? "
-                "ORDER BY created_at DESC, checkpoint_id DESC LIMIT 1",
-                (project_id, run_id),
-            ).fetchone()
+            if run.get("checkpoint_id"):
+                row = connection.execute(
+                    "SELECT checkpoint_id FROM checkpoints WHERE project_id=? AND run_id=? AND checkpoint_id=?",
+                    (project_id, run_id, run["checkpoint_id"]),
+                ).fetchone()
+            else:
+                row = connection.execute(
+                    "SELECT checkpoint_id FROM checkpoints WHERE project_id=? AND run_id=? "
+                    "ORDER BY created_at DESC, checkpoint_id DESC LIMIT 1",
+                    (project_id, run_id),
+                ).fetchone()
         return self.verify_checkpoint(row[0]) if row else None
 
     def find_cached_run(
@@ -1362,3 +1471,966 @@ class ProjectStore:
                 result["cache"]["state"] = "hit"
                 return result
         return None
+
+    @contextmanager
+    def open_artifact_reader(
+        self, artifact_id: str, *, max_read_bytes: int = 1024 * 1024
+    ) -> Iterator[_BoundedArtifactReader]:
+        """Open a verified, local artifact through a read-only bounded facade.
+
+        Each read call is capped at ``max_read_bytes``. Repeated reads may stream
+        the whole file; this bounds per-call memory, not plugin CPU/RSS or total
+        bytes processed. Remote URIs are never fetched.
+        """
+        if not isinstance(max_read_bytes, int) or isinstance(max_read_bytes, bool) or max_read_bytes <= 0:
+            raise InvalidRecordError("max_read_bytes doit être un entier strictement positif.")
+        project_id = self.load_manifest()["project_id"]
+        with self._connection() as connection:
+            row = connection.execute(
+                "SELECT payload_json, stale FROM artifacts WHERE project_id=? AND artifact_id=?",
+                (project_id, artifact_id),
+            ).fetchone()
+        if row is None:
+            raise UnknownArtifactError(artifact_id)
+        if row["stale"]:
+            raise ArtifactChangedError(f"L'artefact {artifact_id!r} est déjà périmé.")
+        artifact = json.loads(row["payload_json"])
+        path = self._local_path(artifact["uri"])
+        if path is None:
+            raise InvalidRecordError("Le lecteur storage n'ouvre que les artefacts locaux au projet.")
+        if not path.is_file():
+            self.invalidate_descendants(artifact_id)
+            raise ArtifactChangedError(f"Le fichier local de l'artefact {artifact_id!r} est absent.")
+        try:
+            stream = path.open("rb")
+        except OSError as exc:
+            raise ArtifactChangedError(f"Ouverture de l'artefact {artifact_id!r} impossible.") from exc
+        try:
+            actual_hash, actual_size = _hash_open_stream(stream)
+            if (
+                not artifact.get("sha256")
+                or actual_hash != artifact["sha256"]
+                or actual_size != artifact.get("size_bytes")
+            ):
+                stream.close()
+                self.invalidate_descendants(artifact_id)
+                raise ArtifactChangedError(
+                    f"Le contenu de {artifact_id!r} ne correspond plus à son hash enregistré."
+                )
+            try:
+                yield _BoundedArtifactReader(stream, max_read_bytes)
+            finally:
+                final_hash, final_size = _hash_open_stream(stream)
+                stream.close()
+                if final_hash != artifact["sha256"] or final_size != artifact.get("size_bytes"):
+                    self.invalidate_descendants(artifact_id)
+                    raise ArtifactChangedError(
+                        f"Le contenu de {artifact_id!r} a changé pendant sa lecture."
+                    )
+        except BaseException:
+            if not stream.closed:
+                stream.close()
+            raise
+
+    def append_run_event(
+        self,
+        run_id: str,
+        event_type: str,
+        details: Mapping[str, Any],
+        *,
+        event_id: str | None = None,
+    ) -> dict[str, Any]:
+        """Append a step or approval event without changing the TransformRun status.
+
+        Approval events use the existing ``run_events`` journal and mirror the
+        latest decision under the schema-compatible ``extensions.owow.runtime``
+        object. A required approval therefore leaves the run in ``planned``.
+        """
+        if not isinstance(event_type, str) or event_type not in _RUNTIME_EVENT_TYPES:
+            raise InvalidRecordError(f"Type d'événement runtime inconnu : {event_type}.")
+        payload = _require_mapping(details, "Runtime event details")
+        project_id = self.load_manifest()["project_id"]
+        normalized: dict[str, Any]
+        if event_type == "approval.required":
+            normalized = self._normalize_approval_request(payload)
+        elif event_type in {"approved", "denied"}:
+            normalized = self._normalize_approval_decision(payload)
+        elif event_type.startswith("step."):
+            sequence = payload.get("sequence")
+            if not isinstance(sequence, int) or isinstance(sequence, bool) or sequence < 0:
+                raise InvalidRecordError("Un événement d'étape exige un sequence entier positif ou nul.")
+            if "step_id" in payload:
+                _check_id(payload["step_id"], "step_id", max_length=200)
+            normalized = payload
+        else:
+            normalized = payload
+
+        if event_id is None:
+            event_id = "evt-" + sha256_json(
+                {"run_id": run_id, "event_type": event_type, "details": normalized}
+            )[:40]
+        event_id = _check_id(event_id, "event_id", max_length=200)
+        event_json = {
+            "event_id": event_id,
+            "event_type": event_type,
+            "details": normalized,
+        }
+        serialized_event = canonical_json_bytes(event_json).decode("utf-8")
+
+        with self._connection() as connection:
+            self._begin(connection)
+            row = connection.execute(
+                "SELECT status, payload_json FROM transform_runs WHERE project_id=? AND run_id=?",
+                (project_id, run_id),
+            ).fetchone()
+            if row is None:
+                raise UnknownRunError(run_id)
+            current_status = row["status"]
+            run = json.loads(row["payload_json"])
+            prior_events = connection.execute(
+                "SELECT sequence, status, event_json, created_at FROM run_events "
+                "WHERE project_id=? AND run_id=? ORDER BY sequence",
+                (project_id, run_id),
+            ).fetchall()
+            for previous in prior_events:
+                previous_event = json.loads(previous["event_json"])
+                if previous_event.get("event_id") == event_id:
+                    if previous["event_json"] != serialized_event:
+                        raise ArtifactConflictError("event_id runtime existe avec un contenu différent.")
+                    connection.commit()
+                    return {
+                        **event_json,
+                        "sequence": previous["sequence"],
+                        "status": previous["status"],
+                        "created_at": previous["created_at"],
+                    }
+
+            approval_update: dict[str, Any] | None = None
+            if event_type == "approval.required":
+                if current_status != "planned":
+                    raise InvalidRunTransitionError("Une approbation ne peut être requise que pour un run planned.")
+                if normalized["contract_id"] != run["contract_id"] or normalized["contract_version"] != run["contract_version"]:
+                    raise InvalidRecordError("Le digest d'approbation doit cibler le contrat/version du run.")
+                prior_request = next(
+                    (
+                        json.loads(item["event_json"])
+                        for item in reversed(prior_events)
+                        if json.loads(item["event_json"]).get("event_type") == "approval.required"
+                    ),
+                    None,
+                )
+                if prior_request is not None:
+                    prior_digest = prior_request.get("details", {}).get("approval_digest")
+                    if prior_digest == normalized["approval_digest"]:
+                        raise InvalidRunTransitionError("Cette approbation est déjà requise pour le run.")
+                approval_update = {
+                    "approval_id": normalized["approval_id"],
+                    "approval_digest": normalized["approval_digest"],
+                    "state": "required",
+                }
+            elif event_type in {"approved", "denied"}:
+                if current_status != "planned":
+                    raise InvalidRunTransitionError("Une décision d'approbation exige un run encore planned.")
+                matching_request = None
+                for item in reversed(prior_events):
+                    prior_event = json.loads(item["event_json"])
+                    if (
+                        prior_event.get("event_type") == "approval.required"
+                        and prior_event.get("details", {}).get("approval_digest") == normalized["approval_digest"]
+                    ):
+                        matching_request = prior_event
+                        break
+                if matching_request is None:
+                    raise InvalidRecordError("La décision ne correspond à aucune approbation requise de ce run.")
+                required_id = matching_request["details"].get("approval_id")
+                if normalized.get("approval_id", required_id) != required_id:
+                    raise InvalidRecordError("approval_id ne correspond pas à la demande associée au digest.")
+                for item in prior_events:
+                    prior_event = json.loads(item["event_json"])
+                    if (
+                        prior_event.get("event_type") in {"approved", "denied"}
+                        and prior_event.get("details", {}).get("approval_digest") == normalized["approval_digest"]
+                    ):
+                        prior_decision = prior_event.get("event_type")
+                        if prior_decision == event_type:
+                            connection.commit()
+                            return {
+                                **prior_event,
+                                "sequence": item["sequence"],
+                                "status": item["status"],
+                                "created_at": item["created_at"],
+                            }
+                        raise InvalidRunTransitionError("Une décision terminale existe déjà pour ce digest.")
+                normalized.setdefault("approval_id", required_id)
+                event_json["details"] = normalized
+                serialized_event = canonical_json_bytes(event_json).decode("utf-8")
+                approval_update = {
+                    "approval_id": required_id,
+                    "approval_digest": normalized["approval_digest"],
+                    "state": event_type,
+                }
+
+            sequence = connection.execute(
+                "SELECT COALESCE(MAX(sequence), -1) + 1 FROM run_events WHERE project_id=? AND run_id=?",
+                (project_id, run_id),
+            ).fetchone()[0]
+            created_at = _utc_now()
+            connection.execute(
+                "INSERT INTO run_events(project_id,run_id,sequence,status,event_json,created_at) "
+                "VALUES(?,?,?,?,?,?)",
+                (project_id, run_id, sequence, current_status, serialized_event, created_at),
+            )
+            if approval_update is not None:
+                extensions = run.setdefault("extensions", {})
+                runtime_extension = extensions.setdefault("owow.runtime", {})
+                runtime_extension["approval"] = {**approval_update, "recorded_at": created_at}
+                connection.execute(
+                    "UPDATE transform_runs SET payload_json=? WHERE project_id=? AND run_id=?",
+                    (canonical_json_bytes(run).decode("utf-8"), project_id, run_id),
+                )
+            connection.commit()
+        return {
+            **event_json,
+            "sequence": sequence,
+            "status": current_status,
+            "created_at": created_at,
+        }
+
+    @staticmethod
+    def _normalize_approval_request(details: Mapping[str, Any]) -> dict[str, Any]:
+        required = {
+            "plan_sha256", "sequence", "contract_id", "contract_version", "capabilities", "cost_profile",
+        }
+        allowed = required | {"approval_id", "approval_digest"}
+        _check_fields(details, label="approval.required", required=required, allowed=allowed)
+        plan_hash = details["plan_sha256"]
+        if not isinstance(plan_hash, str) or not _SHA256_RE.fullmatch(plan_hash):
+            raise InvalidRecordError("approval.required.plan_sha256 doit être un SHA-256.")
+        sequence = details["sequence"]
+        if not isinstance(sequence, int) or isinstance(sequence, bool) or sequence < 0:
+            raise InvalidRecordError("approval.required.sequence doit être entier positif ou nul.")
+        contract_id = _check_id(details["contract_id"], "approval.required.contract_id")
+        contract_version = _check_id(details["contract_version"], "approval.required.contract_version", max_length=80)
+        capabilities = _check_unique_strings(details["capabilities"], "approval.required.capabilities")
+        capabilities = sorted(capabilities)
+        cost_profile = _require_mapping(details["cost_profile"], "approval.required.cost_profile")
+        allowed_cost_fields = {
+            "estimated_seconds", "peak_memory_mb", "external_cost_minor_units", "currency", "estimate_basis",
+        }
+        _check_fields(cost_profile, label="approval.required.cost_profile", required=set(), allowed=allowed_cost_fields)
+        for field in ("peak_memory_mb", "external_cost_minor_units"):
+            if field in cost_profile and (
+                not isinstance(cost_profile[field], int) or isinstance(cost_profile[field], bool) or cost_profile[field] < 0
+            ):
+                raise InvalidRecordError(f"approval.required.cost_profile.{field} doit être entier positif ou nul.")
+        if "estimated_seconds" in cost_profile and (
+            not isinstance(cost_profile["estimated_seconds"], (int, float))
+            or isinstance(cost_profile["estimated_seconds"], bool)
+            or cost_profile["estimated_seconds"] < 0
+        ):
+            raise InvalidRecordError("approval.required.cost_profile.estimated_seconds est invalide.")
+        if "currency" in cost_profile and (
+            not isinstance(cost_profile["currency"], str) or not re.fullmatch(r"[A-Z]{3}", cost_profile["currency"])
+        ):
+            raise InvalidRecordError("approval.required.cost_profile.currency doit être ISO à trois lettres.")
+        if cost_profile.get("external_cost_minor_units", 0) > 0 and not cost_profile.get("currency"):
+            raise InvalidRecordError("Un coût externe positif exige une devise explicite pour l'approbation.")
+        context = {
+            "plan_sha256": plan_hash.lower(),
+            "sequence": sequence,
+            "contract_id": contract_id,
+            "contract_version": contract_version,
+            "capabilities": capabilities,
+            "cost_profile": cost_profile,
+        }
+        digest = sha256_json(context)
+        if "approval_digest" in details and details["approval_digest"] != digest:
+            raise ArtifactIntegrityError("Le digest d'approbation fourni ne correspond pas au contexte.")
+        approval_id = _check_id(details.get("approval_id", digest), "approval_id")
+        return {**context, "approval_id": approval_id, "approval_digest": digest}
+
+    @staticmethod
+    def _normalize_approval_decision(details: Mapping[str, Any]) -> dict[str, Any]:
+        allowed = {"approval_digest", "approval_id", "actor", "reason"}
+        _check_fields(details, label="approval decision", required={"approval_digest"}, allowed=allowed)
+        digest = details["approval_digest"]
+        if not isinstance(digest, str) or not _SHA256_RE.fullmatch(digest):
+            raise InvalidRecordError("approval_digest doit être un SHA-256.")
+        normalized: dict[str, Any] = {"approval_digest": digest.lower()}
+        if "approval_id" in details:
+            normalized["approval_id"] = _check_id(details["approval_id"], "approval_id")
+        if "actor" in details:
+            normalized["actor"] = _check_id(details["actor"], "approval.actor", max_length=200)
+        if "reason" in details:
+            if not isinstance(details["reason"], str) or len(details["reason"]) > 2000:
+                raise InvalidRecordError("approval.reason doit être une chaîne de 0 à 2000 caractères.")
+            normalized["reason"] = details["reason"]
+        return normalized
+
+    def list_run_events(self, run_id: str) -> list[dict[str, Any]]:
+        """Return the append-only run event sequence, including legacy events."""
+        project_id = self.load_manifest()["project_id"]
+        with self._connection() as connection:
+            exists = connection.execute(
+                "SELECT 1 FROM transform_runs WHERE project_id=? AND run_id=?", (project_id, run_id)
+            ).fetchone()
+            if exists is None:
+                raise UnknownRunError(run_id)
+            rows = connection.execute(
+                "SELECT sequence, status, event_json, created_at FROM run_events "
+                "WHERE project_id=? AND run_id=? ORDER BY sequence",
+                (project_id, run_id),
+            ).fetchall()
+        result: list[dict[str, Any]] = []
+        for row in rows:
+            event = json.loads(row["event_json"])
+            if "event_type" not in event:
+                event = {"event_id": None, "event_type": "legacy", "details": event}
+            result.append(
+                {
+                    **event,
+                    "sequence": row["sequence"],
+                    "status": row["status"],
+                    "created_at": row["created_at"],
+                }
+            )
+        return result
+
+    def _assert_approval_for_publication(self, run_id: str) -> None:
+        events = self.list_run_events(run_id)
+        requests = [event for event in events if event["event_type"] == "approval.required"]
+        if not requests:
+            return
+        request = requests[-1]
+        details = request["details"]
+        digest = details["approval_digest"]
+        decisions = [
+            event
+            for event in events
+            if event["event_type"] in {"approved", "denied"}
+            and event["details"].get("approval_digest") == digest
+            and event["sequence"] > request["sequence"]
+        ]
+        if not decisions or decisions[-1]["event_type"] != "approved":
+            raise InvalidRunTransitionError(
+                "L'artefact ne peut être publié sans approbation explicite du digest requis."
+            )
+
+    def publish_run_output(
+        self,
+        run_id: str,
+        staged_path: str | Path,
+        artifact: Mapping[str, Any],
+        *,
+        max_bytes: int | None = None,
+    ) -> dict[str, Any]:
+        """Publish a staged output atomically without replacing any existing path.
+
+        The store derives the destination, URI, size, hash, lock, and provenance.
+        The staged file is copied in 1 MiB blocks into a same-directory temporary
+        file, then published with an atomic no-clobber hard link. Repeated calls
+        with the same artifact ID and bytes are idempotent; different bytes or
+        metadata conflict. This bounds copy memory, not transform CPU/RSS.
+        """
+        if max_bytes is not None and (
+            not isinstance(max_bytes, int) or isinstance(max_bytes, bool) or max_bytes <= 0
+        ):
+            raise InvalidRecordError("max_bytes doit être un entier strictement positif.")
+        raw_artifact = _require_mapping(artifact, "output Artifact")
+        artifact_id = _check_id(raw_artifact.get("artifact_id"), "Artifact.artifact_id")
+        allowed_fields = _ARTIFACT_FIELDS
+        required_fields = {"artifact_id", "kind", "media_type", "format", "owner"}
+        _check_fields(raw_artifact, label="output Artifact", required=required_fields, allowed=allowed_fields)
+        owner = raw_artifact["owner"]
+        if not isinstance(owner, str):
+            raise InvalidRecordError("output Artifact.owner doit être une chaîne.")
+        if "schema_version" in raw_artifact and raw_artifact["schema_version"] != _JSON_SCHEMA_VERSION:
+            raise InvalidRecordError("Version de schéma output Artifact non prise en charge.")
+        if "uri" in raw_artifact:
+            raise InvalidRecordError("L'URI d'une sortie runtime est générée exclusivement par le store.")
+        if owner == "human":
+            raise ProtectedArtifactError("Une sortie runtime ne peut pas publier sous owner=human.")
+        if owner not in {"framework", "plugin"}:
+            raise InvalidRecordError("Une sortie runtime doit appartenir à framework ou plugin.")
+        if "locked" in raw_artifact and raw_artifact["locked"] is not True:
+            raise ProtectedArtifactError("Une sortie runtime doit rester verrouillée contre le remplacement.")
+        if "overwrite_policy" in raw_artifact and raw_artifact["overwrite_policy"] != "never":
+            raise ProtectedArtifactError("Une sortie runtime doit déclarer overwrite_policy=never.")
+        if "created_at" in raw_artifact:
+            _validate_datetime(raw_artifact["created_at"], "Artifact.created_at")
+        for field, limit in (("kind", 160), ("media_type", 200), ("format", 80)):
+            _check_id(raw_artifact[field], f"Artifact.{field}", max_length=limit)
+        if "metadata" in raw_artifact and not isinstance(raw_artifact["metadata"], Mapping):
+            raise InvalidRecordError("output Artifact.metadata doit être un objet.")
+        if "extensions" in raw_artifact:
+            _validate_extensions(_require_mapping(raw_artifact["extensions"], "Artifact.extensions"), "Artifact.extensions")
+        if "sha256" in raw_artifact and (
+            not isinstance(raw_artifact["sha256"], str) or not _SHA256_RE.fullmatch(raw_artifact["sha256"])
+        ):
+            raise InvalidRecordError("output Artifact.sha256 doit être un SHA-256.")
+        if "size_bytes" in raw_artifact and (
+            not isinstance(raw_artifact["size_bytes"], int)
+            or isinstance(raw_artifact["size_bytes"], bool)
+            or raw_artifact["size_bytes"] < 0
+        ):
+            raise InvalidRecordError("output Artifact.size_bytes doit être positif ou nul.")
+        if "provenance" in raw_artifact:
+            supplied_provenance = _require_mapping(raw_artifact["provenance"], "Artifact.provenance")
+            if supplied_provenance.get("source_artifact_ids", []) not in ([],):
+                raise InvalidRecordError("Le store dérive les source_artifact_ids depuis le TransformRun.")
+            if supplied_provenance.get("transform_run_id") not in (None, run_id):
+                raise InvalidRecordError("Artifact.provenance.transform_run_id doit être celui du run courant.")
+
+        run = self.get_run(run_id)
+        if run is None:
+            raise UnknownRunError(run_id)
+        if run["status"] not in {"running", "succeeded"}:
+            raise InvalidRunTransitionError("Les sorties ne se publient que pendant ou après un run running.")
+        self._assert_approval_for_publication(run_id)
+        source_ids = list(run["input_artifact_ids"])
+        expected_provenance = {
+            "origin": "derived" if source_ids else "generated",
+            "source_artifact_ids": source_ids,
+            "transform_run_id": run_id,
+            "content_hash_algorithm": "sha256",
+        }
+        # A run's recorded source bytes must still agree before a derivative is published.
+        recorded_input_hashes = run.get("input_sha256")
+        for index, source_id in enumerate(source_ids):
+            current_hash = self.verify_artifact(source_id)
+            if recorded_input_hashes is not None:
+                expected_hash = recorded_input_hashes[index]
+                if current_hash is None or current_hash.lower() != expected_hash.lower():
+                    raise ArtifactChangedError(f"L'entrée {source_id!r} a changé depuis la préparation du run.")
+
+        output_directory = self.project_dir / ".owow" / "outputs" / hashlib.sha256(artifact_id.encode("utf-8")).hexdigest()
+        try:
+            output_directory.resolve().relative_to(self.project_dir)
+        except ValueError as exc:
+            raise InvalidRecordError("Le répertoire de sortie runtime doit rester dans le projet.") from exc
+        output_directory.mkdir(parents=True, exist_ok=True)
+        resolved_directory = output_directory.resolve()
+        try:
+            resolved_directory.relative_to(self.project_dir)
+        except ValueError as exc:
+            raise InvalidRecordError("Le répertoire de sortie runtime doit rester dans le projet.") from exc
+        destination = resolved_directory / "payload"
+        actual_uri = destination.relative_to(self.project_dir).as_posix()
+        destination_key = str(destination)
+        project_id = self.load_manifest()["project_id"]
+        with self._connection() as connection:
+            conflict = connection.execute(
+                "SELECT artifact_id FROM artifacts WHERE project_id=? AND uri_key=?",
+                (project_id, destination_key),
+            ).fetchone()
+        if conflict is not None and conflict["artifact_id"] != artifact_id:
+            raise ArtifactConflictError("L'URI générée est déjà attribuée à un autre artefact.")
+        existing_output = self.get_artifact(artifact_id)
+        if existing_output is not None:
+            if (
+                existing_output.get("uri") != actual_uri
+                or existing_output.get("owner") != owner
+                or existing_output.get("kind") != raw_artifact["kind"]
+                or existing_output.get("media_type") != raw_artifact["media_type"]
+                or existing_output.get("format") != raw_artifact["format"]
+                or existing_output.get("locked") is not True
+                or existing_output.get("overwrite_policy") != "never"
+                or existing_output.get("metadata", {}) != _json_copy(raw_artifact.get("metadata", {}))
+                or existing_output.get("extensions", {}) != _json_copy(raw_artifact.get("extensions", {}))
+                or existing_output.get("provenance") != expected_provenance
+            ):
+                raise ArtifactConflictError("artifact_id existe déjà avec une identité de sortie différente.")
+            if self.artifact_is_stale(artifact_id):
+                raise ArtifactChangedError("La sortie préexistante est périmée; aucun remplacement n'est permis.")
+            self.verify_artifact(artifact_id)
+
+        staged = Path(staged_path).expanduser()
+        flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+        try:
+            source_fd = os.open(staged, flags)
+        except OSError as exc:
+            raise InvalidRecordError("Le staged_path doit désigner un fichier régulier lisible.") from exc
+        temporary_path: Path | None = None
+        try:
+            source_stat_before = os.fstat(source_fd)
+            if not stat.S_ISREG(source_stat_before.st_mode):
+                raise InvalidRecordError("Le staged_path doit désigner un fichier régulier, pas un lien ni un dossier.")
+            temp_fd, temp_name = tempfile.mkstemp(prefix=".owow-publish-", dir=resolved_directory)
+            temporary_path = Path(temp_name)
+            digest = hashlib.sha256()
+            copied_size = 0
+            try:
+                with os.fdopen(source_fd, "rb") as source_stream, os.fdopen(temp_fd, "wb") as target_stream:
+                    source_fd = -1
+                    temp_fd = -1
+                    while True:
+                        block = source_stream.read(1024 * 1024)
+                        if not block:
+                            break
+                        copied_size += len(block)
+                        if max_bytes is not None and copied_size > max_bytes:
+                            raise InvalidRecordError("La sortie dépasse max_bytes; publication annulée.")
+                        target_stream.write(block)
+                        digest.update(block)
+                    target_stream.flush()
+                    os.fsync(target_stream.fileno())
+                    source_stat_after = os.fstat(source_stream.fileno())
+                    stable_before = (
+                        source_stat_before.st_dev,
+                        source_stat_before.st_ino,
+                        source_stat_before.st_size,
+                        source_stat_before.st_mtime_ns,
+                    )
+                    stable_after = (
+                        source_stat_after.st_dev,
+                        source_stat_after.st_ino,
+                        source_stat_after.st_size,
+                        source_stat_after.st_mtime_ns,
+                    )
+                    if stable_before != stable_after:
+                        raise ArtifactChangedError("Le fichier stage a changé pendant sa copie.")
+                actual_hash = digest.hexdigest()
+                if "sha256" in raw_artifact and raw_artifact["sha256"].lower() != actual_hash:
+                    raise ArtifactIntegrityError("Le SHA-256 fourni pour la sortie ne correspond pas au staged file.")
+                if "size_bytes" in raw_artifact and raw_artifact["size_bytes"] != copied_size:
+                    raise ArtifactIntegrityError("La taille fournie pour la sortie ne correspond pas au staged file.")
+
+                record: dict[str, Any] = {
+                    "schema_version": _JSON_SCHEMA_VERSION,
+                    "artifact_id": artifact_id,
+                    "kind": raw_artifact["kind"],
+                    "media_type": raw_artifact["media_type"],
+                    "format": raw_artifact["format"],
+                    "uri": actual_uri,
+                    "size_bytes": copied_size,
+                    "sha256": actual_hash,
+                    "owner": owner,
+                    "locked": True,
+                    "overwrite_policy": "never",
+                    "created_at": raw_artifact.get("created_at", _utc_now()),
+                    "metadata": _json_copy(raw_artifact.get("metadata", {})),
+                    "provenance": expected_provenance,
+                    "extensions": _json_copy(raw_artifact.get("extensions", {})),
+                }
+                record, _ = self._normalize_artifact(record)
+                os.chmod(temporary_path, 0o444)
+                try:
+                    os.link(temporary_path, destination)
+                except FileExistsError:
+                    existing_stat = os.lstat(destination)
+                    if not stat.S_ISREG(existing_stat.st_mode):
+                        raise ArtifactConflictError("Le chemin de sortie existe déjà et n'est pas un fichier régulier.")
+                    existing_hash, existing_size = sha256_file(destination)
+                    if existing_hash != actual_hash or existing_size != copied_size:
+                        raise ArtifactConflictError("La destination existe avec des octets différents; aucun écrasement effectué.")
+                os.unlink(temporary_path)
+                temporary_path = None
+            finally:
+                if temporary_path is not None:
+                    try:
+                        temporary_path.unlink()
+                    except FileNotFoundError:
+                        pass
+        finally:
+            if source_fd >= 0:
+                os.close(source_fd)
+            if temporary_path is not None:
+                try:
+                    temporary_path.unlink()
+                except FileNotFoundError:
+                    pass
+
+        registered = self.register_artifact(record)
+        self._attach_published_output(run_id, registered)
+        return registered
+
+    def _attach_published_output(self, run_id: str, artifact: Mapping[str, Any]) -> None:
+        project_id = self.load_manifest()["project_id"]
+        artifact_id = artifact["artifact_id"]
+        with self._connection() as connection:
+            self._begin(connection)
+            run_row = connection.execute(
+                "SELECT status, payload_json FROM transform_runs WHERE project_id=? AND run_id=?",
+                (project_id, run_id),
+            ).fetchone()
+            if run_row is None:
+                raise UnknownRunError(run_id)
+            run = json.loads(run_row["payload_json"])
+            if artifact.get("provenance", {}).get("transform_run_id") != run_id:
+                raise ArtifactIntegrityError("La provenance de la sortie ne correspond pas au run.")
+            if artifact.get("provenance", {}).get("source_artifact_ids", []) != run["input_artifact_ids"]:
+                raise ArtifactIntegrityError("Les sources de sortie ne correspondent pas aux entrées du run.")
+            output_ids = list(run["output_artifact_ids"])
+            if artifact_id not in output_ids:
+                if run_row["status"] != "running":
+                    raise InvalidRunTransitionError("Un run terminé ne peut pas recevoir une nouvelle sortie.")
+                output_ids.append(artifact_id)
+                run["output_artifact_ids"] = output_ids
+                run = self._normalize_run(run)
+                connection.execute(
+                    "UPDATE transform_runs SET payload_json=? WHERE project_id=? AND run_id=?",
+                    (canonical_json_bytes(run).decode("utf-8"), project_id, run_id),
+                )
+                connection.execute(
+                    "INSERT INTO run_artifacts(project_id,run_id,role,artifact_id,position,sha256) VALUES(?,?,?,?,?,?)",
+                    (project_id, run_id, "output", artifact_id, len(output_ids) - 1, artifact.get("sha256")),
+                )
+            already_evented = False
+            existing_events = connection.execute(
+                "SELECT event_json FROM run_events WHERE project_id=? AND run_id=?",
+                (project_id, run_id),
+            ).fetchall()
+            output_event_id = "output-" + sha256_json({"run_id": run_id, "artifact_id": artifact_id})[:40]
+            for event_row in existing_events:
+                event = json.loads(event_row[0])
+                if event.get("event_id") == output_event_id:
+                    already_evented = True
+                    break
+            if not already_evented:
+                sequence = connection.execute(
+                    "SELECT COALESCE(MAX(sequence), -1) + 1 FROM run_events WHERE project_id=? AND run_id=?",
+                    (project_id, run_id),
+                ).fetchone()[0]
+                event = {
+                    "event_id": output_event_id,
+                    "event_type": "output.published",
+                    "details": {"artifact_id": artifact_id, "sha256": artifact.get("sha256")},
+                }
+                connection.execute(
+                    "INSERT INTO run_events(project_id,run_id,sequence,status,event_json,created_at) VALUES(?,?,?,?,?,?)",
+                    (
+                        project_id,
+                        run_id,
+                        sequence,
+                        run_row["status"],
+                        canonical_json_bytes(event).decode("utf-8"),
+                        _utc_now(),
+                    ),
+                )
+            connection.commit()
+
+    def _normalize_runtime_state(self, run_id: str, runtime_state: Mapping[str, Any]) -> dict[str, Any]:
+        value = _require_mapping(runtime_state, "OWOW runtime state")
+        _check_fields(
+            value,
+            label="OWOW runtime state",
+            required=_RUNTIME_STATE_FIELDS,
+            allowed=_RUNTIME_STATE_FIELDS,
+        )
+        plan_hash = value["plan_sha256"]
+        if not isinstance(plan_hash, str) or not _SHA256_RE.fullmatch(plan_hash):
+            raise InvalidRecordError("runtime_state.plan_sha256 doit être un SHA-256.")
+        next_index = value["next_step_index"]
+        if not isinstance(next_index, int) or isinstance(next_index, bool) or next_index < 0:
+            raise InvalidRecordError("runtime_state.next_step_index doit être entier positif ou nul.")
+
+        def normalize_artifacts(field: str) -> list[dict[str, str]]:
+            entries = value[field]
+            if not isinstance(entries, list):
+                raise InvalidRecordError(f"runtime_state.{field} doit être une liste.")
+            normalized: list[dict[str, str]] = []
+            seen: set[str] = set()
+            for index, entry in enumerate(entries):
+                if not isinstance(entry, Mapping):
+                    raise InvalidRecordError(f"runtime_state.{field}[{index}] doit être un objet.")
+                item = _require_mapping(entry, f"runtime_state.{field}[{index}]")
+                _check_fields(
+                    item,
+                    label=f"runtime_state.{field}[{index}]",
+                    required={"artifact_id", "sha256"},
+                    allowed={"artifact_id", "sha256"},
+                )
+                artifact_id = _check_id(item["artifact_id"], f"runtime_state.{field}[{index}].artifact_id")
+                content_hash = item["sha256"]
+                if not isinstance(content_hash, str) or not _SHA256_RE.fullmatch(content_hash):
+                    raise InvalidRecordError(f"runtime_state.{field}[{index}].sha256 doit être un SHA-256.")
+                if artifact_id in seen:
+                    raise InvalidRecordError(f"runtime_state.{field} contient un artifact_id en double.")
+                seen.add(artifact_id)
+                normalized.append({"artifact_id": artifact_id, "sha256": content_hash.lower()})
+            return normalized
+
+        source_artifacts = normalize_artifacts("source_artifacts")
+        outputs = normalize_artifacts("outputs")
+        output_ids = {item["artifact_id"] for item in outputs}
+        source_ids = {item["artifact_id"] for item in source_artifacts}
+        if output_ids.intersection(source_ids):
+            raise InvalidRecordError("Une sortie runtime ne peut pas réutiliser l'identifiant d'une source.")
+
+        parameters = value["step_parameters_sha256"]
+        if not isinstance(parameters, list):
+            raise InvalidRecordError("runtime_state.step_parameters_sha256 doit être une liste.")
+        normalized_parameters: list[dict[str, Any]] = []
+        seen_sequences: set[int] = set()
+        for index, item in enumerate(parameters):
+            if not isinstance(item, Mapping):
+                raise InvalidRecordError("step_parameters_sha256[] doit être un objet.")
+            item = _require_mapping(item, f"step_parameters_sha256[{index}]")
+            _check_fields(
+                item,
+                label="step_parameters_sha256[]",
+                required={"sequence", "sha256"},
+                allowed={"sequence", "sha256"},
+            )
+            sequence = item["sequence"]
+            if not isinstance(sequence, int) or isinstance(sequence, bool) or sequence < 0 or sequence in seen_sequences:
+                raise InvalidRecordError("step_parameters_sha256.sequence doit être unique, entier et positif ou nul.")
+            content_hash = item["sha256"]
+            if not isinstance(content_hash, str) or not _SHA256_RE.fullmatch(content_hash):
+                raise InvalidRecordError("step_parameters_sha256.sha256 doit être un SHA-256.")
+            seen_sequences.add(sequence)
+            normalized_parameters.append({"sequence": sequence, "sha256": content_hash.lower()})
+        normalized_parameters.sort(key=lambda item: item["sequence"])
+
+        contracts = value["contracts"]
+        if not isinstance(contracts, list) or not contracts:
+            raise InvalidRecordError("runtime_state.contracts doit contenir les contrats orientés du plan.")
+        normalized_contracts: list[dict[str, str]] = []
+        seen_contracts: set[tuple[str, str]] = set()
+        for index, item in enumerate(contracts):
+            if not isinstance(item, Mapping):
+                raise InvalidRecordError("runtime_state.contracts[] doit être un objet.")
+            item = _require_mapping(item, f"runtime_state.contracts[{index}]")
+            fields = {"contract_id", "version", "plugin_id", "plugin_version"}
+            _check_fields(item, label="runtime_state.contracts[]", required=fields, allowed=fields)
+            normalized = {
+                "contract_id": _check_id(item["contract_id"], "runtime_state.contract_id"),
+                "version": _check_id(item["version"], "runtime_state.contract_version", max_length=80),
+                "plugin_id": _check_id(item["plugin_id"], "runtime_state.plugin_id", max_length=160),
+                "plugin_version": _check_id(item["plugin_version"], "runtime_state.plugin_version", max_length=80),
+            }
+            key = (normalized["contract_id"], normalized["version"])
+            if key in seen_contracts:
+                raise InvalidRecordError("runtime_state.contracts contient un contrat/version en double.")
+            seen_contracts.add(key)
+            normalized_contracts.append(normalized)
+
+        adapters = value["adapters"]
+        if not isinstance(adapters, list):
+            raise InvalidRecordError("runtime_state.adapters doit être une liste.")
+        normalized_adapters: list[dict[str, str]] = []
+        seen_adapters: set[tuple[str, str]] = set()
+        for index, item in enumerate(adapters):
+            if not isinstance(item, Mapping):
+                raise InvalidRecordError("runtime_state.adapters[] doit être un objet.")
+            item = _require_mapping(item, f"runtime_state.adapters[{index}]")
+            _check_fields(
+                item,
+                label="runtime_state.adapters[]",
+                required={"adapter_id", "version"},
+                allowed={"adapter_id", "version"},
+            )
+            normalized = {
+                "adapter_id": _check_id(item["adapter_id"], "runtime_state.adapter_id", max_length=160),
+                "version": _check_id(item["version"], "runtime_state.adapter_version", max_length=80),
+            }
+            key = (normalized["adapter_id"], normalized["version"])
+            if key in seen_adapters:
+                raise InvalidRecordError("runtime_state.adapters contient un adaptateur/version en double.")
+            seen_adapters.add(key)
+            normalized_adapters.append(normalized)
+
+        mapping = value["planned_to_artifact_ids"]
+        if not isinstance(mapping, Mapping):
+            raise InvalidRecordError("runtime_state.planned_to_artifact_ids doit être un objet.")
+        planned_mapping: dict[str, str] = {}
+        mapped_artifacts: set[str] = set()
+        for planned_id, artifact_id in mapping.items():
+            planned_id = _check_id(planned_id, "planned_to_artifact_ids key")
+            if not planned_id.startswith("planned:"):
+                raise InvalidRecordError("planned_to_artifact_ids doit référencer les IDs PlanStep planned: originaux.")
+            artifact_id = _check_id(artifact_id, "planned_to_artifact_ids value")
+            if artifact_id not in output_ids:
+                raise InvalidRecordError("planned_to_artifact_ids référence un artefact absent de runtime_state.outputs.")
+            if artifact_id in mapped_artifacts:
+                raise InvalidRecordError("planned_to_artifact_ids ne peut pas mapper deux sorties vers le même artefact.")
+            mapped_artifacts.add(artifact_id)
+            planned_mapping[planned_id] = artifact_id
+
+        run = self.get_run(run_id)
+        if run is None:
+            raise UnknownRunError(run_id)
+        current_contract = {
+            run["contract_id"], run["contract_version"], run.get("plugin_id"), run.get("plugin_version")
+        }
+        if not any(
+            {
+                item["contract_id"], item["version"], item["plugin_id"], item["plugin_version"]
+            } == current_contract
+            for item in normalized_contracts
+        ):
+            raise InvalidRecordError("runtime_state.contracts doit inclure le contrat/plugin du run lié au checkpoint.")
+        run_outputs = set(run["output_artifact_ids"])
+        if not run_outputs.issubset(output_ids):
+            raise InvalidRecordError("runtime_state.outputs omet des sorties déjà attachées au TransformRun.")
+        known_plan_artifacts = source_ids | output_ids
+        if not set(run["input_artifact_ids"]).issubset(known_plan_artifacts):
+            raise InvalidRecordError("runtime_state doit référencer les entrées du run parmi sources et sorties du plan.")
+
+        for field, references in (("source_artifacts", source_artifacts), ("outputs", outputs)):
+            for reference in references:
+                artifact = self.get_artifact(reference["artifact_id"])
+                if artifact is None:
+                    raise UnknownArtifactError(reference["artifact_id"])
+                if self.artifact_is_stale(reference["artifact_id"]):
+                    raise ArtifactChangedError(f"L'artefact {reference['artifact_id']!r} du checkpoint est périmé.")
+                local_path = self._local_path(artifact["uri"])
+                if local_path is None and artifact.get("metadata", {}).get("content_addressed") is not True:
+                    raise ArtifactIntegrityError("Le checkpoint ne peut pas reprendre une source distante non adressée par contenu.")
+                current_hash = self.verify_artifact(reference["artifact_id"])
+                if current_hash is None or current_hash.lower() != reference["sha256"]:
+                    raise ArtifactIntegrityError(
+                        f"Le hash de runtime_state.{field} ne correspond plus à l'artefact enregistré."
+                    )
+
+        return {
+            "plan_sha256": plan_hash.lower(),
+            "next_step_index": next_index,
+            "source_artifacts": source_artifacts,
+            "outputs": outputs,
+            "step_parameters_sha256": normalized_parameters,
+            "contracts": normalized_contracts,
+            "adapters": normalized_adapters,
+            "planned_to_artifact_ids": planned_mapping,
+        }
+
+    def record_runtime_checkpoint(
+        self,
+        run_id: str,
+        state_path: str | Path,
+        *,
+        runtime_state: Mapping[str, Any],
+        checkpoint_id: str | None = None,
+    ) -> dict[str, Any]:
+        """Record a plan-resume checkpoint using the existing Checkpoint record."""
+        run = self.get_run(run_id)
+        if run is None:
+            raise UnknownRunError(run_id)
+        if run["status"] != "succeeded":
+            raise InvalidRunTransitionError("Un checkpoint de reprise de plan se prend après un run succeeded.")
+        normalized_state = self._normalize_runtime_state(run_id, runtime_state)
+        state_file = Path(state_path).expanduser()
+        if not state_file.is_absolute():
+            state_file = self.project_dir / state_file
+        try:
+            resolved_state = state_file.resolve(strict=True)
+            relative_state = resolved_state.relative_to(self.project_dir).as_posix()
+        except (OSError, ValueError) as exc:
+            raise InvalidRecordError("Le fichier checkpoint doit exister dans le dossier du projet.") from exc
+        if not resolved_state.is_file():
+            raise InvalidRecordError("Le state_path du checkpoint doit être un fichier régulier.")
+        state_hash, state_size = sha256_file(resolved_state)
+        runtime_hash = sha256_json(normalized_state)
+        if checkpoint_id is None:
+            checkpoint_id = "runtime-" + sha256_json(
+                {"run_id": run_id, "state_sha256": state_hash, "runtime_state_sha256": runtime_hash}
+            )[:48]
+        else:
+            checkpoint_id = _check_id(checkpoint_id, "checkpoint_id")
+        runtime_extension = {"owow.runtime": normalized_state}
+        checkpoint = {
+            "checkpoint_id": checkpoint_id,
+            "project_id": run["project_id"],
+            "run_id": run_id,
+            "contract_id": run["contract_id"],
+            "contract_version": run["contract_version"],
+            "checkpoint_format": "owow.runtime.plan-state",
+            "checkpoint_version": "1.0.0",
+            "state_uri": relative_state,
+            "state_sha256": state_hash,
+            "metadata": {
+                "plan_sha256": normalized_state["plan_sha256"],
+                "next_step_index": normalized_state["next_step_index"],
+                "runtime_state_sha256": runtime_hash,
+                "state_size_bytes": state_size,
+            },
+            "extensions": runtime_extension,
+        }
+        saved = self.record_checkpoint(checkpoint)
+        self._link_runtime_checkpoint(run_id, checkpoint_id)
+        return saved
+
+    def _link_runtime_checkpoint(self, run_id: str, checkpoint_id: str) -> None:
+        project_id = self.load_manifest()["project_id"]
+        with self._connection() as connection:
+            self._begin(connection)
+            row = connection.execute(
+                "SELECT status, payload_json FROM transform_runs WHERE project_id=? AND run_id=?",
+                (project_id, run_id),
+            ).fetchone()
+            if row is None:
+                raise UnknownRunError(run_id)
+            if row["status"] != "succeeded":
+                raise InvalidRunTransitionError("Le run doit être succeeded pour référencer son checkpoint runtime.")
+            run = json.loads(row["payload_json"])
+            if run.get("checkpoint_id") != checkpoint_id:
+                run["checkpoint_id"] = checkpoint_id
+                run = self._normalize_run(run)
+                connection.execute(
+                    "UPDATE transform_runs SET payload_json=? WHERE project_id=? AND run_id=?",
+                    (canonical_json_bytes(run).decode("utf-8"), project_id, run_id),
+                )
+            event_id = "checkpoint-" + sha256_json({"run_id": run_id, "checkpoint_id": checkpoint_id})[:40]
+            existing = connection.execute(
+                "SELECT 1 FROM run_events WHERE project_id=? AND run_id=? AND event_json LIKE ?",
+                (project_id, run_id, f'%"event_id":"{event_id}"%'),
+            ).fetchone()
+            if existing is None:
+                sequence = connection.execute(
+                    "SELECT COALESCE(MAX(sequence), -1) + 1 FROM run_events WHERE project_id=? AND run_id=?",
+                    (project_id, run_id),
+                ).fetchone()[0]
+                event = {
+                    "event_id": event_id,
+                    "event_type": "checkpoint.recorded",
+                    "details": {"checkpoint_id": checkpoint_id},
+                }
+                connection.execute(
+                    "INSERT INTO run_events(project_id,run_id,sequence,status,event_json,created_at) VALUES(?,?,?,?,?,?)",
+                    (
+                        project_id,
+                        run_id,
+                        sequence,
+                        row["status"],
+                        canonical_json_bytes(event).decode("utf-8"),
+                        _utc_now(),
+                    ),
+                )
+            connection.commit()
+
+    def verify_runtime_checkpoint(
+        self,
+        checkpoint_id: str,
+        *,
+        expected_runtime_state: Mapping[str, Any],
+    ) -> dict[str, Any]:
+        """Verify state bytes, artifact references, and the complete resume key."""
+        checkpoint = self.verify_checkpoint(checkpoint_id)
+        if (
+            checkpoint.get("checkpoint_format") != "owow.runtime.plan-state"
+            or checkpoint.get("checkpoint_version") != "1.0.0"
+        ):
+            raise InvalidRecordError("Le checkpoint ne contient pas le format runtime plan-state pris en charge.")
+        extensions = checkpoint.get("extensions", {})
+        stored_state = extensions.get("owow.runtime") if isinstance(extensions, Mapping) else None
+        if not isinstance(stored_state, Mapping):
+            raise InvalidRecordError("Le checkpoint ne contient pas extensions.owow.runtime.")
+        stored_normalized = self._normalize_runtime_state(checkpoint["run_id"], stored_state)
+        expected_normalized = self._normalize_runtime_state(checkpoint["run_id"], expected_runtime_state)
+        stored_runtime_hash = sha256_json(stored_normalized)
+        checkpoint_metadata = checkpoint.get("metadata", {})
+        if (
+            not isinstance(checkpoint_metadata, Mapping)
+            or checkpoint_metadata.get("runtime_state_sha256") != stored_runtime_hash
+            or checkpoint_metadata.get("plan_sha256") != stored_normalized["plan_sha256"]
+            or checkpoint_metadata.get("next_step_index") != stored_normalized["next_step_index"]
+        ):
+            raise ArtifactIntegrityError("Les métadonnées de checkpoint ne correspondent pas au runtime_state conservé.")
+        if stored_runtime_hash != sha256_json(expected_normalized):
+            raise ArtifactIntegrityError(
+                "Plan, étape suivante, sources/sorties, paramètres ou versions diffèrent du checkpoint enregistré."
+            )
+        run = self.get_run(checkpoint["run_id"])
+        if run is None or run.get("checkpoint_id") != checkpoint_id:
+            raise ArtifactIntegrityError("Le TransformRun ne référence plus ce checkpoint de reprise.")
+        return checkpoint
