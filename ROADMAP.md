@@ -72,10 +72,27 @@
     protection contre chemins/symlinks/hardlinks gérés, verrou humain, rapport
     filtré, guide et grille statique. Revue statique achevée; validations
     comportementales `DEFERRED_USER`.
+- [ ] **Jalon 9 — Adaptateur vidéo local optionnel** (`PENDING`)
+  - Combler l'écart relevé par l'audit : le noyau planifie des opérations vidéo,
+    mais aucun adaptateur ne sait encore les réaliser. Fournir un plugin de
+    référence sans modèle ni dépendance Python média, qui s'appuie uniquement
+    sur des exécutables FFmpeg/ffprobe déjà présents : assembler une séquence
+    d'images en vidéo et analyser une vidéo en métadonnées et image échantillonnée.
+    Les opérations doivent être CPU/locales, borner leurs entrées/sorties,
+    déclarer précisément les codecs/conteneurs requis et rester bloquées si
+    l'exécutable ou la capacité manque. Ne télécharger, installer ou lancer
+    aucun outil pendant le développement; aucune validation comportementale
+    avant la fin. Priorité audit : I=9, A=10, E=6, S=15. FFmpeg sert de référence
+    d'intégration externe (outil multimédia et interfaces de flux documentés;
+    licence LGPL 2.1+ par défaut avec composants/builds GPL possibles) :
+    [documentation ffmpeg](https://ffmpeg.org/ffmpeg.html),
+    [documentation ffprobe](https://ffmpeg.org/ffprobe.html),
+    [licence FFmpeg](https://github.com/FFmpeg/FFmpeg/blob/master/LICENSE.md).
+    Aucun code, binaire ou dépendance FFmpeg ne sera repris ou livré.
 - [ ] **Validation comportementale après achèvement** (`DEFERRED_USER`)
   - Tests, exécution locale et intégrations de médias ne seront lancés qu'après
     la fin du développement et sur demande ultérieure de l'utilisateur.
-- [x] **Cycle d'amélioration continue** (`DONE` — cycles J6→J8)
+- [ ] **Cycle d'amélioration continue** (`IN_PROGRESS` — prochain J9)
   - Cycle post-J6 : J7 bootstrap `init` (I=9, A=9, E=2, S=40,5), puis J8
     enregistrement local d'artefacts (I=10, A=10, E=5, S=20). Le dernier audit
     conserve le graphe bidirectionnel, la provenance, les verrous humains, le
@@ -88,9 +105,11 @@
     médias; l'import récursif de dossiers (I=7, A=8, E=8, S=7) est différé pour
     garder l'usage des ressources prévisible. Le sandboxing dur des plugins
     (I=8, A=9, E=10, S=7,2) reste hors du noyau tant qu'aucun besoin d'exécuter
-    des plugins non fiables n'est défini. Aucun nouveau changement du cœur ne
-    justifie un jalon immédiat; les codecs, rendus 3D et modèles restent des
-    extensions facultatives à choisir selon le futur environnement utilisateur.
+    des plugins non fiables n'est défini. L'audit suivant constate que le
+    graphe pouvait planifier des opérations vidéo sans qu'aucun adaptateur
+    vidéo de référence existe; J9 ajoute un premier parcours local facultatif
+    sans modèle. Le rendu 3D, l'analyse sémantique et les autres codecs restent
+    des extensions distinctes à évaluer.
     Aucun code, cache, asset ou dépendance DVC n'est repris; l'inspiration
     locale Musicamical n'a pas de licence globale vérifiée.
 
