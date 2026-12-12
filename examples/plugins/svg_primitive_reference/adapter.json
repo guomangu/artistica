@@ -83,15 +83,15 @@
           "notes": [
             "Python standard library uniquement; aucune dépendance, sous-processus, ressource externe, outil graphique, GPU, accès réseau, modèle ou téléchargement. Les estimations de temps/mémoire ne sont pas un confinement CPU/RSS.",
             "Le buffer source est limité à 8 MiB et doit être UTF-8 strict; BOM et encodages UTF-16 sont refusés. Une déclaration XML initiale peut omettre l'attribut encoding; si cet attribut est présent, sa valeur doit être UTF-8. La racine est un élément svg sans namespace ou dans le namespace SVG exact http://www.w3.org/2000/svg; tous les enfants doivent employer le même namespace résolu. Les namespaces étrangers, les namespaces mélangés et les attributs namespacés sont refusés. Seuls width, height, viewBox et preserveAspectRatio conditionnel sont admis sur la racine. width et height sont obligatoires et acceptent soit un nombre unitless, soit un nombre suivi sans espace d’une unité absolue CSS parmi px, in, cm, mm, Q, pt et pc (suffixes insensibles à la casse ASCII). Les valeurs sont finies, strictement positives et ≤1000000 avant comme après conversion; les unités absolues sont normalisées en pixels CSS (96 px/in) avant le mapping viewBox, et la sortie conserve width/height comme nombres unitless en px. Les pourcentages, unités relatives/contextuelles, calc(), espaces entre nombre et unité et autres unités sont refusés. viewBox est absent ou contient quatre nombres finis min-x/min-y signés, puis une largeur/hauteur strictement positives. preserveAspectRatio n'est admis qu'avec viewBox; le profil accepte xMin/xMid/xMax × YMin/YMid/YMax avec meet optionnel et défaut xMidYMid meet, ainsi que none seul; none suivi de tout mot additionnel (dont meet, slice ou defer), slice, defer et les valeurs mal formées sont refusés.",
-            "Seuls les enfants directs rect, circle, ellipse, line, polygon, polyline et path sont admis, sans enfants imbriqués. Les espaces XML seuls sont tolérés entre les éléments et dans leur contenu; tout texte significatif est refusé. Chaque primitive exige ses champs géométriques propres: rect x/y/width/height avec width/height positifs et rx/ry facultatifs non négatifs; circle cx/cy/r avec r positif; ellipse cx/cy/rx/ry avec rx/ry positifs; line x1/y1/x2/y2; polygon/polyline points. Un path exige d et est aplati vers polygon ou polyline. Les autres attributs géométriques et tous les attributs inconnus sont refusés.",
-            "Les seuls attributs de présentation partagés sont fill, stroke, stroke-width et opacity. fill/stroke acceptent les mots none, black, white, red, green, blue, transparent ou une couleur #RRGGBB. stroke-width doit être un nombre positif; opacity doit être dans [0,1]. Sous un mapping none anisotrope (sx != sy), toute peinture stroke visible et tout stroke-width explicite sont refusés; si sx == sy, les traits restent pris en charge comme avec le mapping uniforme. Styles CSS, attributs style/class, héritage, transformations explicites, filtres, animations et références ne sont pas pris en charge.",
-            "Toutes les valeurs numériques source et calculées doivent être finies et d'une valeur absolue ≤1000000, y compris les composantes numériques des dimensions racine, leur conversion en px et les résultats du mapping viewBox. Les nombres des attributs de géométrie et de viewBox sont des tokens numériques complets sans unité; les dimensions racine suivent le profil d’unité séparé ci-dessous. Tout token non nul qui sous-déborde lors de sa conversion en binary64 vers 0.0 est refusé. Le fichier contient au plus 1000 formes et 10000 paires de points polygon/polyline au total; polygon requiert au moins 3 paires de points et polyline au moins 2. La profondeur de parsing est plafonnée à 16; le profil sémantique n'autorise toutefois que la racine et un niveau d'enfants directs.",
+            "Seuls les enfants directs rect, circle, ellipse, line, polygon, polyline et path sont admis, sans enfants imbriqués. Les espaces XML seuls sont tolérés entre les éléments et dans leur contenu; tout texte significatif est refusé. Chaque primitive exige ses champs géométriques propres: rect x/y/width/height avec width/height positifs et rx/ry facultatifs non négatifs; circle cx/cy/r avec r positif; ellipse cx/cy/rx/ry avec rx/ry positifs; line x1/y1/x2/y2; polygon/polyline points. Les champs longueur de rect/circle/ellipse/line acceptent les nombres unitless ou les unités absolues décrites dans geometry_length_units; les nombres sans unité conservent le chemin de parsing précédent. Un path exige d et est aplati vers polygon ou polyline. Les listes points, les nombres du path d, viewBox et opacity restent strictement numériques sans unité. Tous les autres attributs géométriques et inconnus sont refusés.",
+            "Les seuls attributs de présentation partagés sont fill, stroke, stroke-width et opacity. fill/stroke acceptent les mots none, black, white, red, green, blue, transparent ou une couleur #RRGGBB. stroke-width accepte un nombre unitless ou une longueur absolue conforme à geometry_length_units et doit rester strictement positif; opacity doit être un nombre sans unité dans [0,1]. Sous un mapping none anisotrope (sx != sy), toute peinture stroke visible et tout stroke-width explicite sont refusés; si sx == sy, les traits restent pris en charge comme avec le mapping uniforme. Styles CSS, attributs style/class, héritage, transformations explicites, filtres, animations et références ne sont pas pris en charge.",
+            "Toutes les valeurs numériques source et calculées doivent être finies et d'une valeur absolue ≤1000000, y compris les composantes numériques des dimensions racine et des longueurs de primitives, leurs conversions en px et les résultats du mapping viewBox. Les champs longueur géométriques admis et stroke-width suivent geometry_length_units; leurs nombres unitless gardent le parseur numérique existant. points, path d, viewBox et opacity restent des tokens numériques complets sans unité; width/height racine suit root_dimension_units. Tout token numérique non nul et tout résultat de conversion non nul qui sous-débordent vers 0.0 en binary64 sont refusés. Le fichier contient au plus 1000 formes et 10000 paires de points polygon/polyline au total; polygon requiert au moins 3 paires de points et polyline au moins 2. La profondeur de parsing est plafonnée à 16; le profil sémantique n'autorise toutefois que la racine et un niveau d'enfants directs.",
             "Un path comporte un attribut d non vide et commence par un unique M/m; la suite ne forme qu'un sous-chemin. Les commandes admises sont M/m, L/l, H/h, V/v, C/c, S/s, Q/q, T/t, A/a et Z/z, avec répétitions de jeux de paramètres; après la première paire M/m, ses paires répétées sont interprétées comme L/l implicites. Un Z/z est terminal: selon la sémantique SVG2, toute commande de tracé après Z/z ouvrirait un autre sous-chemin et est refusée. Toute autre moveto, tout deuxième sous-chemin, token invalide ou donnée restante/tronquée est refusé.",
             "Un jeu A/a suit l'ordre rx, ry, rotation d'axe en degrés, large-arc-flag, sweep-flag, x, y. Chaque drapeau est exactement un caractère ASCII 0 ou 1; un séparateur est requis avant le large-arc-flag, mais les drapeaux peuvent être adjacents (exemple `01`) et le x final peut suivre le sweep-flag sans séparateur. Les deux champs d'extrémité x/y seulement sont relatifs pour a. La conversion endpoint→centre suit SVG2: les rayons négatifs deviennent positifs, les deux rayons sont uniformément agrandis s'ils ne peuvent atteindre l'extrémité, un rayon nul produit un segment droit et des extrémités identiques omettent l'arc. Les drapeaux sélectionnent le grand/petit arc et le sens de balayage. Les rayons corrigés et le centre calculé, comme les points générés, restent finis et dans ±1000000.",
             "La grammaire des nombres path suit le sous-ensemble lexical SVG2: nombres complets sans point décimal terminal; espaces XML et comma-wsp sont admis. Le séparateur peut être omis seulement lorsque le token suivant commence par +, - ou . (par exemple `M10-20` ou `M0.6.5`). Chaque paquet de paramètres répété est interprété selon sa commande; S/s réfléchit le contrôle précédent uniquement après C/c/S/s, sinon son premier contrôle est le point courant. T/t suit la même règle après Q/q/T/t. Les coordonnées relatives sont ajoutées au point courant; coordonnées, contrôles et résultats calculés sont vérifiés après relativisation et doivent rester finis dans ±1000000.",
             "Chaque cubique C/c/S/s et quadratique Q/q/T/t est aplatie par subdivision Bézier déterministe avec une erreur géométrique maximale de 0.25 unité viewport. Chaque arc elliptique est échantillonné en cordes dont la borne conservative de flèche reste ≤0.25 unité viewport; au plus 256 segments par courbe Bézier ou arc, et profondeur 16 pour les Bézier. Lorsque viewBox est présent, la tolérance d'aplatissement en coordonnées source est ajustée à 0.25/s pour l'échelle uniforme, ou à 0.25/max(sx,sy) pour preserveAspectRatio=none, afin que l'erreur finale reste ≤0.25 unité viewport. Si la tolérance ne peut être démontrée sous ces plafonds, l'opération entière échoue avant de produire un artefact. L/l, H/h, V/v et les rayons nuls convertis en ligne restent exacts. Un chemin fermé Z/z devient polygon après retrait d'un éventuel point terminal égal au point initial; un chemin ouvert devient polyline. L'ouverture exige au moins 2 paires de points pour une polyline et la fermeture au moins 3 paires après retrait pour un polygon, selon le synthétiseur natif.",
             "Les budgets s'appliquent globalement au document: au plus 10000 lettres de commande path explicites (M initial et Z/z inclus); au plus 10000 instances de commandes/segments source (une répétition de paquet est une instance, le M initial seul n'en est pas une, chaque paire M supplémentaire devient une L/l implicite et Z/z compte comme segment); au plus 10000 segments de sortie (segments linéaires exacts, cordes de Bézier, cordes d'arcs et segment de fermeture); au plus 10000 paires de points JSON polygon/polyline. Chaque courbe Bézier et chaque arc produit au plus 256 cordes. Les formes hors path et tous les chemins partagent les plafonds de 1000 formes et de points.",
-            "DOCTYPE, déclarations ENTITY, sections CDATA, références externes, namespaces autres que SVG, éléments/tags/attributs inconnus, groupes/nesting, chemins multiples ou troués, fill-rule, texte, script, unités, styles hérités/CSS, transforms explicites, filtres, animations et instructions de traitement autres que la déclaration XML initiale sont refusés. Pour preserveAspectRatio, les neuf alignements meet uniformes et none seul sont pris en charge; none suivi d'un mot additionnel, slice, defer et les mots-clés mal formés sont refusés. Les arcs A/a restent limités aux paramètres et règles décrits; tout drapeau hors des caractères ASCII 0/1, résultat non fini, coordonnée générée hors ±1000000, arc trop coûteux ou construction hors profil est refusé. Les références XML prédéfinies ou numériques sont admises seulement si la valeur décodée est valide dans son attribut. Les commentaires XML sont admis puis perdus; aucune donnée de traitement ou forme inconnue n'est transférée silencieusement.",
+            "DOCTYPE, déclarations ENTITY, sections CDATA, références externes, namespaces autres que SVG, éléments/tags/attributs inconnus, groupes/nesting, chemins multiples ou troués, fill-rule, texte, script, unités autres que le profil absolu déclaré, styles hérités/CSS, transforms explicites, filtres, animations et instructions de traitement autres que la déclaration XML initiale sont refusés. Pour preserveAspectRatio, les neuf alignements meet uniformes et none seul sont pris en charge; none suivi d'un mot additionnel, slice, defer et les mots-clés mal formés sont refusés. Les arcs A/a restent limités aux paramètres et règles décrits; tout drapeau hors des caractères ASCII 0/1, résultat non fini, coordonnée générée hors ±1000000, arc trop coûteux ou construction hors profil est refusé. Les références XML prédéfinies ou numériques sont admises seulement si la valeur décodée est valide dans son attribut. Les commentaires XML sont admis puis perdus; aucune donnée de traitement ou forme inconnue n'est transférée silencieusement.",
             "Le payload de sortie est exactement un objet JSON avec width, height et elements; chaque élément contient type et attributes, selon l'entrée du synthétiseur natif. Les listes points deviennent des tableaux plats de nombres JSON. Les segments de path deviennent des points polygon/polyline, et les formes restent dans l'ordre documentaire. Les commandes Bézier et arc d'origine, leurs paramètres, la structure de courbe et leur graphie source sont perdus; seule l'approximation en points est représentée. La sérialisation complète est bornée à 8 MiB avant exposition; l'entrée source reste inchangée et le résultat est un nouvel artefact."
           ]
         },
@@ -107,7 +107,7 @@
           "inverse_contract_id": "svg.synthesize.primitives",
           "loss_profile": "known_loss",
           "losses": [
-            "Les graphies numériques, espaces, ordre lexical des attributs, déclaration XML et fins de ligne ne sont pas conservés; l'ordre des primitives dans elements est conservé.",
+            "Les graphies numériques et unités absolues source, espaces, ordre lexical des attributs, déclaration XML et fins de ligne ne sont pas conservés; l'ordre des primitives dans elements est conservé.",
             "Les courbes Bézier et arcs elliptiques sont approximés par segments avec tolérance géométrique maximale déclarée 0.25 unité utilisateur; seules les commandes linéaires et les arcs à rayon nul restent exacts. L'IR ne conserve pas les commandes path, paramètres, structure de courbe ni leur graphie source.",
             "Les commentaires sont perdus; seuls width, height du viewport, les primitives transformées du profil et les attributs de présentation admis sont représentés. L'origine, l'échelle et l'alignement viewBox sont absorbés dans les coordonnées; le stroke-width est transformé seulement pour les mappings uniformes, et preserveAspectRatio source n'est pas conservé. Toute autre sémantique SVG est refusée plutôt que supprimée.",
             "La composition avec svg.synthesize.primitives reconstruit uniquement un SVG de primitives du profil; elle ne garantit pas les mêmes octets, métadonnées XML ou rendu dans tous les lecteurs."
@@ -189,7 +189,7 @@
               "unit_suffix_case": "ASCII-case-insensitive",
               "conversion_order": "convert root width/height to unitless CSS px before viewBox mapping",
               "numeric_policy": "numeric source component and converted result finite, strictly positive, absolute value <=1000000; reject nonzero decimal underflow to binary64 zero",
-              "unsupported": "percentage, relative/context-dependent units, calc(), whitespace between number and unit, other units; child geometry remains unitless"
+              "unsupported": "percentage, relative/context-dependent units, calc(), whitespace between number and unit, other units"
             },
             "viewbox_mapping": {
               "schema": "four finite numbers: signed min-x, signed min-y, positive width, positive height; absolute source and derived values <=1000000",
@@ -208,7 +208,7 @@
                 "clipping, nested SVG viewports and general SVG rendering"
               ]
             },
-            "numeric_tokens": "geometry-and-viewBox-complete-finite-decimal-or-exponent-without-unit; root-width-height-use-root_dimension_units; absolute-value-at-most-1000000; reject-nonzero-token-underflowing-to-binary64-zero; allow-nonzero-representable-subnormals",
+            "numeric_tokens": "geometry-length-fields-and-stroke-width-use-unitless-number-or-geometry_length_units; polygon/polyline-points-path-d-viewBox-opacity-remain-complete-finite-decimal-or-exponent-without-unit; root-width-height-use-root_dimension_units; absolute-value-at-most-1000000; reject-nonzero-token-underflowing-to-binary64-zero; reject-nonzero-converted-result-underflowing-to-binary64-zero; allow-nonzero-representable-subnormals",
             "xml_encoding": "strict-UTF-8; reject-BOM-and-UTF-16; XML-declaration-encoding-optional; if-present-must-be-UTF-8",
             "xml_entity_policy": "reject-DOCTYPE-and-ENTITY-declarations; predefined-and-numeric-references-only-if-decoded-attribute-value-is-valid",
             "processing_instructions": "reject-except-initial-xml-declaration",
@@ -361,7 +361,7 @@
                 "transparent",
                 "#RRGGBB"
               ],
-              "stroke-width": "finite-positive-number",
+              "stroke-width": "finite-positive-unitless-number-or-absolute-length-from-geometry_length_units",
               "opacity": "finite-number-in-[0,1]"
             },
             "points_policy": "parse-svg-number-list-to-flat-json-number-array; aggregate-pairs-at-most-10000",
@@ -373,12 +373,65 @@
               "groups, nesting or child content",
               "text or script",
               "explicit transforms, filters or animations",
-              "relative/context-dependent units or units on child geometry; unknown namespaces, tags or attributes",
+              "relative/context-dependent units, percentages, calc() or unsupported units; unitless geometry and listed absolute lengths only; unknown namespaces, tags or attributes",
               "other SVG features outside the native primitive synthesizer",
               "multiple contours, holes or unsupported SVG path syntax"
             ],
             "comments_and_xml_lexemes": "not-preserved",
-            "interpretation_or_rendering": false
+            "interpretation_or_rendering": false,
+            "geometry_length_units": {
+              "unitless": "accepted through the existing numeric parser unchanged; output preserves the established unitless values",
+              "fields": {
+                "rect": [
+                  "x",
+                  "y",
+                  "width",
+                  "height",
+                  "rx",
+                  "ry"
+                ],
+                "circle": [
+                  "cx",
+                  "cy",
+                  "r"
+                ],
+                "ellipse": [
+                  "cx",
+                  "cy",
+                  "rx",
+                  "ry"
+                ],
+                "line": [
+                  "x1",
+                  "y1",
+                  "x2",
+                  "y2"
+                ],
+                "presentation": [
+                  "stroke-width"
+                ]
+              },
+              "absolute_units_css_px": {
+                "px": "1",
+                "in": "96",
+                "cm": "96/2.54",
+                "mm": "96/25.4",
+                "q": "96/101.6",
+                "pt": "96/72",
+                "pc": "16"
+              },
+              "unit_suffix_case": "ASCII-case-insensitive",
+              "conversion_order": "convert absolute lengths to unitless CSS px user-space before viewBox mapping",
+              "numeric_policy": "numeric source component and converted result finite and absolute value <=1000000; apply each field existing positive/nonnegative rule; reject nonzero source component or converted result underflowing to binary64 zero",
+              "unitless_fields": [
+                "polygon.points",
+                "polyline.points",
+                "path.d",
+                "viewBox",
+                "opacity"
+              ],
+              "unsupported": "percentage, relative/context-dependent units (including em, rem, ex and viewport units), calc(), whitespace between number and unit, other units; stroke-width remains rejected when explicitly present under anisotropic preserveAspectRatio=none per nonuniform_none_policy"
+            }
           }
         }
       }
