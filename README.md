@@ -152,7 +152,8 @@ profil refuse les départs de mots décroissants et conserve l'ordre source en
 cas d'égalité. Le placement déterministe permet au plus huit lanes actives
 simultanément au total. La durée IR est de 1 à 35 999 999 cs; l'heure ASS est
 `H:MM:SS.cc` avec `H` non rembourrée de 0 à 99. Le profil ASS contient toujours
-ses huit styles fixes, même si aucun cue n'est présent. Les formats, caps,
+ses huit styles fixes, même si aucun cue n'est présent. Les textes rejettent
+U+2028/U+2029; les espaces ordinaires sont admis. Les formats, caps,
 refus et limites de réversibilité
 sont détaillés dans le [guide du pont karaoké](docs/usage/karaoke-bridge.md).
 Toutes les validations comportementales restent **`DEFERRED_USER`**; J14, J20

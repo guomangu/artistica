@@ -44,7 +44,8 @@ car aucun temps phonémique n'est fourni. Le `speaker`, lorsqu'il existe, est
 un identifiant ASCII correspondant à `[A-Za-z0-9][A-Za-z0-9_-]{0,63}`;
 `null` explicite est refusé, une voix absente devient `null` dans l'IR. Toute
 autre clé de mot, texte vide, multi-ligne, contenant des contrôles, BOM,
-accolades, signes `<`/`>` ou antislash, ou supérieur à 1 Kio UTF-8 est refusé.
+U+2028/U+2029, accolades, signes `<`/`>` ou antislash, ou supérieur à 1 Kio
+UTF-8 est refusé; les espaces ordinaires sont permis.
 Les valeurs de temps doivent être finies; chaque début précède sa fin et reste
 dans la durée. Les
 départs décroissants sont refusés; les égalités conservent l'ordre source.
@@ -71,8 +72,9 @@ centisecondes; `duration_cs` est compris entre 1 et 35 999 999, et
 Chaque cue contient un texte non vide d'au plus 1 Kio UTF-8 sur une seule ligne,
 un début, une fin et `speaker`, qui vaut un identifiant sûr ou `null`. Les
 identifiants de voix suivent `[A-Za-z0-9][A-Za-z0-9_-]{0,63}`. Les accolades,
-signes `<`/`>`, antislashs, BOM et caractères de contrôle du texte sont refusés
-pour empêcher les directives ASS ou le markup. Les cues restent dans la durée,
+signes `<`/`>`, antislashs, BOM, U+2028/U+2029 et caractères de contrôle du
+texte sont refusés pour empêcher les directives ASS ou le markup; les espaces
+ordinaires sont admis. Les cues restent dans la durée,
 dans l'ordre et le profil, sans intervalle nul après quantification.
 Le JSON est borné à 1 Mio à l'entrée, la sortie à 8 Mio; durée strictement
 inférieure à 100 heures, au plus 4096 mots/cues, texte UTF-8 d'au plus 1 Kio
