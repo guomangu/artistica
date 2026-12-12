@@ -30,9 +30,8 @@
         "relative_path": {
           "type": "string",
           "minLength": 1,
-          "maxLength": 21,
-          "pattern": "^[0-9]{4}\\.(?:[A-Za-z0-9]{1,16}|bin)$",
-          "description": "A deterministic, flat filename such as 0001.mp4; paths and separators are not allowed."
+          "pattern": "^[0-9]{4,}\\.(?:[A-Za-z0-9]{1,16}|bin)$",
+          "description": "A deterministic, flat filename with a 1-based index padded to at least four digits, such as 0001.mp4. The service chooses the extension from a safe allowlist and falls back to .bin; it need not match the format field. Paths and separators are not allowed."
         },
         "size_bytes": { "type": "integer", "minimum": 0 },
         "sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
