@@ -141,6 +141,27 @@ valide et n'ajoute pas de chemin de transformation. Sans signature ou contrat
 compatible, le fichier reste opaque. De même, voir `video/mp4` dans un manifeste
 ne veut pas dire que le noyau sait décoder ou rendre ce format.
 
+## Plugin Wavefront OBJ ↔ glTF (J15, facultatif)
+
+Le plugin indépendant `examples/plugins/obj_reference/` expose deux opérations
+de maillage textuel borné : `scene3d.synthesize.wavefront-obj-to-gltf`
+convertit son profil OBJ vers le glTF embedded de J10;
+`scene3d.analyze.embedded-gltf-to-wavefront-obj` extrait ce même sous-ensemble
+glTF vers un OBJ canonique. Le port OBJ est déclaré `scene.3d`, `text/plain`,
+`obj`; le port glTF est `scene.3d`, `model/gltf+json`, `gltf`. Cette analyse
+produit un nouveau maillage OBJ, pas un rapport structurel ni une scène rendue.
+
+Le parser accepte seulement les enregistrements `v` et les faces triangulaires
+`f` à indices globaux positifs, en plus des lignes vides et commentaires `#`
+qui occupent une ligne complète. MTL et ressources externes, `vt`, `vn`,
+couleurs, objets/groupes, faces non triangulaires, indices relatifs ou slashés,
+continuations et directives inconnues restent hors profil. Il n'interprète
+aucune phrase comme une description de forme; le fichier est limité à 8 Mio,
+100 000 lignes physiques, et 64 Kio par ligne. Le BOM UTF-8 est refusé.
+Consulte le
+[guide du profil Wavefront OBJ](wavefront-obj.md) pour ses limites, pertes,
+permis/refus, composition raster et statut différé.
+
 ## Plugin vidéo FFmpeg de référence (facultatif)
 
 Le plugin de référence est fourni sous
