@@ -225,6 +225,11 @@ J37 qui empêche de décomposer en sous-chemins séparés un remplissage compos�
 Les gardes J34/J37/J41/J42, ainsi que les plafonds globaux de formes, sorties,
 points et segments, restent applicables après héritage.
 
+Le document source peut contenir au plus 1 000 primitives feuilles, 1 000
+groupes `<g>` et 2 001 nœuds XML au total, racine `svg` comprise. La profondeur
+XML maximale reste 16. Après décomposition des chemins, le JSON de sortie reste
+plafonné à 1 000 primitives.
+
 L'attribut `opacity` de groupe est refusé: l'opacité de groupe est appliquée au
 rendu composé et ne peut pas être remplacée par la même opacité sur chaque
 forme séparément. Les groupes ne peuvent pas porter de transformation, style,
@@ -362,7 +367,8 @@ infinis et un sous-débordement non nul vers zéro sont refusés. Les nombres de
 `points` sont séparés par une ou plusieurs espaces XML (SP, TAB, LF ou CR),
 ou par une virgule éventuellement entourée de ces espaces. Le total est
 plafonné à 10 000 paires de points.
-Le document peut contenir au plus 1 000 formes et profondeur XML 16.
+La profondeur XML maximale est 16; les quotas de primitives, groupes et nœuds
+du document source sont détaillés à la section J43 ci-dessus.
 
 Les blancs de formatage entre les formes sont ignorés. Un contenu textuel non
 blanc, les tags ou attributs inconnus, les unités relatives/contextuelles ou
@@ -468,8 +474,9 @@ subdivision est limitée à une profondeur de 16 et 256 segments par courbe; si
 la tolérance ne peut être démontrée sous ces limites, toute l'analyse échoue
 sans résultat partiel. Les coordonnées, y compris les points et contrôles
 calculés après résolution des valeurs relatives, restent finies et dans
-±1 000 000. Le document est limité à 1 000 formes XML source et 8 Mio pour l'entrée comme
-pour la sortie. J37 limite aussi à 1 000 primitives JSON
+±1 000 000. Les quotas de primitives feuilles, de groupes et de nœuds XML
+source de J43 s'appliquent; l'entrée et la sortie sont limitées à 8 Mio chacune.
+J37 limite aussi à 1 000 primitives JSON
 après expansion de tous les sous-chemins. J27 plafonne séparément à 10 000
 lettres de commande explicites, 10 000 segments de chemin d'entrée (groupes de
 paramètres répétés et closepath inclus; les moveto ne sont pas des segments),
