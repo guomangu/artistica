@@ -23,6 +23,8 @@ OP_ANNOTATED_PRIMITIVES_TO_PDF = "scene2d.synthesize.annotated-primitives-to-pdf
 OP_PDF_TO_ANNOTATED_PRIMITIVES = "scene2d.analyze.pdf-to-annotated-primitives"
 OP_MULTIPAGE_VECTOR_TO_PDF = "scene2d.synthesize.multipage-vector-to-pdf"
 OP_PDF_TO_MULTIPAGE_VECTOR = "scene2d.analyze.pdf-to-multipage-vector"
+OP_REPORT_TO_PDF = "scene2d.synthesize.report-to-pdf"
+OP_PDF_TO_REPORT = "scene2d.analyze.pdf-to-report"
 
 _MAX_JSON_BYTES = 8 * 1024 * 1024
 _MAX_PDF_BYTES = 8 * 1024 * 1024
@@ -37,10 +39,21 @@ _JSON_CHUNK_BYTES = 64 * 1024
 _PDF_PROFILE = b"owow-svg-primitive-pdf-v1"
 _ANNOTATED_PDF_PROFILE = b"owow-svg-annotated-pdf-v1"
 _MULTIPAGE_PDF_PROFILE = b"pdf-1.7-owow-multipage-vector-v1"
+_REPORT_PDF_PROFILE = b"pdf-1.7-owow-report-v1"
 _MAX_DOCUMENT_PAGES = 32
 _MIN_DOCUMENT_PAGES = 2
 _MAX_DOCUMENT_SHAPES = 8_000
 _MAX_DOCUMENT_POINTS = 100_000
+_MAX_REPORT_TABLES_PER_PAGE = 4
+_MAX_REPORT_TABLES = 128
+_MAX_REPORT_ROWS = 128
+_MAX_REPORT_COLUMNS = 16
+_MAX_REPORT_CELLS = 16_384
+_MIN_REPORT_FONT_SIZE = 4.0
+_MAX_REPORT_FONT_SIZE = 24.0
+_REPORT_CELL_PADDING = 2.0
+# The standard Type 1 Courier faces use a fixed 600/1000-em advance with WinAnsi.
+_REPORT_COURIER_WIDTH = 0.6
 _PDF_SOURCE_PATTERN = re.compile(rb"/OWOWSourceHex <([0-9A-F]*)>")
 _PDF_HEADER = b"%PDF-1.7\n%\xe2\xe3\xcf\xd3\n"
 _BEZIER_KAPPA = 0.5522847498307936
@@ -85,6 +98,8 @@ def handlers() -> Mapping[str, AdapterHandler]:
         OP_PDF_TO_ANNOTATED_PRIMITIVES: _pdf_to_annotated_primitives_handler,
         OP_MULTIPAGE_VECTOR_TO_PDF: _multipage_vector_to_pdf_handler,
         OP_PDF_TO_MULTIPAGE_VECTOR: _pdf_to_multipage_vector_handler,
+        OP_REPORT_TO_PDF: _report_to_pdf_handler,
+        OP_PDF_TO_REPORT: _pdf_to_report_handler,
     }
 
 
@@ -966,3 +981,499 @@ def _pdf_to_primitives_handler(
     if expected != payload:
         raise PdfVectorAdapterError("Le PDF est modifié ou hors profil; aucun lecteur PDF général n'est fourni.")
     return {"scene": _chunks(canonical)}
+
+
+def _parse_report_document(payload: bytes) -> dict[str, Any]:
+    """Validate a fixed-grid, text-only report document for the report profile."""
+
+    if len(payload) > _MAX_JSON_BYTES:
+        raise PdfVectorAdapterError("Le document JSON dépasse 8 Mio.")
+    value = _parse_json(payload)
+    if not isinstance(value, dict) or set(value) != {"pages"}:
+        raise PdfVectorAdapterError("Le rapport doit contenir exactement pages.")
+    pages = value["pages"]
+    if (
+        not isinstance(pages, list)
+        or not _MIN_DOCUMENT_PAGES <= len(pages) <= _MAX_DOCUMENT_PAGES
+    ):
+        raise PdfVectorAdapterError("Le rapport doit contenir de 2 à 32 pages ordonnées.")
+
+    normalized_pages: list[dict[str, Any]] = []
+    page_dimensions: tuple[float, float] | None = None
+    total_shapes = 0
+    total_points = 0
+    total_labels = 0
+    total_tables = 0
+    total_cells = 0
+    total_text_bytes = 0
+
+    for page_index, page in enumerate(pages):
+        if not isinstance(page, dict) or set(page) != {"scene", "annotations", "tables"}:
+            raise PdfVectorAdapterError(
+                f"pages[{page_index}] doit contenir exactement scene, annotations et tables."
+            )
+        scene = _parse_scene(_canonical_json(page["scene"]))
+        annotations = _parse_text_annotations(_canonical_json(page["annotations"]))
+        dimensions = (
+            _number(scene["width"], f"pages[{page_index}].scene.width", positive=True),
+            _number(scene["height"], f"pages[{page_index}].scene.height", positive=True),
+        )
+        if page_dimensions is None:
+            page_dimensions = dimensions
+        elif dimensions != page_dimensions:
+            raise PdfVectorAdapterError("Toutes les pages du rapport doivent avoir les mêmes dimensions.")
+
+        total_shapes += len(scene["elements"])
+        total_points += sum(
+            len(item["attributes"]["points"]) // 2
+            for item in scene["elements"]
+            if item["type"] in {"polygon", "polyline"}
+        )
+        total_labels += len(annotations["labels"])
+        total_text_bytes += sum(
+            len(label["text"].encode("cp1252", errors="strict"))
+            for label in annotations["labels"]
+        )
+        if total_shapes > _MAX_DOCUMENT_SHAPES:
+            raise PdfVectorAdapterError("Le rapport dépasse 8000 primitives.")
+        if total_points > _MAX_DOCUMENT_POINTS:
+            raise PdfVectorAdapterError("Le rapport dépasse 100000 paires de points.")
+        if total_labels > _MAX_TEXT_LABELS:
+            raise PdfVectorAdapterError("Le rapport dépasse 256 labels.")
+        if total_text_bytes > _MAX_TEXT_BYTES:
+            raise PdfVectorAdapterError(
+                "Le rapport dépasse 65536 octets CP1252 entre labels et cellules."
+            )
+
+        tables = page["tables"]
+        if (
+            not isinstance(tables, list)
+            or len(tables) > _MAX_REPORT_TABLES_PER_PAGE
+        ):
+            raise PdfVectorAdapterError("Chaque page accepte au plus quatre tables.")
+        total_tables += len(tables)
+        if total_tables > _MAX_REPORT_TABLES:
+            raise PdfVectorAdapterError("Le rapport dépasse 128 tables.")
+
+        normalized_tables: list[dict[str, Any]] = []
+        for table_index, table in enumerate(tables):
+            label = f"pages[{page_index}].tables[{table_index}]"
+            required = {
+                "x",
+                "y",
+                "column_widths",
+                "row_heights",
+                "cells",
+                "header_rows",
+                "font_size",
+                "alignments",
+            }
+            if not isinstance(table, dict) or set(table) != required:
+                raise PdfVectorAdapterError(
+                    f"{label} doit contenir exactement x, y, column_widths, row_heights, cells, "
+                    "header_rows, font_size et alignments."
+                )
+            x = _number(table["x"], f"{label}.x")
+            y = _number(table["y"], f"{label}.y")
+            if x < 0 or y < 0:
+                raise PdfVectorAdapterError(f"{label} doit commencer dans la page.")
+
+            column_widths = table["column_widths"]
+            row_heights = table["row_heights"]
+            cells = table["cells"]
+            alignments = table["alignments"]
+            if (
+                not isinstance(column_widths, list)
+                or not 1 <= len(column_widths) <= _MAX_REPORT_COLUMNS
+            ):
+                raise PdfVectorAdapterError(f"{label} doit avoir de 1 à 16 colonnes.")
+            if (
+                not isinstance(row_heights, list)
+                or not 1 <= len(row_heights) <= _MAX_REPORT_ROWS
+            ):
+                raise PdfVectorAdapterError(f"{label} doit avoir de 1 à 128 lignes.")
+            if not isinstance(cells, list) or len(cells) != len(row_heights):
+                raise PdfVectorAdapterError(f"{label}.cells doit avoir une ligne par row_height.")
+            if not isinstance(alignments, list) or len(alignments) != len(column_widths):
+                raise PdfVectorAdapterError(f"{label}.alignments doit avoir une valeur par colonne.")
+            if any(
+                not isinstance(alignment, str)
+                or alignment not in {"left", "center", "right"}
+                for alignment in alignments
+            ):
+                raise PdfVectorAdapterError(f"{label}.alignments accepte left, center ou right.")
+            header_rows = table["header_rows"]
+            if type(header_rows) is not int or header_rows not in {0, 1}:
+                raise PdfVectorAdapterError(f"{label}.header_rows doit valoir 0 ou 1.")
+
+            font_size = _number(table["font_size"], f"{label}.font_size", positive=True)
+            if not _MIN_REPORT_FONT_SIZE <= font_size <= _MAX_REPORT_FONT_SIZE:
+                raise PdfVectorAdapterError(f"{label}.font_size doit rester entre 4 et 24 points.")
+
+            normalized_widths: list[float | int] = []
+            for column_index, width in enumerate(column_widths):
+                number = _number(width, f"{label}.column_widths[{column_index}]", positive=True)
+                if number <= 2 * _REPORT_CELL_PADDING:
+                    raise PdfVectorAdapterError(f"{label}.column_widths doit dépasser 4 points.")
+                normalized_widths.append(width)
+
+            normalized_heights: list[float | int] = []
+            for row_index, height in enumerate(row_heights):
+                number = _number(height, f"{label}.row_heights[{row_index}]", positive=True)
+                if number < font_size + 2 * _REPORT_CELL_PADDING:
+                    raise PdfVectorAdapterError(
+                        f"{label}.row_heights[{row_index}] doit valoir font_size + au moins 4 points."
+                    )
+                normalized_heights.append(height)
+
+            table_width = math.fsum(float(width) for width in normalized_widths)
+            table_height = math.fsum(float(height) for height in normalized_heights)
+            if not math.isfinite(table_width) or not math.isfinite(table_height):
+                raise PdfVectorAdapterError(f"{label} a des dimensions totales non finies.")
+            if x + table_width > dimensions[0] or y + table_height > dimensions[1]:
+                raise PdfVectorAdapterError(f"{label} doit tenir entièrement dans la page.")
+
+            normalized_cells: list[list[str]] = []
+            for row_index, row in enumerate(cells):
+                if not isinstance(row, list) or len(row) != len(column_widths):
+                    raise PdfVectorAdapterError(
+                        f"{label}.cells[{row_index}] doit contenir une cellule par colonne."
+                    )
+                normalized_row: list[str] = []
+                for column_index, text in enumerate(row):
+                    if not isinstance(text, str):
+                        raise PdfVectorAdapterError(
+                            f"{label}.cells[{row_index}][{column_index}] doit être du texte."
+                        )
+                    if any(unicodedata.category(character) in {"Cc", "Cf", "Cs"} for character in text):
+                        raise PdfVectorAdapterError("Les contrôles et caractères de formatage sont refusés.")
+                    try:
+                        encoded = text.encode("cp1252", errors="strict")
+                    except UnicodeEncodeError as exc:
+                        raise PdfVectorAdapterError(
+                            "Chaque cellule doit être représentable en CP1252/WinAnsi."
+                        ) from exc
+                    text_width = len(encoded) * _REPORT_COURIER_WIDTH * font_size
+                    usable_width = float(normalized_widths[column_index]) - 2 * _REPORT_CELL_PADDING
+                    if text_width > usable_width:
+                        raise PdfVectorAdapterError(
+                            f"{label}.cells[{row_index}][{column_index}] dépasse la largeur fixe de sa cellule."
+                        )
+                    total_text_bytes += len(encoded)
+                    total_cells += 1
+                    if total_text_bytes > _MAX_TEXT_BYTES:
+                        raise PdfVectorAdapterError(
+                            "Le rapport dépasse 65536 octets CP1252 entre labels et cellules."
+                        )
+                    if total_cells > _MAX_REPORT_CELLS:
+                        raise PdfVectorAdapterError("Le rapport dépasse 16384 cellules.")
+                    normalized_row.append(text)
+                normalized_cells.append(normalized_row)
+
+            normalized_tables.append(
+                {
+                    "x": table["x"],
+                    "y": table["y"],
+                    "column_widths": normalized_widths,
+                    "row_heights": normalized_heights,
+                    "cells": normalized_cells,
+                    "header_rows": header_rows,
+                    "font_size": table["font_size"],
+                    "alignments": list(alignments),
+                }
+            )
+        normalized_pages.append(
+            {"scene": scene, "annotations": annotations, "tables": normalized_tables}
+        )
+
+    if total_text_bytes > _MAX_TEXT_BYTES:
+        raise PdfVectorAdapterError("Le rapport dépasse 65536 octets CP1252 entre labels et cellules.")
+    return {"pages": normalized_pages}
+
+
+def _render_report_tables(tables: Sequence[Mapping[str, Any]], page_height: float) -> bytes:
+    """Render bounded fixed-grid tables using the standard Courier PDF fonts."""
+
+    content: list[str] = []
+    for table in tables:
+        widths = [float(width) for width in table["column_widths"]]
+        heights = [float(height) for height in table["row_heights"]]
+        x = float(table["x"])
+        top = float(table["y"])
+        table_width = math.fsum(widths)
+        table_height = math.fsum(heights)
+
+        content.extend(
+            (
+                "q\n1 1 1 rg\n",
+                _pdf_number(x),
+                " ",
+                _pdf_number(page_height - top - table_height),
+                " ",
+                _pdf_number(table_width),
+                " ",
+                _pdf_number(table_height),
+                " re f\nQ\n",
+            )
+        )
+        content.append("q\n0 G\n0.5 w\n")
+
+        row_offset = 0.0
+        for row_height in heights:
+            pdf_y = page_height - (top + row_offset)
+            content.extend(
+                (
+                    _pdf_number(x),
+                    " ",
+                    _pdf_number(pdf_y),
+                    " m\n",
+                    _pdf_number(x + table_width),
+                    " ",
+                    _pdf_number(pdf_y),
+                    " l S\n",
+                )
+            )
+            row_offset += row_height
+        bottom_y = page_height - (top + table_height)
+        content.extend(
+            (
+                _pdf_number(x),
+                " ",
+                _pdf_number(bottom_y),
+                " m\n",
+                _pdf_number(x + table_width),
+                " ",
+                _pdf_number(bottom_y),
+                " l S\n",
+            )
+        )
+
+        column_offset = 0.0
+        for width in widths:
+            pdf_x = x + column_offset
+            content.extend(
+                (
+                    _pdf_number(pdf_x),
+                    " ",
+                    _pdf_number(page_height - top),
+                    " m\n",
+                    _pdf_number(pdf_x),
+                    " ",
+                    _pdf_number(bottom_y),
+                    " l S\n",
+                )
+            )
+            column_offset += width
+        right_x = x + table_width
+        content.extend(
+            (
+                _pdf_number(right_x),
+                " ",
+                _pdf_number(page_height - top),
+                " m\n",
+                _pdf_number(right_x),
+                " ",
+                _pdf_number(bottom_y),
+                " l S\nQ\n",
+            )
+        )
+
+        row_top = top
+        for row_index, row in enumerate(table["cells"]):
+            row_height = heights[row_index]
+            column_left = x
+            font_name = "/F3" if table["header_rows"] == 1 and row_index == 0 else "/F2"
+            font_size = float(table["font_size"])
+            for column_index, text in enumerate(row):
+                width = widths[column_index]
+                encoded = text.encode("cp1252", errors="strict")
+                text_width = len(encoded) * _REPORT_COURIER_WIDTH * font_size
+                alignment = table["alignments"][column_index]
+                if alignment == "left":
+                    text_x = column_left + _REPORT_CELL_PADDING
+                elif alignment == "center":
+                    text_x = column_left + (width - text_width) / 2
+                else:
+                    text_x = column_left + width - _REPORT_CELL_PADDING - text_width
+                baseline_from_top = row_top + (row_height - font_size) / 2 + font_size * 0.8
+                baseline_y = page_height - baseline_from_top
+                content.extend(
+                    (
+                        "q\n0 g\nBT\n",
+                        font_name,
+                        " ",
+                        _pdf_number(font_size),
+                        " Tf\n",
+                        _pdf_number(text_x),
+                        " ",
+                        _pdf_number(baseline_y),
+                        " Td\n<",
+                        encoded.hex().upper(),
+                        "> Tj\nET\nQ\n",
+                    )
+                )
+                column_left += width
+            row_top += row_height
+
+    encoded_content = "".join(content).encode("ascii")
+    if len(encoded_content) > _MAX_PDF_BYTES:
+        raise PdfVectorAdapterError("Les tables dépassent 8 Mio de flux PDF.")
+    return encoded_content
+
+
+def _build_report_pdf(document: Mapping[str, Any], source_json: bytes) -> bytes:
+    """Build a canonical multipage report without changing older PDF profiles."""
+
+    pages = document["pages"]
+    page_count = len(pages)
+    source_hex = source_json.hex().upper().encode("ascii")
+    if len(source_hex) > _MAX_PDF_BYTES:
+        raise PdfVectorAdapterError("Le PDF dépasserait 8 Mio avec sa source JSON intégrée.")
+    first_scene = pages[0]["scene"]
+    page_width = _pdf_number(_number(first_scene["width"], "width", positive=True)).encode("ascii")
+    page_height_number = _number(first_scene["height"], "height", positive=True)
+    page_height = _pdf_number(page_height_number).encode("ascii")
+    page_objects: list[bytes] = []
+    content_objects: list[bytes] = []
+    font_dictionary = (
+        b"/F1 "
+        + str(2 * page_count + 4).encode("ascii")
+        + b" 0 R /F2 "
+        + str(2 * page_count + 5).encode("ascii")
+        + b" 0 R /F3 "
+        + str(2 * page_count + 6).encode("ascii")
+        + b" 0 R"
+    )
+    for index, page in enumerate(pages):
+        scene = page["scene"]
+        height = _number(scene["height"], "height", positive=True)
+        stream = (
+            _render_page(scene)
+            + _render_text_annotations(page["annotations"], height)
+            + _render_report_tables(page["tables"], height)
+        )
+        if len(stream) > _MAX_PDF_BYTES:
+            raise PdfVectorAdapterError(f"Le flux de la page {index + 1} dépasse 8 Mio.")
+        content_number = page_count + 3 + index
+        page_objects.append(
+            b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 "
+            + page_width
+            + b" "
+            + page_height
+            + b"] /Resources << /Font << "
+            + font_dictionary
+            + b" >> >> /Contents "
+            + str(content_number).encode("ascii")
+            + b" 0 R >>"
+        )
+        content_objects.append(
+            b"<< /Length "
+            + str(len(stream)).encode("ascii")
+            + b" >>\nstream\n"
+            + stream
+            + b"endstream"
+        )
+
+    kids = b" ".join(f"{3 + index} 0 R".encode("ascii") for index in range(page_count))
+    info_number = 2 * page_count + 3
+    objects = [
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        b"<< /Type /Pages /Kids [" + kids + b"] /Count " + str(page_count).encode("ascii") + b" >>",
+        *page_objects,
+        *content_objects,
+        (
+            b"<< /Producer (OWOW PDF report reference) /Creator (OWOW) /OWOWProfile ("
+            + _REPORT_PDF_PROFILE
+            + b") /OWOWSourceHex <"
+            + source_hex
+            + b"> >>"
+        ),
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Courier /Encoding /WinAnsiEncoding >>",
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Courier-Bold /Encoding /WinAnsiEncoding >>",
+    ]
+    object_count = 2 * page_count + 6
+    if len(objects) != object_count:
+        raise PdfVectorAdapterError("Le nombre d'objets du rapport PDF est incohérent.")
+
+    output = bytearray(_PDF_HEADER)
+    offsets = [0]
+    for number, body in enumerate(objects, start=1):
+        offsets.append(len(output))
+        output.extend(f"{number} 0 obj\n".encode("ascii"))
+        output.extend(body)
+        output.extend(b"\nendobj\n")
+        if len(output) > _MAX_PDF_BYTES:
+            raise PdfVectorAdapterError("La sortie PDF du rapport dépasse 8 Mio.")
+
+    xref_offset = len(output)
+    xref_size = object_count + 1
+    output.extend(f"xref\n0 {xref_size}\n0000000000 65535 f \n".encode("ascii"))
+    for offset in offsets[1:]:
+        output.extend(f"{offset:010d} 00000 n \n".encode("ascii"))
+    output.extend(
+        b"trailer\n<< /Size "
+        + str(xref_size).encode("ascii")
+        + b" /Root 1 0 R /Info "
+        + str(info_number).encode("ascii")
+        + b" 0 R >>\nstartxref\n"
+        + str(xref_offset).encode("ascii")
+        + b"\n%%EOF\n"
+    )
+    if len(output) > _MAX_PDF_BYTES:
+        raise PdfVectorAdapterError("La sortie PDF du rapport dépasse 8 Mio.")
+    return bytes(output)
+
+
+def _report_to_pdf_handler(
+    inputs: Mapping[str, Sequence[AdapterInput]],
+    parameters: Mapping[str, Any],
+    context: ExecutionContext,
+) -> Mapping[str, Iterable[bytes]]:
+    """Create a bounded canonical PDF report with fixed-grid tables."""
+
+    del context
+    _no_parameters(parameters)
+    payload = _read_limited(
+        _one_reader(inputs, "document"), _MAX_JSON_BYTES, "Le document de rapport JSON"
+    )
+    document = _parse_report_document(payload)
+    canonical = _canonical_json(document)
+    return {"pdf": _chunks(_build_report_pdf(document, canonical))}
+
+
+def _pdf_to_report_handler(
+    inputs: Mapping[str, Sequence[AdapterInput]],
+    parameters: Mapping[str, Any],
+    context: ExecutionContext,
+) -> Mapping[str, Iterable[bytes]]:
+    """Recover the report IR only from this exact canonical PDF profile."""
+
+    del context
+    _no_parameters(parameters)
+    payload = _read_limited(_one_reader(inputs, "pdf"), _MAX_PDF_BYTES, "Le PDF rapport")
+    if not payload.startswith(_PDF_HEADER):
+        raise PdfVectorAdapterError("Seul un PDF 1.7 canonique de rapport OWOW est accepté.")
+    profile = b"/OWOWProfile (" + _REPORT_PDF_PROFILE + b")"
+    source_match = _PDF_SOURCE_PATTERN.search(payload)
+    if (
+        payload.count(profile) != 1
+        or source_match is None
+        or _PDF_SOURCE_PATTERN.search(payload, source_match.end()) is not None
+    ):
+        raise PdfVectorAdapterError("Le PDF rapport ne porte pas l'unique marqueur canonique attendu.")
+    source_hex = source_match.group(1)
+    if len(source_hex) % 2 or len(source_hex) // 2 > _MAX_JSON_BYTES:
+        raise PdfVectorAdapterError("La source du PDF rapport est mal formée ou dépasse 8 Mio.")
+    try:
+        source_json = bytes.fromhex(source_hex.decode("ascii"))
+    except (UnicodeDecodeError, ValueError) as exc:
+        raise PdfVectorAdapterError("La source hexadécimale du PDF rapport est mal formée.") from exc
+    document = _parse_report_document(source_json)
+    canonical = _canonical_json(document)
+    if canonical != source_json:
+        raise PdfVectorAdapterError("La source intégrée n'est pas le JSON canonique du profil rapport.")
+    expected = _build_report_pdf(document, canonical)
+    if expected != payload:
+        raise PdfVectorAdapterError("Le PDF rapport est modifié ou hors profil canonique.")
+    return {"document": _chunks(canonical)}
