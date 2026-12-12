@@ -300,8 +300,9 @@ Voir le
 comportementales restent **`DEFERRED_USER`**.
 
 Le plugin facultatif `examples/plugins/pdf_vector_reference/` relie le même
-`svg_primitive_spec` à une page PDF 1.7 vectorielle canonique, puis n'accepte
-en analyse inverse que ses propres sorties canoniques. Il prolonge le parcours
+`svg_primitive_spec` à une page PDF 1.7 vectorielle canonique de format
+`pdf-1.7-owow-vector-v1`, puis n'accepte en analyse inverse que ses propres
+sorties canoniques. Il prolonge le parcours
 de scènes 2D et de paths J27 vers un format de page imprimable; il ne lit pas
 les PDF arbitraires et ne revendique ni PDF/A, ni PDF/UA, ni conformité
 industrielle. Le profil standard-library conserve l'ordre, les géométries et

@@ -10,8 +10,8 @@ nécessaire. Le plugin n'interprète pas le dessin et ne rend pas les pixels.
 
 | Opération | Entrée → sortie | Résultat |
 | --- | --- | --- |
-| `scene2d.synthesize.primitives-to-pdf` | `scene` (`svg_primitive_spec`, `application/json`, `json`) → `document` (`document`, `application/pdf`, `pdf`) | Valide l'IR et produit une page vectorielle PDF canonique. |
-| `scene2d.analyze.pdf-to-primitives` | `document` (`document`, `application/pdf`, `pdf`) → `scene` (`svg_primitive_spec`, `application/json`, `json`) | Reconstruit l'IR uniquement depuis un PDF exact du profil canonique produit par ce plugin. |
+| `scene2d.synthesize.primitives-to-pdf` | `scene` (`svg_primitive_spec`, `application/json`, `json`) → `pdf` (`document`, `application/pdf`, `pdf-1.7-owow-vector-v1`) | Valide l'IR et produit une page vectorielle PDF canonique. |
+| `scene2d.analyze.pdf-to-primitives` | `pdf` (`document`, `application/pdf`, `pdf-1.7-owow-vector-v1`) → `scene` (`svg_primitive_spec`, `application/json`, `json`) | Reconstruit l'IR uniquement depuis un PDF exact du profil canonique produit par ce plugin. |
 
 Le payload JSON conserve la forme native
 `{"width": nombre, "height": nombre, "elements": [...]}`. Chaque forme est
@@ -30,10 +30,12 @@ d'échelle d'impression; chaque dimension doit être positive et ne pas dépasse
 repère PDF en bas à gauche; l'ordre des formes reste celui de `elements`.
 
 Les couleurs admises sont `black`, `white`, `red`, `green`, `blue`, `none` et
-`#RRGGBB`. `stroke-width`, lorsqu'il est présent, doit être un nombre positif
-fini. Un trait `none` ou un remplissage `none` reste absent du dessin; une
-forme sans remplissage ni trait ne produit aucune marque visible. Le profil
-est opaque : `opacity` est absent ou égal à `1`.
+`#RRGGBB` avec chiffres hexadécimaux en majuscules ou minuscules. La casse du
+token `#RRGGBB` est conservée dans l'IR retournée; les deux graphies désignent
+la même couleur dans la page PDF. `stroke-width`, lorsqu'il est présent, doit
+être un nombre positif fini. Un trait `none` ou un remplissage `none` reste
+absent du dessin; une forme sans remplissage ni trait ne produit aucune marque
+visible. Le profil est opaque : `opacity` est absent ou égal à `1`.
 
 ## Profil et plafonds
 
