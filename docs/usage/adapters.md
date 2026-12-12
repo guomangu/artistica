@@ -314,7 +314,10 @@ en `ZIP_STORED`, dans l'ordre canonique fixe `[Content_Types].xml`,
 acceptées en entrée. Le total décompressé, modèle XML inclus, est limité à
 8 Mio; chacun des deux petits fichiers manifest/relations est limité à 16 Kio.
 Les entrées dupliquées, chiffrées, surnuméraires, mal formées ou dépassant
-ces budgets sont refusées.
+ces budgets sont refusées. Les bits ZIP « general purpose » doivent être
+exactement à zéro (`flag_bits == 0`); tout bit non nul est refusé, notamment
+ceux de chiffrement, de descripteur de données ou d'options de compression.
+Les noms ASCII n'utilisent pas le bit UTF-8.
 
 Les seuls namespaces XML permis sont OPC Content Types
 (`http://schemas.openxmlformats.org/package/2006/content-types`), OPC

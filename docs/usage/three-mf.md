@@ -28,7 +28,11 @@ chacun. Les méthodes Store et Deflate sont les seules admises. L'ordre des
 entrées dans le répertoire central d'entrée peut varier, mais l'ensemble des
 noms doit être exactement celui ci-dessus. Les entrées dupliquées, chiffrées,
 inattendues, de méthode inconnue, aux tailles incohérentes ou dépassant les
-budgets sont refusées. Dans l'archive, les étendues des fichiers locaux
+budgets sont refusées. Pour chaque entrée ZIP, les bits d'indicateurs
+« general purpose » doivent valoir exactement zéro (`flag_bits == 0`); tout
+bit activé est refusé, y compris les indicateurs de chiffrement, de
+descripteur de données et d'options de compression. Les noms d'entrée ASCII
+ne nécessitent pas le bit UTF-8. Dans l'archive, les étendues des fichiers locaux
 doivent être contiguës, commencer à l'octet 0 et s'arrêter au début du
 répertoire central : aucun préfixe, trou ou octet final non indexé n'est
 accepté. Le ZIP émis est `ZIP_STORED` et écrit les parties dans l'ordre fixe
