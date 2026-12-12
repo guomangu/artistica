@@ -148,8 +148,13 @@ Chaque cible de `desired_outputs` demande un `kind` et peut préciser
 `media_type`, `format`, `role` et `required_capabilities`; sa déclaration ne
 prouve pas qu'un plugin compatible est disponible. La politique de ressources
 peut borner `max_memory_mb`, `max_cpu_threads`, `allow_network`, `allow_gpu`,
-`max_external_cost_minor_units` et `currency`. Les valeurs par défaut de coût
-externe, réseau et GPU sont nulles ou désactivées selon le schéma.
+`max_external_cost_minor_units` et `currency`. Le plafond
+`max_external_cost_minor_units` du `resource_policy` vaut `0` par défaut, ce
+qui ferme l'accès aux coûts externes tant qu'un plafond n'est pas explicitement
+configuré. Les flags `allow_network` et `allow_gpu` sont désactivés par défaut.
+Dans le `cost_profile` d'un contrat, `external_cost_minor_units` peut être
+absent quand le coût n'est pas estimé; une valeur `0` explicite signifie que
+l'opération est évaluée comme gratuite.
 
 Un fichier non reconnu peut être enregistré comme artefact opaque, par exemple
 avec `kind=unknown`, `media_type=application/octet-stream`, son extension
