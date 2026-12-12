@@ -14,10 +14,11 @@ import re
 import stat
 import sqlite3
 import tempfile
+import unicodedata
 import uuid
 from contextlib import contextmanager
 from datetime import datetime, timezone
-from pathlib import Path
+from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Any, BinaryIO, Iterator, Mapping
 from urllib.parse import unquote, urlsplit
 
@@ -40,6 +41,7 @@ _SCHEMA_VERSION = 2
 _JSON_SCHEMA_VERSION = "1.0.0"
 _PROJECT_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 _SHA256_RE = re.compile(r"^[a-fA-F0-9]{64}$")
+_HUMAN_IMPORT_CHUNK_BYTES = 1024 * 1024
 _EXTENSION_KEY_RE = re.compile(r"^[a-z][a-z0-9_-]*(\.[a-z][a-z0-9_-]*)+$")
 _MANIFEST_FIELDS = {
     "schema_version", "project_id", "title", "description", "created_at",
@@ -788,7 +790,220 @@ class ProjectStore:
             return None
         return candidate
 
-    def _normalize_artifact(self, artifact: Mapping[str, Any]) -> tuple[dict[str, Any], str]:
+    @staticmethod
+    def _human_relative_parts(relative_path: str) -> tuple[str, ...]:
+        """Validate the unambiguous POSIX-relative spelling accepted by import."""
+        if (
+            not isinstance(relative_path, str)
+            or not relative_path
+            or len(relative_path) > 4096
+            or relative_path != relative_path.strip()
+            or "\\" in relative_path
+            or "%" in relative_path
+            or ":" in relative_path
+            or "?" in relative_path
+            or "#" in relative_path
+            or any(unicodedata.category(char).startswith("C") for char in relative_path)
+        ):
+            raise InvalidRecordError("Le chemin source doit être un chemin relatif local non ambigu.")
+        posix_path = PurePosixPath(relative_path)
+        windows_path = PureWindowsPath(relative_path)
+        if posix_path.is_absolute() or windows_path.is_absolute() or windows_path.drive:
+            raise InvalidRecordError("Le chemin source doit être relatif au projet.")
+        parts = tuple(relative_path.split("/"))
+        if not parts or any(part in {"", ".", ".."} for part in parts):
+            raise InvalidRecordError("Le chemin source ne peut contenir de composant vide, . ou .. .")
+        if parts[0] == ".owow" or (len(parts) == 1 and parts[0] == "project-manifest.json"):
+            raise InvalidRecordError("Les fichiers internes du projet ne peuvent pas être enregistrés comme source.")
+        return parts
+
+    @staticmethod
+    def _file_stability_signature(info: os.stat_result) -> tuple[int, ...]:
+        return (
+            info.st_dev,
+            info.st_ino,
+            info.st_mode,
+            info.st_size,
+            getattr(info, "st_mtime_ns", int(info.st_mtime * 1_000_000_000)),
+            getattr(info, "st_ctime_ns", int(info.st_ctime * 1_000_000_000)),
+        )
+
+    @staticmethod
+    def _directory_identity(info: os.stat_result) -> tuple[int, int, int]:
+        return (info.st_dev, info.st_ino, info.st_mode)
+
+    def _reject_managed_state_alias(self, file_info: os.stat_result) -> None:
+        """Avoid importing a hard-link to files the store itself will mutate."""
+        managed_paths = (
+            self.manifest_path,
+            self.database_path,
+            Path(f"{self.database_path}-wal"),
+            Path(f"{self.database_path}-shm"),
+            Path(f"{self.database_path}-journal"),
+        )
+        for managed_path in managed_paths:
+            try:
+                managed_info = managed_path.lstat()
+            except FileNotFoundError:
+                continue
+            except OSError as exc:
+                raise InvalidRecordError("L'état géré du projet ne peut pas être vérifié.") from exc
+            if (
+                stat.S_ISREG(managed_info.st_mode)
+                and (managed_info.st_dev, managed_info.st_ino) == (file_info.st_dev, file_info.st_ino)
+            ):
+                raise InvalidRecordError("Un fichier d'état géré du projet ne peut pas être importé comme source.")
+
+    def _assert_human_path_snapshot(
+        self,
+        parts: tuple[str, ...],
+        directory_infos: tuple[os.stat_result, ...],
+        file_info: os.stat_result,
+    ) -> None:
+        """Re-walk the path without following links and compare opened identities."""
+        current = self.project_dir
+        try:
+            root_info = current.lstat()
+            if not stat.S_ISDIR(root_info.st_mode) or self._directory_identity(root_info) != self._directory_identity(directory_infos[0]):
+                raise ArtifactIntegrityError("Le chemin du projet a changé pendant l'enregistrement.")
+            for index, component in enumerate(parts[:-1], start=1):
+                current = current / component
+                component_info = current.lstat()
+                if (
+                    not stat.S_ISDIR(component_info.st_mode)
+                    or stat.S_ISLNK(component_info.st_mode)
+                    or self._directory_identity(component_info) != self._directory_identity(directory_infos[index])
+                ):
+                    raise ArtifactIntegrityError("Le chemin source a changé pendant l'enregistrement.")
+            current = current / parts[-1]
+            path_info = current.lstat()
+        except ArtifactIntegrityError:
+            raise
+        except OSError as exc:
+            raise ArtifactIntegrityError("Le chemin source a changé pendant l'enregistrement.") from exc
+        if (
+            not stat.S_ISREG(path_info.st_mode)
+            or stat.S_ISLNK(path_info.st_mode)
+            or self._file_stability_signature(path_info) != self._file_stability_signature(file_info)
+        ):
+            raise ArtifactIntegrityError("Le fichier source a changé pendant l'enregistrement.")
+
+    def _hash_stable_human_file(self, parts: tuple[str, ...]) -> tuple[Path, str, int]:
+        """Hash a regular project file through one read-only, checked descriptor."""
+        root_info = self.project_dir.lstat()
+        if not stat.S_ISDIR(root_info.st_mode) or stat.S_ISLNK(root_info.st_mode):
+            raise InvalidRecordError("La racine du projet doit être un dossier local régulier.")
+
+        nofollow = getattr(os, "O_NOFOLLOW", 0)
+        nonblock = getattr(os, "O_NONBLOCK", 0)
+        cloexec = getattr(os, "O_CLOEXEC", 0)
+        directory_flag = getattr(os, "O_DIRECTORY", 0)
+        root_flags = os.O_RDONLY | directory_flag | nofollow | cloexec
+        file_flags = os.O_RDONLY | nofollow | nonblock | cloexec | getattr(os, "O_BINARY", 0)
+        path = self.project_dir.joinpath(*parts)
+        directory_infos: list[os.stat_result] = [root_info]
+        descriptors: list[int] = []
+        file_descriptor: int | None = None
+        try:
+            root_fd = os.open(self.project_dir, root_flags)
+            descriptors.append(root_fd)
+            opened_root = os.fstat(root_fd)
+            if (
+                not stat.S_ISDIR(opened_root.st_mode)
+                or self._directory_identity(opened_root) != self._directory_identity(root_info)
+            ):
+                raise ArtifactIntegrityError("La racine du projet a changé pendant l'enregistrement.")
+            directory_infos[0] = opened_root
+
+            if os.open in os.supports_dir_fd and os.stat in os.supports_dir_fd:
+                parent_fd = root_fd
+                for component in parts[:-1]:
+                    before_dir = os.stat(component, dir_fd=parent_fd, follow_symlinks=False)
+                    if not stat.S_ISDIR(before_dir.st_mode) or stat.S_ISLNK(before_dir.st_mode):
+                        raise InvalidRecordError("Chaque répertoire source doit être un dossier local sans lien symbolique.")
+                    next_fd = os.open(
+                        component,
+                        os.O_RDONLY | directory_flag | nofollow | cloexec,
+                        dir_fd=parent_fd,
+                    )
+                    descriptors.append(next_fd)
+                    opened_dir = os.fstat(next_fd)
+                    if (
+                        not stat.S_ISDIR(opened_dir.st_mode)
+                        or self._directory_identity(opened_dir) != self._directory_identity(before_dir)
+                    ):
+                        raise ArtifactIntegrityError("Un répertoire source a changé pendant l'ouverture.")
+                    directory_infos.append(opened_dir)
+                    parent_fd = next_fd
+
+                file_name = parts[-1]
+                before_file = os.stat(file_name, dir_fd=parent_fd, follow_symlinks=False)
+                if not stat.S_ISREG(before_file.st_mode) or stat.S_ISLNK(before_file.st_mode):
+                    raise InvalidRecordError("Le fichier source doit être un fichier régulier sans lien symbolique.")
+                self._reject_managed_state_alias(before_file)
+                file_descriptor = os.open(file_name, file_flags, dir_fd=parent_fd)
+            else:
+                current = self.project_dir
+                for component in parts[:-1]:
+                    current = current / component
+                    before_dir = current.lstat()
+                    if not stat.S_ISDIR(before_dir.st_mode) or stat.S_ISLNK(before_dir.st_mode):
+                        raise InvalidRecordError("Chaque répertoire source doit être un dossier local sans lien symbolique.")
+                    directory_infos.append(before_dir)
+                before_file = path.lstat()
+                if not stat.S_ISREG(before_file.st_mode) or stat.S_ISLNK(before_file.st_mode):
+                    raise InvalidRecordError("Le fichier source doit être un fichier régulier sans lien symbolique.")
+                self._reject_managed_state_alias(before_file)
+                file_descriptor = os.open(path, file_flags)
+
+            opened_file = os.fstat(file_descriptor)
+            if (
+                not stat.S_ISREG(opened_file.st_mode)
+                or self._file_stability_signature(opened_file) != self._file_stability_signature(before_file)
+            ):
+                raise ArtifactIntegrityError("Le fichier source a changé pendant l'ouverture.")
+            self._reject_managed_state_alias(opened_file)
+
+            digest = hashlib.sha256()
+            byte_count = 0
+            while True:
+                block = os.read(file_descriptor, _HUMAN_IMPORT_CHUNK_BYTES)
+                if not block:
+                    break
+                byte_count += len(block)
+                digest.update(block)
+
+            after_file = os.fstat(file_descriptor)
+            if (
+                self._file_stability_signature(opened_file) != self._file_stability_signature(after_file)
+                or byte_count != after_file.st_size
+            ):
+                raise ArtifactIntegrityError("Le fichier source a changé pendant le calcul de son hash.")
+            if os.open in os.supports_dir_fd and os.stat in os.supports_dir_fd:
+                parent_fd = descriptors[-1]
+                path_after = os.stat(parts[-1], dir_fd=parent_fd, follow_symlinks=False)
+            else:
+                path_after = path.lstat()
+            if self._file_stability_signature(path_after) != self._file_stability_signature(after_file):
+                raise ArtifactIntegrityError("Le chemin source a changé pendant le calcul de son hash.")
+            self._assert_human_path_snapshot(parts, tuple(directory_infos), after_file)
+            return path, digest.hexdigest(), byte_count
+        except (InvalidRecordError, ArtifactIntegrityError):
+            raise
+        except OSError as exc:
+            raise InvalidRecordError("Le fichier source local est indisponible ou non pris en charge.") from exc
+        finally:
+            if file_descriptor is not None:
+                os.close(file_descriptor)
+            for descriptor in reversed(descriptors):
+                os.close(descriptor)
+
+    def _normalize_artifact(
+        self,
+        artifact: Mapping[str, Any],
+        *,
+        verified_local: tuple[Path, str, int] | None = None,
+    ) -> tuple[dict[str, Any], str]:
         value = _require_mapping(artifact, "Artifact")
         extra = set(value).difference(_ARTIFACT_FIELDS)
         if extra:
@@ -854,15 +1069,38 @@ class ProjectStore:
         if "extensions" in value:
             _validate_extensions(value["extensions"], "Artifact.extensions")
 
-        local_path = self._local_path(value["uri"])
-        uri_key = str(local_path) if local_path is not None else value["uri"]
+        if verified_local is None:
+            local_path = self._local_path(value["uri"])
+            uri_key = str(local_path) if local_path is not None else value["uri"]
+        else:
+            local_path, verified_hash, verified_size = verified_local
+            if (
+                not local_path.is_absolute()
+                or not _SHA256_RE.fullmatch(verified_hash)
+                or not isinstance(verified_size, int)
+                or isinstance(verified_size, bool)
+                or verified_size < 0
+            ):
+                raise InvalidRecordError("Les preuves du fichier humain ne sont pas valides.")
+            uri_key = str(local_path)
         if "sha256" in value and (
             not isinstance(value["sha256"], str) or not _SHA256_RE.fullmatch(value["sha256"])
         ):
             raise InvalidRecordError("Artifact.sha256 doit être un hash SHA-256 hexadécimal.")
         if "sha256" in value:
             value["sha256"] = value["sha256"].lower()
-        if local_path is not None and local_path.is_file():
+        if verified_local is not None:
+            actual_hash, actual_size = verified_hash, verified_size
+            supplied_hash = value.get("sha256")
+            supplied_size = value.get("size_bytes")
+            if supplied_hash is not None and supplied_hash.lower() != actual_hash:
+                raise ArtifactIntegrityError("Le SHA-256 déclaré ne correspond pas au fichier local.")
+            if supplied_size is not None and supplied_size != actual_size:
+                raise ArtifactIntegrityError("La taille déclarée ne correspond pas au fichier local.")
+            value["sha256"] = actual_hash.lower()
+            value["size_bytes"] = actual_size
+            provenance.setdefault("content_hash_algorithm", "sha256")
+        elif local_path is not None and local_path.is_file():
             actual_hash, actual_size = sha256_file(local_path)
             supplied_hash = value.get("sha256")
             supplied_size = value.get("size_bytes")
@@ -902,6 +1140,73 @@ class ProjectStore:
         ID is accepted only when its immutable JSON record is identical.
         """
         value, uri_key = self._normalize_artifact(artifact)
+        return self._register_normalized_artifact(value, uri_key)
+
+    def register_human_file(
+        self,
+        relative_path: str,
+        *,
+        artifact_id: str,
+        kind: str,
+        media_type: str,
+        format: str,
+    ) -> dict[str, Any]:
+        """Register a project-local regular file as immutable human input.
+
+        The source path is a strict POSIX-relative spelling. Hashing reads the
+        already-open file descriptor in bounded blocks and verifies the file
+        identity and metadata before and after the read. The source bytes are
+        never copied, moved, opened for writing, or modified.
+        """
+        parts = self._human_relative_parts(relative_path)
+        artifact_id = _check_id(artifact_id, "artifact_id")
+        kind = _check_id(kind, "kind", max_length=160)
+        media_type = _check_id(media_type, "media_type", max_length=200)
+        format = _check_id(format, "format", max_length=80)
+        normalized_uri = PurePosixPath(*parts).as_posix()
+        self.load_manifest()
+        local_path, actual_hash, actual_size = self._hash_stable_human_file(parts)
+        imported_at = _utc_now()
+        artifact = {
+            "schema_version": _JSON_SCHEMA_VERSION,
+            "artifact_id": artifact_id,
+            "kind": kind,
+            "media_type": media_type,
+            "format": format,
+            "uri": normalized_uri,
+            "size_bytes": actual_size,
+            "sha256": actual_hash,
+            "owner": "human",
+            "locked": True,
+            "overwrite_policy": "never",
+            "created_at": imported_at,
+            "metadata": {},
+            "provenance": {
+                "origin": "imported",
+                "source_artifact_ids": [],
+                "source_uri": normalized_uri,
+                "imported_at": imported_at,
+                "content_hash_algorithm": "sha256",
+            },
+        }
+        value, uri_key = self._normalize_artifact(
+            artifact,
+            verified_local=(local_path, actual_hash, actual_size),
+        )
+        existing = self.get_artifact(artifact_id)
+        if existing is not None:
+            candidate = dict(value)
+            candidate["created_at"] = existing.get("created_at")
+            candidate_provenance = dict(candidate["provenance"])
+            candidate_provenance["imported_at"] = existing.get("provenance", {}).get("imported_at")
+            candidate["provenance"] = candidate_provenance
+            if existing == candidate:
+                return existing
+            raise ArtifactConflictError("Cet artifact_id existe déjà avec un enregistrement différent.")
+        return self._register_normalized_artifact(value, uri_key)
+
+    def _register_normalized_artifact(self, value: dict[str, Any], uri_key: str) -> dict[str, Any]:
+        """Persist a validated artifact record and its lineage transactionally."""
         artifact_id = value["artifact_id"]
         project_id = self.load_manifest()["project_id"]
         with self._connection() as connection:
