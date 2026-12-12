@@ -50,13 +50,27 @@
     d'acceptation. Revue statique achevée; aucun import ou lancement d'OWOW,
     aucun test, build ou installation. Les validations comportementales restent
     `DEFERRED_USER`.
+- [ ] **Jalon 7 — Initialisation CLI d'un premier projet** (`IN_PROGRESS`)
+  - Ajouter une commande `owow --project PATH init` qui crée le manifeste
+    versionné et le registre SQLite avec des valeurs sûres par défaut, sans
+    écraser un dossier, manifeste ou registre existant. Documenter checkout et
+    installation, et garder les validations d'exécution à `DEFERRED_USER`.
+    Priorité du cycle : I=9, A=9, E=2, S=40,5; la friction observée est
+    l'obligation d'écrire un script Python avant la première commande opérateur.
 - [ ] **Validation comportementale après achèvement** (`DEFERRED_USER`)
   - Tests, exécution locale et intégrations de médias ne seront lancés qu'après
     la fin du développement et sur demande ultérieure de l'utilisateur.
-- [ ] **Cycle d'amélioration continue** (`PENDING`)
-  - Après chaque version complète, auditer les défauts et améliorer seulement
-    les points utiles; inclure les lacunes réelles de sécurité, accessibilité et
-    DX; ne pas ajouter de fonctionnalités décoratives.
+- [ ] **Cycle d'amélioration continue** (`IN_PROGRESS`)
+  - Audit après J6 : forces à préserver — graphe bidirectionnel, provenance,
+    consentement explicite et bornes locales; défaut DX — aucun `init` CLI.
+    Sources consultées : [Dagster](https://github.com/dagster-io/dagster)
+    (Apache-2.0) pour lineage d'assets, [Node-RED](https://github.com/node-red/node-red)
+    (Apache-2.0) pour partage de flows JSON, [ComfyUI](https://github.com/Comfy-Org/ComfyUI)
+    (GPL-3.0) pour sous-graphes réutilisables. Idées reportées : import/export
+    de workflows (I=7, A=9, E=5, S=12,6) et éditeur de sous-graphes (I=6, A=8,
+    E=6, S=8), faute de besoin immédiat et d'interface graphique. Aucun code,
+    asset ou modèle n'est repris; l'inspiration locale Musicamical n'a pas de
+    licence globale vérifiée.
 
 ## Contraintes permanentes
 
