@@ -21,6 +21,8 @@ OP_PRIMITIVES_TO_PDF = "scene2d.synthesize.primitives-to-pdf"
 OP_PDF_TO_PRIMITIVES = "scene2d.analyze.pdf-to-primitives"
 OP_ANNOTATED_PRIMITIVES_TO_PDF = "scene2d.synthesize.annotated-primitives-to-pdf"
 OP_PDF_TO_ANNOTATED_PRIMITIVES = "scene2d.analyze.pdf-to-annotated-primitives"
+OP_MULTIPAGE_VECTOR_TO_PDF = "scene2d.synthesize.multipage-vector-to-pdf"
+OP_PDF_TO_MULTIPAGE_VECTOR = "scene2d.analyze.pdf-to-multipage-vector"
 
 _MAX_JSON_BYTES = 8 * 1024 * 1024
 _MAX_PDF_BYTES = 8 * 1024 * 1024
@@ -34,6 +36,11 @@ _READ_CHUNK_BYTES = 64 * 1024
 _JSON_CHUNK_BYTES = 64 * 1024
 _PDF_PROFILE = b"owow-svg-primitive-pdf-v1"
 _ANNOTATED_PDF_PROFILE = b"owow-svg-annotated-pdf-v1"
+_MULTIPAGE_PDF_PROFILE = b"pdf-1.7-owow-multipage-vector-v1"
+_MAX_DOCUMENT_PAGES = 32
+_MIN_DOCUMENT_PAGES = 2
+_MAX_DOCUMENT_SHAPES = 8_000
+_MAX_DOCUMENT_POINTS = 100_000
 _PDF_SOURCE_PATTERN = re.compile(rb"/OWOWSourceHex <([0-9A-F]*)>")
 _PDF_HEADER = b"%PDF-1.7\n%\xe2\xe3\xcf\xd3\n"
 _BEZIER_KAPPA = 0.5522847498307936
@@ -76,6 +83,8 @@ def handlers() -> Mapping[str, AdapterHandler]:
         OP_PDF_TO_PRIMITIVES: _pdf_to_primitives_handler,
         OP_ANNOTATED_PRIMITIVES_TO_PDF: _annotated_primitives_to_pdf_handler,
         OP_PDF_TO_ANNOTATED_PRIMITIVES: _pdf_to_annotated_primitives_handler,
+        OP_MULTIPAGE_VECTOR_TO_PDF: _multipage_vector_to_pdf_handler,
+        OP_PDF_TO_MULTIPAGE_VECTOR: _pdf_to_multipage_vector_handler,
     }
 
 
@@ -495,6 +504,68 @@ def _render_text_annotations(annotations: Mapping[str, Any], page_height: float)
     return encoded
 
 
+def _parse_multipage_document(payload: bytes) -> dict[str, Any]:
+    if len(payload) > _MAX_JSON_BYTES:
+        raise PdfVectorAdapterError("Le document JSON dépasse 8 Mio.")
+    value = _parse_json(payload)
+    if not isinstance(value, dict) or set(value) != {"pages"}:
+        raise PdfVectorAdapterError("Le document doit contenir exactement pages.")
+    pages = value["pages"]
+    if (
+        not isinstance(pages, list)
+        or not _MIN_DOCUMENT_PAGES <= len(pages) <= _MAX_DOCUMENT_PAGES
+    ):
+        raise PdfVectorAdapterError("Le document doit contenir de 2 à 32 pages ordonnées.")
+
+    normalized_pages: list[dict[str, Any]] = []
+    total_shapes = 0
+    total_points = 0
+    total_labels = 0
+    total_text_bytes = 0
+    page_dimensions: tuple[float, float] | None = None
+    for index, page in enumerate(pages):
+        if not isinstance(page, dict) or set(page) != {"scene", "annotations"}:
+            raise PdfVectorAdapterError(
+                f"pages[{index}] doit contenir exactement scene et annotations."
+            )
+        scene_payload = _canonical_json(page["scene"])
+        annotations_payload = _canonical_json(page["annotations"])
+        scene = _parse_scene(scene_payload)
+        annotations = _parse_text_annotations(annotations_payload)
+
+        dimensions = (
+            _number(scene["width"], f"pages[{index}].scene.width", positive=True),
+            _number(scene["height"], f"pages[{index}].scene.height", positive=True),
+        )
+        if page_dimensions is None:
+            page_dimensions = dimensions
+        elif dimensions != page_dimensions:
+            raise PdfVectorAdapterError("Toutes les pages doivent avoir les mêmes dimensions.")
+
+        total_shapes += len(scene["elements"])
+        total_points += sum(
+            len(item["attributes"]["points"]) // 2
+            for item in scene["elements"]
+            if item["type"] in {"polygon", "polyline"}
+        )
+        total_labels += len(annotations["labels"])
+        total_text_bytes += sum(
+            len(label["text"].encode("cp1252", errors="strict"))
+            for label in annotations["labels"]
+        )
+        if total_shapes > _MAX_DOCUMENT_SHAPES:
+            raise PdfVectorAdapterError("Le document dépasse 8000 primitives.")
+        if total_points > _MAX_DOCUMENT_POINTS:
+            raise PdfVectorAdapterError("Le document dépasse 100000 paires polygon/polyline.")
+        if total_labels > _MAX_TEXT_LABELS:
+            raise PdfVectorAdapterError("Le document dépasse 256 labels.")
+        if total_text_bytes > _MAX_TEXT_BYTES:
+            raise PdfVectorAdapterError("Le document dépasse 65536 octets CP1252.")
+        normalized_pages.append({"scene": scene, "annotations": annotations})
+
+    return {"pages": normalized_pages}
+
+
 def _build_annotated_pdf(
     scene: Mapping[str, Any], annotations: Mapping[str, Any]
 ) -> tuple[bytes, bytes, bytes]:
@@ -614,6 +685,168 @@ def _pdf_to_annotated_primitives_handler(
     if expected != payload:
         raise PdfVectorAdapterError("Le PDF annoté est modifié ou hors profil canonique.")
     return {"scene": _chunks(scene_json), "annotations": _chunks(annotations_json)}
+
+
+def _build_multipage_pdf(document: Mapping[str, Any], source_json: bytes) -> bytes:
+    pages = document["pages"]
+    page_count = len(pages)
+    source_hex = source_json.hex().upper().encode("ascii")
+    if len(source_hex) > _MAX_PDF_BYTES:
+        raise PdfVectorAdapterError("Le PDF dépasserait 8 Mio avec sa source JSON intégrée.")
+
+    first_scene = pages[0]["scene"]
+    page_width = _pdf_number(
+        _number(first_scene["width"], "width", positive=True)
+    ).encode("ascii")
+    page_height = _pdf_number(
+        _number(first_scene["height"], "height", positive=True)
+    ).encode("ascii")
+    page_objects: list[bytes] = []
+    content_objects: list[bytes] = []
+    for index, page in enumerate(pages):
+        scene = page["scene"]
+        annotations = page["annotations"]
+        stream = _render_page(scene) + _render_text_annotations(
+            annotations, _number(scene["height"], "height", positive=True)
+        )
+        if len(stream) > _MAX_PDF_BYTES:
+            raise PdfVectorAdapterError(f"Le flux de la page {index + 1} dépasse 8 Mio.")
+        content_object_number = page_count + 3 + index
+        page_objects.append(
+            b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 "
+            + page_width
+            + b" "
+            + page_height
+            + b"] /Resources << /Font << /F1 "
+            + str(2 * page_count + 4).encode("ascii")
+            + b" 0 R >> >> /Contents "
+            + str(content_object_number).encode("ascii")
+            + b" 0 R >>"
+        )
+        content_objects.append(
+            b"<< /Length "
+            + str(len(stream)).encode("ascii")
+            + b" >>\nstream\n"
+            + stream
+            + b"endstream"
+        )
+
+    kids = b" ".join(
+        f"{3 + index} 0 R".encode("ascii") for index in range(page_count)
+    )
+    info_object_number = 2 * page_count + 3
+    objects = [
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        b"<< /Type /Pages /Kids ["
+        + kids
+        + b"] /Count "
+        + str(page_count).encode("ascii")
+        + b" >>",
+        *page_objects,
+        *content_objects,
+        (
+            b"<< /Producer (OWOW PDF multipage vector reference) /Creator (OWOW) "
+            b"/OWOWProfile ("
+            + _MULTIPAGE_PDF_PROFILE
+            + b") /OWOWSourceHex <"
+            + source_hex
+            + b"> >>"
+        ),
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
+    ]
+    expected_object_count = 2 * page_count + 4
+    if len(objects) != expected_object_count:
+        raise PdfVectorAdapterError("Le nombre d'objets du PDF multipage est incohérent.")
+
+    output = bytearray(_PDF_HEADER)
+    offsets = [0]
+    for number, body in enumerate(objects, start=1):
+        offsets.append(len(output))
+        output.extend(f"{number} 0 obj\n".encode("ascii"))
+        output.extend(body)
+        output.extend(b"\nendobj\n")
+        if len(output) > _MAX_PDF_BYTES:
+            raise PdfVectorAdapterError("La sortie PDF multipage dépasse 8 Mio.")
+
+    xref_offset = len(output)
+    size = expected_object_count + 1
+    output.extend(f"xref\n0 {size}\n0000000000 65535 f \n".encode("ascii"))
+    for offset in offsets[1:]:
+        output.extend(f"{offset:010d} 00000 n \n".encode("ascii"))
+    output.extend(
+        b"trailer\n<< /Size "
+        + str(size).encode("ascii")
+        + b" /Root 1 0 R /Info "
+        + str(info_object_number).encode("ascii")
+        + b" 0 R >>\nstartxref\n"
+        + str(xref_offset).encode("ascii")
+        + b"\n%%EOF\n"
+    )
+    if len(output) > _MAX_PDF_BYTES:
+        raise PdfVectorAdapterError("La sortie PDF multipage dépasse 8 Mio.")
+    return bytes(output)
+
+
+def _multipage_vector_to_pdf_handler(
+    inputs: Mapping[str, Sequence[AdapterInput]],
+    parameters: Mapping[str, Any],
+    context: ExecutionContext,
+) -> Mapping[str, Iterable[bytes]]:
+    """Create a bounded canonical PDF 1.7 document with ordered vector pages."""
+
+    del context
+    _no_parameters(parameters)
+    payload = _read_limited(
+        _one_reader(inputs, "document"), _MAX_JSON_BYTES, "Le document JSON"
+    )
+    document = _parse_multipage_document(payload)
+    canonical = _canonical_json(document)
+    return {"pdf": _chunks(_build_multipage_pdf(document, canonical))}
+
+
+def _pdf_to_multipage_vector_handler(
+    inputs: Mapping[str, Sequence[AdapterInput]],
+    parameters: Mapping[str, Any],
+    context: ExecutionContext,
+) -> Mapping[str, Iterable[bytes]]:
+    """Recover the canonical multipage spec only from this exact profile."""
+
+    del context
+    _no_parameters(parameters)
+    payload = _read_limited(_one_reader(inputs, "pdf"), _MAX_PDF_BYTES, "Le PDF multipage")
+    if not payload.startswith(_PDF_HEADER):
+        raise PdfVectorAdapterError("Seul un PDF 1.7 multipage canonique OWOW est accepté.")
+    profile = b"/OWOWProfile (" + _MULTIPAGE_PDF_PROFILE + b")"
+    source_match = _PDF_SOURCE_PATTERN.search(payload)
+    if (
+        payload.count(profile) != 1
+        or source_match is None
+        or _PDF_SOURCE_PATTERN.search(payload, source_match.end()) is not None
+    ):
+        raise PdfVectorAdapterError(
+            "Le PDF multipage ne porte pas l'unique marqueur canonique attendu."
+        )
+    source_hex = source_match.group(1)
+    if len(source_hex) % 2 or len(source_hex) // 2 > _MAX_JSON_BYTES:
+        raise PdfVectorAdapterError(
+            "La source du PDF multipage est mal formée ou dépasse 8 Mio."
+        )
+    try:
+        source_json = bytes.fromhex(source_hex.decode("ascii"))
+    except (UnicodeDecodeError, ValueError) as exc:
+        raise PdfVectorAdapterError(
+            "La source hexadécimale du PDF multipage est mal formée."
+        ) from exc
+    document = _parse_multipage_document(source_json)
+    canonical = _canonical_json(document)
+    if canonical != source_json:
+        raise PdfVectorAdapterError(
+            "La source intégrée n'est pas le JSON canonique du profil multipage."
+        )
+    expected = _build_multipage_pdf(document, canonical)
+    if expected != payload:
+        raise PdfVectorAdapterError("Le PDF multipage est modifié ou hors profil canonique.")
+    return {"document": _chunks(canonical)}
 
 
 def _build_pdf(scene: Mapping[str, Any], source_json: bytes) -> bytes:
