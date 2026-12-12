@@ -386,7 +386,7 @@
                 "#RGBA",
                 "#RRGGBBAA",
                 "rgba()",
-                "rgb() percentage forms outside the accepted all-percentage legacy grammar, mixed number/percentage channels, signed mantissas, values outside 0..100 for percentage channels or 0..255 for integer channels (reject without clipping), modern space-separated syntax, slash alpha, missing/extra channels or trailing text",
+                "rgb() percentage forms outside the accepted all-percentage legacy grammar, mixed number/percentage channels, signed mantissas, percentage channels outside 0..100 (reject without clipping), non-finite/out-of-profile/underflowing percentage tokens, integer channels that are non-integer or outside 0..255 (reject without clipping), modern space-separated syntax, slash alpha, missing/extra channels or trailing text",
                 "currentColor, inherit and CSS system color names",
                 "HSL/HSLA, CSS color() and any other color syntax outside the fixed palette"
               ],
@@ -403,7 +403,7 @@
               "text or script",
               "explicit transforms, filters or animations",
               "relative/context-dependent units, percentages, calc() or unsupported units; unitless geometry and listed absolute lengths only; unknown namespaces, tags or attributes",
-              "#RGBA, #RRGGBBAA, rgba(), rgb() modern-alpha forms and number/percentage-mixed channels, signed/non-integer/out-of-range channels, missing/extra channels, trailing text and other color forms outside the declared fill/stroke profile",
+              "#RGBA, #RRGGBBAA, rgba(), rgb() modern-alpha forms and number/percentage-mixed channels, percentage channels with signed mantissas or values outside 0..100 (reject without clipping), integer channels that are non-integer or outside 0..255 (reject without clipping), non-finite/out-of-profile/underflowing numeric tokens, missing/extra channels, trailing text and other color forms outside the declared fill/stroke profile",
               "other SVG features outside the native primitive synthesizer",
               "filled multiple subpaths, fill-rule, holes or unsupported SVG path syntax"
             ],
