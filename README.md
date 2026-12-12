@@ -317,7 +317,8 @@ avec la police Type 1 standard Helvetica. Il utilise un artefact
 `pdf_text_annotations` séparé et le format
 `pdf-1.7-owow-annotated-vector-v1`; l'analyse inverse restitue scène et labels
 uniquement depuis une sortie canonique J29. Le profil J28 reste inchangé. Les
-limites, glyphes refusés et pertes sont décrits dans le
+limites, glyphes CP1252 absents, caractères de contrôle ou de formatage invisibles
+refusés et pertes sont décrits dans le
 [guide PDF ↔ primitives](docs/usage/pdf-vector-bridge.md) et la
 [grille J29](docs/acceptance/milestone29.md). La revue est statique; les
 validations comportementales et visuelles restent **`DEFERRED_USER`**.
