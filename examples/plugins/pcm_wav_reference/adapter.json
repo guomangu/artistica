@@ -86,7 +86,7 @@
           "notes": [
             "Python 3.10+ standard library only; the writer emits classic RIFF/WAVE PCM format tag 1 with a 16-byte fmt chunk followed by one data chunk.",
             "The UTF-8 score JSON is at most 1 MiB, has exactly schema_version, sample_rate, channels, duration_ms and events, and contains 1–64 events. Each event has exactly start_ms, duration_ms, frequency_hz and amplitude; unknown fields, booleans in numeric fields and non-finite JSON constants are rejected.",
-            "Rates are 8 000–48 000 Hz, channels are mono or stereo, total duration is at most 30 seconds, frequency is 20–min(4 000, sample_rate/2) Hz and amplitude is an integer from 1 to 12 000. Events use 50% square waves with integer phase reset per cue; stereo duplicates the signal to both channels, overlaps add and saturate to signed PCM16.",
+            "Rates are 8 000–48 000 Hz, channels are mono or stereo, total duration is at most 30 seconds, frequency is 20–min(4 000, sample_rate // 2) Hz and amplitude is an integer from 1 to 12 000. Events use 50% square waves with integer phase reset per cue; stereo duplicates the signal to both channels, overlaps add and saturate to signed PCM16.",
             "Milliseconds are converted to frame offsets with integer round-half-up. Events must fit the declared duration and the sum of channel sample values written across events is capped at 2 880 000. The resulting PCM is at most 5 760 000 bytes and the canonical WAV at most 8 MiB.",
             "The handler builds samples using bounded integer work and standard-library WAV writing. It does not play audio, access devices, transcribe, interpret prose, resample, or use a codec, native package, network, GPU, model or external cost. CPU and memory figures are estimates, not hard process limits."
           ]
@@ -251,7 +251,7 @@
             "Python 3.10+ standard library only. Le parseur accepte exactement un fichier RIFF/WAVE PCM classique: en-tête RIFF/WAVE, fmt de 16 bytes avec format tag 1, suivi d'un unique chunk data, tailles RIFF exactes et aucun octet final.",
             "Le chunk fmt doit déclarer PCM signé 16 bits entier, 1 ou 2 canaux, 8 000–48 000 Hz, alignement d'échantillon cohérent; le chunk data doit contenir au plus 30 secondes et être aligné sur une trame complète.",
             "Tous les autres chunks, ordre data-before-fmt, padding, chunks extensibles, RIFF WAVE float/compressé, RIFX, RF64 et constructions inconnues sont refusés avant la sortie. L'entrée WAV est plafonnée à 8 MiB; PCM extrait à 5 760 000 bytes et métadonnées à 16 KiB.",
-            "La sortie samples conserve exactement les bytes PCM du chunk data. Les métadonnées ne contiennent que profile, sample_format, sample_rate, channels, sample_width_bytes, frame_count et pcm_byte_length; aucune donnée brute, URI ou nom de fichier n'est ajoutée.",
+            "La sortie samples conserve exactement les bytes PCM du chunk data. Le JSON de métadonnées contient exactement schema_version, profile, sample_format, sample_rate, channels, sample_width_bytes, frame_count et pcm_byte_length; aucune donnée brute, URI ou nom de fichier n'est ajoutée.",
             "L'opération n'utilise aucun codec, paquet audio, périphérique, réseau, GPU ou coût externe; elle ne lit ni ne décode le son au sens perceptif. Les estimations CPU/mémoire ne sont pas des plafonds d'exécution ou de RSS."
           ]
         },
