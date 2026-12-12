@@ -438,7 +438,7 @@
             "Python standard library uniquement; aucune dépendance PDF, subprocess, accès réseau, GPU, modèle, téléchargement ou binaire externe.",
             "Deux entrées JSON UTF-8 strictes et bornées: scene suit exactement le profil svg_primitive_spec de J28; annotations a exactement la clé racine labels et au plus 256 labels.",
             "Chaque label contient x, y, text, font_size et facultativement color. x/y sont finis et bornés en valeur absolue à 1000000; la taille de police est comprise entre 1 et 72 points.",
-            "Les textes non vides sont encodés strictement en Windows-1252/WinAnsi, au plus 65536 octets encodés agrégés. Caractères de contrôle, CR/LF et glyphes non représentables sont refusés; aucun retour à la ligne, wrapping, rotation, alignement ni façonnage de texte.",
+            "Les textes non vides sont encodés strictement en Windows-1252/WinAnsi, au plus 65536 octets encodés agrégés. Caractères Unicode de contrôle (Cc), de formatage (Cf), points de code substituts (Cs), CR/LF et glyphes non représentables sont refusés; aucun retour à la ligne, wrapping, rotation, alignement ni façonnage de texte.",
             "La police est Helvetica Type 1 standard avec WinAnsiEncoding, non embarquée. La couleur color accepte black, white, red, green, blue ou #RRGGBB et vaut black par défaut; none est refusé pour qu’un label reste visible.",
             "Les coordonnées x/y des labels sont des points depuis le coin supérieur gauche de la scène; y désigne la ligne de base et est converti en hauteur_page moins y. Les labels apparaissent dans l’ordre JSON après toutes les formes.",
             "Le PDF est une page unique de format pdf-1.7-owow-annotated-vector-v1, avec six objets indirects incluant la ressource Helvetica. Le PDF complet et chaque entrée JSON sont limités à 8 MiB; les caps ne constituent pas une limite dure CPU/RSS.",
@@ -520,7 +520,8 @@
               "empty strings",
               "line breaks",
               "control characters",
-              "characters not encodable as Windows-1252"
+              "characters not encodable as Windows-1252",
+              "Unicode code points in general categories Cc, Cf or Cs"
             ],
             "base_font": "Helvetica, Type1, standard-14, not embedded",
             "text_coordinates": "points; origin top-left; x is left edge; y is baseline; map y to page_height-y in PDF space",
@@ -645,7 +646,7 @@
             "L’entrée binaire complète est plafonnée à 8 MiB. Seul un PDF 1.7 du profil OWOW annotated-vector-v1 à une page et exactement six objets indirects est admis.",
             "Le lecteur ne parse pas les PDF généraux. Il requiert le marqueur OWOW de J29, décode un payload source strictement borné contenant scene et annotations, régénère le PDF canonique et refuse si un seul octet ne correspond pas.",
             "La scène restaure les caps svg_primitive_spec de J28. Les annotations restaurées sont limitées à 256 labels, 65536 octets CP1252 agrégés, coordonnées absolues ≤1000000 et tailles de police 1–72 points.",
-            "Les labels utilisent le texte CP1252/WinAnsi et Helvetica Type 1 standard non embarquée. La couleur none est refusée et black est la valeur par défaut. Les glyphes absents, caractères de contrôle, CR/LF et contenus hors profil sont refusés; aucun texte n’est inféré du flux graphique.",
+            "Les labels utilisent le texte CP1252/WinAnsi et Helvetica Type 1 standard non embarquée. La couleur none est refusée et black est la valeur par défaut. Les glyphes absents, caractères Unicode de contrôle (Cc), de formatage (Cf), points de code substituts (Cs), CR/LF et contenus hors profil sont refusés; aucun texte n’est inféré du flux graphique.",
             "La sortie restitue deux artefacts JSON canoniques, scène et annotations. Les valeurs d’origine sont récupérées du payload privé et vérifiées par reconstruction complète, pas d’une extraction PDF générale.",
             "Le PDF source reste intact et deux nouveaux artefacts sont émis. Aucune validation visuelle indépendante ni conformité PDF/A/UA ou d’impression n’est affirmée."
           ]
@@ -724,7 +725,8 @@
               "empty strings",
               "line breaks",
               "control characters",
-              "characters not encodable as Windows-1252"
+              "characters not encodable as Windows-1252",
+              "Unicode code points in general categories Cc, Cf or Cs"
             ],
             "base_font": "Helvetica, Type1, standard-14, not embedded",
             "text_coordinates": "points; origin top-left; x is left edge; y is baseline; map y to page_height-y in PDF space",
