@@ -171,6 +171,10 @@ Les liens symboliques dans le chemin source ou destination, les fichiers
 spéciaux, URI distantes, destinations déjà présentes ou hors projet, chemins
 ambigus, conflits d'identifiant et sources modifiées pendant la copie sont
 refusés. Le contenu est copié en flux borné et contrôlé par SHA-256/taille.
+Les contrôles et relectures sérialisent les écritures OWOW coopérantes, mais ne
+verrouillent pas le système de fichiers contre un processus du même compte qui
+modifierait ou remplacerait la source ou la destination hors du framework.
+Évite toute mutation concurrente de ces fichiers pendant l'import.
 Le fichier de destination est visible pendant la copie. Si le processus ou la
 machine s'arrête brutalement, une copie partielle non enregistrée peut rester.
 En cas d'échec détecté après création, OWOW ne retire que le fichier créé par
