@@ -103,6 +103,35 @@ exécutables et codecs système n'est pas fingerprintée. Les plafonds détaill�
 la politique de refus, la licence FFmpeg et les validations différées sont
 dans [le guide du pont audiovisuel](audiovisual-bridge.md).
 
+### Pont de sous-titres WebVTT J14
+
+Le manifeste du même plugin ajoute `video.synthesize.webvtt-to-mp4` (MP4 +
+artefact WebVTT → MP4 avec piste texte `mov_text`) et
+`video.analyze.mp4-subtitles-to-webvtt` (MP4 → `text.subtitle_track`,
+`text/vtt`, format `webvtt`). Ces contrats déclarent `webvtt`, `text/vtt` et
+le type d'artefact `text.subtitle_track` comme formats connus, non opaques; leur
+traitement reste facultatif et dépend de l'activation du plugin et des codecs
+installés. Le mux copie l'unique flux vidéo et tous les flux audio mappés
+explicitement, rejette les sources avec plusieurs vidéos et
+encode les cues dans une piste `mov_text`. L'extraction requiert
+`subtitle_stream_index` global explicite (0–7) et un codec source `mov_text`.
+Les flux non mappés ne sont pas préservés. MP4 est vérifié à partir des
+métadonnées FFmpeg : `format_name` doit contenir le token `mp4`, un
+`major_brand` doit être présent et reconnu par l'allowlist de marques MP4/ISO
+BMFF; la marque QuickTime `qt` est refusée; le nom ou l'extension du fichier ne
+suffit pas. Pour les deux
+opérations, ffprobe doit fournir la durée finie, positive et ≤300 s du
+conteneur et de son unique flux vidéo; les cues doivent tenir dans la plus
+courte des deux durées et être triés, non chevauchants.
+
+Le profil refuse les cues invalides, les pistes textuelles hors profil et les
+flux bitmap/non pris en charge. Ces opérations ne font ni OCR, transcription,
+résumé ou interprétation de prose. Elles nécessitent le consentement au plugin
+et une approbation par opération; le cache demeure désactivé puisque les
+exécutables et codecs système ne sont pas fingerprintés. Les plafonds, pertes,
+références FFmpeg et validations `DEFERRED_USER` sont détaillés dans le
+[guide du pont WebVTT/MP4](audiovisual-bridge.md).
+
 ## Entry point et consentement
 
 L'entrypoint explicite `module:attribute` retourne le mapping exact

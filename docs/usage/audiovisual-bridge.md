@@ -118,3 +118,120 @@ Références : documentation officielle [FFmpeg CLI](https://ffmpeg.org/ffmpeg.h
 [formats FFmpeg](https://ffmpeg.org/ffmpeg-formats.html) et
 [licences FFmpeg](https://ffmpeg.org/legal.html). Aucun code, binaire ou asset
 FFmpeg n'est repris ou livré.
+
+---
+
+## Pont WebVTT et MP4 (Jalon 14)
+
+Le plugin facultatif `examples/plugins/ffmpeg_reference/` ajoute deux
+opérations texte distinctes. Elles relient un artefact WebVTT à une piste de
+sous-titres MP4, sans modifier les opérations vidéo J9, audio-vidéo J13 ou WAV
+J12. Le format est déclaré `webvtt`, `text/vtt`, et son kind de sortie est
+`text.subtitle_track`. Cette déclaration permet au registre de reconnaître
+ces formats et ce type d'artefact comme non opaques lorsque le manifeste du
+plugin est consulté;
+elle ne rend pas leur analyse ou conversion native au noyau. Sans activation
+explicite du plugin et prérequis compatibles, aucun chemin d'opération n'est
+disponible.
+
+| Opération | Entrées → sortie | Effet |
+| --- | --- | --- |
+| `video.synthesize.webvtt-to-mp4` | `video` (MP4) + `captions` (WebVTT) → `video` (MP4) | Valide des cues bornés puis ajoute une piste textuelle `mov_text`; mappe explicitement et copie l'unique flux vidéo et tous les flux audio source. |
+| `video.analyze.mp4-subtitles-to-webvtt` | `video` (MP4) → `captions` (`text.subtitle_track`, `text/vtt`, `webvtt`) | Extrait en VTT brut le flux `mov_text` sélectionné par l'index global explicite `subtitle_stream_index`. |
+
+### Profil WebVTT vers MP4
+
+L'entrée WebVTT est limitée à 1 Mio, 4096 cues et 16 Kio de texte par cue.
+Le validateur accepte uniquement un profil strict : en-tête `WEBVTT` en UTF-8,
+cues sans identifiant, réglage, markup ou caractère de contrôle. Les styles
+`STYLE`, régions `REGION` et notes `NOTE` sont refusés. Les timestamps doivent
+être valides; les cues doivent être triés par leur début, ne pas se chevaucher
+et rester dans les durées permises. Une entrée ambiguë, mal formée, trop
+longue ou contenant des cues hors durée échoue avant le muxage. Ce traitement
+valide et transporte des cues déjà fournis : il ne transforme pas de prose en
+texte horodaté et ne produit pas de transcription.
+
+Le plugin exige exactement un flux vidéo source; plusieurs flux vidéo sont
+refusés. Il vérifie la durée du conteneur et celle de ce flux vidéo : les deux
+doivent être présentes, finies, positives et d'au plus 300 secondes. Chaque
+cue doit se terminer au plus tard à la plus courte de ces deux durées. Le
+conteneur doit être un MP4 reconnu : `format_name` FFmpeg doit inclure le token
+`mp4`, un `major_brand` doit être présent et reconnu par l'allowlist de marques
+majeures/compatibles ISO MP4 du plugin. La marque QuickTime `qt` et les
+MOV QuickTime sont refusés; l'extension du fichier ne détermine pas son format.
+Il mappe explicitement `0:v:0`, tous les flux audio de la source MP4 et `1:s:0`
+(la source WebVTT). La vidéo et les flux audio sont copiés sans
+réencodage; seuls les cues sont encodés en piste `mov_text`. Le MP4 source est
+limité à 128 Mio, huit flux, 1920 × 1080 et 300 secondes; le résultat peut
+contenir jusqu'à neuf pistes (une vidéo, jusqu'à sept audio et une sous-titre)
+et est plafonné à 256 Mio. Les flux de données, images, sous-titres préexistants,
+pièces jointes, chapitres et métadonnées non explicitement mappés ne sont pas
+préservés. Copier certains flux ne signifie pas conserver octet pour octet le
+conteneur source. Les artefacts MP4 de sortie et WebVTT sont nouveaux; les
+artefacts source ne sont ni modifiés ni écrasés.
+
+### MP4 vers WebVTT
+
+L'extraction requiert `subtitle_stream_index`, index global entier compris
+entre 0 et 7. Le plugin ne choisit jamais automatiquement la première piste.
+Le conteneur MP4 doit inclure exactement un flux vidéo; les durées du conteneur
+et de ce flux vidéo doivent être présentes, finies, positives et d'au plus
+300 secondes. Il applique la même validation stricte du format MP4 et du brand
+que le mux ci-dessus; le profil MOV QuickTime est refusé. L'index doit désigner
+un flux de sous-titres textuel dont le codec déclaré est `mov_text`; un flux
+absent, un index non entier/hors profil, les sous-titres bitmap ou tout autre
+codec sont refusés. Le conteneur doit respecter le profil MP4 J9 : jusqu'à
+128 Mio, 8 flux et 1920 × 1080. Le plugin extrait
+en WebVTT brut, valide ensuite sa sortie avec le même profil strict : en-tête
+UTF-8, aucun identifiant/réglage/markup/caractère de contrôle, cues ordonnés et
+non chevauchants, bornés par la plus courte des durées finies du conteneur et
+du flux vidéo. La sortie est limitée à 1 Mio, 4096 cues et 16 Kio par cue avant
+de l'exposer sous forme d'artefact `text.subtitle_track`, `text/vtt`, `webvtt`.
+
+Il n'y a pas d'OCR, de transcription, de résumé ou d'interprétation
+sémantique. Les styles, positions, réglages, métadonnées de langue ou autres
+informations que le profil ne représente pas sont rejetés ou perdus; seuls les
+cues textuels admissibles sont visés. Un aller-retour possible est
+`WebVTT → piste mov_text → WebVTT`, mais il n'est pas déclaré exact : les
+capacités des codecs disponibles varient, des informations de style/position
+ou métadonnées peuvent manquer, et la sérialisation peut changer. L'extraction
+ne reconstitue ni les octets du conteneur, ni une piste bitmap, ni les
+informations qui ne sont pas représentées dans le profil.
+
+### Dépendances, ressources et validations différées
+
+Comme les opérations J9/J13, les nouvelles opérations utilisent les exécutables
+système `ffmpeg` et `ffprobe`, uniquement s'ils sont déjà présents localement.
+OWOW ne les installe ni ne les télécharge. Le plugin reste inactif jusqu'au
+consentement explicite lié à son fingerprint; chaque opération nécessite
+également l'approbation humaine prévue par son contrat. Le cache est désactivé
+tant que les versions, configurations et codecs du binaire système ne sont pas
+fingerprintés. Si `ffmpeg`, `ffprobe` ou le codec requis est absent, l'opération
+échoue dans le handler (`handler_failed`) plutôt que de produire une sortie
+annoncée comme valide.
+
+Le profil est borné à un thread, une deadline enfant de 60 secondes et 160 Mio
+de stockage temporaire; l'entrée MP4 muxée est limitée à 128 Mio, WebVTT à
+1 Mio, la sortie MP4 à 256 Mio et les métadonnées ffprobe à 1 Mio. Les
+protocoles sont limités à `file` et `pipe`; les sous-processus reçoivent des
+arguments séparés sans shell et un environnement restreint. La deadline
+contrôle le sous-processus; les lectures/écritures locales bloquantes ne sont
+pas interrompables de façon dure. Le précontrôle et ces plafonds ne sandboxent
+pas le décodeur et ne garantissent pas une borne dure de CPU ou de RSS. La
+disponibilité de `mov_text` et WebVTT dépend de la configuration du build
+FFmpeg. Les licences
+varient aussi selon les composants compilés : FFmpeg est sous LGPL 2.1 ou
+ultérieure par défaut, et des composants optionnels sous GPL 2 ou ultérieure
+peuvent modifier la licence applicable. OWOW ne fournit ni binaire ni codec.
+
+Revue et documentation seulement : aucune commande FFmpeg/ffprobe, opération
+OWOW, conversion, extraction ou lecture de média n'a été exécutée pour J14.
+Les comportements, mappings, refus, codecs, tailles, délais, ressources,
+préservation des flux et pertes restent **`DEFERRED_USER`** jusqu'à validation
+ultérieure demandée par l'utilisateur.
+
+Références officielles : [formats FFmpeg](https://ffmpeg.org/ffmpeg-formats.html),
+[formats et codecs disponibles](https://ffmpeg.org/general.html),
+[interface FFmpeg](https://ffmpeg.org/ffmpeg.html) et
+[licences FFmpeg](https://ffmpeg.org/legal.html). Aucun code, texte, binaire ou
+asset de FFmpeg n'est repris ou livré.

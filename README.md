@@ -69,6 +69,29 @@ installés automatiquement. Voir le
 [guide du pont PNG/WAV/MP4](docs/usage/audiovisual-bridge.md); toutes ses
 validations comportementales restent **`DEFERRED_USER`**.
 
+Le pont de sous-titres J14 ajoute deux opérations au même plugin facultatif :
+`video.synthesize.webvtt-to-mp4` ajoute des cues WebVTT validés à un MP4, en
+copiant l'unique flux vidéo et les flux audio mappés explicitement, et
+`video.analyze.mp4-subtitles-to-webvtt` extrait vers un artefact texte
+`text.subtitle_track` (`text/vtt`, format `webvtt`) le flux `mov_text` choisi
+explicitement. Les contrats déclarent `webvtt` et le type d'artefact
+`text.subtitle_track` comme formats connus, non opaques; leur traitement exige
+cependant le plugin activé et des codecs FFmpeg compatibles. Le profil est
+limité aux sous-titres textuels : il ne fait ni OCR ni transcription et ne
+produit aucune interprétation sémantique. Il exige des cues triés et sans
+chevauchement, et rejette leurs identifiants, styles, réglages ou balisages
+hors profil. Seuls les conteneurs MP4 reconnus par leur format et leur marque
+sont acceptés; le
+profil QuickTime MOV est refusé. Les durées du conteneur et de l'unique flux
+vidéo doivent être finies, positives et ≤300 s; chaque cue reste dans la plus
+courte des deux.
+Les changements entre WebVTT et `mov_text` peuvent perdre des
+informations, donc le chemin retour n'est pas exact. Le plugin et chaque
+opération exigent leurs consentements explicites; les codecs disponibles
+dépendent du build FFmpeg local et le cache reste désactivé. Voir le
+[guide des sous-titres WebVTT/MP4](docs/usage/audiovisual-bridge.md); toutes
+les validations comportementales de J14 restent **`DEFERRED_USER`**.
+
 ## Démarrer
 
 Les commandes de checkout, d'installation prévue, d'initialisation d'un
@@ -136,6 +159,7 @@ commandes et limites de consentement sont décrites dans le guide opérateur.
 La revue de code et de documentation est distincte de l'exécution réelle.
 Tous les tests, builds, imports, commandes, plugins, rendus et parcours médias
 restent **`DEFERRED_USER`** jusqu'à une demande ultérieure d'utilisation
-concrète. Consulte [la grille d'acceptation J11](docs/acceptance/milestone11.md)
-et [la grille d'acceptation J12](docs/acceptance/milestone12.md) pour le statut
-précis.
+concrète. Consulte les grilles d'acceptation [J11](docs/acceptance/milestone11.md),
+[J12](docs/acceptance/milestone12.md), [J13](docs/acceptance/milestone13.md) et
+[J14](docs/acceptance/milestone14.md) pour le statut précis. Toutes les
+validations comportementales restent **`DEFERRED_USER`**.
