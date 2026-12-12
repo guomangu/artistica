@@ -387,6 +387,67 @@ class OperatorService:
             "provenance": safe_provenance,
         }
 
+    def import_artifact(
+        self,
+        source_path: str | Path,
+        copy_to: str,
+        *,
+        artifact_id: str,
+        kind: str = "opaque_file",
+        media_type: str = "application/octet-stream",
+        format: str = "binary",
+    ) -> dict[str, Any]:
+        """Copy an external local file into this project as protected input.
+
+        The storage layer validates both paths, copies the source into a new
+        project-local file, verifies its stability, and registers the immutable
+        human artifact. The operator report deliberately omits both source and
+        destination paths, including the private source URI in provenance.
+        """
+
+        if not isinstance(artifact_id, str) or not _ARTIFACT_ID_RE.fullmatch(artifact_id):
+            raise ValueError("Identifiant d'artefact invalide.")
+        for field, value, maximum in (
+            ("kind", kind, 160),
+            ("media_type", media_type, 200),
+            ("format", format, 80),
+        ):
+            if (
+                not isinstance(value, str)
+                or not value
+                or len(value) > maximum
+                or not _REPORT_LABEL_RE.fullmatch(value)
+            ):
+                raise ValueError(f"Métadonnée d'artefact invalide : {field}.")
+
+        artifact = self.store.import_human_file(
+            source_path,
+            copy_to,
+            artifact_id=artifact_id,
+            kind=kind,
+            media_type=media_type,
+            format=format,
+        )
+        provenance = artifact.get("provenance", {})
+        safe_provenance = {
+            key: provenance[key]
+            for key in ("origin", "content_hash_algorithm")
+            if key in provenance
+        }
+        return {
+            "status": "imported",
+            "artifact_id": artifact["artifact_id"],
+            "kind": artifact["kind"],
+            "media_type": artifact["media_type"],
+            "format": artifact["format"],
+            "size_bytes": artifact["size_bytes"],
+            "sha256": artifact["sha256"],
+            "owner": artifact["owner"],
+            "locked": artifact["locked"],
+            "overwrite_policy": artifact["overwrite_policy"],
+            "provenance": safe_provenance,
+        }
+
     def inspect_plugin(self, manifest_path: str | Path) -> dict[str, Any]:
         manifest = load_adapter_manifest(manifest_path)
         _, adapters = self._registry((manifest_path,))
