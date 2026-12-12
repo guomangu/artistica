@@ -191,3 +191,12 @@ Les détails de prérequis, de consentement et d'installation manuelle sont
 dans [Développer un adaptateur](plugin-development.md) et
 [Installation et premier projet](installation.md). Cette référence n'a pas
 été exécutée; toute validation fonctionnelle reste **`DEFERRED_USER`**.
+
+### Licence des exécutables FFmpeg
+
+FFmpeg est distribué sous LGPL 2.1 ou ultérieure par défaut. Des composants
+ou configurations optionnels sous GPL 2 ou ultérieure peuvent faire relever
+l'ensemble du binaire de la GPL. OWOW ne fournit ni ne redistribue ces
+exécutables : l'opérateur vérifie la licence et la configuration du binaire
+local qu'il choisit. Voir les
+[considérations légales officielles de FFmpeg](https://www.ffmpeg.org/legal.html).
