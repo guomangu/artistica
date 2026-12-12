@@ -24,20 +24,37 @@ ces trois membres, sans répertoire ou entrée auxiliaire :
 
 Le ZIP et le total décompressé sont limités chacun à 8 Mio; le XML modèle est
 limité à 8 Mio et `[Content_Types].xml` ainsi que `_rels/.rels` à 16 Kio
-chacun. Les méthodes Store et Deflate sont les seules admises. Les noms de
-membres dupliqués, chemins inattendus, entrées chiffrées, méthodes inconnues,
-tailles incohérentes et dépassements de budget entraînent un refus. Le
-décompresseur doit appliquer les limites pendant la lecture, pas seulement
-après extraction.
+chacun. Les méthodes Store et Deflate sont les seules admises. L'ordre des
+entrées dans le répertoire central d'entrée peut varier, mais l'ensemble des
+noms doit être exactement celui ci-dessus. Les entrées dupliquées, chiffrées,
+inattendues, de méthode inconnue, aux tailles incohérentes ou dépassant les
+budgets sont refusées. Dans l'archive, les étendues des fichiers locaux
+doivent être contiguës, commencer à l'octet 0 et s'arrêter au début du
+répertoire central : aucun préfixe, trou ou octet final non indexé n'est
+accepté. Le ZIP émis est `ZIP_STORED` et écrit les parties dans l'ordre fixe
+`[Content_Types].xml`, `_rels/.rels`, `3D/3dmodel.model`. Il utilise des noms
+ASCII, des horodatages fixes au 1er janvier 1980, sans commentaire ni champ
+extra. Le décompresseur doit appliquer les limites pendant la lecture, pas
+seulement après extraction.
 
-Le XML est analysé sans DTD ni résolution d'entités. Les entités déclarées,
-les références ou cibles externes, les URI non locales, les extensions,
-éléments, attributs et champs non prévus sont refusés. Le profil de modèle
-accepte un unique objet de type `model`, avec un mesh triangulaire et un seul
-élément build sans transformation. Il n'accepte ni composants, ni matériaux,
-ni métadonnées, ni thumbnail, ni protection, ni ressource externe. Le contenu
-XML doit suivre les relations et types canoniques attendus du profil; un
-document valide plus général mais hors de ce sous-ensemble reste refusé.
+Le parseur XML n'accepte que ces trois URI de namespace exactes : OPC Content
+Types `http://schemas.openxmlformats.org/package/2006/content-types`, OPC
+Relationships `http://schemas.openxmlformats.org/package/2006/relationships`
+et 3MF Core `http://schemas.microsoft.com/3dmanufacturing/core/2015/02`.
+N'importe quel préfixe lexical est admis uniquement s'il se résout à l'URI
+attendue pour le document; un namespace étranger ou additionnel est refusé.
+Les DTD, BOM, déclarations/références d'entités, commentaires, instructions
+de traitement (y compris à l'extérieur de l'élément racine), texte libre,
+éléments, attributs et champs non prévus sont refusés. La profondeur
+d'imbrication XML maximale est de 16. Aucune résolution externe n'est
+effectuée.
+
+Le profil de modèle accepte un unique objet de type `model`, avec un mesh
+triangulaire et un seul élément build sans transformation. Il n'accepte ni
+composants, ni matériaux, ni métadonnées, ni thumbnail, ni protection, ni
+ressource externe. Le contenu XML doit suivre les relations et types
+canoniques attendus du profil; un document valide plus général mais hors de
+ce sous-ensemble reste refusé.
 
 Le mesh doit avoir de 4 à 10 000 sommets et de 4 à 10 000 triangles. Les
 indices doivent référencer des sommets existants. Les positions sont finies;
