@@ -35,11 +35,13 @@ les échantillons d'origine ne peuvent pas être récupérés exactement depuis 
 MP4, même lorsque les durées correspondent.
 
 Les caps de J9 s'appliquent : taille MP4 de sortie jusqu'à 256 Mio, un thread,
-deadline enfant de 60 secondes et dossier temporaire plafonné à 384 Mio. Les
-frames et le WAV consomment ensemble au plus 136 Mio de sources selon leurs
-plafonds déclarés. Les sources restent inchangées; chaque résultat est un
-nouvel artefact. Le handler rejette une entrée ou sortie dépassant ses caps;
-une sortie incomplète échoue et n'est pas présentée comme un artefact final.
+deadline enfant de 60 secondes et dossier temporaire plafonné à 384 Mio. Le
+staging utilise jusqu'à 128 Mio pour la séquence PNG et 8 Mio pour le WAV,
+soit un total d'entrée de 136 Mio (142 606 336 octets); la sortie MP4 est
+envoyée en flux et reste soumise au plafond de 256 Mio. Les sources restent
+inchangées; chaque résultat est un nouvel artefact. Le
+handler rejette une entrée ou sortie dépassant ses caps; une sortie
+incomplète échoue et n'est pas présentée comme un artefact final.
 
 ## MP4 vers un flux WAV PCM16 choisi
 
@@ -56,18 +58,28 @@ existe et désigne un flux audio, puis utilise un `-map` explicite. Un index
 absent, invalide ou non-audio échoue. L'opération extrait la piste sélectionnée
 en entier; elle n'accepte pas d'offset ni de segment partiel. Si la durée
 complète de cette piste dépasse 30 secondes, elle échoue avant l'extraction.
+Les champs ffprobe `sample_rate`, `channels` et `duration` de la piste ainsi
+que `format.duration` du conteneur doivent être présents, numériques, finis
+et cohérents avant le décodage. La piste source est limitée à une fréquence
+positive d'au plus 192 000 Hz et à 1–8 canaux. Un champ absent, non numérique,
+non fini ou hors profil est refusé. La sortie reste limitée à 8–48 kHz et un
+ou deux canaux selon les paramètres explicites.
 Les MP4 source gardent les plafonds J9 : 128 Mio, durée de conteneur jusqu'à
 300 secondes, dimensions jusqu'à 1920 × 1080 et au plus 8 flux. La sortie WAV
 doit rester sous 8 Mio et le PCM sous 5 760 000 octets; les caps sont
-revérifiés avant que l'artefact soit considéré final. Le stockage temporaire
-est plafonné à 160 Mio, l'usage à un thread et le délai enfant à 60 secondes.
+revérifiés avant que l'artefact soit considéré final. Le MP4 d'entrée (128
+Mio au maximum) et la sortie WAV (8 Mio au maximum), soit 136 Mio cumulés
+(142 606 336 octets), utilisent le stockage temporaire plafonné à 160 Mio.
+L'usage reste limité à un thread et le
+délai enfant à 60 secondes.
 
-Le rééchantillonnage, le passage mono/stéréo et la conversion en PCM signé
-16 bits créent une nouvelle représentation; ils ne restituent pas les bytes
-compressés du MP4. Une conversion de fréquence, de canaux ou de profondeur
-peut modifier les échantillons. Aucune normalisation ou interprétation
-sémantique du son n'est déclarée. Le résultat ne préserve pas les tags, le
-codec, les timestamps ni les autres pistes du conteneur source.
+Le rééchantillonnage, le downmix des sources multicanales vers mono/stéréo et
+la conversion en PCM signé 16 bits créent une nouvelle représentation; ils ne
+restituent pas les bytes compressés du MP4. Une conversion de fréquence, de
+layout/canaux ou de profondeur peut modifier ou combiner les échantillons.
+Aucune normalisation ou interprétation sémantique du son n'est déclarée. Le
+résultat ne préserve pas les tags, le codec, les timestamps ni les autres
+pistes du conteneur source.
 
 ## Prérequis, consentement et limites
 
