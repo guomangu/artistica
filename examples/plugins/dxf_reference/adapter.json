@@ -88,7 +88,7 @@
             "Au plus 10000 entités sont acceptées et l'agrégat des sommets de polylignes est limité à 10000. Les formes IR sont exactement: line avec start/end [x,y]; point avec position [x,y]; circle avec center [x,y] et radius; arc avec center, radius, start_angle_deg et end_angle_deg; polyline avec vertices [[x,y],...] et closed booléen. La racine JSON est exactement {schema_version:'1.0.0',entities:[...]}; aucun champ inconnu n'est autorisé.",
             "Sur POINT, LINE, CIRCLE, ARC, l'en-tête POLYLINE, chaque VERTEX et SEQEND, les attributs communs omissibles ou par défaut sont admis: layer 8='0', linetype 6='BYLAYER', color 62=256, thickness 39=0 et extrusion 210/220/230=(0,0,1). Les handles, noms et autres attributs ne sont pas représentés et sont refusés, pas supprimés silencieusement.",
             "POINT requiert 10/20 et n'accepte que 30=0; LINE requiert 10/20/11/21 et n'accepte que 30/31=0; CIRCLE requiert 10/20/40, un rayon fini dans (0,1000000] et n'accepte que 30=0; ARC requiert en plus 50/51 finis, distincts et dans [0,360), interprétés dans le sens antihoraire avec passage possible par zéro.",
-            "POLYLINE est une polyligne 2D simple: groupe 66=1, flag 70 uniquement 0 ou 1, position d'en-tête 10/20 et élévation 30 à zéro si présente. Chaque VERTEX exige seulement 10/20; ses groupes 30/70/40/41/42, s'ils sont présents, doivent valoir zéro. SEQEND est obligatoire. Une polyligne ouverte a au moins deux sommets, une fermée au moins trois. Les sommets sont ordonnés et le flag fermé est préservé.",
+            "POLYLINE est une polyligne 2D simple: groupe 66=1, flag 70 uniquement 0 ou 1; position d'en-tête 10/20 absente ou effective zéro (zéro si présente) et élévation 30 à zéro si présente. Chaque VERTEX exige seulement 10/20; ses groupes 30/70/40/41/42, s'ils sont présents, doivent valoir zéro. SEQEND est obligatoire. Une polyligne ouverte a au moins deux sommets, une fermée au moins trois. Les sommets sont ordonnés et le flag fermé est préservé.",
             "Les sorties JSON sont entièrement sérialisées puis bornées à 8 MiB avant exposition. Les contrôles lexicaux, l'enveloppe DXF, unités, étendue de dessin et attributs de conteneur ne font pas partie de l'IR. La source reste intacte et la sortie est un nouvel artefact."
           ]
         },
@@ -250,7 +250,7 @@
                 0,
                 1
               ],
-              "header_position_groups_10_20": "required",
+              "header_position_groups_10_20": "zero-or-omitted; effective-zero",
               "header_elevation_group_30": "zero-or-omitted",
               "vertex_required_groups": [
                 10,
