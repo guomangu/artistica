@@ -7,8 +7,8 @@ primitives; J27 ajoute un sous-ensemble des tracés `<path>`, complété par les
 arcs elliptiques J32. J33 mappe un `viewBox` borné avec `meet`; J34 ajoute le
 mapping non uniforme `preserveAspectRatio="none"`; J35 convertit les unités
 absolues des dimensions racine vers les pixels CSS; J36 étend ces unités aux
-longueurs des primitives et à `stroke-width`. Le parcours reste
-explicite :
+longueurs des primitives et à `stroke-width`; J37 sépare les sous-chemins
+admis en primitives distinctes. Le parcours reste explicite :
 
 ```text
 SVG simple (svg+xml) → svg_primitive_spec (JSON) → nouveau SVG (svg+xml)
@@ -200,7 +200,7 @@ propre, sans nesting :
 | `line` | `x1`, `y1`, `x2`, `y2` | — |
 | `polygon` | `points` avec au moins 3 paires | — |
 | `polyline` | `points` avec au moins 2 paires | — |
-| `path` (J27/J32) | `d` non vide, grammaire du profil ci-dessous | Aucune autre donnée de tracé |
+| `path` (J27/J32/J37) | `d` non vide, grammaire du profil ci-dessous | Aucune autre donnée de tracé |
 
 `width`, `height` du rectangle et `r` du cercle doivent être strictement
 positifs; `rx`/`ry` de rectangle, quand ils sont présents, doivent être ≥0.
@@ -227,21 +227,22 @@ blanc, les tags ou attributs inconnus, les unités relatives/contextuelles ou
 hors des attributs J35/J36, namespaces étrangers, groupes et tout nesting,
 texte visible, script, transformation, filtre, animation et autre construction
 SVG non déclarée sont refusés. `path` est
-admis uniquement selon le profil J27/J32 ci-dessous. Les commentaires et les
+admis uniquement selon le profil J27/J32/J37 ci-dessous. Les commentaires et les
 blancs de mise en forme n'entrent pas dans l'IR. La limite d'octets reste
 8 Mio même si un document a peu de formes.
 
-## Extensions J27 et J32 : chemins à tracés
+## Extensions J27, J32 et J37 : chemins à tracés
 
-Chaque élément `<path>` doit avoir un attribut `d` non vide, au plus un tracé
-continu, et seulement les attributs de présentation directs J26
-(`fill`, `stroke`, `stroke-width`, `opacity`). L'ordre des éléments source
-reste conservé. Le plugin interprète les commandes de chemin suivantes; J32
-étend le profil initial J27 avec les arcs elliptiques :
+Chaque élément `<path>` doit avoir un attribut `d` non vide et seulement les
+attributs de présentation directs J26 (`fill`, `stroke`, `stroke-width`,
+`opacity`). L'ordre des éléments source reste conservé. Le plugin interprète
+les commandes de chemin suivantes; J32 étend le profil initial J27 avec les
+arcs elliptiques, et J37 accepte des commandes `M/m` supplémentaires pour
+démarrer d'autres sous-chemins :
 
 | Commande | Paramètres par segment | Résultat |
 | --- | --- | --- |
-| `M/m` | Une paire initiale `x y`; une seule commande moveto au début du chemin | Place le point de départ; les paires supplémentaires sans nouvelle lettre deviennent des segments `L/l` |
+| `M/m` | Une paire initiale `x y`; après le premier sous-chemin, peut réapparaître | Place le départ d'un sous-chemin; les paires supplémentaires sans nouvelle lettre deviennent des segments `L/l` |
 | `L/l` | Une paire `x y` | Segment droit exact |
 | `H/h` | Un `x` | Segment horizontal exact |
 | `V/v` | Un `y` | Segment vertical exact |
@@ -250,7 +251,7 @@ reste conservé. Le plugin interprète les commandes de chemin suivantes; J32
 | `Q/q` | `x1 y1 x y` | Bézier quadratique subdivisée |
 | `T/t` | Une paire `x y` | Bézier quadratique lisse; le contrôle reflète le précédent quadratique compatible, sinon il coïncide avec le point courant |
 | `A/a` (J32) | `rx ry rotation large-arc-flag sweep-flag x y` | Arc elliptique aplati en segments droits sous tolérance |
-| `Z/z` | Aucun paramètre; doit être terminal | Ferme le tracé; le polygone émis ne répète pas le premier point à la fin |
+| `Z/z` | Aucun paramètre; ferme le sous-chemin courant | Émet un polygone sans point terminal répété; après `Z/z`, le document doit finir ou enchaîner sur `M/m` |
 
 Les lettres minuscules expriment des valeurs relatives au point courant; les
 majuscules utilisent des coordonnées absolues. Les groupes de paramètres
@@ -260,19 +261,28 @@ et `comma-wsp` sont admis là où la grammaire l'autorise. Aucun séparateur
 n'est aussi permis lorsque le token suivant commence par `+`, `-` ou `.`, par
 exemple `M0 0L10-10` et `M0 0L0.6.5 2 3`. Les nombres n'ont pas de point
 décimal final (`10.` est refusé). Tokens incomplets, séparateurs invalides et
-caractères non consommés sont refusés. `M/m` ne peut pas réapparaître après le
-départ; les tracés composés sont donc exclus.
+caractères non consommés sont refusés. Chaque `M/m` ultérieur termine le
+sous-chemin précédent et en commence un autre; les paires supplémentaires
+après ce moveto restent des segments `L/l` implicites.
 
-Plusieurs sous-chemins, `Z/z` non terminal, commandes inconnues, `fill-rule`,
-transforms, styles CSS/hérités, unités, trous ou constructions qui exigent des
-contours multiples ne sont pas représentables et sont refusés. Aucun chemin
-n'est réduit silencieusement à son premier contour. Les chemins ouverts
-deviennent des `polyline`; les fermés deviennent des `polygon` après retrait
-du point terminal identique au point initial. Les sorties doivent rester
-compatibles avec le synthétiseur natif: au moins deux paires pour une
-`polyline`, trois pour un `polygon`. Les segments linéaires sont exacts. Le
-`d` source est remplacé par les points calculés, ce qui perd les commandes et
-leur graphie.
+Un chemin avec un seul sous-chemin conserve la sortie J27/J32 octet pour
+octet. Si plusieurs sous-chemins sont présents, chacun devient une primitive
+`polyline` ou `polygon` à sa place dans l'ordre source; les attributs de
+présentation admis sont propagés à chacune. Cette décomposition exige un
+`fill="none"` explicite et `opacity` absente ou de valeur numérique exactement
+égale à 1. Ainsi, aucun remplissage n'est interprété séparément et aucune
+opacité de groupe semi-transparente n'est répétée. Pour plusieurs sous-chemins,
+un `fill` autre que `none`, les contours composés ou les trous restent refusés;
+`fill-rule` reste hors profil dans tous les cas. Une `opacity` différente de
+1, `Z/z` suivi d'autre chose qu'un nouveau `M/m`, les commandes inconnues et les
+constructions hors profil restent refusés. Un sous-chemin sans segment ou
+sous le minimum de points du synthétiseur est refusé; aucun chemin n'est réduit
+silencieusement à son premier contour. Les chemins ouverts deviennent des
+`polyline`; les fermés deviennent des `polygon` après retrait du point terminal
+identique au point initial. Les sorties doivent rester compatibles avec le synthétiseur natif:
+au moins deux paires pour une `polyline`, trois pour un `polygon`. Les segments
+linéaires sont exacts. Le `d` source est remplacé par les points calculés, ce
+qui perd les commandes et leur graphie.
 
 ## Extension J32 : arcs elliptiques `A/a`
 
@@ -313,15 +323,18 @@ subdivision est limitée à une profondeur de 16 et 256 segments par courbe; si
 la tolérance ne peut être démontrée sous ces limites, toute l'analyse échoue
 sans résultat partiel. Les coordonnées, y compris les points et contrôles
 calculés après résolution des valeurs relatives, restent finies et dans
-±1 000 000. Le document est limité à 1 000 formes et 8 Mio d'entrée/sortie.
-J27 plafonne séparément à 10 000 lettres de commande explicites, 10 000
-segments de chemin d'entrée (groupes de paramètres répétés et closepath inclus;
-le moveto initial exclu), 10 000 segments de résultat et 10 000 paires de
-points JSON agrégées sur tous les éléments, formes J26 comprises. Ce sont des
-budgets vérifiés par le handler, pas un confinement dur du CPU/RSS.
+±1 000 000. Le document est limité à 1 000 formes XML source et 8 Mio pour l'entrée comme
+pour la sortie. J37 limite aussi à 1 000 primitives JSON
+après expansion de tous les sous-chemins. J27 plafonne séparément à 10 000
+lettres de commande explicites, 10 000 segments de chemin d'entrée (groupes de
+paramètres répétés et closepath inclus; les moveto ne sont pas des segments),
+10 000 segments de résultat et 10 000 paires de points JSON agrégées sur tous
+les éléments, formes J26 comprises. Ce sont des budgets vérifiés par le
+handler, pas un confinement dur du CPU/RSS.
 
 Le profil suit la syntaxe des paths du
-[standard SVG 2 du W3C](https://www.w3.org/TR/SVG2/paths.html), ainsi que ses
+[standard SVG 2 du W3C](https://www.w3.org/TR/SVG2/paths.html), notamment ses
+règles de sous-chemins `M/m`, ainsi que ses
 [notes de conversion des arcs](https://www.w3.org/TR/SVG2/implnote.html).
 `svgpathtools` (MIT,
 [licence](https://github.com/mathandy/svgpathtools/blob/master/LICENSE.txt))
@@ -330,10 +343,10 @@ et `svgpath2mpl` (BSD-3-Clause,
 comparés comme références conceptuelles uniquement; aucun code ni dépendance
 n'est repris.
 
-Le mapping du viewport J33 est comparé aux règles de
-[coordonnées SVG2 du W3C](https://www.w3.org/TR/SVG/coords.html) et au projet
-[`svgelements`](https://github.com/meerk40t/svgelements), publié sous
-[licence MIT](https://raw.githubusercontent.com/meerk40t/svgelements/master/LICENSE).
+Le mapping du viewport J33 et la séparation des sous-chemins J37 sont
+comparés aux règles de [coordonnées SVG2 du W3C](https://www.w3.org/TR/SVG/coords.html)
+et au projet [`svgelements`](https://github.com/meerk40t/svgelements), publié
+sous [licence MIT](https://raw.githubusercontent.com/meerk40t/svgelements/master/LICENSE).
 Ces sources servent de références conceptuelles uniquement; aucun code,
 texte, asset ou dépendance n'est repris.
 
@@ -357,5 +370,5 @@ constructions qui ne figurent pas dans l'IR.
 
 La revue de code et de documentation est statique. Aucune conversion SVG,
 opération native, validation fonctionnelle ou rendu n'a été exécuté pour J26,
-J27, J32, J33, J34, J35 ou J36. Les critères comportementaux et visuels restent
-**`DEFERRED_USER`** jusqu'à une demande ultérieure de l'utilisateur.
+J27, J32, J33, J34, J35, J36 ou J37. Les critères comportementaux et visuels
+restent **`DEFERRED_USER`** jusqu'à une demande ultérieure de l'utilisateur.
