@@ -95,6 +95,31 @@ dépendent du build FFmpeg local et le cache reste désactivé. Voir le
 [guide des sous-titres WebVTT/MP4](docs/usage/audiovisual-bridge.md); toutes
 les validations comportementales de J14 restent **`DEFERRED_USER`**.
 
+J20 ajoute `video.synthesize.webvtt-to-burned-mp4` : il place les cues WebVTT
+stricts sur un fond noir uni silencieux de 640 × 360 à 24 fps, et conserve
+aussi une piste textuelle `mov_text`. La durée est dérivée de la fin du dernier
+cue et arrondie à la frame suivante; elle ne dépasse pas 30 s. Cette opération
+ne transforme pas de prose en histoire, images ou vidéo sémantique. Le rendu
+visible dépend des polices locales; les glyphes peuvent être remplacés. Le
+texte des cues reste récupérable selon le profil J14, mais l'image brûlée, le
+positionnement et le minutage à la frame ne sont pas restitués exactement. Le
+filtre reçoit uniquement le nom relatif fixe du fichier WebVTT temporaire, pas
+un chemin fourni par l'utilisateur. J20 refuse chaque cue dont les bornes
+n'occupent aucun frame PTS à 24 fps :
+`ceil(start_ms * 24 / 1000) < ceil(end_ms * 24 / 1000)` doit être vrai. Le texte
+gravé contenant `{`, `}` ou `\` est également refusé; le profil des opérations
+J14 reste inchangé. Au moment de l'invocation, le précontrôle exige le
+périphérique d'entrée `lavfi`, les filtres `color` et `subtitles` construit avec
+libass, les encodeurs `mpeg4` (MPEG-4 Part 2) et `mov_text`, et le muxeur MP4.
+L'initialisation du filtre peut échouer si les
+polices ou leur provider manquent localement; alors aucun résultat n'est
+publié. Le fallback des glyphes dépend du système. L'encodage vidéo est avec
+perte. Aucune dépendance ou
+installation n'est ajoutée. Consentement plugin et approbation par opération
+sont nécessaires, le cache reste désactivé, et toutes les validations
+fonctionnelles restent **`DEFERRED_USER`**. Voir le
+[guide du pont audiovisuel](docs/usage/audiovisual-bridge.md).
+
 Le plugin OBJ J15, facultatif et livré sous `examples/plugins/obj_reference/`,
 relie un sous-ensemble strict de maillage Wavefront OBJ au glTF autonome du
 profil J10, dans les deux sens avec `scene3d.synthesize.wavefront-obj-to-gltf`

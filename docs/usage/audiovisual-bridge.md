@@ -235,3 +235,92 @@ Références officielles : [formats FFmpeg](https://ffmpeg.org/ffmpeg-formats.ht
 [interface FFmpeg](https://ffmpeg.org/ffmpeg.html) et
 [licences FFmpeg](https://ffmpeg.org/legal.html). Aucun code, texte, binaire ou
 asset de FFmpeg n'est repris ou livré.
+
+## Création d'une vidéo noire depuis des cues WebVTT (Jalon 20)
+
+Le plugin facultatif `examples/plugins/ffmpeg_reference/` ajoute
+`video.synthesize.webvtt-to-burned-mp4`. L'entrée est un unique artefact
+`text.subtitle_track` / `text/vtt` / `webvtt`, validé selon le profil strict
+J14 : au plus 1 Mio, 4096 cues, 16 Kio de texte par cue, UTF-8, cues triés et
+non chevauchants, sans identifiants, styles, régions, notes, réglages ou
+markup. Un document sans cue est refusé. Les timestamps doivent rester valides
+et le dernier cue doit finir après zéro et au plus à 30 secondes.
+
+Le profil J20 ajoute des refus propres au rendu gravé, sans modifier le
+validateur ni les opérations de sous-titres J14. À 24 fps, chaque cue doit
+occuper au moins un instant d'image. Pour ses bornes en millisecondes, le
+handler exige :
+
+```text
+ceil(start_ms * 24 / 1000) < ceil(end_ms * 24 / 1000)
+```
+
+Un cue qui ne satisfait pas cette inégalité est refusé, car il ne couvre aucun
+frame PTS. Le texte de chaque cue gravé contenant `{`, `}` ou `\` est aussi
+refusé afin d'écarter les directives d'override ASS; le profil WebVTT/J14 reste
+inchangé.
+
+L'opération construit un fond noir uni, silencieux, 640 × 360 pixels à 24 fps.
+La durée est le nombre entier de frames obtenu en arrondissant vers le haut la
+fin du dernier cue à une frontière de frame :
+
+```text
+frame_count = ceil(last_cue_end_ms × 24 / 1000)
+duration_seconds = frame_count / 24
+1 ≤ frame_count ≤ 720
+```
+
+Le même fichier WebVTT alimente le filtre de rendu FFmpeg `subtitles`/libass et
+l'encodeur de sous-titres `mov_text`; la sortie contient donc les cues gravés dans
+l'image et une piste texte que l'extraction J14 peut lire. Le filtre reçoit
+uniquement un nom relatif constant, `captions.vtt`, depuis un répertoire de
+travail temporaire isolé. Aucun chemin d'entrée fourni par l'utilisateur ni
+contenu WebVTT n'est interpolé dans l'expression du filtre. Les processus sont
+appelés avec des arguments séparés, sans shell, protocoles limités à `file` et
+`pipe` et environnement restreint. Le précontrôle de capacités au moment de
+`run` exige `ffmpeg`, `ffprobe`, le périphérique d'entrée `lavfi`, les filtres
+`color` et `subtitles` construits avec libass, les encodeurs vidéo `mpeg4`
+(MPEG-4 Part 2) et sous-titres `mov_text`, ainsi que le muxeur MP4. La piste
+`mov_text` doit aussi être produite et vérifiée avant publication; son
+indisponibilité fait échouer le handler. L'initialisation réelle du filtre peut échouer si les
+polices locales ou leur provider manquent; dans ce cas, aucun artefact n'est
+publié. Aucun outil de découverte de polices distinct n'est utilisé, et la
+substitution des glyphes dépend de la configuration locale. L'encodage vidéo
+est avec perte. La découverte, l'aperçu et le plan ne lancent ni binaire ni
+vérification système. Aucun exécutable ou codec n'est fourni, installé ou
+téléchargé automatiquement.
+
+Le handler valide le VTT et calcule les bornes avant le sous-processus. Il
+stague au plus 1 Mio de VTT et une sortie MP4 d'au plus 63 Mio, soit 64 Mio
+agrégés de fichiers temporaires. La vidéo complète est conservée et validée
+avant qu'un octet d'artefact ne soit exposé : le flux MP4 doit être complet,
+reconnu par les vérifications structurelles, puis confirmé par `ffprobe` avec
+une vidéo MPEG-4 Part 2 (`mpeg4`) de 640 × 360 à 24 fps, une piste
+`mov_text`, aucun audio et une durée finie, positive et ≤30 s. Un dépassement
+de taille, une sortie tronquée, un flux manquant, un codec ou filtre absent ou
+une sortie invalide fait échouer
+l'opération sans sortie finale.
+
+Le plugin et l'opération demandent leurs consentements explicites. Le cache
+reste désactivé tant que l'exécutable FFmpeg, ses codecs/libass, ses polices
+locales et leur configuration ne sont pas fingerprintés. Un thread et une
+deadline de 60 secondes sont déclarés; la deadline est vérifiée entre les
+opérations et les chunks, mais une lecture d'artefact ou une écriture disque
+bloquée n'est pas interrompue durement. Les caps d'entrée/sortie et estimations
+ne sandboxent pas le décodeur et ne garantissent pas une borne CPU/RSS. Aucun
+réseau ou GPU n'est requis.
+
+Ce parcours part de cues horodatés déjà écrits. Il ne comprend aucune
+génération sémantique, interprétation de prose, création de scène ou audio. Le
+fond est toujours noir, l'audio absent et le rendu dépend des fontes et du
+fallback glyphique présents localement. Les cues textuels sont préservés dans
+la piste `mov_text` sous le profil J14, mais la gravure, la composition des
+glyphes, leur placement et l'arrondi de durée aux frames empêchent une
+restitution visuelle, lexicale ou temporelle strictement exacte. Cette
+opération est une création avec pertes, pas une conversion inverse du texte
+en vidéo originale.
+
+Les validations comportementales, de codecs/polices, de rendu, de durée, de
+limites, de sécurité du sous-processus et d'absence de sortie partielle restent
+**`DEFERRED_USER`**. Aucune commande FFmpeg/ffprobe, aucun rendu ni aucune
+conversion n'a été exécuté pendant le développement.
