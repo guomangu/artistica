@@ -32,9 +32,10 @@ et revue croisée des trois livrables.
 - [ ] Chaque composant emploie la forme canonique `cache_status` (`not_assumed`,
   `unknown` ou `verified`); aucun champ parallèle tel que `cache_assumption`
   ne remplace ce statut.
-- [ ] `resources.selection_basis` est le tableau des critères canoniques
-  d’offre, dont capacité, réseau/fiabilité et coût total estimé; il ne s’agit
-  pas d’un objet de booléens.
+- [ ] `resources.selection_basis` est l’objet strict contenant les booléens
+  canoniques `include_total_cost`, `include_storage_bandwidth` et
+  `include_reliability_network`, tous à `true`; aucun tableau d’énumérations ne
+  le remplace.
 - [ ] Chaque artefact contient `produced_by_stage`: l’étape productrice pour
   les artefacts produits, ou `null` pour un artefact source. Les références
   non nulles pointent vers des `stage_id` existants.
