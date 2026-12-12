@@ -39,13 +39,14 @@ strict du CPU ou du RSS d'un processus Python.
 ## Profil XML accepté
 
 L'entrée est un document XML UTF-8 strict de 8 Mio au plus. Un BOM UTF-8 et
-UTF-16 sont refusés. Seule une déclaration XML initiale est admise et elle doit
-annoncer UTF-8. Les instructions de traitement et les sections CDATA sont
-refusées; les commentaires XML bien formés sont admis puis perdus. Les
-déclarations `DOCTYPE` et `ENTITY` sont refusées. Les références prédéfinies
-XML et numériques sont décodées par le parseur, puis la valeur résultante doit
-respecter les mêmes règles que toute autre valeur. Aucun accès externe n'est
-effectué.
+UTF-16 sont refusés. Une déclaration XML est facultative; si elle existe, elle
+ne peut apparaître qu'au début du document. Son attribut `encoding` peut être
+omis; s'il est présent, seule la valeur UTF-8 est admise. Les instructions de
+traitement et les sections CDATA sont refusées; les commentaires XML bien
+formés sont admis puis perdus. Les déclarations `DOCTYPE` et `ENTITY` sont
+refusées. Les références prédéfinies XML et numériques sont décodées par le
+parseur, puis la valeur résultante doit respecter les mêmes règles que toute
+autre valeur. Aucun accès externe n'est effectué.
 
 La racine est `svg`, sans namespace ou dans le namespace SVG exact
 `http://www.w3.org/2000/svg`. Toutes les formes doivent utiliser le même choix
