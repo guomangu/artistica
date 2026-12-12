@@ -184,7 +184,9 @@ def _parser() -> argparse.ArgumentParser:
     parser = _SafeArgumentParser(prog="owow", description="Contrôle local explicite des projets OWOW.")
     parser.add_argument("--project", required=True, type=Path, help="Dossier local à initialiser ou projet OWOW existant.")
     commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("init", help="Initialiser un nouveau registre local sans écraser d'état existant.")
+    init = commands.add_parser("init", help="Initialiser un nouveau registre local sans écraser d'état existant.")
+    init.add_argument("--project-id", help="Identifiant sûr du projet (par défaut, dérivé du dossier).")
+    init.add_argument("--title", help="Titre local du projet (par défaut, dérivé du dossier).")
     commands.add_parser("discover", help="Lister artefacts et capacités déclarées sans charger de plugin.")
 
     preview = commands.add_parser("preview", help="Prévisualiser un plan sans exécution.")
@@ -238,7 +240,7 @@ def _add_run_arguments(parser: argparse.ArgumentParser) -> None:
 def _dispatch(args: argparse.Namespace) -> dict[str, Any]:
     service = OperatorService(args.project)
     if args.command == "init":
-        return service.initialize_project()
+        return service.initialize_project(project_id=args.project_id, title=args.title)
     if args.command == "discover":
         return service.discover()
     if args.command in {"preview", "plan"}:
