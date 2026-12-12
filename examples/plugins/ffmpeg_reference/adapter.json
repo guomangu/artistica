@@ -26,7 +26,7 @@
       "capabilities": [
         "video.encode.image-sequence"
       ],
-      "description": "Assemble de 1 à 120 PNG compatibles, en ordre fourni et à cadence fixe de 24 images/s, dans un nouveau conteneur MP4. Exige le binaire système ffmpeg et un encodeur/muxer compatibles. Vérification du chemin du binaire à l'activation explicite; contrôle à nouveau avant l'appel. Le manifeste ne garantit pas la disponibilité du binaire ni de l'encodeur.",
+      "description": "Assemble de 1 à 120 PNG compatibles, en ordre fourni et à cadence fixe de 24 images/s, dans un nouveau conteneur MP4. Exige le binaire système ffmpeg et un encodeur/muxer compatibles. La découverte du manifeste, la planification et l'activation ne vérifient pas le binaire; le handler résout son chemin au début du run, avant de créer le sous-processus. Le manifeste ne garantit pas la disponibilité du binaire ni de l'encodeur.",
       "input_mode": "stream",
       "contract": {
         "schema_version": "1.0.0",
@@ -84,7 +84,7 @@
           "minimum_memory_mb": 512,
           "notes": [
             "Prérequis système facultatif à fournir par l'opérateur: exécutable ffmpeg déjà installé et accessible sur PATH; l'encodeur MPEG-4 Part 2 et le muxer MP4 doivent être présents dans cette compilation. Ce n'est pas un package Python et aucune installation automatique n'a lieu.",
-            "Le provider vérifie la présence du chemin après activation explicite sans lancer le binaire; le handler vérifie de nouveau avant chaque processus. Si le binaire ou l'encodeur est absent, l'opération échoue fermé.",
+            "Après consentement d'activation, le handler résout le chemin via PATH au début de chaque run, avant de créer un processus; découverte, planification et liaison du handler ne font pas ce contrôle. Si le binaire ou l'encodeur est absent, l'opération échoue fermé.",
             "Le processus FFmpeg s'exécute localement avec un thread au plus, sans réseau ni GPU. Le plafond mémoire est une estimation, pas une limite RSS ou un sandbox de décodeur."
           ]
         },
@@ -124,7 +124,7 @@
               {
                 "command": "ffmpeg",
                 "purpose": "encode PNG sequence and mux MP4",
-                "checked_after_explicit_consent": true
+                "checked_at_handler_entry_before_subprocess": true
               }
             ],
             "resource_limits": {
@@ -161,7 +161,7 @@
         "video.probe.metadata",
         "video.sample.frame"
       ],
-      "description": "Inspecte les métadonnées structurelles d'un MP4 et extrait une seule frame à un timestamp fixe. Exige les exécutables système ffprobe et ffmpeg. Vérification des chemins à l'activation explicite; chaque appel est contrôlé à nouveau. Aucun décodage audio, OCR, transcription ou résumé sémantique.",
+      "description": "Inspecte les métadonnées structurelles d'un MP4 et extrait une seule frame à un timestamp fixe. Exige les exécutables système ffprobe et ffmpeg. La découverte du manifeste, la planification et l'activation ne vérifient pas les binaires; le handler résout leurs chemins au début du run, avant de créer les sous-processus. Aucun décodage audio, OCR, transcription ou résumé sémantique.",
       "input_mode": "stream",
       "contract": {
         "schema_version": "1.0.0",
@@ -236,7 +236,7 @@
           "minimum_memory_mb": 512,
           "notes": [
             "Prérequis système facultatifs à fournir par l'opérateur: exécutables ffprobe et ffmpeg déjà installés et accessibles sur PATH. Ce ne sont pas des packages Python; aucune installation automatique n'a lieu.",
-            "Le provider vérifie les chemins après activation explicite sans lancer les exécutables; le handler vérifie de nouveau avant chaque processus. Si l'un manque, l'opération échoue fermé.",
+            "Après consentement d'activation, le handler résout les chemins via PATH au début de chaque run, avant de créer un processus; découverte, planification et liaison du handler ne font pas ce contrôle. Si un exécutable manque, l'opération échoue fermé.",
             "Les processus locaux utilisent au plus un thread, sans réseau ni GPU. La mémoire du décodeur externe n'est ni confinée ni strictement limitée par le budget estimé."
           ]
         },
@@ -276,12 +276,12 @@
               {
                 "command": "ffprobe",
                 "purpose": "inspect bounded MP4 metadata",
-                "checked_after_explicit_consent": true
+                "checked_at_handler_entry_before_subprocess": true
               },
               {
                 "command": "ffmpeg",
                 "purpose": "extract one sampled PNG frame",
-                "checked_after_explicit_consent": true
+                "checked_at_handler_entry_before_subprocess": true
               }
             ],
             "resource_limits": {
