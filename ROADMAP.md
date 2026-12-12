@@ -489,14 +489,13 @@
     d'usage et grille d'acceptation — 6 fichiers dans 7 répertoires hors racine.
     Le profil brûlé rejette les cues contenant accolades ou antislashs, ainsi
     que ceux qui ne couvrent aucun PTS à 24 fps; ces restrictions ne changent
-    pas J14. Le
-    résultat est entièrement stagé et validé par ffprobe avant exposition, avec
-    indices de flux et durée contrôlés. Revue statique et
+    pas J14. Le résultat est entièrement stagé et validé par ffprobe avant
+    exposition, avec indices de flux et durée contrôlés. Revue statique et
     `git diff --check 5854ea9..HEAD` propres; toutes les validations
     comportementales restent `DEFERRED_USER`. Aucun test/build/import/CLI/
     runtime/handler/plugin, FFmpeg/ffprobe, rendu, média, modèle, VastAI ou
     téléchargement n'a été lancé.
-- [ ] **Jalon 21 — Sous-titres SRT ↔ WebVTT** (`PENDING`)
+- [x] **Jalon 21 — Sous-titres SRT ↔ WebVTT** (`DONE`)
   - L'audit post-J20 du white paper trouve une sortie de distribution
     explicitement promise en `subtitles/*.srt`, alors que seul WebVTT est
     reconnu. Ajouter le plugin facultatif `subtitle_reference`, en bibliothèque
@@ -525,8 +524,17 @@
     [spécification W3C WebVTT](https://www.w3.org/TR/webvtt/),
     [pycaption](https://github.com/pbs/pycaption),
     [licence Apache-2.0 pycaption](https://github.com/pbs/pycaption/blob/main/LICENSE).
-    Validations restent `DEFERRED_USER`; aucun test/build/import/CLI/runtime/
-    handler/plugin ou fichier média ne sera exécuté pendant le développement.
+    Intégré au SHA `f24936d`: handler et package stdlib, manifeste, README,
+    deux guides d'usage et grille d'acceptation — 7 fichiers dans 7 sous-dossiers
+    (8 chemins avec la racine). Les deux sens valident le texte et les temps
+    avant exposition; sorties UTF-8/LF bornées, `&amp;` exact dans WebVTT, SRT
+    vide et WebVTT vide traités selon les formes canoniques documentées. Les
+    styles, positions, chevauchements et détails lexicaux hors profil sont
+    refusés/perdus explicitement; aucun changement aux opérations J14/J20.
+    Revue statique et `git diff --check fe06c90..HEAD` propres; toutes les
+    validations comportementales restent `DEFERRED_USER`. Aucun test/build/
+    import/CLI/runtime/handler/plugin, média, modèle, VastAI ou téléchargement
+    n'a été lancé.
 - [ ] **Validation comportementale après achèvement** (`DEFERRED_USER`)
   - Tests, exécution locale et intégrations de médias ne seront lancés qu'après
     la fin du développement et sur demande ultérieure de l'utilisateur.
@@ -585,10 +593,12 @@
     fichiers touchés; les essais média restent différés. Le prochain audit
     continue à partir des besoins réels du white paper et de `CULTURE.md`.
     L'audit post-J20 cible le SRT manquant de la chaîne de distribution T8;
-    J21 prévoit une conversion stricte aller/retour avec WebVTT pour fermer
-    cette arête sans dépendance. ASS, le texte libre→géométrie sémantique, les
-    matériaux, textures, CAD précis, le rendu vidéo intégré et les autres
-    codecs restent des extensions à évaluer.
+    J21 l'a relié à WebVTT par un plugin stdlib strict, sans dépendance, avec
+    normalisations et pertes documentées. Il est intégré au SHA `f24936d` après
+    revue statique; validations comportementales différées. Le prochain audit
+    repart des autres besoins non couverts du white paper et de `CULTURE.md`.
+    ASS, le texte libre→géométrie sémantique, les matériaux, textures, CAD
+    précis, le rendu vidéo intégré et les autres codecs restent à évaluer.
     Aucun code, cache, asset ou dépendance DVC n'est repris; l'inspiration
     locale Musicamical n'a pas de licence globale vérifiée.
 
