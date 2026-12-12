@@ -10,16 +10,30 @@
     étape; aucun lancement du projet pendant le développement. Livré : moteur
     de planification, registre de plugins, stockage JSON/SQLite et formateur;
     revue statique propre, exécutions différées.
-- [ ] **Jalon 3 — Adaptateurs déterministes multimodaux** (`IN_PROGRESS`)
-  - Construire un socle utile pour texte, images, audio, vidéo, 3D/CAO et
-    documents, avec dépendances optionnelles et extraction/création déclarées.
-- [ ] **Jalon 4 — Interface opérateur & expérience de plugin** (`PENDING`)
-  - Fournir des commandes/workflows cohérents, inspection des transformations,
-    prévisualisation des changements et aide à l'ajout de formats.
-- [ ] **Jalon 5 — Qualité, sécurité & préparation à la validation** (`PENDING`)
-  - Finaliser les contrôles statiques, la documentation et les critères de
-    validation. L'exécution et les tests automatisés attendront la fin du
-    développement, conformément à la demande utilisateur.
+- [x] **Jalon 3 — Adaptateurs déterministes multimodaux** (`DONE`)
+  - Définir un socle utile pour texte, images, audio, vidéo, 3D/CAO et
+    documents, avec dépendances optionnelles et capacités explicites. Livré :
+    dix handlers déterministes texte/JSON/CSV/SVG, sondages structurels bornés
+    PNG/JPEG/WAV/glTF/GLB/STL et inventaire lazy des plugins. Les codecs,
+    rendus vidéo et décodages 3D restent des plugins facultatifs indisponibles.
+    Revue statique propre; aucun test ni lancement.
+- [ ] **Jalon 4 — Moteur d'exécution multimodal borné et reprise** (`PENDING`)
+  - Exécuter explicitement les étapes planifiées, relier les ports aux artefacts,
+    écrire sorties et provenance, enregistrer chaque étape et reprendre un plan
+    depuis un checkpoint. Appliquer quotas, budgets et blocages aux opérations
+    absentes; ne charger aucun plugin sans demande explicite. Aucun lancement
+    du projet pendant le développement.
+- [ ] **Jalon 5 — Interface opérateur & kit de plugins** (`PENDING`)
+  - Fournir les commandes de découverte, aperçu, planification, consentement,
+    exécution, pause/reprise et export, avec aide à la création de plugins et
+    exemples bidirectionnels couvrant texte, vidéo et 3D via le graphe.
+- [ ] **Jalon 6 — Sécurité, documentation & préparation à la livraison** (`PENDING`)
+  - Auditer les frontières d'import, chemins, fichiers, limites mémoire, coûts,
+    provenance et extensions; compléter les guides, l'inventaire des capacités
+    natives/optionnelles et la grille de validation différée.
+- [ ] **Validation comportementale après achèvement** (`DEFERRED_USER`)
+  - Tests, exécution locale et intégrations de médias ne seront lancés qu'après
+    la fin du développement et sur demande ultérieure de l'utilisateur.
 - [ ] **Cycle d'amélioration continue** (`PENDING`)
   - Après chaque version complète, auditer les défauts et améliorer seulement
     les points utiles; ne pas ajouter de fonctionnalités décoratives.
