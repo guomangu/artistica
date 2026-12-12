@@ -79,21 +79,46 @@ Si le chemin du projet n'existe pas, il est créé. Un dossier existant peut
 contenir des fichiers sans rapport avec OWOW. L'initialisation refuse de
 modifier un projet qui contient déjà le registre `.owow` ou le manifeste
 `project-manifest.json`; elle ne réinitialise pas, ne migre pas et ne remplace
-pas cet état. La commande retourne un rapport JSON minimal, sans chemin :
+pas cet état. La commande retourne un rapport JSON minimal, sans chemin ni titre :
 
 ```json
-{"manifest_name":"project-manifest.json","project_id":"owow-project","status":"initialized"}
+{"manifest_name":"project-manifest.json","project_id":"mon-projet","status":"initialized"}
 ```
 
-Le manifeste versionné utilise `schema_version: "1.0.0"`, `project_id:
-"owow-project"`, `title: "Nouveau projet OWOW"` et une date de création UTC
-au format ISO-8601 à la seconde avec `Z`, générée à l'appel. Les listes
-d'artefacts et de sorties souhaitées sont vides. La politique humaine verrouille les entrées par
-défaut (`default_locked: true`), interdit leur écrasement (`overwrite_mode:
-"never"`) et exige une action explicite pour les déverrouiller. La politique
-initiale refuse aussi réseau et GPU et fixe le budget externe à zéro. Le
-registre SQLite local ne contient alors aucun artefact. Le schéma canonique
-est [`project-manifest.schema.json`](../../src/owow/schemas/project-manifest.schema.json).
+Le `project_id` par défaut est dérivé du basename du chemin de projet résolu :
+NFKD puis conversion ASCII en ignorant les caractères non ASCII, minuscules,
+chaque suite hors `[a-z0-9]` remplacée par `-`, suppression des tirets de bord,
+troncature à 64 caractères puis nouvelle suppression des tirets de bord. Si
+le résultat est vide ou invalide, il devient `owow-project`.
+
+Le titre par défaut vient du basename en NFC. Les caractères Unicode de
+catégorie C et les caractères d'espacement sont remplacés par des espaces; les
+suites d'espaces sont réduites, puis le texte est rogné et limité à 240
+caractères. Un titre vide devient `Nouveau projet OWOW`. Par exemple, pour le
+chemin `./mon-projet`, l'ID et le titre par défaut sont tous deux
+`mon-projet`.
+
+Les options après `init` remplacent ces valeurs :
+
+```sh
+python -m owow --project ./mon-projet init --project-id campagne-2027 --title "Campagne 2027"
+owow --project ./mon-projet init --project-id campagne-2027 --title "Campagne 2027"
+```
+
+Un `--project-id` fourni est validé sans sanitization contre
+`[A-Za-z0-9][A-Za-z0-9._-]{0,63}`. Un `--title` fourni est normalisé NFC,
+rogné et doit contenir 1 à 240 caractères sans caractère de catégorie C. Les
+erreurs d'option n'affichent ni l'ID ni le titre fourni.
+
+Le manifeste versionné utilise `schema_version: "1.0.0"` et une date de
+création UTC ISO-8601 à la seconde avec `Z`, générée à l'appel. Les listes
+d'artefacts et de sorties souhaitées sont vides. La politique humaine verrouille
+les entrées par défaut (`default_locked: true`), interdit leur écrasement
+(`overwrite_mode: "never"`) et exige une action explicite pour les déverrouiller.
+La politique initiale refuse aussi réseau et GPU et fixe le budget externe à
+zéro. Le registre SQLite local ne contient alors aucun artefact. Le schéma
+canonique est
+[`project-manifest.schema.json`](../../src/owow/schemas/project-manifest.schema.json).
 
 La commande et ce rapport sont documentés à partir du code, mais n'ont pas été
 invoqués ou vérifiés. Toutes les validations fonctionnelles restent
@@ -105,6 +130,12 @@ rapport fixe, sans divulguer le chemin et sans modifier les fichiers :
 ```json
 {"code":"ProjectAlreadyInitializedError","message":"Le projet contient déjà un registre ou un manifeste; aucun fichier n'a été modifié.","status":"error"}
 ```
+
+Si une panne survient après la création du registre SQLite, mais avant la
+publication du manifeste, aucun nettoyage automatique ne supprime le registre
+ou d'autres fichiers. Préserve l'arborescence et fais examiner/récupérer cet
+état prudemment avant toute nouvelle tentative; le comportement de reprise
+reste **`DEFERRED_USER`**.
 
 ## Capacités et parcours
 

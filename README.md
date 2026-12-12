@@ -31,7 +31,9 @@ capacités natives et plugins sont inventoriés dans
 Pour créer un premier projet, utilise `python -m owow --project ./mon-projet init`
 depuis le checkout, ou `owow --project ./mon-projet init` après installation.
 Cette commande prépare uniquement un registre local vide et son manifeste; elle
-ne crée ni artefact ni contenu média.
+ne crée ni artefact ni contenu média. Par défaut, l'identifiant et le titre
+sont dérivés du nom du dossier; `--project-id` et `--title` permettent de les
+remplacer explicitement.
 
 ## Graphe bidirectionnel
 
