@@ -85,8 +85,8 @@
             "Le buffer source est limité à 8 MiB et doit être UTF-8 strict; BOM et encodages UTF-16 sont refusés. La racine est un élément svg sans namespace ou dans le namespace SVG exact http://www.w3.org/2000/svg; tous les enfants doivent employer le même namespace résolu. Les namespaces étrangers, les namespaces mélangés et les attributs namespacés sont refusés. Seuls width, height et viewBox sont admis sur la racine. width et height sont obligatoires, numériques, sans unité, finis, strictement positifs et au plus 1000000. viewBox est absent ou contient exactement quatre nombres finis numériquement égaux à 0, 0, width et height.",
             "Seuls les enfants directs rect, circle, ellipse, line, polygon et polyline sont admis, sans enfants imbriqués. Les espaces XML seuls sont tolérés entre les éléments et dans leur contenu; tout texte significatif est refusé. Chaque primitive exige ses champs géométriques propres: rect x/y/width/height avec width/height positifs et rx/ry facultatifs non négatifs; circle cx/cy/r avec r positif; ellipse cx/cy/rx/ry avec rx/ry positifs; line x1/y1/x2/y2; polygon/polyline points. Les autres attributs géométriques et tous les attributs inconnus sont refusés.",
             "Les seuls attributs de présentation partagés sont fill, stroke, stroke-width et opacity. fill/stroke acceptent les mots none, black, white, red, green, blue, transparent ou une couleur #RRGGBB. stroke-width doit être un nombre positif; opacity doit être dans [0,1]. Styles CSS, attributs style/class, héritage, transforms, filtres, animations et références ne sont pas pris en charge.",
-            "Toutes les valeurs numériques doivent être des tokens numériques complets, finies, sans unité, et leurs valeurs absolues ne dépassent pas 1000000. Le fichier contient au plus 1000 formes et 10000 points polygon/polyline au total; polygon requiert au moins 3 paires de points et polyline au moins 2. La profondeur de parsing est plafonnée à 16; le profil sémantique n'autorise toutefois que la racine et un niveau d'enfants directs.",
-            "DOCTYPE, déclarations ENTITY, références externes, namespaces autres que SVG, éléments/tags/attributs inconnus, groupes/nesting, path, texte, script, unités, styles hérités/CSS, instructions de traitement autres que la déclaration XML initiale et constructions hors profil sont refusés. Les références XML prédéfinies ou numériques sont admises seulement si la valeur décodée est valide dans son attribut. Les commentaires XML sont admis puis perdus; aucune donnée de traitement ou forme inconnue n'est transférée silencieusement.",
+            "Toutes les valeurs numériques doivent être des tokens numériques complets, finies, sans unité, et leurs valeurs absolues ne dépassent pas 1000000. Un token décimal non nul qui sous-déborde lors de sa conversion en binary64 vers 0.0 est refusé. Le fichier contient au plus 1000 formes et 10000 points polygon/polyline au total; polygon requiert au moins 3 paires de points et polyline au moins 2. La profondeur de parsing est plafonnée à 16; le profil sémantique n'autorise toutefois que la racine et un niveau d'enfants directs.",
+            "DOCTYPE, déclarations ENTITY, sections CDATA, références externes, namespaces autres que SVG, éléments/tags/attributs inconnus, groupes/nesting, path, texte, script, unités, styles hérités/CSS, instructions de traitement autres que la déclaration XML initiale et constructions hors profil sont refusés. Les références XML prédéfinies ou numériques sont admises seulement si la valeur décodée est valide dans son attribut. Les commentaires XML sont admis puis perdus; aucune donnée de traitement ou forme inconnue n'est transférée silencieusement.",
             "Le payload de sortie est exactement un objet JSON avec width, height et elements; chaque élément contient type et attributes, selon l'entrée du synthétiseur natif. Les listes points deviennent des tableaux plats de nombres JSON. La sérialisation complète est bornée à 8 MiB avant exposition; l'entrée source reste inchangée et le résultat est un nouvel artefact."
           ]
         },
@@ -154,7 +154,7 @@
               "unknown": "reject"
             },
             "viewport_policy": "unitless-finite-positive-width-height; viewBox-absent-or-numerically-equal-to-0-0-width-height",
-            "numeric_tokens": "complete-finite-decimal-or-exponent-without-unit; absolute-value-at-most-1000000",
+            "numeric_tokens": "complete-finite-decimal-or-exponent-without-unit; absolute-value-at-most-1000000; reject-nonzero-token-underflowing-to-binary64-zero; allow-nonzero-representable-subnormals",
             "xml_encoding": "strict-UTF-8; reject-BOM-and-UTF-16",
             "xml_entity_policy": "reject-DOCTYPE-and-ENTITY-declarations; predefined-and-numeric-references-only-if-decoded-attribute-value-is-valid",
             "processing_instructions": "reject-except-initial-xml-declaration",
@@ -245,6 +245,7 @@
             "points_policy": "parse-svg-number-list-to-flat-json-number-array; aggregate-pairs-at-most-10000",
             "unsupported": [
               "DOCTYPE or ENTITY declarations",
+              "CDATA sections",
               "external references",
               "CSS, style, class or inherited presentation",
               "groups, nesting or child content",
