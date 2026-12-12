@@ -757,8 +757,8 @@ def _number_list(value: str, label: str, *, maximum_values: int) -> list[float]:
 
 def _view_box_transform(
     root_attributes: Mapping[str, str], width: float, height: float
-) -> tuple[tuple[float, float, float] | None, float]:
-    """Return the uniform viewBox mapping and source-space path tolerance.
+) -> tuple[tuple[float, float, float, float] | None, float]:
+    """Return the viewBox mapping and source-space path tolerance.
 
     ``None`` denotes an identity transform and deliberately bypasses all
     arithmetic on shape values to preserve the established JSON output.
@@ -780,6 +780,36 @@ def _view_box_transform(
     if any(character.isspace() and character not in _XML_WHITESPACE for character in raw_aspect):
         raise SvgPrimitiveAdapterError("preserveAspectRatio contient un séparateur hors profil.")
     parts = [part for part in re.split(r"[ \t\r\n]+", raw_aspect.strip(_XML_WHITESPACE)) if part]
+
+    if parts and parts[0] == "none":
+        if len(parts) != 1:
+            raise SvgPrimitiveAdapterError("preserveAspectRatio none ne peut pas avoir d'option supplémentaire.")
+        scale_x = width / viewbox_width
+        scale_y = height / viewbox_height
+        if not math.isfinite(scale_x) or not math.isfinite(scale_y):
+            raise SvgPrimitiveAdapterError("Les échelles viewBox calculées doivent être finies.")
+        if any(
+            not math.isfinite(value)
+            or value <= 0.0
+            or value > _MAX_ABSOLUTE_NUMBER
+            for value in (scale_x, scale_y)
+        ):
+            raise SvgPrimitiveAdapterError(
+                "Les échelles preserveAspectRatio none doivent être finies, positives et dans ±1000000."
+            )
+        translate_x = -min_x * scale_x
+        translate_y = -min_y * scale_y
+        if not math.isfinite(translate_x) or not math.isfinite(translate_y):
+            raise SvgPrimitiveAdapterError("La translation viewBox calculée n'est pas finie.")
+        if abs(translate_x) > _MAX_ABSOLUTE_NUMBER or abs(translate_y) > _MAX_ABSOLUTE_NUMBER:
+            raise SvgPrimitiveAdapterError("La translation viewBox calculée dépasse ±1000000.")
+        if scale_x == 1.0 and scale_y == 1.0 and translate_x == 0.0 and translate_y == 0.0:
+            return None, _CURVE_TOLERANCE
+        source_tolerance = _CURVE_TOLERANCE / max(scale_x, scale_y)
+        if not math.isfinite(source_tolerance) or source_tolerance <= 0.0:
+            raise SvgPrimitiveAdapterError("La tolérance d'aplatissement viewBox n'est pas finie.")
+        return (scale_x, scale_y, translate_x, translate_y), source_tolerance
+
     if len(parts) not in {1, 2} or (len(parts) == 2 and parts[1] != "meet"):
         raise SvgPrimitiveAdapterError("Seul preserveAspectRatio <align> [meet] est pris en charge.")
     alignments = {
@@ -826,7 +856,7 @@ def _view_box_transform(
     source_tolerance = _CURVE_TOLERANCE / scale
     if not math.isfinite(source_tolerance) or source_tolerance <= 0.0:
         raise SvgPrimitiveAdapterError("La tolérance d'aplatissement viewBox n'est pas finie.")
-    return (scale, translate_x, translate_y), source_tolerance
+    return (scale, scale, translate_x, translate_y), source_tolerance
 
 
 def _bounded_output_number(
@@ -844,19 +874,19 @@ def _bounded_output_number(
 def _apply_viewbox_transform(
     shape: str,
     attributes: dict[str, Any],
-    transform: tuple[float, float, float],
+    transform: tuple[float, float, float, float],
 ) -> dict[str, Any]:
-    """Apply one checked uniform viewport transform to a normalized shape."""
+    """Apply one checked viewport transform to a normalized shape."""
 
-    scale, translate_x, translate_y = transform
+    scale_x, scale_y, translate_x, translate_y = transform
 
     def x_coordinate(value: float, label: str) -> float:
-        return _bounded_output_number(value * scale + translate_x, label)
+        return _bounded_output_number(value * scale_x + translate_x, label)
 
     def y_coordinate(value: float, label: str) -> float:
-        return _bounded_output_number(value * scale + translate_y, label)
+        return _bounded_output_number(value * scale_y + translate_y, label)
 
-    def length(
+    def x_length(
         value: float,
         label: str,
         *,
@@ -864,24 +894,45 @@ def _apply_viewbox_transform(
         nonnegative: bool = False,
     ) -> float:
         return _bounded_output_number(
-            value * scale, label, positive=positive, nonnegative=nonnegative
+            value * scale_x, label, positive=positive, nonnegative=nonnegative
+        )
+
+    def y_length(
+        value: float,
+        label: str,
+        *,
+        positive: bool = False,
+        nonnegative: bool = False,
+    ) -> float:
+        return _bounded_output_number(
+            value * scale_y, label, positive=positive, nonnegative=nonnegative
         )
 
     result = dict(attributes)
     if shape == "rect":
         result["x"] = x_coordinate(attributes["x"], "x")
         result["y"] = y_coordinate(attributes["y"], "y")
-        result["width"] = length(attributes["width"], "width", positive=True)
-        result["height"] = length(attributes["height"], "height", positive=True)
+        result["width"] = x_length(attributes["width"], "width", positive=True)
+        result["height"] = y_length(attributes["height"], "height", positive=True)
         _bounded_output_number(result["x"] + result["width"], "Bord droit du rectangle")
         _bounded_output_number(result["y"] + result["height"], "Bord inférieur du rectangle")
-        for name in ("rx", "ry"):
-            if name in attributes:
-                result[name] = length(attributes[name], name, nonnegative=True)
+        if scale_x == scale_y:
+            for name in ("rx", "ry"):
+                if name in attributes:
+                    result[name] = x_length(attributes[name], name, nonnegative=True)
+        elif "rx" in attributes or "ry" in attributes:
+            source_rx = attributes.get("rx", attributes.get("ry", 0.0))
+            source_ry = attributes.get("ry", attributes.get("rx", 0.0))
+            source_rx = min(source_rx, attributes["width"] / 2.0)
+            source_ry = min(source_ry, attributes["height"] / 2.0)
+            if source_rx == 0.0 or source_ry == 0.0:
+                source_rx = source_ry = 0.0
+            result["rx"] = x_length(source_rx, "rx", nonnegative=True)
+            result["ry"] = y_length(source_ry, "ry", nonnegative=True)
     elif shape == "circle":
         result["cx"] = x_coordinate(attributes["cx"], "cx")
         result["cy"] = y_coordinate(attributes["cy"], "cy")
-        result["r"] = length(attributes["r"], "r", positive=True)
+        result["r"] = x_length(attributes["r"], "r", positive=True)
         _bounded_output_number(result["cx"] - result["r"], "Bord gauche du cercle")
         _bounded_output_number(result["cx"] + result["r"], "Bord droit du cercle")
         _bounded_output_number(result["cy"] - result["r"], "Bord supérieur du cercle")
@@ -889,8 +940,8 @@ def _apply_viewbox_transform(
     elif shape == "ellipse":
         result["cx"] = x_coordinate(attributes["cx"], "cx")
         result["cy"] = y_coordinate(attributes["cy"], "cy")
-        result["rx"] = length(attributes["rx"], "rx", positive=True)
-        result["ry"] = length(attributes["ry"], "ry", positive=True)
+        result["rx"] = x_length(attributes["rx"], "rx", positive=True)
+        result["ry"] = y_length(attributes["ry"], "ry", positive=True)
         _bounded_output_number(result["cx"] - result["rx"], "Bord gauche de l'ellipse")
         _bounded_output_number(result["cx"] + result["rx"], "Bord droit de l'ellipse")
         _bounded_output_number(result["cy"] - result["ry"], "Bord supérieur de l'ellipse")
@@ -912,7 +963,7 @@ def _apply_viewbox_transform(
             )
         ]
     if "stroke-width" in attributes:
-        result["stroke-width"] = length(attributes["stroke-width"], "stroke-width", positive=True)
+        result["stroke-width"] = x_length(attributes["stroke-width"], "stroke-width", positive=True)
     return result
 
 
@@ -932,7 +983,7 @@ def _shape_attributes(
     points_total: int,
     path_budget: _SvgPathBudget,
     path_tolerance: float,
-    viewport_transform: tuple[float, float, float] | None,
+    viewport_transform: tuple[float, float, float, float] | None,
 ) -> tuple[str, dict[str, Any], int]:
     geometry = _SVG_SHAPE_ATTRIBUTES[shape]
     allowed = geometry | _SVG_SHARED_ATTRIBUTES
@@ -950,6 +1001,24 @@ def _shape_attributes(
     }[shape]
     if not required.issubset(names):
         raise SvgPrimitiveAdapterError(f"La primitive {shape} omet un attribut géométrique requis.")
+
+    anisotropic = (
+        viewport_transform is not None
+        and viewport_transform[0] != viewport_transform[1]
+    )
+    if anisotropic:
+        if "stroke-width" in raw_attributes:
+            raise SvgPrimitiveAdapterError(
+                "stroke-width explicite n'est pas représentable sous preserveAspectRatio none anisotrope."
+            )
+        stroke = raw_attributes.get("stroke")
+        has_visible_stroke = stroke is not None and stroke not in {"none", "transparent"}
+        if has_visible_stroke and raw_attributes.get("opacity") is not None:
+            has_visible_stroke = _parse_number(raw_attributes["opacity"], "opacity") != 0.0
+        if has_visible_stroke:
+            raise SvgPrimitiveAdapterError(
+                "Un trait visible n'est pas représentable sous preserveAspectRatio none anisotrope."
+            )
 
     normalized: dict[str, Any] = {}
     output_shape = shape
@@ -995,8 +1064,17 @@ def _shape_attributes(
             normalized[name] = number
     if shape == "path":
         points_total += len(normalized["points"]) // 2
+    if anisotropic and shape == "circle":
+        normalized = {
+            "cx": normalized["cx"],
+            "cy": normalized["cy"],
+            "rx": normalized["r"],
+            "ry": normalized["r"],
+            **{name: value for name, value in normalized.items() if name not in {"cx", "cy", "r"}},
+        }
+        output_shape = "ellipse"
     if viewport_transform is not None:
-        normalized = _apply_viewbox_transform(shape, normalized, viewport_transform)
+        normalized = _apply_viewbox_transform(output_shape, normalized, viewport_transform)
     return output_shape, normalized, points_total
 
 
