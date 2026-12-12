@@ -299,6 +299,18 @@ Voir le
 [grille J27](docs/acceptance/milestone27.md); toutes les validations
 comportementales restent **`DEFERRED_USER`**.
 
+Le plugin facultatif `examples/plugins/pdf_vector_reference/` relie le même
+`svg_primitive_spec` à une page PDF 1.7 vectorielle canonique, puis n'accepte
+en analyse inverse que ses propres sorties canoniques. Il prolonge le parcours
+de scènes 2D et de paths J27 vers un format de page imprimable; il ne lit pas
+les PDF arbitraires et ne revendique ni PDF/A, ni PDF/UA, ni conformité
+industrielle. Le profil standard-library conserve l'ordre, les géométries et
+les couleurs/traits admis, avec des caps explicites; texte, images,
+transparence, gradients, rectangles arrondis et documents multipages restent
+hors profil. Voir le [guide PDF ↔ primitives](docs/usage/pdf-vector-bridge.md)
+et la [grille J28](docs/acceptance/milestone28.md). La revue est statique;
+les validations comportementales restent **`DEFERRED_USER`**.
+
 L'extracteur vidéo J16, facultatif et livré dans le plugin FFmpeg, transforme
 une fenêtre MP4 explicite de cinq secondes en exactement 120 PNG ordonnés à
 24 fps. Le paramètre entier `window_start_ms` (0–295 000 inclus) choisit son
