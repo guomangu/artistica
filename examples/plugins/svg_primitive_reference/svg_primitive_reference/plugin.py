@@ -1060,8 +1060,10 @@ def _parse_paint(name: str, value: str) -> str:
         raise SvgPrimitiveAdapterError("Un attribut de peinture inconnu a été rencontré.")
     if value in _SVG_SAFE_PAINTS:
         return value
-    if len(value) == 7 and value.startswith("#") and all(char in "0123456789abcdefABCDEF" for char in value[1:]):
-        return value
+    if value.startswith("#") and len(value) in {4, 7}:
+        digits = value[1:]
+        if all(char in "0123456789abcdefABCDEF" for char in digits):
+            return "#" + "".join(char * 2 for char in digits) if len(digits) == 3 else value
     raise SvgPrimitiveAdapterError(f"La peinture {name} n'est pas dans la palette simple admise.")
 
 
