@@ -137,6 +137,61 @@ ou d'autres fichiers. Préserve l'arborescence et fais examiner/récupérer cet
 état prudemment avant toute nouvelle tentative; le comportement de reprise
 reste **`DEFERRED_USER`**.
 
+## Enregistrer un fichier source
+
+Après `init`, place d'abord un fichier régulier dans le dossier du projet,
+puis enregistre-le avec son chemin relatif et un `artifact-id` explicite :
+
+```sh
+# Depuis un checkout, après avoir défini PYTHONPATH=src
+python -m owow --project ./mon-projet artifact add --path assets/source.dat --artifact-id source-1
+
+# Après installation du paquet
+owow --project ./mon-projet artifact add --path assets/source.dat --artifact-id source-1
+```
+
+Par défaut, le fichier est catalogué comme opaque avec
+`kind=opaque_file`, `media_type=application/octet-stream` et `format=binary`.
+Si ses métadonnées sont connues, fournis-les explicitement :
+
+```sh
+owow --project ./mon-projet artifact add --path assets/brief.txt --artifact-id brief-1 --kind text_document --media-type text/plain --format utf-8
+```
+
+La commande accepte uniquement un chemin relatif POSIX à l'intérieur du projet.
+Elle refuse les URI distantes, chemins absolus, composants `.` ou `..`,
+séparateurs backslash, encodages ambigus, échappées, liens symboliques dans le
+chemin et fichiers spéciaux. Elle calcule taille et
+SHA-256 par lecture bornée, vérifie que le fichier reste stable pendant cette
+lecture et inscrit `owner=human`, `locked=true`, `overwrite_policy=never` et
+une provenance `imported`. Elle n'infère pas le format, ne décode rien,
+n'active pas de plugin et ne copie, déplace, modifie ni supprime les octets
+source. Les conflits d'identifiant ou d'URI et les erreurs de chemin donnent
+un rapport fixe sans chemin local.
+
+Place le fichier dans un sous-dossier de données ordinaire tel que `assets/`.
+`.owow/**` et le `project-manifest.json` géré sont réservés; les alias
+hardlink vers le manifeste, la base SQLite ou ses fichiers WAL/SHM/journal
+sont refusés, car leur contenu peut changer pendant l'enregistrement. Les
+vérifications de stabilité sont ponctuelles : elles ne verrouillent pas le
+fichier contre un processus du même compte, et les garanties no-follow varient
+selon les systèmes de fichiers. Ne modifie pas la source pendant l'opération.
+
+L'`artifact-id` commence par un caractère ASCII alphanumérique et contient
+1–200 caractères parmi lettres, chiffres, `.`, `_`, `:` et `-`. Les valeurs
+`kind`, `media-type` et `format` commencent aussi par un caractère ASCII
+alphanumérique; elles acceptent les lettres, chiffres, `.`, `_`, `+`, `-` et
+au plus une barre `/` séparant deux composants de 1 à 100 caractères; leurs
+longueurs maximales totales sont respectivement 160, 200 et 80 caractères.
+Les espaces, Unicode et valeurs libres sont refusés; les messages d'erreur ne
+révèlent ni chemin ni valeur fournie.
+
+Après l'enregistrement, `discover` permet de vérifier la présence de l'ID;
+`preview` ou `plan` peut ensuite chercher un contrat compatible. Sans contrat
+et adaptateur correspondants, le fichier reste opaque. La commande et son
+rapport restent **`DEFERRED_USER`** tant qu'ils n'ont pas été vérifiés après
+une demande ultérieure.
+
 ## Capacités et parcours
 
 Les contrats natifs présents couvrent les transformations structurelles de
@@ -189,4 +244,4 @@ exact. Pour les formats et pertes, voir
 Tous les tests, builds, imports, commandes, plugins, médias et validations
 BrowserOS restent **`DEFERRED_USER`** jusqu'à la demande ultérieure. La grille
 de statut est dans
-[`docs/acceptance/milestone7.md`](../acceptance/milestone7.md).
+[`docs/acceptance/milestone8.md`](../acceptance/milestone8.md).

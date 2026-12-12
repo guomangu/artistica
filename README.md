@@ -35,6 +35,18 @@ ne crée ni artefact ni contenu média. Par défaut, l'identifiant et le titre
 sont dérivés du nom du dossier; `--project-id` et `--title` permettent de les
 remplacer explicitement.
 
+Après l'initialisation, place les fichiers source dans le dossier du projet et
+enregistre-les avec `artifact add`, en donnant un chemin relatif et un
+`artifact-id`. Sans métadonnées de format explicites, le fichier reste opaque
+(`opaque_file`, `application/octet-stream`, `binary`). Cette commande ne
+décode, ne copie, ne déplace ni ne modifie les octets source. Le guide
+[Installation et premier projet](docs/usage/installation.md) décrit les limites
+de chemin et les métadonnées enregistrées. Les sources doivent se trouver dans
+un sous-dossier ordinaire du projet; les chemins `.owow/**` et
+`project-manifest.json` sont réservés. Les alias hardlink contrôlés sont ceux
+du manifeste et des fichiers SQLite gérés `index.sqlite3`, `index.sqlite3-wal`,
+`index.sqlite3-shm` et `index.sqlite3-journal`.
+
 ## Graphe bidirectionnel
 
 Un brief texte peut alimenter des contrats optionnels d'analyse, de
@@ -65,5 +77,5 @@ commandes et limites de consentement sont décrites dans le guide opérateur.
 La revue de code et de documentation est distincte de l'exécution réelle.
 Tous les tests, builds, imports, commandes, plugins et parcours médias restent
 **`DEFERRED_USER`** jusqu'à une demande ultérieure d'utilisation concrète.
-Consulte [la grille d'acceptation](docs/acceptance/milestone7.md) pour le
+Consulte [la grille d'acceptation](docs/acceptance/milestone8.md) pour le
 statut précis.
