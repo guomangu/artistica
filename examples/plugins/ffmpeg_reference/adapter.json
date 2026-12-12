@@ -6,17 +6,20 @@
     "png",
     "mp4",
     "json",
-    "wav"
+    "wav",
+    "webvtt"
   ],
   "capabilities": [
     "video.encode.image-sequence",
     "video.probe.metadata",
     "video.sample.frame",
     "video.mux.png-sequence-audio",
-    "audio.extract.selected-stream-pcm16-wav"
+    "audio.extract.selected-stream-pcm16-wav",
+    "video.mux.subtitles.webvtt",
+    "video.extract.subtitles.webvtt"
   ],
   "entrypoint": "ffmpeg_reference.plugin:handlers",
-  "description": "Plugin local facultatif. Il assemble une séquence bornée de PNG en MP4, inspecte un MP4 pour produire un rapport JSON et une frame échantillonnée, mux une piste WAV PCM16 explicite avec des images et extrait une piste audio MP4 choisie explicitement vers WAV PCM16. Il ne rend pas une scène 3D, ne transcrit pas et n'infère pas le contenu. Aucun binaire n'est fourni, installé ou lancé par la découverte du manifeste.",
+  "description": "Plugin local facultatif. Il assemble des PNG bornés en MP4, inspecte un MP4, ajoute une piste WAV PCM16 ou WebVTT explicitement fournie et extrait une piste audio ou des sous-titres textuels choisis explicitement. Les formats webvtt et kind text.subtitle_track sont des artefacts textuels explicites, sans interprétation sémantique. Il ne rend pas une scène 3D, ne transcrit pas et n'infère pas le contenu. Aucun binaire n'est fourni, installé ou lancé par la découverte du manifeste.",
   "operations": [
     {
       "operation_id": "video.synthesize.png-sequence-to-mp4",
@@ -645,6 +648,347 @@
             "output_wave_profile": "classic-riff-wave-pcm-format-tag-1-fmt16-data",
             "cache_disabled_reason": "La version, les codecs et la configuration système de FFmpeg/ffprobe ne sont pas fingerprintés par le cache OWOW.",
             "enforcement_notes": "L'index de stream et les paramètres sont validés strictement; ffprobe doit confirmer une unique piste audio correspondante et une durée connue ≤30 s. La sortie entière est vérifiée et bornée avant d'être exposée. Aucun limiteur RSS/CPU ou sandbox du processus externe n'est fourni."
+          }
+        }
+      }
+    },
+    {
+      "operation_id": "video.synthesize.webvtt-to-mp4",
+      "implementation_available": true,
+      "direction": "synthesize",
+      "formats": [
+        "mp4",
+        "webvtt"
+      ],
+      "capabilities": [
+        "video.mux.subtitles.webvtt"
+      ],
+      "description": "Ajoute un fichier WebVTT strict à un MP4 local neuf. Le handler conserve en copie le flux vidéo unique et tous les flux audio source, puis encode explicitement les cues en mov_text. Les autres flux et chapitres ne sont pas inclus; aucun choix automatique de piste n'est fait.",
+      "input_mode": "stream",
+      "contract": {
+        "schema_version": "1.0.0",
+        "contract_id": "video.synthesize.webvtt-to-mp4",
+        "version": "1.0.0",
+        "plugin": {
+          "plugin_id": "owow.media.ffmpeg-reference",
+          "version": "0.1.0",
+          "entrypoint": "ffmpeg_reference.plugin:handlers"
+        },
+        "direction": "synthesize",
+        "description": "Mux un MP4 et une piste WebVTT locale vers un nouvel MP4. Exige exactement un flux vidéo source; mappe explicitement 0:v:0, tous les flux audio 0:a? et 1:s:0. La vidéo et l'audio sont copiés sans réencodage, les cues sont encodés en mov_text. Les autres types de flux et chapitres source ne sont pas mappés; les bytes/conventions du fichier VTT et les métadonnées du conteneur ne sont pas récupérables exactement.",
+        "inputs": [
+          {
+            "port_id": "video",
+            "role": "mp4_with_one_video_and_optional_audio",
+            "kinds": [
+              "video.clip"
+            ],
+            "media_types": [
+              "video/mp4"
+            ],
+            "formats": [
+              "mp4"
+            ],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          },
+          {
+            "port_id": "captions",
+            "role": "strict_webvtt_subtitle_cues",
+            "kinds": [
+              "text.subtitle_track"
+            ],
+            "media_types": [
+              "text/vtt"
+            ],
+            "formats": [
+              "webvtt"
+            ],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          }
+        ],
+        "outputs": [
+          {
+            "port_id": "video",
+            "role": "mp4_with_mov_text_subtitle_track",
+            "kinds": [
+              "video.clip"
+            ],
+            "media_types": [
+              "video/mp4"
+            ],
+            "formats": [
+              "mp4"
+            ],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          }
+        ],
+        "capabilities": [
+          "video.mux.subtitles.webvtt"
+        ],
+        "requirements": {
+          "network": "not_required",
+          "gpu": "not_required",
+          "minimum_memory_mb": 512,
+          "notes": [
+            "Prérequis système facultatifs fournis par l'opérateur: ffprobe et ffmpeg déjà installés, avec démultiplexeur WebVTT, encodeur mov_text et muxer MP4 dans le build. Aucun binaire ou codec n'est installé ou téléchargé automatiquement; les capacités exactes dépendent du build FFmpeg et de sa configuration/licence.",
+            "Le handler vérifie les exécutables uniquement à son entrée, après consentement du plugin et approbation de cette opération. La découverte, l'aperçu et la planification ne lancent ni binaire ni probe. Si un outil, codec ou flux requis manque, le handler échoue sans publier de sortie.",
+            "Le VTT accepté est strict: UTF-8 (BOM optionnel), première ligne WEBVTT suivie d'une ligne vide; au plus 4096 cues sans identifiant, chacun avec timestamps HH:MM:SS.mmm exacts et texte brut. Les débuts sont non décroissants, chaque fin est strictement après son début et ne dépasse pas la durée finie du conteneur. Les settings, markup, styles, régions, NOTE, contrôles, NUL, CR seul et métadonnées non représentées sont refusés, pas supprimés silencieusement.",
+            "Le MP4 source doit être local, faire au plus 128 MiB, contenir au plus 8 flux et exactement un flux vidéo de 1920 × 1080 au plus; sa durée finie doit être positive et au plus 300 s. Le VTT et son texte total font au plus 1 MiB; le texte d'un cue fait au plus 16 KiB. L'entrée stagée totale est limitée à 129 MiB.",
+            "Le handler mappe explicitement l'unique vidéo, tous les flux audio source et un sous-titre WebVTT; l'output comporte au plus 9 flux (une vidéo, jusqu'à sept audios, un sous-titre). Les autres flux, chapitres et métadonnées du MP4 source ne sont pas conservés. Le nouveau MP4 est limité à 256 MiB; le stockage temporaire du handler à 129 MiB; un thread et un délai de processus de 60 s au plus.",
+            "Aucun réseau ni GPU n'est requis; seuls les protocoles locaux file/pipe sont permis par le profil. Le budget mémoire est déclaratif et ne sandboxe ni ne confine la mémoire, le CPU ou les codecs natifs du processus FFmpeg. Les conditions de redistribution de FFmpeg dépendent des composants de son build."
+          ]
+        },
+        "cost_profile": {
+          "estimated_seconds": 60,
+          "peak_memory_mb": 1024,
+          "external_cost_minor_units": 0,
+          "currency": "EUR",
+          "estimate_basis": "Estimation locale non mesurée pour un MP4 de 128 MiB, un WebVTT de 1 MiB, 8 flux source au plus et un thread. Timeout de 60 s; la mémoire du processus externe n'est pas confinée."
+        },
+        "reversibility": {
+          "reversible": false,
+          "loss_profile": "known_loss",
+          "losses": [
+            "L'original WebVTT est normalisé par son parsing puis réencodé en mov_text; les octets, fins de ligne et toute représentation originale du document ne sont pas récupérables.",
+            "Les flux vidéo et audio sont copiés explicitement, mais les autres flux, chapitres et métadonnées non sélectionnés du MP4 source sont omis du nouvel artefact.",
+            "Le contrat refuse les styles, régions, settings et markup plutôt que de les convertir ou les ignorer; aucune opération ne restaure le conteneur MP4 d'origine."
+          ],
+          "notes": "Le MP4 source et le fichier WebVTT restent des artefacts d'entrée distincts. L'extraction inverse produit un WebVTT normalisé, pas les bytes d'origine ni les autres données du conteneur."
+        },
+        "execution": {
+          "deterministic": false,
+          "output_policy": "new_artifact",
+          "side_effects": false,
+          "cacheable": false,
+          "timeout_seconds": 60
+        },
+        "extensions": {
+          "owow.adapter": {
+            "input_mode": "stream"
+          },
+          "owow.execution": {
+            "requires_human_approval": true
+          },
+          "owow.ffmpeg": {
+            "system_binaries": [
+              {
+                "command": "ffprobe",
+                "purpose": "inspect bounded MP4 streams and duration",
+                "checked_at_handler_entry_before_subprocess": true
+              },
+              {
+                "command": "ffmpeg",
+                "purpose": "copy explicit video/audio streams and encode WebVTT as mov_text",
+                "checked_at_handler_entry_before_subprocess": true
+              }
+            ],
+            "resource_limits": {
+              "maximum_mp4_input_bytes": 134217728,
+              "maximum_webvtt_input_bytes": 1048576,
+              "maximum_aggregate_input_bytes": 135266304,
+              "maximum_source_streams": 8,
+              "exact_source_video_streams": 1,
+              "maximum_source_width_px": 1920,
+              "maximum_source_height_px": 1080,
+              "source_container_duration_seconds_minimum_exclusive": 0,
+              "source_container_duration_seconds_maximum": 300,
+              "maximum_cues": 4096,
+              "maximum_cue_text_utf8_bytes": 16384,
+              "maximum_total_cue_text_utf8_bytes": 1048576,
+              "maximum_output_streams": 9,
+              "maximum_mp4_output_bytes": 268435456,
+              "maximum_temporary_disk_bytes": 135266304,
+              "maximum_threads": 1,
+              "operation_timeout_seconds": 60,
+              "ffprobe_json_bytes_maximum": 1048576,
+              "allowed_protocols": [
+                "file",
+                "pipe"
+              ]
+            },
+            "parameters": {
+              "required": [],
+              "additional_properties": false
+            },
+            "input_webvtt_profile": "utf-8-optional-bom-webvtt-header-blank-line-timestamped-plain-text-cues-no-ids-settings-markup-style-region-or-note",
+            "stream_mapping": {
+              "video": "0:v:0",
+              "audio": "0:a?",
+              "captions": "1:s:0",
+              "video_audio_codec_policy": "copy",
+              "subtitle_codec": "mov_text",
+              "other_source_streams_and_chapters": "omitted"
+            },
+            "cache_disabled_reason": "FFmpeg, les codecs WebVTT/mov_text et la configuration système du muxer ne sont pas fingerprintés par le cache OWOW.",
+            "enforcement_notes": "Le handler valide la source, le profil WebVTT, la durée des cues et les caps avant ffprobe/ffmpeg; il ne publie la sortie qu'après succès et vérification des limites. Le timeout et les budgets ne confinent pas le processus natif ni ne garantissent un plafond dur CPU/RSS."
+          }
+        }
+      }
+    },
+    {
+      "operation_id": "video.analyze.mp4-subtitles-to-webvtt",
+      "implementation_available": true,
+      "direction": "analyze",
+      "formats": [
+        "mp4",
+        "webvtt"
+      ],
+      "capabilities": [
+        "video.extract.subtitles.webvtt"
+      ],
+      "description": "Extrait vers un fichier WebVTT la piste de sous-titres mov_text choisie par son index global explicite. Aucune piste n'est choisie automatiquement et aucune OCR, transcription ou interprétation sémantique n'est effectuée.",
+      "input_mode": "stream",
+      "contract": {
+        "schema_version": "1.0.0",
+        "contract_id": "video.analyze.mp4-subtitles-to-webvtt",
+        "version": "1.0.0",
+        "plugin": {
+          "plugin_id": "owow.media.ffmpeg-reference",
+          "version": "0.1.0",
+          "entrypoint": "ffmpeg_reference.plugin:handlers"
+        },
+        "direction": "analyze",
+        "description": "Sélectionne un unique flux de sous-titres par son index global ffprobe `subtitle_stream_index`, vérifie qu'il est textuel et encodé en mov_text, puis produit un nouvel artefact text.subtitle_track / text/vtt / webvtt. Le document est normalisé et validé avant publication; les données de conteneur et les représentations non incluses dans le profil ne sont pas conservées.",
+        "inputs": [
+          {
+            "port_id": "video",
+            "role": "mp4_with_selected_mov_text_subtitle_stream",
+            "kinds": [
+              "video.clip"
+            ],
+            "media_types": [
+              "video/mp4"
+            ],
+            "formats": [
+              "mp4"
+            ],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          }
+        ],
+        "outputs": [
+          {
+            "port_id": "captions",
+            "role": "normalized_webvtt_subtitle_cues",
+            "kinds": [
+              "text.subtitle_track"
+            ],
+            "media_types": [
+              "text/vtt"
+            ],
+            "formats": [
+              "webvtt"
+            ],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          }
+        ],
+        "capabilities": [
+          "video.extract.subtitles.webvtt"
+        ],
+        "requirements": {
+          "network": "not_required",
+          "gpu": "not_required",
+          "minimum_memory_mb": 512,
+          "notes": [
+            "Prérequis système facultatifs fournis par l'opérateur: ffprobe et ffmpeg déjà installés, avec démultiplexeur MP4, décodeur mov_text et encodeur WebVTT dans le build. La disponibilité des codecs dépend de la compilation et de sa configuration/licence. Aucun outil n'est installé ou téléchargé automatiquement.",
+            "Le handler vérifie les exécutables seulement à son entrée, après consentement du plugin et approbation de cette opération. Le stream doit être choisi par son index global explicite; aucune première piste ni sélection automatique ne s'applique. Codec bitmap ou autre codec texte que mov_text est refusé.",
+            "L'entrée MP4 locale est limitée à 128 MiB, 8 flux, 1920 × 1080 et une durée finie positive de 300 s au plus. ffprobe doit produire au plus 1 MiB de JSON. L'artefact WebVTT est borné à 1 MiB; le contenu doit satisfaire le profil UTF-8 strict et les cues ne peuvent dépasser la durée du conteneur.",
+            "L'extraction utilise un thread, un timeout de processus de 60 s et au plus 128 MiB de fichiers temporaires; le résultat WebVTT reste borné à 1 MiB. Les protocoles permis sont locaux file/pipe uniquement. Le budget mémoire est une estimation, pas un sandbox ou une garantie de confinement CPU/RSS.",
+            "Le résultat contient seulement les cues textuels représentables en WebVTT. Les octets de paquets, le conteneur MP4, les autres flux, métadonnées et représentations hors profil ne sont pas restaurés. Aucun OCR, transcription ou interprétation du texte n'est effectué."
+          ]
+        },
+        "cost_profile": {
+          "estimated_seconds": 60,
+          "peak_memory_mb": 1024,
+          "external_cost_minor_units": 0,
+          "currency": "EUR",
+          "estimate_basis": "Estimation locale non mesurée pour un MP4 local de 128 MiB, au plus huit flux et 300 s; sortie WebVTT au plus 1 MiB, un thread et timeout de 60 s. Le processus externe n'est pas confiné."
+        },
+        "reversibility": {
+          "reversible": false,
+          "loss_profile": "known_loss",
+          "losses": [
+            "La sortie contient uniquement les timestamps et textes compatibles avec le profil WebVTT strict; l'encodage des paquets et la structure mov_text d'origine ne sont pas conservés.",
+            "L'extraction ne restitue pas les IDs, styles, métadonnées ni autres flux du MP4; toute sortie comportant des constructions hors profil est refusée au lieu d'être tronquée ou convertie silencieusement.",
+            "Le WebVTT produit est normalisé; il ne reproduit pas les octets, fins de ligne ou métadonnées du conteneur d'origine."
+          ],
+          "notes": "Le MP4 source reste disponible comme artefact indépendant. Le WebVTT ne permet pas de reconstruire le flux mov_text ou le conteneur vidéo original."
+        },
+        "execution": {
+          "deterministic": false,
+          "output_policy": "new_artifact",
+          "side_effects": false,
+          "cacheable": false,
+          "timeout_seconds": 60
+        },
+        "extensions": {
+          "owow.adapter": {
+            "input_mode": "stream"
+          },
+          "owow.execution": {
+            "requires_human_approval": true
+          },
+          "owow.ffmpeg": {
+            "parameters": {
+              "required": [
+                "subtitle_stream_index"
+              ],
+              "additional_properties": false,
+              "subtitle_stream_index": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 7,
+                "meaning": "ffprobe global stream index; passed explicitly to ffmpeg -map 0:<index>"
+              }
+            },
+            "system_binaries": [
+              {
+                "command": "ffprobe",
+                "purpose": "validate the explicit selected subtitle stream and bounded MP4 duration",
+                "checked_at_handler_entry_before_subprocess": true
+              },
+              {
+                "command": "ffmpeg",
+                "purpose": "extract the explicitly mapped mov_text stream into WebVTT",
+                "checked_at_handler_entry_before_subprocess": true
+              }
+            ],
+            "resource_limits": {
+              "maximum_mp4_input_bytes": 134217728,
+              "maximum_source_streams": 8,
+              "maximum_source_width_px": 1920,
+              "maximum_source_height_px": 1080,
+              "source_container_duration_seconds_minimum_exclusive": 0,
+              "source_container_duration_seconds_maximum": 300,
+              "maximum_output_webvtt_bytes": 1048576,
+              "maximum_cues": 4096,
+              "maximum_cue_text_utf8_bytes": 16384,
+              "maximum_total_cue_text_utf8_bytes": 1048576,
+              "maximum_temporary_disk_bytes": 134217728,
+              "ffprobe_json_bytes_maximum": 1048576,
+              "maximum_threads": 1,
+              "operation_timeout_seconds": 60,
+              "allowed_protocols": [
+                "file",
+                "pipe"
+              ]
+            },
+            "output_webvtt_profile": "utf-8-optional-bom-webvtt-header-blank-line-timestamped-plain-text-cues-no-ids-settings-markup-style-region-or-note",
+            "source_subtitle_codec_allowlist": [
+              "mov_text"
+            ],
+            "stream_selection": "explicit_global_index_only",
+            "cache_disabled_reason": "FFmpeg, le décodeur mov_text, l'encodeur WebVTT et la configuration locale ne sont pas fingerprintés par le cache OWOW.",
+            "enforcement_notes": "Le handler vérifie l'index, le type et le codec du stream et valide tout le WebVTT généré avant de l'exposer. Une sortie invalide, tronquée ou au-delà des plafonds échoue sans publication; aucun plafond RSS/CPU système n'est garanti."
           }
         }
       }
