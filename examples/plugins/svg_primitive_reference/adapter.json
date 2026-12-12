@@ -1,0 +1,263 @@
+{
+  "schema_version": "1.0.0",
+  "adapter_id": "owow.scene2d.svg-primitive-reference",
+  "version": "0.1.0",
+  "formats": [
+    "svg+xml",
+    "json"
+  ],
+  "capabilities": [
+    "scene2d.analyze.svg-to-primitives"
+  ],
+  "entrypoint": "svg_primitive_reference.plugin:handlers",
+  "description": "Plugin facultatif en bibliothèque standard Python qui projette un sous-ensemble strict de primitives SVG vers la description JSON utilisée par le synthétiseur SVG natif. Il ne rend pas les images et ne traite pas de SVG général.",
+  "operations": [
+    {
+      "operation_id": "scene2d.analyze.svg-to-primitives",
+      "implementation_available": true,
+      "direction": "analyze",
+      "formats": [
+        "svg+xml",
+        "json"
+      ],
+      "capabilities": [
+        "scene2d.analyze.svg-to-primitives"
+      ],
+      "description": "Valide un SVG dans le profil svg-primitive-spec-v1 et projette sa géométrie/style directement représentables, dans l'ordre des primitives source, vers un nouvel artefact JSON svg_primitive_spec. Les lexèmes, commentaires et détails de sérialisation XML ne sont pas préservés.",
+      "input_mode": "bounded-buffer",
+      "max_input_bytes": 8388608,
+      "contract": {
+        "schema_version": "1.0.0",
+        "contract_id": "scene2d.analyze.svg-to-primitives",
+        "version": "1.0.0",
+        "plugin": {
+          "plugin_id": "owow.scene2d.svg-primitive-reference",
+          "version": "0.1.0",
+          "entrypoint": "svg_primitive_reference.plugin:handlers"
+        },
+        "direction": "analyze",
+        "description": "Analyse uniquement un SVG XML strict composé d'un élément racine simple et de primitives enfants directs, puis émet la structure JSON exacte {width,height,elements} consommée par svg.synthesize.primitives. L'analyse n'interprète ni contenu sémantique ni apparence rendue.",
+        "inputs": [
+          {
+            "port_id": "document",
+            "role": "strict_svg_primitive_document",
+            "kinds": [
+              "svg_document"
+            ],
+            "media_types": [
+              "image/svg+xml"
+            ],
+            "formats": [
+              "svg+xml"
+            ],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          }
+        ],
+        "outputs": [
+          {
+            "port_id": "scene",
+            "role": "native_svg_primitive_specification",
+            "kinds": [
+              "svg_primitive_spec"
+            ],
+            "media_types": [
+              "application/json"
+            ],
+            "formats": [
+              "json"
+            ],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          }
+        ],
+        "capabilities": [
+          "scene2d.analyze.svg-to-primitives"
+        ],
+        "requirements": {
+          "network": "not_required",
+          "gpu": "not_required",
+          "minimum_memory_mb": 128,
+          "notes": [
+            "Python standard library uniquement; aucune dépendance, sous-processus, ressource externe, outil graphique, GPU, accès réseau, modèle ou téléchargement. Les estimations de temps/mémoire ne sont pas un confinement CPU/RSS.",
+            "Le buffer source est limité à 8 MiB et doit être UTF-8 strict; BOM et encodages UTF-16 sont refusés. La racine est un élément svg sans namespace ou dans le namespace SVG exact http://www.w3.org/2000/svg; tous les enfants doivent employer le même namespace résolu. Les namespaces étrangers, les namespaces mélangés et les attributs namespacés sont refusés. Seuls width, height et viewBox sont admis sur la racine. width et height sont obligatoires, numériques, sans unité, finis, strictement positifs et au plus 1000000. viewBox est absent ou contient exactement quatre nombres finis numériquement égaux à 0, 0, width et height.",
+            "Seuls les enfants directs rect, circle, ellipse, line, polygon et polyline sont admis, sans enfants imbriqués. Les espaces XML seuls sont tolérés entre les éléments et dans leur contenu; tout texte significatif est refusé. Chaque primitive exige ses champs géométriques propres: rect x/y/width/height avec width/height positifs et rx/ry facultatifs non négatifs; circle cx/cy/r avec r positif; ellipse cx/cy/rx/ry avec rx/ry positifs; line x1/y1/x2/y2; polygon/polyline points. Les autres attributs géométriques et tous les attributs inconnus sont refusés.",
+            "Les seuls attributs de présentation partagés sont fill, stroke, stroke-width et opacity. fill/stroke acceptent les mots none, black, white, red, green, blue, transparent ou une couleur #RRGGBB. stroke-width doit être un nombre positif; opacity doit être dans [0,1]. Styles CSS, attributs style/class, héritage, transforms, filtres, animations et références ne sont pas pris en charge.",
+            "Toutes les valeurs numériques doivent être des tokens numériques complets, finies, sans unité, et leurs valeurs absolues ne dépassent pas 1000000. Le fichier contient au plus 1000 formes et 10000 points polygon/polyline au total; polygon requiert au moins 3 paires de points et polyline au moins 2. La profondeur de parsing est plafonnée à 16; le profil sémantique n'autorise toutefois que la racine et un niveau d'enfants directs.",
+            "DOCTYPE, déclarations ENTITY, références externes, namespaces autres que SVG, éléments/tags/attributs inconnus, groupes/nesting, path, texte, script, unités, styles hérités/CSS, instructions de traitement autres que la déclaration XML initiale et constructions hors profil sont refusés. Les références XML prédéfinies ou numériques sont admises seulement si la valeur décodée est valide dans son attribut. Les commentaires XML sont admis puis perdus; aucune donnée de traitement ou forme inconnue n'est transférée silencieusement.",
+            "Le payload de sortie est exactement un objet JSON avec width, height et elements; chaque élément contient type et attributes, selon l'entrée du synthétiseur natif. Les listes points deviennent des tableaux plats de nombres JSON. La sérialisation complète est bornée à 8 MiB avant exposition; l'entrée source reste inchangée et le résultat est un nouvel artefact."
+          ]
+        },
+        "cost_profile": {
+          "estimated_seconds": 5,
+          "peak_memory_mb": 128,
+          "external_cost_minor_units": 0,
+          "currency": "EUR",
+          "estimate_basis": "Estimation locale non mesurée pour 8 MiB XML, 1000 formes et 10000 points, avec sortie JSON bornée à 8 MiB; elle ne constitue pas une limite de temps ou de RSS imposée."
+        },
+        "reversibility": {
+          "reversible": false,
+          "inverse_contract_id": "svg.synthesize.primitives",
+          "loss_profile": "known_loss",
+          "losses": [
+            "Les graphies numériques, espaces, ordre lexical des attributs, déclaration XML et fins de ligne ne sont pas conservés; l'ordre des primitives dans elements est conservé.",
+            "Les commentaires sont perdus; seuls width, height, les primitives du profil et les attributs de présentation admis sont représentés. Toute autre sémantique SVG est refusée plutôt que supprimée.",
+            "La composition avec svg.synthesize.primitives reconstruit uniquement un SVG de primitives du profil; elle ne garantit pas les mêmes octets, métadonnées XML ou rendu dans tous les lecteurs."
+          ],
+          "notes": "Le contrat inverse natif crée un SVG à partir du JSON structuré, mais l'analyse n'est pas réversible au niveau lexical ou documentaire. Aucun rendu n'est effectué."
+        },
+        "execution": {
+          "deterministic": true,
+          "output_policy": "new_artifact",
+          "side_effects": false,
+          "cacheable": true
+        },
+        "extensions": {
+          "owow.adapter": {
+            "input_mode": "bounded-buffer",
+            "max_input_bytes": 8388608
+          },
+          "owow.execution": {
+            "requires_human_approval": false,
+            "parameters": {
+              "required": [],
+              "additional_properties": false
+            }
+          },
+          "owow.svg_primitive_reference": {
+            "profile_id": "strict-svg-to-native-primitive-spec-v1",
+            "payload_profile": "native-svg-primitive-spec-v1",
+            "output_kind": "svg_primitive_spec",
+            "output_media_type": "application/json",
+            "output_format": "json",
+            "native_inverse_operation_id": "svg.synthesize.primitives",
+            "maximum_input_bytes": 8388608,
+            "maximum_output_bytes": 8388608,
+            "maximum_shapes": 1000,
+            "maximum_points_aggregate": 10000,
+            "maximum_xml_element_nodes": 1001,
+            "maximum_xml_depth": 16,
+            "maximum_absolute_numeric_value": 1000000,
+            "root_element": "svg",
+            "root_namespace_policy": "no-namespace-or-exact-http://www.w3.org/2000/svg",
+            "child_namespace_policy": "same-resolved-namespace-as-root",
+            "root_attributes": {
+              "required": [
+                "width",
+                "height"
+              ],
+              "optional": [
+                "viewBox"
+              ],
+              "unknown": "reject"
+            },
+            "viewport_policy": "unitless-finite-positive-width-height; viewBox-absent-or-numerically-equal-to-0-0-width-height",
+            "numeric_tokens": "complete-finite-decimal-or-exponent-without-unit; absolute-value-at-most-1000000",
+            "xml_encoding": "strict-UTF-8; reject-BOM-and-UTF-16",
+            "xml_entity_policy": "reject-DOCTYPE-and-ENTITY-declarations; predefined-and-numeric-references-only-if-decoded-attribute-value-is-valid",
+            "processing_instructions": "reject-except-initial-xml-declaration",
+            "comments": "accepted-and-discarded",
+            "text_nodes": "whitespace-only-between-elements; reject-significant-text",
+            "namespaced_attributes": "reject",
+            "supported_shapes": {
+              "rect": {
+                "required_geometry": [
+                  "x",
+                  "y",
+                  "width",
+                  "height"
+                ],
+                "optional_geometry": [
+                  "rx",
+                  "ry"
+                ],
+                "optional_nonnegative_fields": [
+                  "rx",
+                  "ry"
+                ],
+                "positive_fields": [
+                  "width",
+                  "height"
+                ]
+              },
+              "circle": {
+                "required_geometry": [
+                  "cx",
+                  "cy",
+                  "r"
+                ],
+                "optional_geometry": [],
+                "positive_fields": [
+                  "r"
+                ]
+              },
+              "ellipse": {
+                "required_geometry": [
+                  "cx",
+                  "cy",
+                  "rx",
+                  "ry"
+                ],
+                "optional_geometry": [],
+                "positive_fields": [
+                  "rx",
+                  "ry"
+                ]
+              },
+              "line": {
+                "required_geometry": [
+                  "x1",
+                  "y1",
+                  "x2",
+                  "y2"
+                ],
+                "optional_geometry": []
+              },
+              "polygon": {
+                "required_geometry": [
+                  "points"
+                ],
+                "minimum_point_pairs": 3
+              },
+              "polyline": {
+                "required_geometry": [
+                  "points"
+                ],
+                "minimum_point_pairs": 2
+              }
+            },
+            "presentation_attributes": {
+              "fill_and_stroke": [
+                "none",
+                "black",
+                "white",
+                "red",
+                "green",
+                "blue",
+                "transparent",
+                "#RRGGBB"
+              ],
+              "stroke-width": "finite-positive-number",
+              "opacity": "finite-number-in-[0,1]"
+            },
+            "points_policy": "parse-svg-number-list-to-flat-json-number-array; aggregate-pairs-at-most-10000",
+            "unsupported": [
+              "DOCTYPE or ENTITY declarations",
+              "external references",
+              "CSS, style, class or inherited presentation",
+              "groups, nesting or child content",
+              "path, text or script",
+              "transforms, filters or animations",
+              "units, unknown namespaces, tags or attributes",
+              "other SVG features outside the native primitive synthesizer"
+            ],
+            "comments_and_xml_lexemes": "not-preserved",
+            "interpretation_or_rendering": false
+          }
+        }
+      }
+    }
+  ]
+}
