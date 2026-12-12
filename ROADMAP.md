@@ -96,7 +96,7 @@
     [documentation ffprobe](https://ffmpeg.org/ffprobe.html),
     [licence FFmpeg](https://github.com/FFmpeg/FFmpeg/blob/master/LICENSE.md).
     Aucun code, binaire ou dépendance FFmpeg ne sera repris ou livré.
-- [ ] **Jalon 10 — Création et analyse de scènes glTF autonomes** (`PENDING`)
+- [x] **Jalon 10 — Création et analyse de scènes glTF autonomes** (`DONE`)
   - Combler le second écart visible dans le parcours utilisateur : le noyau ne
     fait encore que sonder glTF/GLB et ne crée ni n'analyse la géométrie.
     Fournir un adaptateur déterministe CPU, sans modèle ni dépendance 3D Python,
@@ -110,11 +110,33 @@
     son dépôt publie des sources sous plusieurs licences, dont CC-BY-4.0 pour
     les sources de la spécification; OWOW ne copie ni code ni texte de la spec :
     [licences Khronos glTF](https://github.com/KhronosGroup/glTF/blob/main/LICENSE.adoc).
-    Aucun modèle, outil lourd, téléchargement ou rendu ne sera utilisé.
+    Livré : plugin `examples/plugins/gltf_reference/` qui synthétise un mesh
+    TRIANGLES à partir de JSON structuré et analyse un sous-ensemble glTF 2.0
+    autonome avec buffer base64. Les caps JSON/glTF/buffer, sommets/triangles,
+    types d'indices uint16, champs, offsets/accessors et pertes sont alignés
+    entre manifeste, handler et docs. Revue statique achevée; aucun JSON Schema,
+    plugin ou rendu n'a été exécuté; validations comportementales `DEFERRED_USER`.
+- [ ] **Jalon 11 — Rendu CPU optionnel glTF vers images** (`PENDING`)
+  - Fermer le raccord manquant entre le mesh glTF de J10 et le packager vidéo
+    de J9 : proposer un adaptateur facultatif qui transforme uniquement le
+    sous-ensemble glTF J10 en séquence déterministe de 24 PNG (vue orbitale
+    fixe), directement réutilisable par le port d'images de J9. Utiliser Blender
+    headless déjà présent, sans dépendance Python installée par OWOW, modèle,
+    GPU, réseau, binaire fourni ou téléchargement. Borner la scène, le nombre
+    de pixels, les frames, octets et temps; fixer un thread et déclarer les
+    estimations mémoire comme non-confinantes. Toute ressource ou construction
+    hors du profil J10 doit échouer sans rendu partiel final. Priorité audit :
+    I=10, A=10, E=8, S=12,5. Référence : la documentation Blender décrit le rendu
+    en arrière-plan sans interface et le réglage de threads :
+    [rendu en ligne de commande](https://docs.blender.org/manual/en/latest/advanced/command_line/render.html).
+    Blender est distribué sous GPL-3.0 ou ultérieure; OWOW ne reprend aucun code,
+    binaire, asset ou addon et l'opérateur vérifie les conditions du binaire
+    local choisi : [licence Blender](https://github.com/blender/blender/blob/main/COPYING).
+    Aucun outil Blender ne sera installé ou lancé pendant le développement.
 - [ ] **Validation comportementale après achèvement** (`DEFERRED_USER`)
   - Tests, exécution locale et intégrations de médias ne seront lancés qu'après
     la fin du développement et sur demande ultérieure de l'utilisateur.
-- [ ] **Cycle d'amélioration continue** (`IN_PROGRESS` — prochain J10)
+- [ ] **Cycle d'amélioration continue** (`IN_PROGRESS` — prochain J11)
   - Cycle post-J6 : J7 bootstrap `init` (I=9, A=9, E=2, S=40,5), puis J8
     enregistrement local d'artefacts (I=10, A=10, E=5, S=20). Le dernier audit
     conserve le graphe bidirectionnel, la provenance, les verrous humains, le
@@ -132,8 +154,11 @@
     jalon ajoute un plugin local facultatif sans modèle. L'audit suivant
     constate que glTF/GLB ne sont que sondés et ne produisent aucune géométrie;
     J10 ajoute une synthèse et une analyse déterministes d'un sous-ensemble
-    autonome glTF. Le rendu 3D, l'analyse sémantique et les autres codecs
-    restent des extensions distinctes à évaluer.
+    autonome glTF. Le nouvel audit constate que les scènes créées n'ont pas de
+    renderer, donc ne peuvent pas encore rejoindre le packager vidéo; J11
+    ajoutera un pont facultatif glTF→PNG CPU vers J9. Le texte libre→3D, le
+    rendu vidéo intégré, l'analyse sémantique et les autres codecs restent des
+    extensions distinctes à évaluer.
     Aucun code, cache, asset ou dépendance DVC n'est repris; l'inspiration
     locale Musicamical n'a pas de licence globale vérifiée.
 
