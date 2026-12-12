@@ -25,6 +25,7 @@ _SVG_NAMESPACE = "http://www.w3.org/2000/svg"
 _MAX_INPUT_BYTES = 8 * 1024 * 1024
 _MAX_OUTPUT_BYTES = 8 * 1024 * 1024
 _MAX_SHAPES = 1_000
+_MAX_OUTPUT_SHAPES = 1_000
 _MAX_POINTS = 10_000
 _MAX_PATH_COMMANDS = 10_000
 _MAX_PATH_INPUT_SEGMENTS = 10_000
@@ -379,7 +380,7 @@ def _flatten_arc(
 
 
 class _SvgPathParser:
-    """Parse one single-subpath path and emit only polygon/polyline points."""
+    """Parse a bounded path and emit one polygon/polyline per subpath."""
 
     def __init__(
         self,
@@ -391,9 +392,9 @@ class _SvgPathParser:
         self.reader = _SvgPathTokenReader(value)
         self.budget = budget
         self.tolerance = tolerance
-        # A closed path may include one explicit terminal copy of its start,
-        # which is removed before becoming a polygon.
-        self.maximum_points_before_close = maximum_points + 1
+        self.maximum_points = maximum_points
+        self.completed_point_count = 0
+        self.subpaths: list[tuple[str, list[float]]] = []
         self.points: list[tuple[float, float]] = []
         self.current = (0.0, 0.0)
         self.start: tuple[float, float] | None = None
@@ -404,8 +405,34 @@ class _SvgPathParser:
 
     def _append_point(self, point: tuple[float, float]) -> None:
         self.points.append(_checked_path_point(point[0], point[1], "Le point du chemin"))
-        if len(self.points) > self.maximum_points_before_close:
+        # A closed subpath may have one explicit terminal copy of its start.
+        # It is removed when that subpath is finalized.
+        if self.completed_point_count + len(self.points) > self.maximum_points + 1:
             raise SvgPrimitiveAdapterError("Les points polygon/polyline dépassent le budget agrégé.")
+
+    def _finish_subpath(self) -> None:
+        if self.start is None or len(self.points) < 2:
+            raise SvgPrimitiveAdapterError("Un chemin doit produire au moins deux points.")
+        if self.closed and self.points[-1] == self.points[0]:
+            self.points.pop()
+        minimum_points = 3 if self.closed else 2
+        if len(self.points) < minimum_points:
+            raise SvgPrimitiveAdapterError(
+                f"Un chemin {'fermé' if self.closed else 'ouvert'} exige au moins {minimum_points} points."
+            )
+        if self.completed_point_count + len(self.points) > self.maximum_points:
+            raise SvgPrimitiveAdapterError("Le document dépasse 10000 points polygon/polyline au total.")
+        if len(self.subpaths) >= _MAX_OUTPUT_SHAPES:
+            raise SvgPrimitiveAdapterError("Le document dépasse 1000 primitives polygon/polyline émises.")
+
+        flat_points = [coordinate for point in self.points for coordinate in point]
+        self.subpaths.append(("polygon" if self.closed else "polyline", flat_points))
+        self.completed_point_count += len(self.points)
+        self.points = []
+        self.start = None
+        self.closed = False
+        self.active_command = None
+        self._reset_controls()
 
     def _read_values(self, count: int) -> list[float]:
         values: list[float] = []
@@ -567,7 +594,7 @@ class _SvgPathParser:
 
         raise SvgPrimitiveAdapterError(f"La commande de chemin {command} n'est pas admise.")
 
-    def parse(self) -> tuple[str, list[float]]:
+    def parse(self) -> list[tuple[str, list[float]]]:
         first = self.reader.next()
         if first is None or first[0] != "command" or first[1] not in {"M", "m"}:
             raise SvgPrimitiveAdapterError("Un chemin SVG doit commencer par une commande M/m.")
@@ -578,22 +605,29 @@ class _SvgPathParser:
             token = self.reader.next()
             if token is None:
                 break
+            if self.closed and (
+                token[0] != "command" or token[1] not in {"M", "m"}
+            ):
+                raise SvgPrimitiveAdapterError(
+                    "Après Z/z, seule une nouvelle commande M/m peut commencer un autre sous-chemin."
+                )
             if token[0] == "command":
                 command = token[1]
-                self.budget.add_command()
                 if command not in _PATH_COMMANDS:
                     raise SvgPrimitiveAdapterError(f"La commande de chemin {command} est inconnue.")
                 if command in {"M", "m"}:
-                    raise SvgPrimitiveAdapterError("Les chemins avec plusieurs sous-chemins sont refusés.")
+                    self._finish_subpath()
+                    self.budget.add_command()
+                    self._process_move(command)
+                    continue
+                self.budget.add_command()
                 if command in {"Z", "z"}:
                     self.budget.add_input_segment()
                     self.budget.add_output_segments()
                     self.closed = True
                     self.current = self.start or self.current
                     self._reset_controls()
-                    if self.reader.next() is not None:
-                        raise SvgPrimitiveAdapterError("Aucune commande ne peut suivre Z/z dans ce profil.")
-                    break
+                    continue
                 self.active_command = command
                 self._process_segment(command)
             else:
@@ -601,17 +635,8 @@ class _SvgPathParser:
                     raise SvgPrimitiveAdapterError("Un nombre de chemin n'a pas de commande active.")
                 self._process_segment(self.active_command)
 
-        if self.start is None or len(self.points) < 2:
-            raise SvgPrimitiveAdapterError("Un chemin doit produire au moins deux points.")
-        if self.closed and self.points[-1] == self.points[0]:
-            self.points.pop()
-        minimum_points = 3 if self.closed else 2
-        if len(self.points) < minimum_points:
-            raise SvgPrimitiveAdapterError(
-                f"Un chemin {'fermé' if self.closed else 'ouvert'} exige au moins {minimum_points} points."
-            )
-        flat_points = [coordinate for point in self.points for coordinate in point]
-        return ("polygon" if self.closed else "polyline"), flat_points
+        self._finish_subpath()
+        return self.subpaths
 
 
 def handlers() -> Mapping[str, AdapterHandler]:
@@ -1047,7 +1072,7 @@ def _shape_attributes(
     path_budget: _SvgPathBudget,
     path_tolerance: float,
     viewport_transform: tuple[float, float, float, float] | None,
-) -> tuple[str, dict[str, Any], int]:
+) -> tuple[list[tuple[str, dict[str, Any]]], int]:
     geometry = _SVG_SHAPE_ATTRIBUTES[shape]
     allowed = geometry | _SVG_SHARED_ATTRIBUTES
     names = set(raw_attributes)
@@ -1085,14 +1110,15 @@ def _shape_attributes(
 
     normalized: dict[str, Any] = {}
     output_shape = shape
+    path_subpaths: list[tuple[str, list[float]]] = []
     if shape == "path":
-        output_shape, path_points = _SvgPathParser(
+        path_subpaths = _SvgPathParser(
             raw_attributes["d"], path_budget, _MAX_POINTS - points_total, path_tolerance
         ).parse()
-        point_count = len(path_points) // 2
+        point_count = sum(len(path_points) // 2 for _path_shape, path_points in path_subpaths)
         if points_total + point_count > _MAX_POINTS:
             raise SvgPrimitiveAdapterError("Le document dépasse 10000 points polygon/polyline au total.")
-        normalized["points"] = path_points
+        points_total += point_count
 
     for name, value in raw_attributes.items():
         if name == "d":
@@ -1129,7 +1155,25 @@ def _shape_attributes(
                 number = _parse_length(value, name, positive=positive, nonnegative=nonnegative)
             normalized[name] = number
     if shape == "path":
-        points_total += len(normalized["points"]) // 2
+        if len(path_subpaths) > 1:
+            if raw_attributes.get("fill") != "none":
+                raise SvgPrimitiveAdapterError(
+                    "Plusieurs sous-chemins exigent fill=none explicite pour éviter le remplissage composé."
+                )
+            if "opacity" in normalized and normalized["opacity"] != 1.0:
+                raise SvgPrimitiveAdapterError(
+                    "Plusieurs sous-chemins exigent opacity absente ou égale à 1 après leur décomposition."
+                )
+        output: list[tuple[str, dict[str, Any]]] = []
+        for path_shape, path_points in path_subpaths:
+            path_attributes = dict(normalized)
+            path_attributes["points"] = path_points
+            if viewport_transform is not None:
+                path_attributes = _apply_viewbox_transform(
+                    path_shape, path_attributes, viewport_transform
+                )
+            output.append((path_shape, path_attributes))
+        return output, points_total
     if anisotropic and shape == "circle":
         normalized = {
             "cx": normalized["cx"],
@@ -1141,7 +1185,7 @@ def _shape_attributes(
         output_shape = "ellipse"
     if viewport_transform is not None:
         normalized = _apply_viewbox_transform(output_shape, normalized, viewport_transform)
-    return output_shape, normalized, points_total
+    return [(output_shape, normalized)], points_total
 
 
 def _parse_svg(payload: bytes) -> dict[str, Any]:
@@ -1223,7 +1267,7 @@ def _parse_svg(payload: bytes) -> dict[str, Any]:
             raise SvgPrimitiveAdapterError("Les primitives ne peuvent contenir que des attributs, sans texte.")
         if any(name.startswith("{") for name in child.attrib):
             raise SvgPrimitiveAdapterError("Les attributs XML namespacés sont refusés.")
-        output_shape, normalized_attributes, points_total = _shape_attributes(
+        output_shapes, points_total = _shape_attributes(
             shape,
             child.attrib,
             points_total,
@@ -1231,9 +1275,14 @@ def _parse_svg(payload: bytes) -> dict[str, Any]:
             path_tolerance,
             viewport_transform,
         )
-        if not normalized_attributes:
-            raise SvgPrimitiveAdapterError("Une primitive doit contenir au moins un attribut.")
-        elements.append({"type": output_shape, "attributes": normalized_attributes})
+        if not output_shapes:
+            raise SvgPrimitiveAdapterError("Une primitive doit produire au moins une géométrie.")
+        if len(elements) + len(output_shapes) > _MAX_OUTPUT_SHAPES:
+            raise SvgPrimitiveAdapterError("Le document dépasse 1000 primitives émises.")
+        for output_shape, normalized_attributes in output_shapes:
+            if not normalized_attributes:
+                raise SvgPrimitiveAdapterError("Une primitive doit contenir au moins un attribut.")
+            elements.append({"type": output_shape, "attributes": normalized_attributes})
 
     return {"width": width, "height": height, "elements": elements}
 
