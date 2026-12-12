@@ -5,7 +5,9 @@ exemple n'a été exécuté. Les formats et opérations nommés ici sont des
 capacités à fournir par des plugins, pas des dépendances installées.
 
 Les noms de champs et les types décrits ci-dessous correspondent aux schémas
-versionnés de `schemas/` : `artifact.schema.json`,
+versionnés canoniques de `src/owow/schemas/` dans le checkout et de
+`owow/schemas/` dans une installation : `artifact.schema.json`,
+`adapter-manifest.schema.json`, `plan-pause-request.schema.json`,
 `project-manifest.schema.json`, `transform-contract.schema.json` et
 `transform-run.schema.json`.
 
