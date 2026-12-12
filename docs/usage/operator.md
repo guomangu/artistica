@@ -1,0 +1,145 @@
+# Utiliser OWOW depuis le terminal
+
+OWOW sépare l'exploration, la planification, le consentement, l'activation d'un
+plugin, l'exécution et l'export. Le module de présentation
+`owow.presentation.operator` ne pilote aucune de ces actions : il met en forme
+les rapports structurés remis par l'appelant.
+
+## Parcours explicite
+
+Les formes courtes des commandes opérateur sont :
+
+```text
+python -m owow --project PATH discover [--format ID]
+python -m owow --project PATH preview --sources ID... --target-json JSON [--policy-json JSON]
+python -m owow --project PATH plan --sources ID... --target-json JSON [--policy-json JSON] --output PLAN.json
+python -m owow --project PATH plugin inspect --manifest FILE
+python -m owow --project PATH plugin activate --manifest FILE --consent-digest SHA256
+python -m owow --project PATH consent --digest SHA256 --decision approve|deny
+python -m owow --project PATH run --plan PLAN.json [--approval-digest SHA256 ...] [--activate-manifest FILE --plugin-consent-digest SHA256 ...] [--resume]
+python -m owow --project PATH pause --plan-sha256 SHA256
+python -m owow --project PATH resume --plan PLAN.json [--approval-digest SHA256 ...]
+python -m owow --project PATH export --artifact-id ID --output PATH
+```
+
+`--project PATH` désigne le projet local. `preview` et `plan` prennent les IDs
+des artefacts source et une cible JSON; `plan` écrit également le plan demandé
+dans `--output`. `discover --format ID` filtre l'inspection par identifiant de
+format. Ces commandes restent distinctes : le résultat d'une inspection ou
+d'un aperçu ne lance pas automatiquement l'action suivante.
+
+1. **`discover`** lit les manifestes disponibles et présente les formats,
+   capacités, opérations et dépendances déclarées. Il ne fait aucun import de
+   plugin et n'installe rien.
+2. **`preview`** ou **`plan`** calcule les chemins possibles, les entrées et
+   sorties attendues, coûts déclarés, pertes, prérequis, consentements et
+   limites. Il ne lance aucun handler. Un format sans opération correspondante
+   reste opaque.
+3. **`plugin inspect`** montre l'identité et la version exactes du manifeste,
+   son entrypoint, ses opérations, dépendances facultatives, capacités,
+   ressources, accès externes et pertes. L'inspection ne charge pas son code.
+4. **`consent`** enregistre `approve` ou `deny` pour le digest d'approbation
+   exact fourni par l'aperçu ou la demande d'exécution. Il s'agit du gate
+   métier d'un plan, distinct du consentement plugin.
+5. **`plugin activate`** exige `--consent-digest`, calculé comme
+   `sha256_json({action: "activate_plugin", fingerprint_sha256})`. Le
+   fingerprint couvre le manifeste, le chemin/hash de l'entrypoint, les
+   chemins relatifs triés et hashes du package local, sa taille et le nombre
+   de fichiers, ainsi que les versions réellement résolues des dépendances.
+   L'inspection refuse les liens symboliques, packages namespace, racines
+   ambiguës ou échappées de répertoire, plus de 2048 fichiers réguliers du
+   package (`__pycache__` exclu), un fichier supérieur à 16 Mio ou plus de
+   64 Mio au total. Un package/code/dépendance impossible à fingerprinter
+   échoue fermé. Après l'import explicite, le fingerprint est
+   vérifié de nouveau avant le binding du mapping exact
+   `{operation_id: callable}`. Un changement exige un nouveau digest et
+   consentement. Pour chaque invocation via `run`, passe le manifeste et son
+   digest avec
+   `--activate-manifest FILE --plugin-consent-digest SHA256`; le consentement
+   ne s'étend pas aux versions, manifestes, fichiers ou dépendances qui
+   changent. Chaque commande `python -m owow` est un nouveau processus :
+   l'import et le binding de `plugin activate` ne persistent pas et aucun
+   consentement plugin n'est enregistré pour les prochaines commandes. `run`
+   doit donc refaire explicitement l'activation dans sa propre invocation.
+   OWOW n'installe ni ne télécharge automatiquement les dépendances.
+   La découverte,
+   l'aperçu, la planification et l'inspection n'importent jamais de plugin.
+6. **`run`** prend le fichier `--plan` revu et les digests d'approbation requis.
+   Chaque activation/invocation externe exige aussi le manifeste et son digest.
+   Une approbation métier ne passe pas outre la politique réseau/GPU, les
+   limites d'entrées ou l'absence de handler actif. Les nouvelles sorties
+   deviennent des artefacts séparés avec provenance; les fichiers humains
+   restent verrouillés.
+7. **`pause`** demande une pause coopérative au prochain point sûr entre
+   étapes/checkpoints. Elle n'interrompt pas de force un handler Python en
+   cours ou bloqué. Aucun arrêt au milieu d'un flux n'est promis sauf si le
+   handler documente explicitement un checkpoint partiel et sa reprise.
+8. **`resume`** reprend uniquement à partir du fichier `--plan` et d'un
+   checkpoint validé, associé au plan et aux hashes d'entrées, paramètres,
+   versions et sorties. Un run
+   partiellement publié ou non déterministe peut rester bloqué; le runtime ne
+   rejoue pas un handler non déterministe pour compléter un résultat ambigu.
+9. **`export`** copie ou expose un artefact déjà enregistré, choisi par son
+   identifiant, avec son empreinte et sa provenance. Un export ne transforme
+   pas son format et ne remplace pas la source.
+
+Un refus de consentement ou une capacité manquante bloque le chemin; l'outil
+affiche le motif au lieu de sauter l'étape. L'activation d'un plugin et le
+consentement métier d'une opération sont deux décisions séparées. Toute
+activation ou invocation externe demande une décision explicite liée à la
+version de manifeste concernée.
+
+## Exécution locale, ressources et secrets
+
+Les sources, checkpoints, caches et sorties sont locaux par défaut. Un plugin
+peut demander réseau, GPU ou coût externe, mais ces besoins doivent être
+déclarés, visibles à l'aperçu, autorisés par la politique et approuvés quand le
+gate s'applique. L'autorisation de politique ne remplace pas le consentement.
+Une activation in-process n'est pas une sandbox : ne charge pas de code auquel
+tu ne fais pas confiance et ne fournis pas de secrets dans les paramètres,
+fichiers de configuration, journaux ou manifestes. Le noyau ne transmet pas
+automatiquement de credentials au plugin.
+
+Sur une machine de 8 Go de RAM, commence par des contrats CPU bornés, petits
+lots et caches limités. Compare leurs estimations avec la mémoire disponible;
+les estimations mémoire/CPU ne confinent pas un plugin. Un timeout en processus
+peut être non garanti. Les besoins GPU et les modèles sont facultatifs; aucune
+capacité n'est inventée par le noyau quand un adaptateur manque.
+
+Un cache n'est une **réutilisation locale vérifiée** que lorsque les IDs et
+hashes des entrées, la provenance, paramètres, versions du
+contrat/plugin/adaptateur, fingerprint du code et des dépendances, et
+environnement requis correspondent. Ce fingerprint couvre notamment le
+runtime, les définitions natives et le package/plugin avec ses dépendances;
+s'il manque, l'étape fait un miss. Deux IDs différents ne partagent pas un
+résultat même si leur contenu a le même hash. Les URI distantes sont
+inéligibles au cache par défaut, même si une métadonnée les dit
+content-addressed; seul un futur contrat CAS vérifié pourrait l'autoriser.
+Les opérations non déterministes, à effets de bord ou non pures ne sont pas
+cacheables, et le cache ne passe jamais outre un gate humain, coût, réseau ou
+GPU. Un hit exige
+que les sorties stockées correspondent au plan par port, cardinalité, ordre,
+type, média, format et provenance. Le rapport affiche
+`status=skipped_cache` et `cached_from_run_id`; ce n'est pas une exécution du
+handler. Une clé de cache ne prouve pas qu'un effet externe s'est produit une
+seule fois.
+
+L'idempotence se fonde sur le contexte stable et les règles du contrat, pas
+sur la ressemblance de deux commandes. Un effet de bord n'est rejouable que si
+le contrat et le handler honorent une identité d'opération stable et si le
+runtime peut vérifier cette identité après reprise. Si le résultat d'un appel
+est incertain, l'étape reste bloquée pour revue au lieu d'être rejouée
+automatiquement.
+
+## Rapport opérateur
+
+Les formateurs de `owow.presentation.operator` sont purs : ils ne lisent pas
+le stockage, ne génèrent aucun digest, ne valident pas un consentement et
+n'appellent pas le parseur CLI, les adaptateurs ou les plugins. L'appelant leur
+transmet des rapports déjà obtenus. `format_operator_report(report,
+command=None)` affiche uniquement les champs structurés en liste blanche :
+états et codes, IDs, versions, hashes, formats, capacités, coûts chiffrés,
+limites, checkpoints, raisons d'approbation, profil de réversibilité et
+nombre de pertes déclarées. Il
+omet les messages libres, chemins/URI, paramètres, payloads, contenu et champs
+de secret.
