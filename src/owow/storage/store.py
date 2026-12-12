@@ -1701,7 +1701,7 @@ class ProjectStore:
         required = {
             "plan_sha256", "sequence", "contract_id", "contract_version", "capabilities", "cost_profile",
         }
-        allowed = required | {"approval_id", "approval_digest"}
+        allowed = required | {"approval_reasons", "approval_id", "approval_digest"}
         _check_fields(details, label="approval.required", required=required, allowed=allowed)
         plan_hash = details["plan_sha256"]
         if not isinstance(plan_hash, str) or not _SHA256_RE.fullmatch(plan_hash):
@@ -1713,6 +1713,19 @@ class ProjectStore:
         contract_version = _check_id(details["contract_version"], "approval.required.contract_version", max_length=80)
         capabilities = _check_unique_strings(details["capabilities"], "approval.required.capabilities")
         capabilities = sorted(capabilities)
+        approval_reasons = details.get("approval_reasons", [])
+        valid_approval_reasons = {
+            "human_approval_required", "external_cost", "network_access", "gpu_access", "side_effects",
+        }
+        if (
+            not isinstance(approval_reasons, list)
+            or any(not isinstance(reason, str) or reason not in valid_approval_reasons for reason in approval_reasons)
+            or len(set(approval_reasons)) != len(approval_reasons)
+        ):
+            raise InvalidRecordError(
+                "approval.required.approval_reasons doit être une liste unique de raisons connues."
+            )
+        approval_reasons = sorted(approval_reasons)
         cost_profile = _require_mapping(details["cost_profile"], "approval.required.cost_profile")
         allowed_cost_fields = {
             "estimated_seconds", "peak_memory_mb", "external_cost_minor_units", "currency", "estimate_basis",
@@ -1742,6 +1755,7 @@ class ProjectStore:
             "contract_version": contract_version,
             "capabilities": capabilities,
             "cost_profile": cost_profile,
+            "approval_reasons": approval_reasons,
         }
         digest = sha256_json(context)
         if "approval_digest" in details and details["approval_digest"] != digest:
