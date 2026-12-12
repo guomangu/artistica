@@ -225,7 +225,7 @@
           "notes": [
             "Bibliothèque standard Python uniquement; aucune dépendance 3D, moteur de rendu, ressource distante ou téléchargement requis.",
             "Lecture bornée à 8 Mio de JSON glTF autonome et décodage d'un seul buffer embedded base64 de 4 Mio maximum. Les URI externes, dont data URI non reconnue, sont refusées sans accès au réseau ou au système de fichiers.",
-            "Le profil accepte un seul mesh, un seul node/scène et un seul primitive TRIANGLES; positions float32 VEC3, indices uint16/uint32 SCALAR, accessors et bufferViews continus et cohérents. Les extensions, sparse accessors et constructions non documentées sont refusés.",
+            "Le profil accepte un seul mesh, un seul node/scène et un seul primitive TRIANGLES; positions float32 VEC3, indices uint16 SCALAR, accessors et bufferViews continus et cohérents. Les extensions, sparse accessors et constructions non documentées sont refusés.",
             "Le rapport expose uniquement les comptes et bornes géométriques du sous-ensemble; il ne charge ni matériaux, textures, animations, caméras, GLB ou autre contenu de scène."
           ]
         },
