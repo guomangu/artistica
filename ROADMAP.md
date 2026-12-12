@@ -577,7 +577,7 @@
     Revue statique achevée; toutes validations comportementales restent
     `DEFERRED_USER`. Aucun test/build/install/import/CLI/runtime/handler/plugin,
     FFmpeg/libass/rendu/média/modèle/VastAI/téléchargement n'a été exécuté.
-- [ ] **Jalon 23 — Standard MIDI File ↔ événements JSON** (`IN_PROGRESS`)
+- [x] **Jalon 23 — Standard MIDI File ↔ événements JSON** (`DONE` — SHA `cab8fbc`)
   - L'audit post-J22 confirme un autre manque direct du white paper : T2c
     livre `vocals_aligned.mid`, T2d référence MIDI/pitch, mais OWOW ne lit ni
     n'écrit encore de fichier MIDI. Ajouter un plugin standard-library
@@ -605,13 +605,22 @@
     [MIDI Association — Standard MIDI Files](https://midi.org/standard-midi-files),
     [documentation Mido — fichiers MIDI](https://mido.github.io/mido/files/midi.html),
     [licence MIT Mido](https://github.com/mido/mido/blob/main/LICENSE).
+    Intégré dans `examples/plugins/midi_reference/` avec les contrats
+    `audio.analyze.smf-to-event-ir` et `audio.synthesize.event-ir-to-smf`.
+    7 fichiers dans 4 sous-dossiers plus le README racine. Revue statique des
+    handlers, manifestes, guides et grille achevée; les flags de réversibilité
+    distinguent explicitement la perte de représentation binaire de SMF→IR de
+    la conservation de l'IR structurée par IR→SMF. `git diff --check` propre.
+    Toutes validations comportementales restent `DEFERRED_USER`; aucun test,
+    build, install, import, CLI, runtime, handler, plugin, MIDI, audio, modèle,
+    VastAI ou téléchargement n'a été exécuté.
     Toutes validations comportementales restent `DEFERRED_USER`; aucun test,
     build, install, import OWOW, CLI, runtime, handler, plugin, MIDI, audio,
     modèle, VastAI ou téléchargement ne sera exécuté pendant le développement.
 - [ ] **Validation comportementale après achèvement** (`DEFERRED_USER`)
   - Tests, exécution locale et intégrations de médias ne seront lancés qu'après
     la fin du développement et sur demande ultérieure de l'utilisateur.
-- [ ] **Cycle d'amélioration continue** (`IN_PROGRESS` — Jalon 23)
+- [ ] **Cycle d'amélioration continue** (`IN_PROGRESS` — audit post-J23)
   - Cycle post-J6 : J7 bootstrap `init` (I=9, A=9, E=2, S=40,5), puis J8
     enregistrement local d'artefacts (I=10, A=10, E=5, S=20). Le dernier audit
     conserve le graphe bidirectionnel, la provenance, les verrous humains, le
@@ -679,6 +688,11 @@
     L'audit post-J22 sélectionne J23 pour relier les fichiers MIDI T2c/T2d à
     un IR d'événements réversible et borné. Les besoins DXF/CAD, PDF/documents
     et maillages PLY restent à comparer lors des cycles suivants.
+    J23 est intégré au SHA `cab8fbc`; la revue primaire confirme les liens du
+    README, les métadonnées de réversibilité, les références croisées et un
+    `git diff --check` propre. Les validations comportementales restent
+    différées. L'audit post-J23 évalue maintenant les lacunes restantes du
+    white paper et de `CULTURE.md` avant de sélectionner un nouveau jalon.
     Le texte libre→géométrie sémantique, matériaux, textures, CAD précis,
     rendu vidéo intégré et autres codecs seront évalués avant toute sélection.
     Aucun code, cache, asset ou dépendance DVC n'est repris; l'inspiration
