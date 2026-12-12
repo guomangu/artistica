@@ -1,0 +1,358 @@
+"""Strict, bounded SRT ↔ WebVTT subtitle text conversion.
+
+This optional adapter uses only the Python standard library. It preserves the
+supported cue text and millisecond timing, while normalizing container syntax,
+line endings, entity escaping, and SRT counters. It does not interpret prose,
+style markup, or subtitle presentation metadata.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass
+from typing import Any
+
+from owow.adapters.base import AdapterHandler, AdapterInput, ExecutionContext
+
+
+OP_SRT_TO_WEBVTT = "text.convert.srt-to-webvtt"
+OP_WEBVTT_TO_SRT = "text.convert.webvtt-to-srt"
+
+_MAX_INPUT_BYTES = 1 * 1024 * 1024
+_MAX_OUTPUT_BYTES = 8 * 1024 * 1024
+_MAX_CUES = 4_096
+_MAX_CUE_TEXT_BYTES = 16 * 1024
+_READ_CHUNK_BYTES = 64 * 1024
+_OUTPUT_CHUNK_BYTES = 64 * 1024
+_UTF8_BOM = b"\xef\xbb\xbf"
+
+_SRT_TIMING = re.compile(
+    r"([0-9]{2}):([0-5][0-9]):([0-5][0-9]),([0-9]{3}) --> "
+    r"([0-9]{2}):([0-5][0-9]):([0-5][0-9]),([0-9]{3})\Z"
+)
+_WEBVTT_TIMING = re.compile(
+    r"([0-9]{2}):([0-5][0-9]):([0-5][0-9])\.([0-9]{3}) --> "
+    r"([0-9]{2}):([0-5][0-9]):([0-5][0-9])\.([0-9]{3})\Z"
+)
+_ASS_OVERRIDE = re.compile(r"\{\\[^{}\n]*\}")
+
+
+class SubtitleAdapterError(ValueError):
+    """An input is outside the adapter's declared strict subtitle profile."""
+
+
+@dataclass(frozen=True, slots=True)
+class _Cue:
+    start_ms: int
+    end_ms: int
+    text: str
+
+
+def handlers() -> Mapping[str, AdapterHandler]:
+    """Return the opt-in handlers without reading data or loading dependencies."""
+
+    return {
+        OP_SRT_TO_WEBVTT: _srt_to_webvtt_handler,
+        OP_WEBVTT_TO_SRT: _webvtt_to_srt_handler,
+    }
+
+
+def _one_reader(inputs: Mapping[str, Sequence[AdapterInput]], port_id: str) -> AdapterInput:
+    if not isinstance(inputs, Mapping) or set(inputs) != {port_id}:
+        raise SubtitleAdapterError("Les ports ne correspondent pas au contrat de sous-titres.")
+    readers = inputs.get(port_id)
+    if not isinstance(readers, Sequence) or len(readers) != 1:
+        raise SubtitleAdapterError("Cette opération exige exactement un artefact d'entrée.")
+    reader = readers[0]
+    if not callable(getattr(reader, "read", None)):
+        raise SubtitleAdapterError("Le lecteur d'entrée est invalide.")
+    return reader
+
+
+def _no_parameters(parameters: Mapping[str, Any]) -> None:
+    if not isinstance(parameters, Mapping) or parameters:
+        raise SubtitleAdapterError("Cette conversion n'accepte aucun paramètre libre.")
+
+
+def _read_bounded(reader: AdapterInput) -> bytes:
+    """Read a forward-only input, detecting oversize data with one extra byte."""
+
+    data = bytearray()
+    while True:
+        request = min(_READ_CHUNK_BYTES, _MAX_INPUT_BYTES + 1 - len(data))
+        if request <= 0:
+            raise SubtitleAdapterError("Le fichier de sous-titres dépasse 1 Mio.")
+        try:
+            block = reader.read(request)
+        except Exception as exc:
+            raise SubtitleAdapterError("La lecture de l'artefact de sous-titres a échoué.") from exc
+        if not isinstance(block, bytes) or len(block) > request:
+            raise SubtitleAdapterError("Le lecteur a retourné un bloc invalide ou trop grand.")
+        if not block:
+            return bytes(data)
+        if len(data) + len(block) > _MAX_INPUT_BYTES:
+            raise SubtitleAdapterError("Le fichier de sous-titres dépasse 1 Mio.")
+        data.extend(block)
+
+
+def _decode_document(raw: bytes, label: str) -> str:
+    if len(raw) > _MAX_INPUT_BYTES:
+        raise SubtitleAdapterError(f"{label} dépasse 1 Mio.")
+    if raw.startswith(_UTF8_BOM):
+        raw = raw[len(_UTF8_BOM) :]
+    try:
+        text = raw.decode("utf-8", errors="strict")
+    except UnicodeDecodeError as exc:
+        raise SubtitleAdapterError(f"{label} doit être encodé en UTF-8 valide.") from exc
+
+    text = text.replace("\r\n", "\n")
+    if "\r" in text:
+        raise SubtitleAdapterError("Seuls les fins de ligne LF et CRLF sont acceptés.")
+    if "\ufeff" in text:
+        raise SubtitleAdapterError("Le BOM UTF-8 est autorisé uniquement au début du fichier.")
+    if any(
+        character != "\n"
+        and (ord(character) < 0x20 or 0x7F <= ord(character) <= 0x9F)
+        for character in text
+    ):
+        raise SubtitleAdapterError("Les caractères de contrôle sont refusés dans le fichier.")
+    return text
+
+
+def _blocks(lines: Sequence[str], *, allow_empty: bool, label: str) -> list[list[str]]:
+    """Split on empty physical lines, allowing repeated separators and EOF LF."""
+
+    if not lines or all(line == "" for line in lines):
+        if allow_empty:
+            return []
+        raise SubtitleAdapterError(f"{label} ne contient aucun cue.")
+    if lines[0] == "":
+        raise SubtitleAdapterError(f"{label} ne peut pas commencer par une ligne vide.")
+
+    result: list[list[str]] = []
+    current: list[str] = []
+    for line in lines:
+        if line == "":
+            if current:
+                result.append(current)
+                current = []
+            continue
+        current.append(line)
+    if current:
+        result.append(current)
+    return result
+
+
+def _parse_counter(value: str, previous: str | None) -> str:
+    if not value or any(character < "0" or character > "9" for character in value):
+        raise SubtitleAdapterError("Le compteur SRT doit être un entier décimal positif.")
+    normalized = value.lstrip("0")
+    if not normalized:
+        raise SubtitleAdapterError("Le compteur SRT doit être strictement positif.")
+    if previous is not None:
+        if len(normalized) < len(previous) or (
+            len(normalized) == len(previous) and normalized <= previous
+        ):
+            raise SubtitleAdapterError("Les compteurs SRT doivent être strictement croissants.")
+    return normalized
+
+
+def _timestamp_part_to_ms(hours: str, minutes: str, seconds: str, milliseconds: str) -> int:
+    # The regular expression enforces two ASCII hour digits and 00–59 for
+    # minutes/seconds, so every accepted timestamp is finite and <= 99:59:59.999.
+    return (
+        int(hours) * 3_600_000
+        + int(minutes) * 60_000
+        + int(seconds) * 1_000
+        + int(milliseconds)
+    )
+
+
+def _parse_timing(line: str, *, webvtt: bool) -> tuple[int, int]:
+    match = (_WEBVTT_TIMING if webvtt else _SRT_TIMING).fullmatch(line)
+    if match is None:
+        format_name = "WebVTT" if webvtt else "SRT"
+        raise SubtitleAdapterError(
+            f"La ligne de temps {format_name} doit être exacte, avec HH≤99 et les millisecondes requises."
+        )
+    values = match.groups()
+    start_ms = _timestamp_part_to_ms(*values[:4])
+    end_ms = _timestamp_part_to_ms(*values[4:])
+    if start_ms >= end_ms:
+        raise SubtitleAdapterError("La fin du cue doit être strictement postérieure à son début.")
+    return start_ms, end_ms
+
+
+def _validate_plain_cue_text(text: str, *, label: str) -> int:
+    if not text or not text.strip():
+        raise SubtitleAdapterError(f"{label} doit contenir du texte non vide.")
+    if any(not line.strip() for line in text.split("\n")):
+        raise SubtitleAdapterError(f"{label} ne peut pas contenir de ligne vide ou blanche.")
+    if "<" in text or ">" in text:
+        raise SubtitleAdapterError(f"{label} refuse le markup HTML/WebVTT.")
+    if _ASS_OVERRIDE.search(text):
+        raise SubtitleAdapterError(f"{label} refuse les directives de style ASS.")
+    try:
+        size = len(text.encode("utf-8", errors="strict"))
+    except UnicodeEncodeError as exc:
+        raise SubtitleAdapterError(f"{label} n'est pas un texte UTF-8 valide.") from exc
+    if size > _MAX_CUE_TEXT_BYTES:
+        raise SubtitleAdapterError(f"{label} dépasse 16 Kio en UTF-8.")
+    return size
+
+
+def _parse_srt(raw: bytes) -> list[_Cue]:
+    text = _decode_document(raw, "Le fichier SRT")
+    if not text:
+        return []
+    blocks = _blocks(text.split("\n"), allow_empty=False, label="Le fichier SRT")
+    if len(blocks) > _MAX_CUES:
+        raise SubtitleAdapterError("Le fichier SRT dépasse 4 096 cues.")
+
+    cues: list[_Cue] = []
+    previous_counter: str | None = None
+    previous_end_ms = -1
+    for block in blocks:
+        if len(block) < 3:
+            raise SubtitleAdapterError("Chaque bloc SRT exige un compteur, une ligne de temps et du texte.")
+        previous_counter = _parse_counter(block[0], previous_counter)
+        start_ms, end_ms = _parse_timing(block[1], webvtt=False)
+        if start_ms < previous_end_ms:
+            raise SubtitleAdapterError("Les cues SRT doivent être ordonnés et non chevauchants.")
+        cue_text = "\n".join(block[2:])
+        _validate_plain_cue_text(cue_text, label="Le texte SRT")
+        cues.append(_Cue(start_ms, end_ms, cue_text))
+        previous_end_ms = end_ms
+    return cues
+
+
+def _decode_webvtt_entities(text: str) -> str:
+    """Decode only WebVTT's supported literal ampersand entity, never HTML."""
+
+    output: list[str] = []
+    cursor = 0
+    while cursor < len(text):
+        if text[cursor] != "&":
+            output.append(text[cursor])
+            cursor += 1
+            continue
+        if not text.startswith("&amp;", cursor):
+            raise SubtitleAdapterError("Seule la référence WebVTT exacte &amp; est acceptée.")
+        output.append("&")
+        cursor += len("&amp;")
+    return "".join(output)
+
+
+def _parse_webvtt(raw: bytes) -> list[_Cue]:
+    text = _decode_document(raw, "Le fichier WebVTT")
+    lines = text.split("\n")
+    if len(lines) < 3 or lines[0] != "WEBVTT" or lines[1] != "":
+        raise SubtitleAdapterError("WebVTT exige l'en-tête exact WEBVTT suivi d'une ligne vide.")
+    content_lines = lines[2:]
+    if all(line == "" for line in content_lines):
+        if text != "WEBVTT\n\n":
+            raise SubtitleAdapterError("Un WebVTT sans cue doit être exactement WEBVTT suivi d'une ligne vide.")
+        return []
+    blocks = _blocks(content_lines, allow_empty=False, label="Le fichier WebVTT")
+    if len(blocks) > _MAX_CUES:
+        raise SubtitleAdapterError("Le fichier WebVTT dépasse 4 096 cues.")
+
+    cues: list[_Cue] = []
+    previous_end_ms = -1
+    for block in blocks:
+        if len(block) < 2:
+            raise SubtitleAdapterError("Chaque cue WebVTT exige une ligne de temps et du texte.")
+        start_ms, end_ms = _parse_timing(block[0], webvtt=True)
+        if start_ms < previous_end_ms:
+            raise SubtitleAdapterError("Les cues WebVTT doivent être ordonnés et non chevauchants.")
+        encoded_text = "\n".join(block[1:])
+        _validate_plain_cue_text(encoded_text, label="Le texte WebVTT")
+        cue_text = "\n".join(_decode_webvtt_entities(line) for line in block[1:])
+        cue_size = _validate_plain_cue_text(cue_text, label="Le texte WebVTT décodé")
+        if cue_size > _MAX_CUE_TEXT_BYTES:
+            raise SubtitleAdapterError("Le texte WebVTT décodé dépasse 16 Kio en UTF-8.")
+        cues.append(_Cue(start_ms, end_ms, cue_text))
+        previous_end_ms = end_ms
+    return cues
+
+
+def _format_timestamp(milliseconds: int, *, webvtt: bool) -> str:
+    hours, remainder = divmod(milliseconds, 3_600_000)
+    minutes, remainder = divmod(remainder, 60_000)
+    seconds, millis = divmod(remainder, 1_000)
+    if not 0 <= hours <= 99:
+        raise SubtitleAdapterError("Une heure convertie sort de la plage 00–99.")
+    separator = "." if webvtt else ","
+    return f"{hours:02d}:{minutes:02d}:{seconds:02d}{separator}{millis:03d}"
+
+
+def _encode_output(text: str) -> bytes:
+    try:
+        raw = text.encode("utf-8", errors="strict")
+    except UnicodeEncodeError as exc:
+        raise SubtitleAdapterError("La sortie ne peut pas être encodée en UTF-8.") from exc
+    if len(raw) > _MAX_OUTPUT_BYTES:
+        raise SubtitleAdapterError("La sortie dépasse 8 Mio.")
+    return raw
+
+
+def _to_webvtt(cues: Sequence[_Cue]) -> bytes:
+    blocks: list[str] = []
+    total_output_text_bytes = 0
+    for cue in cues:
+        escaped_text = cue.text.replace("&", "&amp;")
+        output_size = len(escaped_text.encode("utf-8"))
+        if output_size > _MAX_CUE_TEXT_BYTES:
+            raise SubtitleAdapterError("Le texte WebVTT converti dépasse 16 Kio par cue.")
+        total_output_text_bytes += output_size
+        if total_output_text_bytes > _MAX_OUTPUT_BYTES:
+            raise SubtitleAdapterError("Le texte WebVTT converti dépasse le plafond global.")
+        timing = (
+            f"{_format_timestamp(cue.start_ms, webvtt=True)} --> "
+            f"{_format_timestamp(cue.end_ms, webvtt=True)}"
+        )
+        blocks.append(f"{timing}\n{escaped_text}")
+    body = "\n\n".join(blocks)
+    document = "WEBVTT\n\n" + body
+    return _encode_output(document)
+
+
+def _to_srt(cues: Sequence[_Cue]) -> bytes:
+    blocks: list[str] = []
+    for number, cue in enumerate(cues, start=1):
+        timing = (
+            f"{_format_timestamp(cue.start_ms, webvtt=False)} --> "
+            f"{_format_timestamp(cue.end_ms, webvtt=False)}"
+        )
+        blocks.append(f"{number}\n{timing}\n{cue.text}")
+    return _encode_output("\n\n".join(blocks))
+
+
+def _chunks(data: bytes) -> Iterable[bytes]:
+    for offset in range(0, len(data), _OUTPUT_CHUNK_BYTES):
+        yield data[offset : offset + _OUTPUT_CHUNK_BYTES]
+
+
+def _srt_to_webvtt_handler(
+    inputs: Mapping[str, Sequence[AdapterInput]],
+    parameters: Mapping[str, Any],
+    context: ExecutionContext,
+) -> Mapping[str, Iterable[bytes]]:
+    del context
+    _no_parameters(parameters)
+    reader = _one_reader(inputs, "srt")
+    cues = _parse_srt(_read_bounded(reader))
+    return {"webvtt": _chunks(_to_webvtt(cues))}
+
+
+def _webvtt_to_srt_handler(
+    inputs: Mapping[str, Sequence[AdapterInput]],
+    parameters: Mapping[str, Any],
+    context: ExecutionContext,
+) -> Mapping[str, Iterable[bytes]]:
+    del context
+    _no_parameters(parameters)
+    reader = _one_reader(inputs, "webvtt")
+    cues = _parse_webvtt(_read_bounded(reader))
+    return {"srt": _chunks(_to_srt(cues))}
