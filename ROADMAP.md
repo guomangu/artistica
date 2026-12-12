@@ -1,6 +1,6 @@
 # Roadmap Autonome — uniw
 
-_Dernière mise à jour : 2026-12-12T20:07:29+01:00_
+_Dernière mise à jour : 2026-12-12T20:15:48+01:00_
 
 - [x] **Jalon 1 — Architecture bidirectionnelle & contrats** (`DONE` — 2026-12-12T02:53:42+01:00)
   - Contrats du graphe bidirectionnel, exemples UX, grille d’acceptation statique et quatre schémas JSON intégrés. Revue statique propre; aucune exécution ni aucun test du projet.
@@ -100,7 +100,7 @@ _Dernière mise à jour : 2026-12-12T20:07:29+01:00_
   - J38 comble le manque de #RGB par normalisation vers #RRGGBB. W3C SVG2/CSS et svgelements (MIT) ont été revus; aucun code ni dépendance repris. Revue statique achevée; validations comportementales différées selon le cahier des charges.
 - [x] **Jalon 38 — couleurs SVG hexadécimales compactes** (`DONE` — 2026-12-12T20:05:24+01:00)
   - J38 intégré au SHA 117d575: fill/stroke acceptent #RGB et #RRGGBB; #RGB est étendu par répétition de chaque chiffre, le format six chiffres et sa casse restent inchangés. Couleurs sRGB opaques seulement; formats alpha, rgb() et couleurs système refusés. Cinq fichiers dans cinq répertoires; dépôt et quatre worktrees propres/synchronisés; git diff --check propre. Aucun test/build/import/runtime/conversion SVG/rendu exécuté; validations comportementales DEFERRED_USER.
-- [ ] **Cycle d’amélioration continue — couleurs rgb() bornées** (`IN_PROGRESS` — 2026-12-12T20:07:29+01:00)
-  - Audit interne après J38: fill/stroke acceptent maintenant les couleurs compactes hexadécimales, mais les SVG courants écrivent aussi les couleurs opaques en rgb(). Aucun BENCHMARKS.md/.env configuré; comparaison CSS Color 3 Recommendation et CSS Color 4 (syntaxe historique comma-separated), ainsi que svgelements (MIT, rgb integer/percent); aucun code ni dépendance repris. Scores: rgb(integer,integer,integer) opaque borné I=8,A=10,E=3,S≈26,7; rgb(percent) quantifié I=8,A=10,E=5,S=16; groupes hérités directs I=9,A=10,E=8,S≈11,3. J39 retient le sous-ensemble entier borné pour une conversion exacte vers le contrat hexadécimal aval.
-- [ ] **Jalon 39 — couleurs SVG rgb() opaques bornées** (`IN_PROGRESS` — 2026-12-12T20:07:29+01:00)
-  - Ajouter à fill/stroke l’acceptation d’une fonction rgb() insensible à la casse, avec trois entiers décimaux ASCII 0..255 séparés par des virgules et espaces CSS optionnels; produire #RRGGBB sRGB opaque sans alpha. Rejeter pourcentages, arguments signés/non entiers/hors plage, syntaxe moderne espace/séparateur slash, rgba(), noms système et tout format hors profil. Conserver les couleurs/mappings déjà admis, sortie hexadécimale aval, unités/policies et budgets. Aligner handler, manifeste, README, guide et grille statique; aucune dépendance. Revue statique seulement, exécution différée.
+- [x] **Cycle d’amélioration continue — couleurs rgb() bornées** (`DONE` — 2026-12-12T20:15:48+01:00)
+  - J39 étend les couleurs SVG à un rgb() entier borné et opaque. CSS Color 3/4 et svgelements (MIT) ont été revus; aucun code ni dépendance repris. Revue statique achevée; validations comportementales différées selon le cahier des charges.
+- [x] **Jalon 39 — couleurs SVG rgb() opaques bornées** (`DONE` — 2026-12-12T20:15:48+01:00)
+  - J39 intégré au SHA 873ade6: fill/stroke acceptent rgb(r,g,b) ASCII insensible à la casse, trois entiers de 0 à 255 et espaces CSS optionnels; normalisation sRGB opaque en #rrggbb. Formes hex existantes inchangées; transparent conserve sa sémantique alpha 0. Pourcentages, signes, décimales, valeurs hors plage, rgba et syntaxe moderne refusés. Cinq fichiers dans cinq répertoires; dépôt et quatre worktrees propres/synchronisés; manifeste JSON valide et git diff --check propre. Aucun test/build/import/runtime/conversion SVG/rendu exécuté; validations comportementales DEFERRED_USER.
