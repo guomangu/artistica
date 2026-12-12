@@ -182,8 +182,8 @@ format `pdf-report-v1`.
 
 | Opération | Entrée → sortie | Résultat |
 | --- | --- | --- |
-| `scene2d.synthesize.report-to-pdf` | `report` (`pdf_report_spec`, `application/json`, `pdf-report-v1`) → `pdf` (`document`, `application/pdf`, `pdf-1.7-owow-report-v1`) | Valide et dessine le rapport canonique multipage. |
-| `scene2d.analyze.pdf-to-report` | `pdf` (`document`, `application/pdf`, `pdf-1.7-owow-report-v1`) → `report` (`pdf_report_spec`, `application/json`, `pdf-report-v1`) | Restitue l'IR uniquement depuis un PDF exact du profil J31. |
+| `scene2d.synthesize.report-to-pdf` | `document` (`pdf_report_spec`, `application/json`, `pdf-report-v1`) → `pdf` (`document`, `application/pdf`, `pdf-1.7-owow-report-v1`) | Valide et dessine le rapport canonique multipage. |
+| `scene2d.analyze.pdf-to-report` | `pdf` (`document`, `application/pdf`, `pdf-1.7-owow-report-v1`) → `document` (`pdf_report_spec`, `application/json`, `pdf-report-v1`) | Restitue l'IR uniquement depuis un PDF exact du profil J31. |
 
 La racine JSON contient `pages`, une liste ordonnée de 2 à 32 pages. Chaque
 page a exactement `scene`, `annotations` et `tables`. `scene` suit le format
