@@ -605,11 +605,14 @@ sont admises, sans plafond séparé sur le nombre de speakers. Au-delà, le
 traitement échoue sans éliminer de mots.
 
 Les entrées sont bornées à 1 Mio, les sorties à 8 Mio, la durée doit rester
-inférieure à 100 heures, le compte à 4096 mots/cues et chaque texte à 1 Kio.
+inférieure à 100 heures (IR : 1 à 35 999 999 centisecondes), le compte à 4096
+mots/cues et chaque texte à 1 Kio.
 Le parseur refuse clés JSON dupliquées/inconnues, NaN/Inf, temporisations
 invalides, texte dangereux pour ASS, et tout style/override/directive hors
-profil canonique; seuls les styles `OWOW_Lane01..08` utilisés et le tag `\kf`
-exact sont admis. L'IR→ASS→IR préserve le
+profil canonique; seuls les huit styles `OWOW_Lane01..08` et le tag `\kf`
+exact sont admis. Les huit styles sont toujours présents, y compris si aucun
+cue n'est émis. Le temps ASS utilise `H:MM:SS.cc`, avec l'heure non rembourrée
+de 0 à 99. L'IR→ASS→IR préserve le
 sous-ensemble structuré; le formatage général ASS n'est pas réversible. Les
 phonèmes, `audio_source`, bpm, beats/downbeats, sections et `shot_cut_grid` ne
 sont pas récupérés. Aucune dépendance, cache, E/S temporaire, processus,

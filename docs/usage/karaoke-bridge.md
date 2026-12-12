@@ -61,7 +61,7 @@ Le format intermédiaire porte l'identifiant de schéma
 
 Les objets IR n'acceptent que ces clés racine et, par cue, exactement `text`,
 `start_cs`, `end_cs` et `speaker`. Les bornes de temps sont des entiers en
-centisecondes; `duration_cs` doit être positif et inférieur à 36 000 000, et
+centisecondes; `duration_cs` est compris entre 1 et 35 999 999, et
 `start_cs`/`end_cs` sont des entiers.
 Chaque cue contient un texte non vide d'au plus 1 Kio UTF-8 sur une seule ligne,
 un début, une fin et `speaker`, qui vaut un identifiant sûr ou `null`. Les
@@ -103,16 +103,16 @@ contient exactement `[Script Info]`, `ScriptType: v4.00+`, `PlayResX: 1280`,
 `PlayResY: 720` et `OWOWDurationCS:<n>`, puis `[V4+ Styles]`, un en-tête de
 styles exact
 `Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding`
-et uniquement les styles de lanes utilisées `OWOW_Lane01` à `OWOW_Lane08`.
-Un track sans cue est valide et ne comporte aucune ligne de style.
-Chaque style fixe Arial 48, les couleurs `&H00FFFFFF`, `&H0000FFFF`,
-`&H00000000`, `&H64000000`, échelle 100, bordure 1, contour 2, ombre 0,
-alignement 2 et encodage 1; la marge verticale de la lane `n` est
-`40 + 64*(n-1)` (marges horizontales 40). Enfin `[Events]` et l'en-tête exact
+et exactement les huit styles fixes `OWOW_Lane01` à `OWOW_Lane08`, même pour
+un track vide. Chaque ligne suit exactement
+`Style: OWOW_LaneNN,Arial,48,&H00FFFFFF,&H0000FFFF,&H00000000,&H64000000,0,0,0,0,100,100,0,0,1,2,0,2,40,40,<40+64*(N-1)>,1`
+avec `NN` égal au numéro de lane sur deux chiffres. La marge verticale de la
+lane `n` vaut `40 + 64*(n-1)`. Enfin `[Events]` et l'en-tête exact
 `Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text`
 précèdent un `Dialogue` par cue : `Layer` est un entier de 0 à 7 (lane moins
 un), l'heure est `H:MM:SS.cc` (heure non rembourrée de 0 à 99; minutes,
-secondes et centisecondes sur deux chiffres), `Name` est la voix ou vide si elle est nulle,
+secondes et centisecondes sur deux chiffres), `Name` est la voix ou vide si
+elle est nulle,
 les marges et l'effet sont nuls. Le champ texte commence par une accolade
 ouvrante, le seul override `\kf` suivi de `end_cs - start_cs`, soit la durée
 du cue en centisecondes, puis une accolade fermante et le mot sûr; il n'y a
@@ -120,9 +120,9 @@ pas d'antislash avant l'accolade ouvrante.
 Un rendu par un lecteur ou un éditeur ASS n'est pas produit ni validé ici.
 
 Le parseur ASS inverse n'accepte que le fichier canonique défini par le
-générateur OWOW : en-tête, champs Script Info, style/lane et format
-d'événements attendus, puis `Dialogue` au profil d'un mot. Seuls les styles
-`OWOW_Lane01..08` utilisés et le tag `\kf` exact sont admis. Toute directive,
+générateur OWOW : en-tête, champs Script Info, les huit styles OWOW, le format
+d'événements attendu, puis `Dialogue` au profil d'un mot. Seuls les styles
+`OWOW_Lane01..08` et le tag `\kf` exact sont admis. Toute directive,
 section, style, commentaire, override ou mise en forme hors profil canonique
 est refusé.
 Les valeurs de voix et de texte susceptibles de modifier la syntaxe ASS sont
