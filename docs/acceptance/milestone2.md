@@ -4,7 +4,8 @@
 
 Le noyau du graphe, du registre de projets et de présentation est maintenant
 intégré dans `src/owow/`. Cette revue a inspecté son code, ses exports et leur
-alignement avec les schémas de `schemas/`. Elle est **statique** : aucune ligne
+alignement avec les schémas canoniques de `src/owow/schemas/` dans le checkout
+(`owow/schemas/` dans le paquet installé). Elle est **statique** : aucune ligne
 ne vaut validation d'un comportement en exécution.
 
 Conformément à la demande utilisateur, aucun test, build, projet, CLI, serveur,
