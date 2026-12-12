@@ -354,10 +354,9 @@ munie d'un signe unaire. Le nom de fonction reste insensible à la casse ASCII,
 sans espace avant `(`.
 
 Chaque pourcentage entre `0%` et `100%` est converti en octet sRGB par calcul
-décimal exact de `255 × valeur / 100`, arrondi vers `+∞`, puis normalisé en
-`#rrggbb` opaque minuscule. `RGB(0%, 50%, 100%)` donne donc `#0080ff`; les
-extrêmes produisent les octets 0 et 255. Le calcul évite les erreurs de
-précision binaire aux seuils d'arrondi.
+rationnel exact, sans flottants, de `255 × valeur / 100`, arrondi vers `+∞`,
+puis normalisé en `#rrggbb` opaque minuscule. `RGB(0%, 50%, 100%)` donne donc
+`#0080ff`; les extrêmes produisent les octets 0 et 255.
 
 Les valeurs hors de `[0%, 100%]` sont refusées sans clamp; les signes unaires,
 canaux number/percentage mélangés, `rgb()` moderne sans virgules, slash/alpha,
@@ -373,7 +372,7 @@ ni aucun code n'est repris.
 
 `fill` et `stroke` acceptent aussi la forme legacy `hsl(h,s%,l%)`, avec
 exactement trois composantes séparées par des virgules. Le nom `hsl` est
-insensible à la casse ASCII. Les espaces CSS SP, TAB, CR ou LF peuvent
+insensible à la casse ASCII. Les espaces CSS SP, TAB, FF, CR ou LF peuvent
 entourer les nombres et les virgules, sans espace entre le nom et `(`. Le hue
 est un décimal ASCII signé sans unité, exprimé en degrés; les valeurs
 négatives ou supérieures à 360 sont normalisées modulo 360. Saturation et
