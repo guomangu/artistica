@@ -4,8 +4,8 @@ Le plugin facultatif `examples/plugins/svg_primitive_reference/` analyse un
 profil étroit de SVG et projette le résultat dans le port `scene` du
 synthétiseur natif `svg.synthesize.primitives`. J26 couvre les formes
 primitives; J27 ajoute un sous-ensemble des tracés `<path>`, complété par les
-arcs elliptiques J32. J33 mappe aussi un `viewBox` borné vers le viewport root
-avec `preserveAspectRatio` meet. Le parcours reste
+arcs elliptiques J32. J33 mappe un `viewBox` borné avec `meet`; J34 ajoute le
+mapping non uniforme `preserveAspectRatio="none"`. Le parcours reste
 explicite :
 
 ```text
@@ -57,10 +57,10 @@ La racine est `svg`, sans namespace ou dans le namespace SVG exact
 de namespace; les namespaces étrangers, les mélanges et les attributs
 namespacés sont refusés. La racine exige `width` et `height`, positifs, finis,
 sans unité et d'une valeur absolue au plus égale à 1 000 000. `viewBox` est
-facultatif et suit les règles de mapping J33 ci-dessous. Tout attribut racine
+facultatif et suit les règles de mapping J33–J34 ci-dessous. Tout attribut racine
 hors de `width`, `height`, `viewBox` et `preserveAspectRatio` est refusé.
 
-## Mapping J33 : `viewBox` vers viewport
+## Mapping J33–J34 : `viewBox` vers viewport
 
 J33 accepte un `viewBox` de quatre nombres finis `min-x min-y largeur hauteur`,
 de valeur absolue ≤ 1 000 000. `min-x` et `min-y` peuvent être signés; largeur
@@ -71,30 +71,48 @@ est refusé.
 
 Quand `viewBox` est présent, `preserveAspectRatio` est absent ou contient
 l'un des neuf alignements `xMin|xMid|xMax` × `YMin|YMid|YMax`, suivi
-facultativement de `meet`. Sa valeur par défaut est `xMidYMid meet`. Seul le
-mode `meet` est pris en charge : le mapping utilise l'échelle uniforme
+facultativement de `meet`. Sa valeur par défaut est `xMidYMid meet`. Pour
+`meet`, le mapping utilise l'échelle uniforme
 `s = min(width / viewBoxWidth, height / viewBoxHeight)`, puis place le contenu
 selon l'alignement choisi dans l'espace restant du viewport. Pour l'axe X,
 `offset-x` vaut 0, la moitié ou tout l'espace horizontal restant pour
 `xMin`, `xMid` ou `xMax`; l'axe Y applique la même règle à `yMin`, `yMid` ou
-`yMax`. `none`, `slice`, `defer` et toute autre valeur sont refusés.
-`preserveAspectRatio` ne peut pas apparaître sans `viewBox`.
+`yMax`.
 
-Le mapping transforme les coordonnées de toutes les formes par
-`x' = (x - min-x) × s + offset-x` et
-`y' = (y - min-y) × s + offset-y`. Les dimensions, rayons et `stroke-width`
-sont multipliés par `s`; le viewport de sortie garde `width` et `height`.
-Pour les paths J27/J32, la tolérance de flattening est ajustée à l'échelle afin
-que l'erreur après mapping reste ≤ 0,25 unité du viewport. Les nombres et
-valeurs calculées doivent rester finis; les coordonnées et tailles finales
-sont bornées à ±1 000 000. Les caps existants sur formes, points, segments et
-cordes restent applicables.
+J34 accepte également la valeur seule `preserveAspectRatio="none"`. Elle
+étire le `viewBox` sur tout le viewport, sans conserver son rapport d'aspect :
+`sx = width / viewBoxWidth` et `sy = height / viewBoxHeight`, avec des offsets
+nuls après soustraction de `min-x` et `min-y`. Ainsi
+`x' = (x - min-x) × sx` et `y' = (y - min-y) × sy`. Les dimensions et rayons
+sur X utilisent `sx`; ceux sur Y utilisent `sy`. Le viewport de sortie garde
+`width` et `height`. Aucun alignement ni token `meet`, `slice` ou `defer` ne
+peut suivre `none`; ces formes, `none` sans `viewBox` et toute valeur hors
+profil sont refusés.
 
-Un `viewBox` absent ou identique à `0 0 width height` conserve les sorties
-J26–J32 octet pour octet. Le profil ne prend pas en charge les unités
-physiques, `slice`, `none`, CSS, `clipPath`, transformations SVG explicites,
-groupes ou autres viewports imbriqués. Le mapping du viewBox ne crée pas une
-prise en charge des autres attributs ou fonctions SVG.
+Si `sx != sy`, seule une scène sans trait visible est représentable : une
+valeur `stroke` autre que `none` ou `transparent`, ou tout `stroke-width`
+explicite, fait refuser le document. L'IR ne possède qu'une largeur de trait
+scalaire et ne peut donc pas conserver un contour déformé différemment sur les
+deux axes. Un `circle` devient une `ellipse` dont les deux rayons sont
+transformés séparément. Pour un `rect`, si un seul de `rx` ou `ry` est indiqué,
+sa valeur est d'abord reprise par le rayon manquant selon les règles SVG, puis
+chaque rayon est transformé sur son axe. Si `sx == sy`, le traitement et la
+prise en charge des traits restent ceux de l'échelle uniforme J33.
+
+Pour les paths J27/J32, la tolérance de flattening dans les coordonnées source
+est `0.25 / max(sx, sy)`; l'erreur après mapping reste ainsi ≤ 0,25 unité du
+viewport. Les plafonds de courbes, segments, points et formes restent
+applicables. Les échelles, translations, coordonnées, dimensions, rayons et
+épaisseurs de trait calculées doivent rester finies et bornées à ±1 000 000;
+sinon toute l'opération est refusée.
+
+La nouvelle branche `none` n'altère pas les sorties précédemment admises par
+J26–J33. Sans `viewBox` ou avec le `viewBox` identité `0 0 width height`, la
+sortie reste octet pour octet celle des versions antérieures. Le profil ne
+prend pas en charge les unités physiques, `slice`, CSS, `clipPath`,
+transformations SVG explicites, groupes ou autres viewports imbriqués. Le
+mapping du viewBox ne crée pas une prise en charge des autres attributs ou
+fonctions SVG.
 
 Les éléments enfants pris en charge sont des formes directes, sans enfant
 propre, sans nesting :
@@ -256,5 +274,5 @@ constructions qui ne figurent pas dans l'IR.
 
 La revue de code et de documentation est statique. Aucune conversion SVG,
 opération native, validation fonctionnelle ou rendu n'a été exécuté pour J26,
-J27, J32 ou J33. Les critères comportementaux et visuels restent
+J27, J32, J33 ou J34. Les critères comportementaux et visuels restent
 **`DEFERRED_USER`** jusqu'à une demande ultérieure de l'utilisateur.
