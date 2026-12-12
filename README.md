@@ -19,21 +19,31 @@ pertes, dépendances, ressources, réseau/GPU et coût. Un format sans contrat
 compatible reste opaque. Le noyau n'installe ni ne télécharge ces dépendances
 et ne requiert aucun modèle d'IA, GPU ou service VastAI.
 
-Le jalon J9 prévoit un plugin vidéo FFmpeg facultatif sous
-`examples/plugins/ffmpeg_reference/` pour assembler des PNG en MP4 et extraire
-des métadonnées et une image d'une vidéo, lorsque `ffmpeg` et `ffprobe` sont
-installés séparément et que le plugin reçoit un consentement explicite. Il ne
-rend pas une scène 3D et ne promet aucun aller-retour exact. Aucun outil
-système ne sera installé automatiquement. Ses plafonds, pertes et limites
-d'isolation sont décrits dans le
+Le plugin vidéo J9, facultatif et livré sous
+`examples/plugins/ffmpeg_reference/`, assemble une séquence de PNG en MP4 et
+extrait des métadonnées et une image d'une vidéo. Il exige les exécutables
+système `ffmpeg`/`ffprobe` installés séparément et le consentement explicite du
+plugin. Il ne promet aucun aller-retour exact et n'installe aucun outil
+automatiquement. Ses plafonds, pertes et limites d'isolation sont décrits dans le
 [guide des adaptateurs](docs/usage/adapters.md).
 
-Le jalon J10 prévoit le plugin `examples/plugins/gltf_reference/` : création
-d'un mesh glTF autonome à partir d'une spécification JSON structurée bornée et
-analyse d'un sous-ensemble strict de glTF 2.0. Il ne transforme pas du texte
-libre en géométrie et ne rend aucune scène. Les limites, refus et pertes sont
-décrits dans le [guide glTF](docs/usage/gltf-adapter.md); son exécution reste
-**`DEFERRED_USER`**.
+Le plugin glTF J10, facultatif et livré sous
+`examples/plugins/gltf_reference/`, crée un mesh glTF autonome depuis une
+spécification JSON structurée bornée et analyse un sous-ensemble strict de
+glTF 2.0. Il ne transforme pas du texte libre en géométrie. Les limites,
+refus et pertes sont décrits dans le [guide glTF](docs/usage/gltf-adapter.md).
+
+Le rasteriseur J11, facultatif et livré sous
+`examples/plugins/gltf_raster_reference/`, produit 24 PNG ordonnés de
+320 × 320 à partir du profil glTF J10 accepté. Il refuse les meshes de plus de
+256 triangles et borne à 500 000 pixels candidats par frame. L'activation du
+plugin et l'approbation de chaque opération sont explicites. Cette séquence
+peut alimenter `frames` du packager vidéo J9 si son plugin FFmpeg est disponible
+et explicitement activé. Ce rendu limité n'est ni un moteur 3D général, ni une
+interprétation de texte libre; les plafonds PNG, pertes et limites de
+performance sont dans le [guide du rasteriseur glTF](docs/usage/gltf-rasterizer.md).
+Le rasteriseur n'a pas été exécuté; ses validations fonctionnelles et visuelles
+restent **`DEFERRED_USER`**.
 
 ## Démarrer
 
@@ -65,12 +75,15 @@ du manifeste et des fichiers SQLite gérés `index.sqlite3`, `index.sqlite3-wal`
 
 ## Graphe bidirectionnel
 
-Un brief texte peut alimenter des contrats optionnels d'analyse, de
-spécification, de création 3D puis de rendu vidéo. Une vidéo peut être
-déconstruite en métadonnées, images échantillonnées et texte estimatif si les
-adaptateurs requis sont disponibles. La vidéo seule ne permet pas de retrouver
-exactement la scène 3D cachée ou originale. Les exemples et pertes sont
-documentés dans [Exemples opérateur bidirectionnels](docs/architecture/operator_examples.md)
+Un parcours réellement fourni entre J9–J11 part d'une spécification JSON
+géométrique structurée, crée un mesh `.gltf` du sous-ensemble J10, le rasterise
+en 24 PNG, puis peut assembler ces images en MP4 avec le plugin J9 explicite.
+Le rasteriseur n'interprète pas un brief en texte libre et ne gère pas les
+matériaux, textures ou animations importées. Une vidéo peut être déconstruite
+en métadonnées et une image échantillonnée si le plugin J9 est disponible; ces
+sorties ne permettent pas de retrouver exactement la géométrie ou les images
+omises. Les exemples et pertes sont documentés dans
+[Exemples opérateur bidirectionnels](docs/architecture/operator_examples.md)
 et [Parcours UX](docs/architecture/workflows_bidirectionnels.md).
 
 Chaque sortie devient un nouvel artefact avec empreinte et provenance; les
@@ -91,7 +104,7 @@ commandes et limites de consentement sont décrites dans le guide opérateur.
 ## Validations
 
 La revue de code et de documentation est distincte de l'exécution réelle.
-Tous les tests, builds, imports, commandes, plugins et parcours médias restent
-**`DEFERRED_USER`** jusqu'à une demande ultérieure d'utilisation concrète.
-Consulte [la grille d'acceptation](docs/acceptance/milestone8.md) pour le
-statut précis.
+Tous les tests, builds, imports, commandes, plugins, rendus et parcours médias
+restent **`DEFERRED_USER`** jusqu'à une demande ultérieure d'utilisation
+concrète. Consulte [la grille d'acceptation J11](docs/acceptance/milestone11.md)
+pour le statut précis.
