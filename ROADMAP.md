@@ -1,9 +1,11 @@
 # Roadmap OWOW — framework universel de contenu
 
-- [ ] **Jalon 1 — Architecture bidirectionnelle & contrats** (`IN_PROGRESS`)
+- [x] **Jalon 1 — Architecture bidirectionnelle & contrats** (`DONE`)
   - Définir les artefacts universels, capacités de plugins, transformations
     aller/retour, provenance, immutabilité humaine et limites de réversibilité.
-- [ ] **Jalon 2 — Noyau du graphe & registre de projets** (`PENDING`)
+    Livré : contrat de graphe, workflows et 4 schémas JSON; contrôle statique
+    propre. Les validations d'exécution restent différées jusqu'à la fin.
+- [ ] **Jalon 2 — Noyau du graphe & registre de projets** (`IN_PROGRESS`)
   - Planification de chemins, manifestes, checkpoints, cache et reprise à toute
     étape; aucun lancement du projet pendant le développement.
 - [ ] **Jalon 3 — Adaptateurs déterministes multimodaux** (`PENDING`)
