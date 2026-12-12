@@ -37,15 +37,19 @@
     activation liée au fingerprint, gate approbation exact, pause sûre,
     `skipped_cache` persistant et grilles d'acceptation. Revue statique achevée;
     les validations comportementales restent différées.
-- [ ] **Jalon 6 — Packaging reproductible, sécurité & préparation à la livraison** (`IN_PROGRESS`)
+- [x] **Jalon 6 — Packaging reproductible, sécurité & préparation à la livraison** (`DONE`)
   - Auditer les frontières d'import, chemins, fichiers, limites mémoire, coûts,
     provenance et extensions; compléter les guides, l'inventaire des capacités
     natives/optionnelles et la grille de validation différée. Ajouter un
     `pyproject.toml`, un chemin d'installation sans dépendance multimédia lourde
     et des instructions reproductibles pour checkout et environnement installé;
     documenter les limites de confinement et vérifier statiquement les messages,
-    schémas, licence des inspirations et parcours de démarrage. Aucun test,
-    import ou lancement pendant ce jalon.
+    schémas, licence des inspirations et parcours de démarrage. Livré : paquetage
+    Python sans dépendance runtime, six schémas installés comme ressources,
+    guides checkout/installation, audits chemins/stockage/plugins et grille
+    d'acceptation. Revue statique achevée; aucun import ou lancement d'OWOW,
+    aucun test, build ou installation. Les validations comportementales restent
+    `DEFERRED_USER`.
 - [ ] **Validation comportementale après achèvement** (`DEFERRED_USER`)
   - Tests, exécution locale et intégrations de médias ne seront lancés qu'après
     la fin du développement et sur demande ultérieure de l'utilisateur.
