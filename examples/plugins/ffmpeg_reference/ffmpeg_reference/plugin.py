@@ -19,6 +19,7 @@ import subprocess
 import tempfile
 import threading
 import time
+import zlib
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any, Iterable, Iterator, Mapping, Sequence
@@ -26,6 +27,7 @@ from typing import Any, Iterable, Iterator, Mapping, Sequence
 from owow.adapters.base import (
     AdapterHandler,
     AdapterInput,
+    AdapterOutputBatch,
     ExecutionContext,
 )
 
@@ -36,6 +38,7 @@ OP_MUX_AUDIO = "video.synthesize.png-sequence-wav-to-mp4"
 OP_EXTRACT_AUDIO = "audio.analyze.mp4-stream-to-pcm16-wav"
 OP_MUX_WEBVTT = "video.synthesize.webvtt-to-mp4"
 OP_EXTRACT_WEBVTT = "video.analyze.mp4-subtitles-to-webvtt"
+OP_EXTRACT_FRAME_SEQUENCE = "video.analyze.mp4-to-png-sequence"
 
 _MAX_FRAMES = 120
 _MAX_FRAME_BYTES = 32 * 1024 * 1024
@@ -64,6 +67,10 @@ _MAX_WEBVTT_CUES = 4096
 _MAX_WEBVTT_CUE_TEXT_BYTES = 16 * 1024
 _WEBVTT_MUX_TEMP_BYTES = _MAX_VIDEO_INPUT_BYTES + _MAX_WEBVTT_BYTES
 _MAX_WEBVTT_OUTPUT_STREAMS = _MAX_STREAMS + 1
+_FRAME_SEQUENCE_COUNT = 120
+_FRAME_SEQUENCE_WINDOW_MS = 5_000
+_FRAME_SEQUENCE_FPS = 24
+_FRAME_SEQUENCE_TEMP_BYTES = _MAX_VIDEO_INPUT_BYTES + _MAX_SEQUENCE_BYTES
 _WEBVTT_TIMESTAMP = re.compile(r"([0-9]{2}):([0-5][0-9]):([0-5][0-9])\.([0-9]{3})\Z")
 
 _PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
@@ -95,6 +102,7 @@ def handlers() -> Mapping[str, AdapterHandler]:
         OP_EXTRACT_AUDIO: _extract_audio_handler,
         OP_MUX_WEBVTT: _mux_webvtt_handler,
         OP_EXTRACT_WEBVTT: _extract_webvtt_handler,
+        OP_EXTRACT_FRAME_SEQUENCE: _extract_frame_sequence_handler,
     }
 
 
@@ -447,6 +455,204 @@ def _validate_png_stream(chunks: Iterable[bytes]) -> Iterator[bytes]:
         raise FFmpegAdapterError("La sortie PNG est tronquée.")
 
 
+class _PNGPipeReader:
+    """Read PNG boundaries from the bounded stdout chunks without coalescing a sequence."""
+
+    def __init__(self, chunks: Iterable[bytes], deadline: float) -> None:
+        self.chunks = iter(chunks)
+        self.deadline = deadline
+        self.buffer = bytearray()
+        self.finished = False
+
+    def _fill(self) -> None:
+        if self.finished:
+            return
+        _remaining(self.deadline)
+        try:
+            chunk = next(self.chunks)
+        except StopIteration:
+            self.finished = True
+            return
+        if not isinstance(chunk, bytes) or len(chunk) > _READ_CHUNK:
+            raise FFmpegAdapterError("Le flux PNG du processus est invalide ou trop grand.")
+        self.buffer.extend(chunk)
+
+    def read_exact(self, amount: int, *, allow_eof: bool = False) -> bytes | None:
+        if amount < 0 or amount > _READ_CHUNK:
+            raise FFmpegAdapterError("La taille d'une lecture PNG interne est invalide.")
+        while len(self.buffer) < amount and not self.finished:
+            self._fill()
+        if allow_eof and not self.buffer and self.finished:
+            return None
+        if len(self.buffer) < amount:
+            raise FFmpegAdapterError("Le flux PNG est tronqué entre deux chunks.")
+        result = bytes(self.buffer[:amount])
+        del self.buffer[:amount]
+        return result
+
+    def read_some(self, maximum: int) -> bytes:
+        if maximum < 1 or maximum > _READ_CHUNK:
+            raise FFmpegAdapterError("La taille d'une lecture PNG interne est invalide.")
+        if not self.buffer and not self.finished:
+            self._fill()
+        if not self.buffer:
+            return b""
+        amount = min(maximum, len(self.buffer))
+        result = bytes(self.buffer[:amount])
+        del self.buffer[:amount]
+        return result
+
+    def close(self) -> None:
+        close = getattr(self.chunks, "close", None)
+        if callable(close):
+            close()
+
+
+def _stage_png_sequence(
+    chunks: Iterable[bytes],
+    directory: Path,
+    *,
+    source_bytes: int,
+    deadline: float,
+) -> tuple[tuple[Path, ...], tuple[int, int], int]:
+    """Split, CRC-check, and stage the full sequence; close FFmpeg on every exit path."""
+
+    source = _PNGPipeReader(chunks, deadline)
+    try:
+        return _stage_png_sequence_from_reader(
+            source,
+            directory,
+            source_bytes=source_bytes,
+            deadline=deadline,
+        )
+    finally:
+        source.close()
+
+
+def _stage_png_sequence_from_reader(
+    source: _PNGPipeReader,
+    directory: Path,
+    *,
+    source_bytes: int,
+    deadline: float,
+) -> tuple[tuple[Path, ...], tuple[int, int], int]:
+    """Validate PNG signatures, chunk boundaries/CRCs, dimensions and sequence count."""
+
+    staged: list[Path] = []
+    total_bytes = 0
+    dimensions: tuple[int, int] | None = None
+
+    while True:
+        signature = source.read_exact(len(_PNG_SIGNATURE), allow_eof=True)
+        if signature is None:
+            break
+        if len(staged) >= _FRAME_SEQUENCE_COUNT:
+            raise FFmpegAdapterError("FFmpeg a produit plus de 120 images PNG.")
+        if signature != _PNG_SIGNATURE:
+            raise FFmpegAdapterError("La séquence FFmpeg contient une image PNG mal formée.")
+
+        path = directory / f"frame-{len(staged) + 1:03d}.png"
+        frame_bytes = 0
+        width_height: tuple[int, int] | None = None
+        saw_idat = False
+        idat_closed = False
+        idat_bytes = 0
+        saw_iend = False
+        first_chunk = True
+
+        try:
+            with path.open("xb") as target:
+                def write_checked(data: bytes) -> None:
+                    nonlocal frame_bytes, total_bytes
+                    next_frame_bytes = frame_bytes + len(data)
+                    next_total_bytes = total_bytes + len(data)
+                    if next_frame_bytes > _MAX_FRAME_BYTES:
+                        raise FFmpegAdapterError("Une image extraite dépasse 32 Mio.")
+                    if next_total_bytes > _MAX_SEQUENCE_BYTES:
+                        raise FFmpegAdapterError("La séquence extraite dépasse 128 Mio au total.")
+                    if source_bytes + next_total_bytes > _FRAME_SEQUENCE_TEMP_BYTES:
+                        raise FFmpegAdapterError("Le staging temporaire dépasse 256 Mio.")
+                    written = target.write(data)
+                    if written != len(data):
+                        raise FFmpegAdapterError("L'écriture temporaire d'un PNG extrait est incomplète.")
+                    frame_bytes = next_frame_bytes
+                    total_bytes = next_total_bytes
+
+                write_checked(signature)
+                while not saw_iend:
+                    _remaining(deadline)
+                    chunk_header = source.read_exact(8)
+                    assert chunk_header is not None
+                    length = int.from_bytes(chunk_header[:4], "big")
+                    chunk_type = chunk_header[4:8]
+                    if any(not (65 <= byte <= 90 or 97 <= byte <= 122) for byte in chunk_type):
+                        raise FFmpegAdapterError("Le PNG extrait contient un type de chunk invalide.")
+                    if frame_bytes + 12 + length > _MAX_FRAME_BYTES:
+                        raise FFmpegAdapterError("Une image extraite dépasserait 32 Mio.")
+                    if total_bytes + 12 + length > _MAX_SEQUENCE_BYTES:
+                        raise FFmpegAdapterError("La séquence extraite dépasserait 128 Mio.")
+                    if source_bytes + total_bytes + 12 + length > _FRAME_SEQUENCE_TEMP_BYTES:
+                        raise FFmpegAdapterError("Le staging temporaire dépasserait 256 Mio.")
+                    if first_chunk:
+                        if chunk_type != b"IHDR" or length != 13:
+                            raise FFmpegAdapterError("Chaque PNG extrait doit commencer par un IHDR valide.")
+                    elif chunk_type == b"IHDR":
+                        raise FFmpegAdapterError("Le PNG extrait contient plusieurs chunks IHDR.")
+                    if chunk_type in {b"acTL", b"fcTL", b"fdAT"}:
+                        raise FFmpegAdapterError("Les PNG animés ne sont pas pris en charge.")
+                    if saw_idat and chunk_type != b"IDAT":
+                        idat_closed = True
+                    if chunk_type == b"IDAT" and idat_closed:
+                        raise FFmpegAdapterError("Les chunks IDAT du PNG extrait ne sont pas contigus.")
+                    if chunk_type == b"IEND" and length != 0:
+                        raise FFmpegAdapterError("Le chunk IEND du PNG extrait doit être vide.")
+
+                    write_checked(chunk_header)
+                    checksum = zlib.crc32(chunk_type)
+                    if chunk_type == b"IHDR":
+                        data = source.read_exact(13)
+                        assert data is not None
+                        write_checked(data)
+                        checksum = zlib.crc32(data, checksum)
+                        width_height = _check_png_header(signature + chunk_header + data)
+                        if dimensions is None:
+                            dimensions = width_height
+                        elif width_height != dimensions:
+                            raise FFmpegAdapterError("Les frames extraites doivent avoir les mêmes dimensions.")
+                    else:
+                        remaining = length
+                        while remaining:
+                            block = source.read_some(min(_READ_CHUNK, remaining))
+                            if not block:
+                                raise FFmpegAdapterError("Le contenu d'un chunk PNG extrait est tronqué.")
+                            write_checked(block)
+                            checksum = zlib.crc32(block, checksum)
+                            remaining -= len(block)
+                    crc_bytes = source.read_exact(4)
+                    assert crc_bytes is not None
+                    write_checked(crc_bytes)
+                    if int.from_bytes(crc_bytes, "big") != (checksum & 0xFFFFFFFF):
+                        raise FFmpegAdapterError("La somme de contrôle d'un chunk PNG extrait est invalide.")
+
+                    if chunk_type == b"IDAT":
+                        saw_idat = True
+                        idat_bytes += length
+                    elif chunk_type == b"IEND":
+                        if not saw_idat or idat_bytes == 0:
+                            raise FFmpegAdapterError("Le PNG extrait ne contient pas de données image complètes.")
+                        saw_iend = True
+                    first_chunk = False
+                if width_height is None or frame_bytes < 45:
+                    raise FFmpegAdapterError("Le PNG extrait est incomplet ou trop court.")
+        except OSError as exc:
+            raise FFmpegAdapterError("Les PNG extraits ne peuvent pas être préparés dans le stockage temporaire.") from exc
+        staged.append(path)
+
+    if len(staged) != _FRAME_SEQUENCE_COUNT or dimensions is None:
+        raise FFmpegAdapterError("FFmpeg n'a pas produit exactement 120 PNG structurellement complets pour la fenêtre demandée.")
+    return tuple(staged), dimensions, total_bytes
+
+
 def _synthesize_handler(
     inputs: Mapping[str, Sequence[AdapterInput]],
     parameters: Mapping[str, Any],
@@ -671,6 +877,164 @@ def _analyze_handler(
         "metadata": state._stream(state.metadata(ffprobe)),
         "sampled_frame": state._stream(state.sampled_frame(ffmpeg)),
     }
+
+
+def _validate_frame_window(parameters: Mapping[str, Any]) -> int:
+    if not isinstance(parameters, Mapping) or set(parameters) != {"window_start_ms"}:
+        raise FFmpegAdapterError("L'extraction exige uniquement un début de fenêtre window_start_ms explicite.")
+    start_ms = parameters["window_start_ms"]
+    if (
+        not isinstance(start_ms, int)
+        or isinstance(start_ms, bool)
+        or not 0 <= start_ms <= int(_MAX_VIDEO_DURATION * 1000) - _FRAME_SEQUENCE_WINDOW_MS
+    ):
+        raise FFmpegAdapterError("Le début de fenêtre doit être un entier de millisecondes dans le profil vidéo.")
+    return start_ms
+
+
+class _PNGSequenceLease:
+    """Keep the verified temporary sequence alive while the runtime stages its batch."""
+
+    def __init__(self, temporary: tempfile.TemporaryDirectory, paths: Sequence[Path], deadline: float) -> None:
+        self.temporary = temporary
+        self.remaining = len(paths)
+        self.deadline = deadline
+        self.closed = False
+
+    def stream(self, path: Path) -> "_PNGSequenceStream":
+        return _PNGSequenceStream(self, path)
+
+    def mark_complete(self) -> None:
+        if self.closed:
+            return
+        self.remaining -= 1
+        if self.remaining <= 0:
+            self.close()
+
+    def close(self) -> None:
+        if not self.closed:
+            self.closed = True
+            self.temporary.cleanup()
+
+    def __del__(self) -> None:
+        self.close()
+
+
+class _PNGSequenceStream:
+    """File-backed output iterator with explicit cancellation and abandonment cleanup."""
+
+    def __init__(self, lease: _PNGSequenceLease, path: Path) -> None:
+        self.lease = lease
+        self.path = path
+        self.source: Any = None
+        self.closed = False
+        self.completed = False
+
+    def __iter__(self) -> "_PNGSequenceStream":
+        return self
+
+    def __next__(self) -> bytes:
+        if self.closed:
+            raise StopIteration
+        if self.lease.closed:
+            self.close()
+            raise FFmpegAdapterError("Le staging du lot PNG a été fermé avant la lecture complète.")
+        try:
+            if self.source is None:
+                self.source = self.path.open("rb")
+            _remaining(self.lease.deadline)
+            chunk = self.source.read(_READ_CHUNK)
+        except OSError as exc:
+            self.close()
+            raise FFmpegAdapterError("Une image PNG stagée ne peut pas être lue.") from exc
+        except BaseException:
+            self.close()
+            raise
+        if chunk:
+            return chunk
+        self.completed = True
+        self.close()
+        raise StopIteration
+
+    def close(self) -> None:
+        if self.closed:
+            return
+        self.closed = True
+        try:
+            if self.source is not None:
+                self.source.close()
+        finally:
+            if self.completed:
+                self.lease.mark_complete()
+            else:
+                self.lease.close()
+
+    def __del__(self) -> None:
+        try:
+            self.close()
+        except Exception:
+            pass
+
+
+def _extract_frame_sequence_handler(
+    inputs: Mapping[str, Sequence[AdapterInput]],
+    parameters: Mapping[str, Any],
+    context: ExecutionContext,
+) -> Mapping[str, AdapterOutputBatch]:
+    del context
+    start_ms = _validate_frame_window(parameters)
+    readers = _inputs_for(inputs, port="video", minimum=1, maximum=1)
+    deadline = time.monotonic() + _OPERATION_TIMEOUT_SECONDS
+    ffprobe = _resolve_binary("ffprobe")
+    ffmpeg = _resolve_binary("ffmpeg")
+    temporary: tempfile.TemporaryDirectory | None = tempfile.TemporaryDirectory(
+        prefix="owow-ffmpeg-frame-sequence-"
+    )
+    try:
+        assert temporary is not None
+        directory = Path(temporary.name)
+        video_path = directory / "input.mp4"
+        source_bytes = _copy_video_input(readers[0], video_path, deadline)
+        raw_probe = _probe_mp4_file(ffprobe, video_path, str(directory), deadline)
+        duration, _ = _probe_webvtt_video(raw_probe)
+        window_end_ms = start_ms + _FRAME_SEQUENCE_WINDOW_MS
+        if Decimal(window_end_ms) / Decimal(1000) > duration:
+            raise FFmpegAdapterError("La vidéo ne contient pas la fenêtre complète de cinq secondes demandée.")
+
+        window_start_seconds = format(Decimal(start_ms) / Decimal(1000), "f")
+        arguments = [
+            "-nostdin", "-hide_banner", "-loglevel", "error",
+            "-protocol_whitelist", "file,pipe",
+            "-threads", "1", "-filter_threads", "1", "-filter_complex_threads", "1",
+            "-max_pixels", str(_MAX_WIDTH * _MAX_HEIGHT),
+            "-ss", window_start_seconds, "-i", str(video_path),
+            "-t", "5", "-map", "0:v:0",
+            "-vf",
+            f"fps={_FRAME_SEQUENCE_FPS},scale=w='min(1920,iw)':h='min(1080,ih)':force_original_aspect_ratio=decrease",
+            "-frames:v", str(_FRAME_SEQUENCE_COUNT), "-an", "-sn", "-dn",
+            "-c:v", "png", "-threads", "1",
+            "-f", "image2pipe", "pipe:1",
+        ]
+        output = _stream_stdout(
+            ffmpeg,
+            arguments,
+            cwd=str(directory),
+            deadline=deadline,
+            max_bytes=_MAX_SEQUENCE_BYTES,
+        )
+        paths, _, _ = _stage_png_sequence(
+            output,
+            directory,
+            source_bytes=source_bytes,
+            deadline=deadline,
+        )
+        _remaining(deadline)
+        lease = _PNGSequenceLease(temporary, paths, deadline)
+        temporary = None
+        return {"frames": AdapterOutputBatch(tuple(lease.stream(path) for path in paths))}
+    finally:
+        if temporary is not None:
+            temporary.cleanup()
 
 
 def _exact_ports(
