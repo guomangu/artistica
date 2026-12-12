@@ -288,7 +288,9 @@ nouveau SVG. Il ne rend pas le document et ne comprend ni chemins, texte,
 groupes, CSS ou SVG général. Il accepte seulement des formes géométriques
 directes et des attributs de présentation simples; DTD/entités, références
 externes, unités, extensions inconnues et constructions actives sont refusés.
-Le document source UTF-8 est plafonné à 8 Mio, 1 000 formes et 10 000 points.
+Le document source UTF-8 strict sans BOM est plafonné à 8 Mio, 1 000 formes
+et 10 000 points; UTF-16 est refusé. La déclaration XML initiale peut omettre
+`encoding`, mais si elle le précise, elle doit indiquer UTF-8.
 L'ordre des formes est conservé; commentaires, lexèmes, espaces, préfixes XML
 et ordre lexical des attributs ne sont pas restitués. Voir le
 [guide SVG ↔ primitives](docs/usage/svg-primitive-bridge.md) et la
