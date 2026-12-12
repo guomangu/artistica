@@ -343,7 +343,7 @@
       ],
       "description": "Réassemble les bytes PCM pcm-s16le et les métadonnées de profil vérifiées dans un nouveau WAV PCM16 canonique; les bytes d'échantillons restent inchangés.",
       "input_mode": "bounded-buffer",
-      "max_input_bytes": 5760000,
+      "max_input_bytes": 5776384,
       "contract": {
         "schema_version": "1.0.0",
         "contract_id": "audio.synthesize.pcm16-samples-to-canonical-wav",
@@ -446,7 +446,7 @@
         "extensions": {
           "owow.adapter": {
             "input_mode": "bounded-buffer",
-            "max_input_bytes": 5760000
+            "max_input_bytes": 5776384
           },
           "owow.pcm_wav": {
             "profile_id": "owow.pcm16-wav.v1",
