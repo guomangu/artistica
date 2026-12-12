@@ -267,7 +267,7 @@ def _parse_obj(raw: bytes) -> tuple[list[tuple[float, float, float]], list[tuple
             continue
 
         raise WavefrontAdapterError(
-            f"La directive OBJ {record!r} est hors profil et refusée (ligne {line_number})."
+            f"Une directive OBJ est hors profil et refusée (ligne {line_number})."
         )
 
     if not _MIN_VERTICES <= len(vertices) <= _MAX_VERTICES:
