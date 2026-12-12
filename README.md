@@ -42,8 +42,10 @@ enregistre-les avec `artifact add`, en donnant un chemin relatif et un
 décode, ne copie, ne déplace ni ne modifie les octets source. Le guide
 [Installation et premier projet](docs/usage/installation.md) décrit les limites
 de chemin et les métadonnées enregistrées. Les sources doivent se trouver dans
-un sous-dossier ordinaire du projet; `.owow/**`, le manifeste géré et leurs
-alias hardlink sont réservés au registre.
+un sous-dossier ordinaire du projet; les chemins `.owow/**` et
+`project-manifest.json` sont réservés. Les alias hardlink contrôlés sont ceux
+du manifeste et des fichiers SQLite gérés `index.sqlite3`, `index.sqlite3-wal`,
+`index.sqlite3-shm` et `index.sqlite3-journal`.
 
 ## Graphe bidirectionnel
 
