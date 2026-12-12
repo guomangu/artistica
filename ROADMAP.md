@@ -72,27 +72,49 @@
     protection contre chemins/symlinks/hardlinks gérés, verrou humain, rapport
     filtré, guide et grille statique. Revue statique achevée; validations
     comportementales `DEFERRED_USER`.
-- [ ] **Jalon 9 — Adaptateur vidéo local optionnel** (`PENDING`)
+- [x] **Jalon 9 — Adaptateur vidéo local optionnel** (`DONE`)
   - Combler l'écart relevé par l'audit : le noyau planifie des opérations vidéo,
     mais aucun adaptateur ne sait encore les réaliser. Fournir un plugin de
     référence sans modèle ni dépendance Python média, qui s'appuie uniquement
     sur des exécutables FFmpeg/ffprobe déjà présents : assembler une séquence
     d'images en vidéo et analyser une vidéo en métadonnées et image échantillonnée.
     Les opérations doivent être CPU/locales, borner leurs entrées/sorties,
-    déclarer précisément les codecs/conteneurs requis et rester bloquées si
-    l'exécutable ou la capacité manque. Ne télécharger, installer ou lancer
-    aucun outil pendant le développement; aucune validation comportementale
-    avant la fin. Priorité audit : I=9, A=10, E=6, S=15. FFmpeg sert de référence
+    déclarer précisément les codecs/conteneurs requis et échouer proprement
+    avant le sous-processus si l'exécutable manque. Ne télécharger, installer
+    ou lancer aucun outil pendant le développement; aucune validation
+    comportementale avant la fin. Priorité audit : I=9, A=10, E=6, S=15.
+    Livré : plugin `examples/plugins/ffmpeg_reference/` avec assemblage de
+    1–120 PNG en MP4 à 24 fps (maximum 5 s) et analyse d'un MP4 vers un rapport
+    JSON et une image PNG au milieu. Entrées, dimensions, pixels, durée, flux,
+    tailles et sortie sont bornés dans le handler; l'activation est explicite,
+    le cache est désactivé et les pertes sont déclarées. Si un outil manque,
+    le run échoue (`handler_failed`) avant Popen. Le code est statiquement revu;
+    aucune validation comportementale n'a été exécutée. FFmpeg sert de référence
     d'intégration externe (outil multimédia et interfaces de flux documentés;
     licence LGPL 2.1+ par défaut avec composants/builds GPL possibles) :
     [documentation ffmpeg](https://ffmpeg.org/ffmpeg.html),
     [documentation ffprobe](https://ffmpeg.org/ffprobe.html),
     [licence FFmpeg](https://github.com/FFmpeg/FFmpeg/blob/master/LICENSE.md).
     Aucun code, binaire ou dépendance FFmpeg ne sera repris ou livré.
+- [ ] **Jalon 10 — Création et analyse de scènes glTF autonomes** (`PENDING`)
+  - Combler le second écart visible dans le parcours utilisateur : le noyau ne
+    fait encore que sonder glTF/GLB et ne crée ni n'analyse la géométrie.
+    Fournir un adaptateur déterministe CPU, sans modèle ni dépendance 3D Python,
+    qui synthétise un mesh glTF 2.0 depuis une spécification JSON bornée et
+    déconstruit un sous-ensemble déclaré de glTF autonome en rapport structuré.
+    Déclarer explicitement les primitives, buffers/accessors, tailles, limites,
+    pertes et formats non pris en charge; refuser les buffers/ressources
+    externes et les fichiers hors budget. Pas de rendu vidéo ou d'interprétation
+    sémantique dans ce jalon. Priorité audit : I=9, A=10, E=6, S=15. Référence
+    officielle : [spécification glTF 2.0](https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html);
+    son dépôt publie des sources sous plusieurs licences, dont CC-BY-4.0 pour
+    les sources de la spécification; OWOW ne copie ni code ni texte de la spec :
+    [licences Khronos glTF](https://github.com/KhronosGroup/glTF/blob/main/LICENSE.adoc).
+    Aucun modèle, outil lourd, téléchargement ou rendu ne sera utilisé.
 - [ ] **Validation comportementale après achèvement** (`DEFERRED_USER`)
   - Tests, exécution locale et intégrations de médias ne seront lancés qu'après
     la fin du développement et sur demande ultérieure de l'utilisateur.
-- [ ] **Cycle d'amélioration continue** (`IN_PROGRESS` — prochain J9)
+- [ ] **Cycle d'amélioration continue** (`IN_PROGRESS` — prochain J10)
   - Cycle post-J6 : J7 bootstrap `init` (I=9, A=9, E=2, S=40,5), puis J8
     enregistrement local d'artefacts (I=10, A=10, E=5, S=20). Le dernier audit
     conserve le graphe bidirectionnel, la provenance, les verrous humains, le
@@ -105,11 +127,13 @@
     médias; l'import récursif de dossiers (I=7, A=8, E=8, S=7) est différé pour
     garder l'usage des ressources prévisible. Le sandboxing dur des plugins
     (I=8, A=9, E=10, S=7,2) reste hors du noyau tant qu'aucun besoin d'exécuter
-    des plugins non fiables n'est défini. L'audit suivant constate que le
-    graphe pouvait planifier des opérations vidéo sans qu'aucun adaptateur
-    vidéo de référence existe; J9 ajoute un premier parcours local facultatif
-    sans modèle. Le rendu 3D, l'analyse sémantique et les autres codecs restent
-    des extensions distinctes à évaluer.
+    des plugins non fiables n'est défini. L'audit J9 a constaté que le graphe
+    pouvait planifier des opérations vidéo sans adaptateur de référence; le
+    jalon ajoute un plugin local facultatif sans modèle. L'audit suivant
+    constate que glTF/GLB ne sont que sondés et ne produisent aucune géométrie;
+    J10 ajoute une synthèse et une analyse déterministes d'un sous-ensemble
+    autonome glTF. Le rendu 3D, l'analyse sémantique et les autres codecs
+    restent des extensions distinctes à évaluer.
     Aucun code, cache, asset ou dépendance DVC n'est repris; l'inspiration
     locale Musicamical n'a pas de licence globale vérifiée.
 
