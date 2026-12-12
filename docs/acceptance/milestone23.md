@@ -115,6 +115,7 @@ ni code, texte, asset ou dépendance Mido.
 | Manifeste, package, IDs/directions, kinds/MIME/formats, cardinalités, paramètres, profil et limites concordent. | `DEFERRED_USER` |
 | Parseur SMF borné: MThd/MTrk, longueurs exactes, Type 0/1, PPQ, division, VLQ, running status et EOT strict. | `DEFERRED_USER` |
 | Parseur JSON IR exact: champs, duplication, types stricts, limites, ordre, ticks et variantes d’événement. | `DEFERRED_USER` |
+| Les flags de réversibilité suivent le schéma: SMF → IR est `reversible: false` / `known_loss` pour la forme binaire; IR → SMF est `reversible: true` / `none`, son inverse parser restituant exactement l’IR structurée. | `DEFERRED_USER` |
 | Roundtrip structuré des données déclarées, ticks égaux, ordre source et `end_tick`; différence lexicale binaire documentée. | `DEFERRED_USER` |
 | Refus fail-closed des événements/métadonnées non déclarés, Type 2, SMPTE, SysEx, chunks ou trailing bytes. | `DEFERRED_USER` |
 | Sources immuables, nouvel artefact, aucune dépendance/effet audio ou matériel MIDI. | `DEFERRED_USER` |
