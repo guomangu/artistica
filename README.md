@@ -652,6 +652,23 @@ un sous-dossier ordinaire du projet; les chemins `.owow/**` et
 du manifeste et des fichiers SQLite gérés `index.sqlite3`, `index.sqlite3-wal`,
 `index.sqlite3-shm` et `index.sqlite3-journal`.
 
+Si une source se trouve hors du projet, `artifact import` copie le fichier
+local vers un nouveau fichier du projet avant de l'enregistrer comme artefact
+humain immuable. Par exemple, depuis `workspace/` :
+
+```sh
+owow --project ./uniw artifact import \
+  --source ./artiste.mp4 --copy-to inputs/artiste.mp4 --artifact-id artiste-video
+```
+
+L'original reste en place et sa copie est créée sous `workspace/uniw/inputs/`.
+Les chemins source relatifs sont
+résolus depuis le répertoire courant (`../fichier.mp4` fonctionne depuis la
+racine du projet). Les URI distantes et chemins avec liens symboliques sont
+refusés. L'import ne décode ni n'analyse le média; son URI source reste privée
+au registre et n'apparaît pas dans les rapports opérateur. Utilise `export-run`
+pour ranger les étapes produites sous `workspace/media/`.
+
 Après une exécution, `export-run --run-id ID --output-dir DOSSIER` copie toutes
 les sorties vérifiées d'une étape vers un nouveau dossier local. Tu peux ainsi
 conserver les étapes d'un flux dans des dossiers ordonnés. Pour un projet situé
