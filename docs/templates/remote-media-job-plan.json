@@ -1,0 +1,359 @@
+{
+  "schema_version": "1.0.0",
+  "plan_id": "remote-media-draft-001",
+  "status": "draft",
+  "job_brief": "Replace this with the requested transformation or analysis, its intended audience, and the quality target. The workflow accepts arbitrary media, document, and data artifacts; provider or host uptime is not guaranteed.",
+  "deliverable_acceptance_criteria": [
+    "Declare every input, intermediate, checkpoint, and deliverable by artifact ID, kind, media type, format, byte size, and SHA-256 when available.",
+    "Record stage dependencies, tool and model versions and licenses, parameters, prompts, useful logs, and output hashes in the local archive manifest.",
+    "Copy each stage's outputs to the host as soon as they exist and verify local byte size and SHA-256 before destroying remote storage.",
+    "Revalidate a current host quote at launch; launch only when every required rate and estimate is present and the cumulative estimate, including reserve, is within this job's hard cap."
+  ],
+  "provider_offer": {
+    "provider_id": "vast.ai",
+    "offer_id": null,
+    "quote_status": "pending",
+    "quoted_at": null,
+    "valid_until": null,
+    "revalidated_at": null,
+    "currency": "USD",
+    "rates": {
+      "compute_instance_usd_per_hour": null,
+      "storage_usd_per_gb_hour": null,
+      "ingress_usd_per_tb": null,
+      "egress_usd_per_tb": null
+    }
+  },
+  "session_policy": {
+    "rental_mode": "on_demand",
+    "session_mode": "continuous_single_session",
+    "stop_between_stages": false,
+    "pause_allowed": false,
+    "setup_and_download_once": true,
+    "keep_models_warm": true,
+    "checkpoint_before_budget_stop": true,
+    "stop_only_after_final_verification": true
+  },
+  "local_preparation": [
+    {
+      "task_id": "prepare-scripts",
+      "kind": "script",
+      "description": "Prepare, review, and pin the workflow scripts before allocating a remote instance.",
+      "status": "planned",
+      "estimated_hours": null,
+      "output_artifact_ids": []
+    },
+    {
+      "task_id": "resolve-environment",
+      "kind": "environment",
+      "description": "Resolve tool, runtime, and model versions and licenses; document commands and dependencies before launch.",
+      "status": "planned",
+      "estimated_hours": null,
+      "output_artifact_ids": []
+    },
+    {
+      "task_id": "prepare-transfer",
+      "kind": "transfer_prep",
+      "description": "Measure required input and output volumes, then choose a transfer method after comparing this offer's current cost and performance.",
+      "status": "planned",
+      "estimated_hours": null,
+      "output_artifact_ids": []
+    },
+    {
+      "task_id": "local-cpu-work",
+      "kind": "cpu_work",
+      "description": "Finish suitable CPU-only preparation locally before the paid session.",
+      "status": "planned",
+      "estimated_hours": null,
+      "output_artifact_ids": []
+    }
+  ],
+  "resources": {
+    "selection_criteria": {
+      "min_gpu_vram_gb": null,
+      "min_ram_gb": null,
+      "min_disk_gb": null,
+      "min_network_mbps": null,
+      "min_reliability_score": null
+    },
+    "selected_host": {
+      "offer_id": null,
+      "gpu_model": null,
+      "gpu_count": null,
+      "gpu_vram_gb": null,
+      "ram_gb": null,
+      "disk_gb": null,
+      "network_mbps": null,
+      "reliability_score": null
+    },
+    "selection_basis": {
+      "include_total_cost": true,
+      "include_storage_bandwidth": true,
+      "include_reliability_network": true
+    }
+  },
+  "components": [
+    {
+      "component_id": "model-to-select",
+      "kind": "model",
+      "name": "unselected",
+      "version": null,
+      "license": null,
+      "source_uri": null,
+      "sha256": null,
+      "download_size_bytes": null,
+      "cache_assumption": "not_assumed",
+      "download_once_per_session": true,
+      "keep_warm": true
+    },
+    {
+      "component_id": "tool-to-select",
+      "kind": "tool",
+      "name": "unselected",
+      "version": null,
+      "license": null,
+      "source_uri": null,
+      "sha256": null,
+      "download_size_bytes": null,
+      "cache_assumption": "not_assumed",
+      "download_once_per_session": true,
+      "keep_warm": true
+    }
+  ],
+  "artifacts": [
+    {
+      "artifact_id": "source-1",
+      "role": "input",
+      "kind": "media_asset",
+      "media_type": "application/octet-stream",
+      "format": "opaque",
+      "local_path": "workspace/inputs/source-1.bin",
+      "source_uri": null,
+      "sha256": null,
+      "size_bytes": null
+    },
+    {
+      "artifact_id": "analysis-output-1",
+      "role": "intermediate",
+      "kind": "media_asset",
+      "media_type": "application/octet-stream",
+      "format": "opaque",
+      "local_path": "workspace/media/02_analysis/analysis-output-1.bin",
+      "source_uri": null,
+      "sha256": null,
+      "size_bytes": null
+    },
+    {
+      "artifact_id": "generated-output-1",
+      "role": "intermediate",
+      "kind": "media_asset",
+      "media_type": "application/octet-stream",
+      "format": "opaque",
+      "local_path": "workspace/media/03_generation/generated-output-1.bin",
+      "source_uri": null,
+      "sha256": null,
+      "size_bytes": null
+    },
+    {
+      "artifact_id": "reviewed-output-1",
+      "role": "intermediate",
+      "kind": "media_asset",
+      "media_type": "application/octet-stream",
+      "format": "opaque",
+      "local_path": "workspace/media/04_review-corrections/reviewed-output-1.bin",
+      "source_uri": null,
+      "sha256": null,
+      "size_bytes": null
+    },
+    {
+      "artifact_id": "deliverable-1",
+      "role": "deliverable",
+      "kind": "media_asset",
+      "media_type": "application/octet-stream",
+      "format": "opaque",
+      "local_path": "workspace/media/05_finalization/deliverable-1.bin",
+      "source_uri": null,
+      "sha256": null,
+      "size_bytes": null
+    }
+  ],
+  "stages": [
+    {
+      "stage_id": "local-preflight",
+      "depends_on": [],
+      "execution": { "mode": "local" },
+      "input_artifact_ids": ["source-1"],
+      "output_artifact_ids": [],
+      "component_ids": [],
+      "parameters": { "prepare_scripts_environment_and_transfer_locally": true },
+      "prompts": [],
+      "checkpoints": [
+        {
+          "checkpoint_id": "local-preflight-checkpoint",
+          "local_path": "workspace/media/01_preflight",
+          "reason": "Preserve the locally prepared workflow and preflight record."
+        }
+      ],
+      "archive_directory": "workspace/media/01_preflight"
+    },
+    {
+      "stage_id": "remote-analysis",
+      "depends_on": ["local-preflight"],
+      "execution": { "mode": "remote", "provider_id": "vast.ai" },
+      "input_artifact_ids": ["source-1"],
+      "output_artifact_ids": ["analysis-output-1"],
+      "component_ids": ["model-to-select", "tool-to-select"],
+      "parameters": { "profile": "select_after_local_preflight" },
+      "prompts": [],
+      "checkpoints": [
+        {
+          "checkpoint_id": "analysis-checkpoint",
+          "local_path": "workspace/media/02_analysis",
+          "reason": "Copy analysis outputs and their metadata to the host immediately."
+        }
+      ],
+      "archive_directory": "workspace/media/02_analysis"
+    },
+    {
+      "stage_id": "remote-generation",
+      "depends_on": ["remote-analysis"],
+      "execution": { "mode": "remote", "provider_id": "vast.ai" },
+      "input_artifact_ids": ["source-1", "analysis-output-1"],
+      "output_artifact_ids": ["generated-output-1"],
+      "component_ids": ["model-to-select", "tool-to-select"],
+      "parameters": { "quality_profile": "define_for_job" },
+      "prompts": [],
+      "checkpoints": [
+        {
+          "checkpoint_id": "generation-checkpoint",
+          "local_path": "workspace/media/03_generation",
+          "reason": "Copy generated outputs and their metadata to the host immediately."
+        }
+      ],
+      "archive_directory": "workspace/media/03_generation"
+    },
+    {
+      "stage_id": "remote-review-corrections",
+      "depends_on": ["remote-generation"],
+      "execution": { "mode": "remote", "provider_id": "vast.ai" },
+      "input_artifact_ids": ["generated-output-1"],
+      "output_artifact_ids": ["reviewed-output-1"],
+      "component_ids": ["model-to-select", "tool-to-select"],
+      "parameters": { "max_review_rounds": 2, "review_timebox_hours": 0.5, "correction_timebox_hours": 0.25 },
+      "prompts": [],
+      "checkpoints": [
+        {
+          "checkpoint_id": "review-corrections-checkpoint",
+          "local_path": "workspace/media/04_review-corrections",
+          "reason": "Keep the reviewed version and each bounded correction result locally."
+        }
+      ],
+      "archive_directory": "workspace/media/04_review-corrections"
+    },
+    {
+      "stage_id": "local-finalization",
+      "depends_on": ["remote-review-corrections"],
+      "execution": { "mode": "local" },
+      "input_artifact_ids": ["reviewed-output-1"],
+      "output_artifact_ids": ["deliverable-1"],
+      "component_ids": [],
+      "parameters": { "verify_sizes_and_sha256_before_destroy": true },
+      "prompts": [],
+      "checkpoints": [
+        {
+          "checkpoint_id": "finalization-checkpoint",
+          "local_path": "workspace/media/05_finalization",
+          "reason": "Verify final deliverables and all required intermediates on the host before destroying remote storage."
+        }
+      ],
+      "archive_directory": "workspace/media/05_finalization"
+    }
+  ],
+  "cost_plan": {
+    "provider_quote_id": null,
+    "durations_hours": {
+      "local_preparation": null,
+      "remote_setup": null,
+      "model_download": null,
+      "ingress_transfer": null,
+      "gpu_active": null,
+      "remote_non_gpu_processing": null,
+      "review": 0.5,
+      "corrections": 0.25,
+      "egress_transfer": null,
+      "finalization": null,
+      "instance_active": null,
+      "storage_create_to_destroy": null
+    },
+    "volumes": {
+      "model_download_bytes": null,
+      "input_bytes": null,
+      "output_bytes": null,
+      "ingress_tb": null,
+      "egress_tb": null
+    },
+    "storage": {
+      "allocation_gb": null,
+      "duration_hours_create_to_destroy": null,
+      "gb_hours": null
+    },
+    "prior_confirmed_spend_usd": 0.0,
+    "line_items_usd": {
+      "compute_instance": null,
+      "storage": null,
+      "ingress": null,
+      "egress": null
+    },
+    "subtotal_usd": null,
+    "reserve_usd": null,
+    "estimated_total_usd": null,
+    "hard_cap_usd": null,
+    "formula": "estimated_total_usd = prior_confirmed_spend_usd + subtotal_usd + reserve_usd; subtotal_usd = compute_instance + storage + ingress + egress; include setup, one-time model downloads, transfers, GPU and non-GPU processing, human review, corrections, finalization, and storage from creation through destruction; launch only when estimated_total_usd <= hard_cap_usd using a current revalidated quote.",
+    "launch_gate": {
+      "launch_allowed": false,
+      "blockers": [
+        "Set the job-specific hard cap.",
+        "Select a host whose GPU VRAM, RAM, disk, network, and reliability meet the job requirements.",
+        "Record a current quote with all compute, storage, ingress, and egress rates, then revalidate it immediately before launch.",
+        "Estimate setup, model download, transfer, processing, bounded review and corrections, finalization, allocated storage, and storage duration.",
+        "Record input, model, output, ingress, and egress volumes and calculate every cost line item, subtotal, reserve, and cumulative estimate.",
+        "Block launch if the quote is missing or stale, any rate or required estimate is missing, or the cumulative estimate including reserve exceeds the hard cap."
+      ]
+    }
+  },
+  "human_review": {
+    "max_rounds": 2,
+    "max_wait_hours": 0.5,
+    "total_hours": 0.75,
+    "correction_hours": 0.25,
+    "budget_usd": null
+  },
+  "recovery": {
+    "changed_stage_action": "invalidate_stage_and_descendants",
+    "rerun_scope": "impacted_descendants_only",
+    "resume_requires_new_session": true,
+    "fresh_quote_required": true,
+    "checkpoint_before_destroy": true,
+    "on_budget_exhaustion": "checkpoint_local_then_destroy_before_cap",
+    "provider_failure_policy": "checkpoint_and_resume_new_session"
+  },
+  "archive": {
+    "local_root_path": "workspace/media",
+    "stage_directory_pattern": "workspace/media/NN_<stage>",
+    "save_each_stage_immediately": true,
+    "verify_size_and_sha256_before_destroy": true,
+    "destroy_only_after_verified_copy": true,
+    "manifest_file": "manifest.json",
+    "manifest_fields": [
+      "plan_id and schema_version",
+      "artifact and stage IDs with dependencies",
+      "artifact media types, formats, local paths, byte sizes, and SHA-256 hashes",
+      "stage parameters and prompts",
+      "component names, versions, licenses, source URIs, and hashes",
+      "useful logs and checkpoint references",
+      "provider offer ID and quote/revalidation timestamps",
+      "local archive paths and copy verification results"
+    ]
+  },
+  "extensions": {}
+}
