@@ -34,14 +34,18 @@ textures, extensions, animations et toute structure hors du profil sont
 refusés. Le profil source J10 borne déjà le maillage à 10 000 sommets; le
 rasteriseur resserre en plus la géométrie à 256 triangles maximum et impose
 une limite fixe-point de `[-1 000 000, 1 000 000]` pour chaque composante de
-coordonnée.
+coordonnée. Il ajoute aussi un critère d'entrée que le profil structurel J10
+n'impose pas : les triangles dégénérés sont refusés avant la génération des
+frames. Cela comprend les faces avec indices répétés, les sommets colinéaires
+et les triangles qui perdent leur aire après quantification.
 
 Les images font 320 × 320 pixels, en RGB8 sans canal alpha. Les 24 vues utilisent
 une projection orthographique et 24 angles successifs espacés de 15° autour de
 l'axe Y. Le cadrage centre la boîte englobante à son milieu et ajuste une
-sphère englobante à une enveloppe projetée de 280 pixels, avec une marge de
-20 pixels. Le rasteriseur
-utilise un remplissage fixed-point à règle top-left, un depth buffer, sans
+sphère englobante à une enveloppe projetée de 280 pixels, avec une marge
+de 20 pixels. Le rayon utilisé est converti à l'échelle fixed-point puis
+arrondi au supérieur, afin de préserver cette marge. Le rasteriseur utilise
+un remplissage fixed-point à règle top-left, un depth buffer, sans
 culling; les triangles reçoivent un bleu uni modulé de façon déterministe à
 partir de leur normale. Le fond est RGB `(244, 246, 250)`. Il ne calcule pas de
 matériaux, textures ou effets photoréalistes.
@@ -59,7 +63,12 @@ matériaux, textures ou effets photoréalistes.
 | Lot PNG cumulé | 12 Mio maximum |
 
 Un pixel candidat est chaque centre de pixel dans la bounding box clippée d'un
-triangle, avant les tests d'arête et de profondeur. Si deux triangles
+triangle, avant les tests d'arête et de profondeur. Avant de projeter les
+faces, le handler quantifie chaque composante float32 par
+`round-to-even(float32 × 1 000 000)`; il rejette les faces dont le produit
+vectoriel entier est nul à cette précision. Les triangles très petits peuvent
+donc s'effondrer et être refusés même si leurs coordonnées passent le profil
+structurel J10. Si deux triangles
 recouvrent la même zone, leurs pixels candidats sont comptés séparément. Le
 plafond limite donc les grosses surfaces projetées et les recouvrements
 coûteux; une entrée qui le dépasse est refusée.
