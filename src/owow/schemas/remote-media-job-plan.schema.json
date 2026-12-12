@@ -401,7 +401,7 @@
             "instance_active": { "$ref": "#/$defs/nullableNumber" },
             "storage_create_to_destroy": { "$ref": "#/$defs/nullableNumber" }
           },
-          "description": "Include setup and model downloads while the instance is Running, transfer time, active GPU work, human review/corrections, and full instance/storage lifetime. review and corrections are subsets of the continuous active session duration, not additional durations to add on top of it. human_review.total_hours and human_review.correction_hours bound their cumulative durations. Semantic preflight must reconcile these values with the session/storage totals without double-counting."
+          "description": "Include setup and model downloads while the instance is Running, transfer time, active GPU work, human review/corrections, and full instance/storage lifetime. review and corrections are subsets of the continuous active session duration, not additional durations to add on top of it. Semantic preflight outside JSON Schema must enforce review <= human_review.max_wait_hours, corrections <= human_review.correction_hours, and review + corrections <= human_review.total_hours, and reconcile all active work against instance_active as the single session duration without double-counting."
         },
         "volumes": {
           "type": "object",
