@@ -74,7 +74,7 @@
         "elapsed_ms": { "type": "integer", "minimum": 0 },
         "peak_memory_mb": { "type": "integer", "minimum": 0 },
         "cpu_threads": { "type": "integer", "minimum": 0 },
-        "external_cost_minor_units": { "type": "integer", "minimum": 0, "default": 0 },
+        "external_cost_minor_units": { "type": "integer", "minimum": 0 },
         "currency": { "type": "string", "pattern": "^[A-Z]{3}$" }
       }
     },
