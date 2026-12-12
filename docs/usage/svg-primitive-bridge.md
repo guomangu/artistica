@@ -9,8 +9,8 @@ mapping non uniforme `preserveAspectRatio="none"`; J35 convertit les unités
 absolues des dimensions racine vers les pixels CSS; J36 étend ces unités aux
 longueurs des primitives et à `stroke-width`; J37 sépare les sous-chemins
 admis en primitives distinctes; J41 étend le profil borné de `opacity`, J42
-ajoute les canaux RGB en pourcentage et J43 permet les groupes `<g>` à un
-niveau avec héritage de présentation limité. Le
+ajoute les canaux RGB en pourcentage, J43 permet un niveau de groupes `<g>` et
+J44 étend l'héritage de présentation limité aux groupes imbriqués. Le
 parcours reste explicite :
 
 ```text
@@ -191,12 +191,12 @@ unitless. Ces entrées conservent leurs sorties JSON octet pour octet. Sans
 `0 0 width height`, les dimensions déjà converties restent le viewport de
 sortie. Le profil ne prend pas en charge les unités relatives/contextuelles
 sur les formes enfants, `slice`, CSS,
-`clipPath`, transformations SVG explicites, groupes hors du sous-ensemble J43
+`clipPath`, transformations SVG explicites, groupes hors du sous-ensemble J43/J44
 ou autres viewports imbriqués. Le mapping du viewBox ne crée pas une prise en
 charge des autres attributs ou fonctions SVG.
 
-Les formes prises en charge peuvent être enfants directs de `svg` ou enfants
-directs d'un groupe J43. Une forme ne contient jamais d'enfant propre :
+Les formes prises en charge peuvent être enfants directs de `svg` ou
+descendants de groupes J43/J44. Une forme ne contient jamais d'enfant propre :
 
 | Forme | Attributs géométriques requis | Attributs géométriques facultatifs |
 | --- | --- | --- |
@@ -208,22 +208,28 @@ directs d'un groupe J43. Une forme ne contient jamais d'enfant propre :
 | `polyline` | `points` avec au moins 2 paires | — |
 | `path` (J27/J32/J37) | `d` non vide, grammaire du profil ci-dessous | Aucune autre donnée de tracé |
 
-## Groupes de présentation J43
+## Groupes de présentation J43/J44
 
-Un élément `<g>` peut être un enfant direct de `svg` et ne contenir que des
-formes primitives directes du tableau ci-dessus. Les groupes imbriqués ne sont
-pas admis. Un groupe peut déclarer uniquement `fill`, `stroke` et
-`stroke-width`; ces trois valeurs sont héritées par ses formes enfants. Si une
-forme déclare elle-même l'un de ces attributs, sa valeur remplace celle du
-groupe. Le parseur applique ensuite à la valeur effective les mêmes
-normalisations et garde-fous que pour un attribut de forme.
+J43 permet un élément `<g>` comme enfant direct de `svg`, avec des formes
+primitives directes. J44 permet à ces groupes de contenir d'autres groupes `<g>`
+ou les primitives du tableau ci-dessus. Toute la hiérarchie respecte la
+profondeur XML maximale de 16, racine comprise; les groupes vides sont refusés.
+Un groupe peut déclarer uniquement `fill`, `stroke` et `stroke-width`. Ces valeurs
+sont héritées à chaque niveau: un groupe descendant remplace les valeurs
+correspondantes de ses ancêtres, puis les attributs explicites de la primitive
+remplacent à leur tour les valeurs héritées. Le parseur applique ensuite à la
+valeur effective les mêmes normalisations et garde-fous que pour un attribut
+de forme.
 
-Les formes issues d'un groupe sont émises à la place du groupe et dans l'ordre
-des enfants source; l'ordre de superposition du document est conservé. Un
-`fill="none"` provenant du groupe compte comme valeur effective pour le garde
-J37 qui empêche de décomposer en sous-chemins séparés un remplissage composé.
-Les gardes J34/J37/J41/J42, ainsi que les plafonds globaux de formes, sorties,
-points et segments, restent applicables après héritage.
+Les primitives issues des groupes sont aplaties en préordre documentaire, à
+la position du premier groupe qui les contient; l'ordre des frères et la
+superposition du document sont conservés. Un `fill="none"` provenant de
+n'importe quel ancêtre compte comme valeur effective pour le garde J37 des
+paths à plusieurs sous-chemins si aucun groupe descendant ou attribut de la
+primitive ne le remplace. Les gardes J34/J37/J41/J42/J43/J44, ainsi que les
+plafonds globaux de formes, groupes, nœuds XML, sorties, points et segments,
+restent applicables après héritage. Les SVG sans groupe conservent leurs
+sorties JSON antérieures.
 
 Le document source peut contenir au plus 1 000 primitives feuilles, 1 000
 groupes `<g>` et 2 001 nœuds XML au total, racine `svg` comprise. La profondeur
@@ -234,9 +240,9 @@ L'attribut `opacity` de groupe est refusé: l'opacité de groupe est appliquée 
 rendu composé et ne peut pas être remplacée par la même opacité sur chaque
 forme séparément. Les groupes ne peuvent pas porter de transformation, style,
 classe, autre attribut ou référence. Les commentaires sont perdus; seuls les
-blancs XML de formatage sont admis dans le groupe et après ses formes enfants;
-tout texte non blanc est refusé. Un groupe sans attribut de présentation autorisé
-peut contenir des formes et est simplement aplati.
+blancs XML de formatage sont admis entre les enfants; tout texte non blanc est
+refusé. Un groupe sans attribut de présentation autorisé peut contenir des
+groupes ou formes et est simplement aplati.
 Cette limite suit les propriétés héritées de [SVG 2 du W3C](https://www.w3.org/TR/SVG/single-page.html)
 et les distingue de l'opacité appliquée au groupe. Le support des groupes et
 des valeurs héritées de [`svgelements`](https://github.com/meerk40t/svgelements)
@@ -251,7 +257,7 @@ au moins un attribut géométrique. Sur une forme, les présentations admises
 sont les attributs directs `fill`, `stroke`, `stroke-width` et `opacity`;
 `style`, `class`, les feuilles de style et l'héritage CSS général ne sont pas
 pris en charge. La seule héritabilité admise est celle des trois attributs de
-présentation d'un groupe J43. `fill`/`stroke` acceptent seulement `none`,
+présentation d'un groupe J43/J44. `fill`/`stroke` acceptent seulement `none`,
 `black`, `white`, `red`,
 `green`, `blue`, `transparent` ou une couleur `#RRGGBB`; J38–J40 étendent les
 syntaxes source comme décrit ci-dessous. `stroke-width` est strictement
@@ -325,7 +331,7 @@ trait invisible pour ce garde, tandis qu'une valeur positive le laisse visible
 et donc refusée. J37 exige encore, pour plusieurs sous-chemins, une opacité
 absente ou exactement égale à `1` après normalisation; `100%` satisfait cette
 condition. Les attributs `style` et les autres propriétés CSS ne sont pas pris
-en charge; l'héritage de présentation, limité à J43, est décrit plus haut.
+en charge; l'héritage de présentation, limité à J43/J44, est décrit plus haut.
 Cette extension limitée s'aligne sur la
 forme number/percentage de
 [CSS Color Module Level 4](https://www.w3.org/TR/2026/CRD-css-color-4-20261204/#transparency);
@@ -368,14 +374,15 @@ infinis et un sous-débordement non nul vers zéro sont refusés. Les nombres de
 ou par une virgule éventuellement entourée de ces espaces. Le total est
 plafonné à 10 000 paires de points.
 La profondeur XML maximale est 16; les quotas de primitives, groupes et nœuds
-du document source sont détaillés à la section J43 ci-dessus.
+du document source sont détaillés à la section J43/J44 ci-dessus.
 
 Les blancs de formatage entre les formes sont ignorés. Un contenu textuel non
 blanc, les tags ou attributs inconnus, les unités relatives/contextuelles ou
 hors des attributs J35/J36, namespaces étrangers, groupes hors du sous-ensemble
-J43, groupes imbriqués, texte visible, script, transformation, filtre,
-animation et autre construction SVG non déclarée sont refusés. `path` est
-admis uniquement selon le profil J27/J32/J37 ci-dessous. Les commentaires et les
+J43/J44, profondeur XML des groupes dépassée, texte visible, script,
+transformation, filtre, animation et autre construction SVG non déclarée sont
+refusés. `path` est admis uniquement selon le profil J27/J32/J37 ci-dessous.
+Les commentaires et les
 blancs de mise en forme n'entrent pas dans l'IR. La limite d'octets reste
 8 Mio même si un document a peu de formes.
 
@@ -383,7 +390,7 @@ blancs de mise en forme n'entrent pas dans l'IR. La limite d'octets reste
 
 Chaque élément `<path>` doit avoir un attribut `d` non vide et seulement les
 attributs directs de forme (`fill`, `stroke`, `stroke-width`, `opacity`);
-`fill`, `stroke` et `stroke-width` peuvent aussi venir d'un groupe J43.
+`fill`, `stroke` et `stroke-width` peuvent aussi venir d'un groupe J43/J44.
 L'ordre des éléments source reste conservé. Le plugin interprète
 les commandes de chemin suivantes; J32 étend le profil initial J27 avec les
 arcs elliptiques, et J37 accepte des commandes `M/m` supplémentaires pour
@@ -418,7 +425,8 @@ Un chemin avec un seul sous-chemin conserve la sortie J27/J32 octet pour
 octet. Si plusieurs sous-chemins sont présents, chacun devient une primitive
 `polyline` ou `polygon` à sa place dans l'ordre source; les attributs de
 présentation admis sont propagés à chacune. Cette décomposition exige un
-`fill="none"` effectif, déclaré sur la forme ou hérité d'un groupe J43, et
+`fill="none"` effectif, déclaré sur la forme ou hérité d'un ancêtre de groupe
+J43/J44, et
 `opacity` absente ou de valeur normalisée exactement égale à 1 (y compris
 `100%`). Ainsi, aucun remplissage n'est interprété séparément et aucune
 opacité de groupe n'est distribuée par forme. Pour
@@ -475,7 +483,7 @@ la tolérance ne peut être démontrée sous ces limites, toute l'analyse échou
 sans résultat partiel. Les coordonnées, y compris les points et contrôles
 calculés après résolution des valeurs relatives, restent finies et dans
 ±1 000 000. Les quotas de primitives feuilles, de groupes et de nœuds XML
-source de J43 s'appliquent; l'entrée et la sortie sont limitées à 8 Mio chacune.
+source de J43/J44 s'appliquent; l'entrée et la sortie sont limitées à 8 Mio chacune.
 J37 limite aussi à 1 000 primitives JSON
 après expansion de tous les sous-chemins. J27 plafonne séparément à 10 000
 lettres de commande explicites, 10 000 segments de chemin d'entrée (groupes de
@@ -510,7 +518,7 @@ Le support des longueurs SVG de [`svgelements`](https://github.com/meerk40t/svge
 ## Pertes et limites
 
 L'IR conserve les dimensions, les formes dans leur ordre source, leurs
-attributs géométriques et les présentations admises après héritage J43. Pour
+attributs géométriques et les présentations admises après héritage J43/J44. Pour
 `<path>`, elle conserve la géométrie linéarisée et non la liste de commandes; les Béziers et
 arcs sont approximés dans la tolérance déclarée. Elle ne conserve pas les
 commentaires, lexèmes d'origine, espaces XML, déclaration, préfixes ou ordre
@@ -522,5 +530,5 @@ constructions qui ne figurent pas dans l'IR.
 
 La revue de code et de documentation est statique. Aucune conversion SVG,
 opération native, validation fonctionnelle ou rendu n'a été exécuté pour les
-jalons J26, J27 et J32–J43. Les critères comportementaux et visuels restent
+jalons J26, J27 et J32–J44. Les critères comportementaux et visuels restent
 **`DEFERRED_USER`** jusqu'à une demande ultérieure de l'utilisateur.
