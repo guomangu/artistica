@@ -391,6 +391,9 @@ sans le plugin ou un contrat correspondant, un fichier DXF reste opaque.
 | `scene2d.analyze.dxf-r12-to-geometry-ir` | `dxf` (`scene.2d`, `text/plain`, `dxf-r12`) → `geometry` (`scene.2d`, `application/json`, `owow-dxf-2d-v1`) | Analyse le profil R12 borné et produit un nouvel artefact de primitives 2D. |
 | `scene2d.synthesize.geometry-ir-to-dxf-r12` | `geometry` (`scene.2d`, `application/json`, `owow-dxf-2d-v1`) → `dxf` (`scene.2d`, `text/plain`, `dxf-r12`) | Valide l'IR et sérialise un dessin R12 canonique. |
 
+L'identifiant de schéma logique de l'IR est
+`owow.dxf-2d-geometry/1.0.0`; le payload porte `schema_version: "1.0.0"`.
+
 Les détails exacts de la grammaire ASCII, des champs DXF admis et des plafonds
 font partie du [guide du profil DXF](dxf-bridge.md), aligné sur le manifeste.
 Le profil est borné en octets, lignes, entités, sommets et coordonnées; seuls
