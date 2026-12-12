@@ -24,7 +24,7 @@
       "type": "array",
       "items": { "type": "string", "minLength": 1, "maxLength": 200 },
       "uniqueItems": true,
-      "description": "References outputs emitted by this run or reused from its verified cache source; human inputs are never overwritten."
+      "description": "For skipped_cache, references existing verified outputs from cached_from_run_id; no new artifacts are created. Other successful runs reference outputs emitted by this run. Human inputs are never overwritten."
     },
     "parameter_sha256": { "type": "string", "pattern": "^[a-fA-F0-9]{64}$" },
     "input_sha256": { "type": "array", "items": { "type": "string", "pattern": "^[a-fA-F0-9]{64}$" } },
