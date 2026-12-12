@@ -352,6 +352,12 @@ pourcentages, signes, décimales, valeurs hors plage (refusées sans clipping),
 et autres formats hors profil restent refusés. Les couleurs numériques sont
 émises en hexadécimal à six chiffres, comme attendu par le synthétiseur natif;
 le mot `transparent` reste inchangé et conserve son alpha nul.
+J40 ajoute les noms de couleurs fixes sRGB de la palette étendue CSS Color 3,
+insensibles à la casse ASCII. Les nouveaux noms, comme `orange` ou
+`aliceblue`, deviennent un hexadécimal opaque `#rrggbb` en minuscules; les
+mots de base déjà admis en minuscules gardent leur forme et `transparent`
+reste distinct avec un alpha nul. `currentColor`, les couleurs système,
+`inherit`, HSL, les formats avec alpha et `color()` restent refusés.
 Voir le
 [guide SVG ↔ primitives](docs/usage/svg-primitive-bridge.md) et les
 [grilles J26](docs/acceptance/milestone26.md),
@@ -363,7 +369,8 @@ Voir le
 [J36](docs/acceptance/milestone36.md) et
 [J37](docs/acceptance/milestone37.md) et
 [J38](docs/acceptance/milestone38.md) et
-[J39](docs/acceptance/milestone39.md); les validations restent
+[J39](docs/acceptance/milestone39.md) et
+[J40](docs/acceptance/milestone40.md); les validations restent
 **`DEFERRED_USER`**.
 
 Le plugin facultatif `examples/plugins/pdf_vector_reference/` relie le même

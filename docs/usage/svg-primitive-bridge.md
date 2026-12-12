@@ -211,8 +211,8 @@ au moins un attribut géométrique. Les seules présentations admises
 sont les attributs directs `fill`, `stroke`, `stroke-width` et `opacity`;
 `style`, `class`, l'héritage CSS et les feuilles de style ne sont pas pris en
 charge. `fill`/`stroke` acceptent seulement `none`, `black`, `white`, `red`,
-`green`, `blue`, `transparent` ou une couleur `#RRGGBB`; J38 et J39 étendent
-les syntaxes source comme décrit ci-dessous. `stroke-width` est strictement
+`green`, `blue`, `transparent` ou une couleur `#RRGGBB`; J38–J40 étendent les
+syntaxes source comme décrit ci-dessous. `stroke-width` est strictement
 positif; `opacity` appartient à `[0, 1]`.
 
 ## Couleurs compactes J38 : `#RGB`
@@ -243,6 +243,24 @@ après la parenthèse sont refusés. Les formes numériques `#RGB`, `#RRGGBB` et
 `svg.synthesize.primitives`. Les mots simples admis gardent leurs règles
 respectives : en particulier, `transparent` reste le mot `transparent` et
 conserve son alpha nul; les autres mots ne sont pas normalisés en hexadécimal.
+
+## Noms de couleurs CSS/SVG fixes J40
+
+`fill` et `stroke` acceptent aussi les mots-clés sRGB fixes de la palette
+étendue CSS Color 3, insensibles à la casse ASCII. Chaque nouveau nom est
+converti en `#rrggbb` opaque minuscule avant l'émission JSON. Par exemple,
+`orange` devient `#ffa500` et `aliceblue` devient `#f0f8ff`. Les mots de base
+déjà admis en forme historique (`black`, `white`, `red`, `green`, `blue`)
+restent inchangés; `transparent` reste le mot transparent existant et conserve
+son alpha nul.
+
+Les noms contextuels `currentColor`, les couleurs système, `inherit`, les
+couleurs HSL, `rgba()` et `color()` restent hors profil. La palette normalisée
+est compatible avec le validateur `svg_primitive_spec`, qui reçoit des mots
+historiques ou des couleurs hexadécimales à six chiffres. Références comparées:
+[CSS Color Module Level 3](https://www.w3.org/TR/css-color-3/#extended-color-keywords)
+et [svgelements](https://github.com/meerk40t/svgelements) (MIT); aucune
+dépendance ni aucun code n'est repris.
 
 Les composantes numériques sont des décimaux finis (notation signée ou exposant
 admise), avec valeur absolue ≤1 000 000 avant et après conversion. `NaN`, les
