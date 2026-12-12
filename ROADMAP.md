@@ -323,7 +323,7 @@
     `git diff --check` propre, validations comportementales `DEFERRED_USER`.
     Aucun test/build/import/CLI/runtime/handler/plugin/FFmpeg/ffprobe/média,
     modèle, VastAI ou téléchargement.
-- [ ] **Jalon 17 — STL binaire ↔ glTF embarqué** (`PENDING`)
+- [x] **Jalon 17 — STL binaire ↔ glTF embarqué** (`DONE`)
   - Le white paper demande des exports STL pour goodies et impression 3D, mais
     OWOW ne fait actuellement qu'identifier la structure STL; la seule
     conversion de maillage prend OBJ. Ajouter un plugin Python standard-library
@@ -354,10 +354,53 @@
     [Trimesh](https://github.com/mikedh/trimesh),
     [spécification glTF 2.0](https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html).
     Aucun test ou outil média ne sera exécuté; validations `DEFERRED_USER`.
+    Livré dans `examples/plugins/stl_reference/` avec
+    `scene3d.synthesize.binary-stl-to-gltf` et
+    `scene3d.analyze.embedded-gltf-to-binary-stl`. Le parseur accepte seulement
+    les 80 octets d'en-tête + compte little-endian + records binaires exacts
+    (1–10 000 triangles; ≤500 084 octets), refuse attributs non nuls et
+    marqueurs `COLOR=`/`MATERIAL=` insensibles à la casse, et déduplique les
+    sommets par leurs 12 octets float32 tout en gardant +0/-0 distincts. Le
+    profil J10 impose jusqu'à 10 000 sommets distincts, coordonnées ≤1 000 000,
+    buffer glTF ≤4 Mio et JSON ≤8 Mio. Le retour régénère normales unitaires
+    et en-tête; un triangle dégénéré reçoit une normale nulle. Aucune garantie
+    d'unité/manifold/étanchéité/imprimabilité. Manifeste, handler, guides et
+    grille statique sont intégrés dans `b1afbbe`; `git diff --check` propre,
+    validations `DEFERRED_USER`. Aucun test/build/import/CLI/runtime/handler/
+    plugin/média/CAD/slicer/modèle/VastAI/téléchargement.
+- [ ] **Jalon 18 — STL ASCII ↔ glTF embarqué** (`PENDING`)
+  - L'audit du white paper et des formats locaux montre que le plugin J17 ne
+    couvre que la variante binaire STL; le sondage du noyau reconnaît également
+    STL ASCII, sans adapter de création ou déconstruction. Étendre le plugin
+    facultatif par deux opérations inverses distinctes ASCII STL→glTF J10 et
+    glTF J10→ASCII STL, en bibliothèque standard uniquement. Borner le texte
+    d'entrée et de sortie à 8 Mio, lignes physiques à 100 000, lignes à 64 Kio,
+    facettes à 1–10 000, sommets distincts à 3–10 000, valeurs absolues à
+    1 000 000 et buffer/JSON glTF aux caps J10 de 4/8 Mio. Accepter une grammaire
+    explicitement définie (`solid`, `facet normal`, `outer loop`, exactement
+    trois `vertex`, `endloop`, `endfacet`, `endsolid`); refuser BOM, non-ASCII,
+    nombre mal formé/non fini, facette ou extension non représentable, contenu
+    final ambigu et tout dépassement. Préserver géométrie, winding et ordre;
+    quantifier/dédupliquer comme float32 J10, déclarer la perte des normales
+    source, du nom et de la forme lexicale, et émettre un STL ASCII canonique
+    avec normales recalculées (zéro si dégénéré). Ne revendiquer ni unités,
+    watertightness, ni imprimabilité. Priorité audit : I=8, A=9, E=7, S=10,3.
+    La Library of Congress décrit la variante ASCII comme un texte structuré
+    de facettes triangulées et la variante binaire comme plus courante; le
+    profil étend donc l'interopérabilité sans rendre les deux encodages
+    universels. `numpy-stl` (BSD-3-Clause, NumPy) et Trimesh (MIT, dépendances
+    optionnelles) servent de repères conceptuels; aucune ligne de code, asset
+    ou dépendance n'est repris :
+    [description STL ASCII de la Library of Congress](https://www.loc.gov/preservation/digital/formats/fdd/fdd000506.shtml),
+    [fiche STL binaire](https://www.loc.gov/preservation/digital/formats/fdd/fdd000505.shtml),
+    [numpy-stl et sa licence](https://github.com/wolph/numpy-stl),
+    [Trimesh](https://github.com/mikedh/trimesh),
+    [spécification Khronos glTF 2.0](https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html).
+    Aucun test, outil, modèle ou téléchargement; validations `DEFERRED_USER`.
 - [ ] **Validation comportementale après achèvement** (`DEFERRED_USER`)
   - Tests, exécution locale et intégrations de médias ne seront lancés qu'après
     la fin du développement et sur demande ultérieure de l'utilisateur.
-- [ ] **Cycle d'amélioration continue** (`IN_PROGRESS` — prochain J17)
+- [ ] **Cycle d'amélioration continue** (`IN_PROGRESS` — prochain J18)
   - Cycle post-J6 : J7 bootstrap `init` (I=9, A=9, E=2, S=40,5), puis J8
     enregistrement local d'artefacts (I=10, A=10, E=5, S=20). Le dernier audit
     conserve le graphe bidirectionnel, la provenance, les verrous humains, le
@@ -394,11 +437,12 @@
     fonctionnelles restant différées. Le nouvel audit constate que l'analyse
     vidéo ne fournit qu'une image médiane; J16 ajoute un lot fixe de 120 PNG à
     24 fps pour une fenêtre vidéo de cinq secondes, composable avec J9/J13.
-    Après J16, l'audit du white paper et des adapters relève un nouveau manque
-    concret: STL est sondé mais aucun contenu 3D imprimable n'est converti.
-    J17 vise le sous-ensemble STL binaire ↔ glTF J10 pour relier OBJ/glTF aux
-    formats de fabrication, sans promettre de réparation de mesh ou
-    d'imprimabilité. Le texte
+    Après J16, l'audit du white paper relève que STL est sondé sans parcours de
+    conversion pour la fabrication. J17 a ajouté le sous-ensemble STL binaire ↔
+    glTF J10 avec pertes et limites d'imprimabilité explicites. Le nouvel audit
+    constate que le noyau reconnaît aussi STL ASCII, mais que cette variante
+    reste sans création/analyse; J18 couvrira une grammaire ASCII triangulaire
+    stricte ↔ glTF afin d'élargir l'interopérabilité. Le texte
     libre→géométrie sémantique, les matériaux, textures, CAD précis, le rendu
     vidéo intégré et les autres codecs restent des extensions à évaluer.
     Aucun code, cache, asset ou dépendance DVC n'est repris; l'inspiration
