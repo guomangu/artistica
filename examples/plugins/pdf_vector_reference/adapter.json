@@ -1,17 +1,21 @@
 {
   "schema_version": "1.0.0",
   "adapter_id": "owow.scene2d.pdf-vector-reference",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "formats": [
     "json",
-    "pdf-1.7-owow-vector-v1"
+    "pdf-1.7-owow-vector-v1",
+    "pdf-1.7-owow-annotated-vector-v1",
+    "pdf-text-annotations-v1"
   ],
   "capabilities": [
     "scene2d.synthesize.primitives-to-pdf",
-    "scene2d.analyze.pdf-to-primitives"
+    "scene2d.analyze.pdf-to-primitives",
+    "scene2d.synthesize.annotated-primitives-to-pdf",
+    "scene2d.analyze.pdf-to-annotated-primitives"
   ],
   "entrypoint": "pdf_vector_reference.plugin:handlers",
-  "description": "Plugin facultatif en bibliothèque standard Python pour échanger le profil JSON svg_primitive_spec avec une page PDF 1.7 canonique contenant uniquement des primitives vectorielles. Son lecteur inverse accepte exclusivement les PDF canoniques qu'il sait reconstruire; ce n'est pas un lecteur PDF général.",
+  "description": "Plugin facultatif standard-library pour échanger svg_primitive_spec avec une page PDF 1.7 canonique, avec un profil distinct de labels WinAnsi positionnés. Le lecteur inverse accepte exclusivement les PDF canoniques qu’il peut reconstruire; ce n’est pas un lecteur PDF général.",
   "operations": [
     {
       "operation_id": "scene2d.synthesize.primitives-to-pdf",
@@ -33,7 +37,7 @@
         "version": "1.0.0",
         "plugin": {
           "plugin_id": "owow.scene2d.pdf-vector-reference",
-          "version": "0.1.0",
+          "version": "0.2.0",
           "entrypoint": "pdf_vector_reference.plugin:handlers"
         },
         "direction": "synthesize",
@@ -225,7 +229,7 @@
         "version": "1.0.0",
         "plugin": {
           "plugin_id": "owow.scene2d.pdf-vector-reference",
-          "version": "0.1.0",
+          "version": "0.2.0",
           "entrypoint": "pdf_vector_reference.plugin:handlers"
         },
         "direction": "analyze",
@@ -342,6 +346,417 @@
             "arbitrary_pdf_policy": "reject",
             "text_extraction": false,
             "geometry_inference_from_content_stream": false
+          }
+        }
+      }
+    },
+    {
+      "operation_id": "scene2d.synthesize.annotated-primitives-to-pdf",
+      "implementation_available": true,
+      "direction": "synthesize",
+      "formats": [
+        "json",
+        "pdf-1.7-owow-annotated-vector-v1"
+      ],
+      "capabilities": [
+        "scene2d.synthesize.annotated-primitives-to-pdf"
+      ],
+      "description": "Combine une scène svg_primitive_spec et des annotations textuelles courtes pour produire une page PDF 1.7 canonique. Les labels sont émis après les primitives; aucune mise en page générale ni exécution externe n’est utilisée.",
+      "input_mode": "bounded-buffer",
+      "max_input_bytes": 8388608,
+      "contract": {
+        "schema_version": "1.0.0",
+        "contract_id": "scene2d.synthesize.annotated-primitives-to-pdf",
+        "version": "1.0.0",
+        "plugin": {
+          "plugin_id": "owow.scene2d.pdf-vector-reference",
+          "version": "0.2.0",
+          "entrypoint": "pdf_vector_reference.plugin:handlers"
+        },
+        "direction": "synthesize",
+        "description": "Convertit exactement une svg_primitive_spec et une liste bornée de labels WinAnsi en PDF 1.7 OWOW annotated-vector-v1 à une page. Les labels sont positionnés sur leur ligne de base et rendus après les formes.",
+        "inputs": [
+          {
+            "port_id": "scene",
+            "role": "native_svg_primitive_specification",
+            "kinds": [
+              "svg_primitive_spec"
+            ],
+            "media_types": [
+              "application/json"
+            ],
+            "formats": [
+              "json"
+            ],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          },
+          {
+            "port_id": "annotations",
+            "role": "pdf_text_annotations_v1",
+            "kinds": [
+              "pdf_text_annotations"
+            ],
+            "media_types": [
+              "application/json"
+            ],
+            "formats": [
+              "pdf-text-annotations-v1"
+            ],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          }
+        ],
+        "outputs": [
+          {
+            "port_id": "pdf",
+            "role": "canonical_owow_pdf_17_annotated_vector_page",
+            "kinds": [
+              "document"
+            ],
+            "media_types": [
+              "application/pdf"
+            ],
+            "formats": [
+              "pdf-1.7-owow-annotated-vector-v1"
+            ],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          }
+        ],
+        "capabilities": [
+          "scene2d.synthesize.annotated-primitives-to-pdf"
+        ],
+        "requirements": {
+          "network": "not_required",
+          "gpu": "not_required",
+          "minimum_memory_mb": 128,
+          "notes": [
+            "Python standard library uniquement; aucune dépendance PDF, subprocess, accès réseau, GPU, modèle, téléchargement ou binaire externe.",
+            "Deux entrées JSON UTF-8 strictes et bornées: scene suit exactement le profil svg_primitive_spec de J28; annotations a exactement la clé racine labels et au plus 256 labels.",
+            "Chaque label contient x, y, text, font_size et facultativement color. x/y sont finis et bornés en valeur absolue à 1000000; la taille de police est comprise entre 1 et 72 points.",
+            "Les textes non vides sont encodés strictement en Windows-1252/WinAnsi, au plus 65536 octets encodés agrégés. Caractères de contrôle, CR/LF et glyphes non représentables sont refusés; aucun retour à la ligne, wrapping, rotation, alignement ni façonnage de texte.",
+            "La police est Helvetica Type 1 standard avec WinAnsiEncoding, non embarquée. La couleur color accepte black, white, red, green, blue ou #RRGGBB et vaut black par défaut; none est refusé pour qu’un label reste visible.",
+            "Les coordonnées x/y des labels sont des points depuis le coin supérieur gauche de la scène; y désigne la ligne de base et est converti en hauteur_page moins y. Les labels apparaissent dans l’ordre JSON après toutes les formes.",
+            "Le PDF est une page unique de format pdf-1.7-owow-annotated-vector-v1, avec six objets indirects incluant la ressource Helvetica. Le PDF complet et chaque entrée JSON sont limités à 8 MiB; les caps ne constituent pas une limite dure CPU/RSS.",
+            "Le format n’introduit ni paragraphes, tableaux, mise en page générale, polices embarquées, Unicode complet, annotations PDF interactives, PDF/A, PDF/UA ou conformité d’impression industrielle.",
+            "Le résultat est un nouvel artefact; les deux entrées restent intactes. Un dépassement de budget ou une valeur hors profil fait échouer toute la sortie sans artefact partiel."
+          ]
+        },
+        "cost_profile": {
+          "estimated_seconds": 10,
+          "peak_memory_mb": 128,
+          "external_cost_minor_units": 0,
+          "currency": "EUR",
+          "estimate_basis": "Estimation locale non mesurée pour deux JSON bornés à 8 MiB chacun, 1000 primitives, 10000 paires de points, 256 labels et un PDF final ≤8 MiB; elle ne constitue pas un confinement CPU/RSS."
+        },
+        "reversibility": {
+          "reversible": true,
+          "inverse_contract_id": "scene2d.analyze.pdf-to-annotated-primitives",
+          "loss_profile": "known_loss",
+          "losses": [
+            "Les cercles et ellipses gardent l’approximation cubique graphique de J28; les valeurs exactes de scène et de labels sont conservées dans le payload privé canonique.",
+            "La police standard Helvetica n’est pas embarquée; seules les chaînes CP1252/WinAnsi et les propriétés déclarées sont couvertes. Aucun PDF arbitraire ou contenu documentaire extérieur au payload n’est conservé."
+          ],
+          "notes": "Réversible au niveau exact des deux artefacts JSON uniquement pour le profil canonique émis par cette opération; l’analyse inverse reconstruit tout le PDF et exige l’égalité exacte des octets."
+        },
+        "execution": {
+          "deterministic": true,
+          "output_policy": "new_artifact",
+          "side_effects": false,
+          "cacheable": true
+        },
+        "extensions": {
+          "owow.adapter": {
+            "input_mode": "bounded-buffer",
+            "max_input_bytes": 8388608
+          },
+          "owow.execution": {
+            "requires_human_approval": false,
+            "parameters": {
+              "required": [],
+              "additional_properties": false
+            }
+          },
+          "owow.pdf_vector_reference": {
+            "profile_id": "owow-svg-annotated-pdf-v1",
+            "scene_schema": "svg-primitive-spec-v1",
+            "annotation_schema": "pdf-text-annotations-v1",
+            "pdf_version": "1.7",
+            "pdf_format_id": "pdf-1.7-owow-annotated-vector-v1",
+            "maximum_json_bytes_per_input": 8388608,
+            "maximum_source_json_bytes": 8388608,
+            "maximum_output_bytes": 8388608,
+            "maximum_pages": 1,
+            "exact_indirect_objects": 6,
+            "maximum_indirect_objects": 6,
+            "maximum_primitives": 1000,
+            "maximum_points_aggregate": 10000,
+            "maximum_labels": 256,
+            "maximum_text_bytes_aggregate": 65536,
+            "maximum_absolute_coordinate": 1000000,
+            "maximum_page_dimension_points": 14400,
+            "font_size_points": {
+              "minimum": 1,
+              "maximum": 72
+            },
+            "annotation_root_exact_keys": [
+              "labels"
+            ],
+            "label_required_keys": [
+              "x",
+              "y",
+              "text",
+              "font_size"
+            ],
+            "label_optional_keys": [
+              "color"
+            ],
+            "text_encoding": "Windows-1252 bytes using PDF WinAnsiEncoding; strict conversion, no Unicode fallback",
+            "reject_text": [
+              "empty strings",
+              "line breaks",
+              "control characters",
+              "characters not encodable as Windows-1252"
+            ],
+            "base_font": "Helvetica, Type1, standard-14, not embedded",
+            "text_coordinates": "points; origin top-left; x is left edge; y is baseline; map y to page_height-y in PDF space",
+            "text_paint_order": "labels in JSON order after all scene primitives",
+            "default_text_color": "black",
+            "supported_text_colors": [
+              "black",
+              "white",
+              "red",
+              "green",
+              "blue",
+              "#RRGGBB"
+            ],
+            "unsupported_text_layout": [
+              "wrapping",
+              "rotation",
+              "right-or-center alignment",
+              "paragraphs",
+              "tables",
+              "font embedding",
+              "full Unicode shaping",
+              "multiple pages"
+            ],
+            "source_payload": "Canonical object containing scene and annotations retained in OWOWSourceHex; inverse requires full canonical PDF reconstruction and byte equality.",
+            "inverse_acceptance": "Reject any PDF outside the six-object single-page writer profile; validate marker and both source artifacts, rebuild the canonical PDF and require full input-byte equality.",
+            "roundtrip_scope": "exact svg_primitive_spec and pdf_text_annotations values; not source SVG lexemes, font metrics, rendered appearance or arbitrary PDF content",
+            "arbitrary_pdf_policy": "reject",
+            "human_file_policy": "inputs remain immutable; all outputs are new artifacts",
+            "semantic_interpretation": false,
+            "rendering_performed": false,
+            "none_text_color_policy": "reject; labels are always visible"
+          }
+        }
+      }
+    },
+    {
+      "operation_id": "scene2d.analyze.pdf-to-annotated-primitives",
+      "implementation_available": true,
+      "direction": "analyze",
+      "formats": [
+        "pdf-1.7-owow-annotated-vector-v1",
+        "json"
+      ],
+      "capabilities": [
+        "scene2d.analyze.pdf-to-annotated-primitives"
+      ],
+      "description": "Analyse uniquement un PDF OWOW annotated-vector-v1 produit par le profil correspondant et restitue la scène et les annotations du payload privé après reconstruction canonique; aucun PDF général n’est analysé.",
+      "input_mode": "bounded-buffer",
+      "max_input_bytes": 8388608,
+      "contract": {
+        "schema_version": "1.0.0",
+        "contract_id": "scene2d.analyze.pdf-to-annotated-primitives",
+        "version": "1.0.0",
+        "plugin": {
+          "plugin_id": "owow.scene2d.pdf-vector-reference",
+          "version": "0.2.0",
+          "entrypoint": "pdf_vector_reference.plugin:handlers"
+        },
+        "direction": "analyze",
+        "description": "Accepte uniquement le PDF 1.7 canonique à une page du profil annotated-vector-v1, vérifie les marqueurs et les deux artefacts source, régénère tout le fichier et exige l’égalité octet pour octet avant de restituer scène et labels.",
+        "inputs": [
+          {
+            "port_id": "pdf",
+            "role": "canonical_owow_pdf_17_annotated_vector_page",
+            "kinds": [
+              "document"
+            ],
+            "media_types": [
+              "application/pdf"
+            ],
+            "formats": [
+              "pdf-1.7-owow-annotated-vector-v1"
+            ],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          }
+        ],
+        "outputs": [
+          {
+            "port_id": "scene",
+            "role": "native_svg_primitive_specification",
+            "kinds": [
+              "svg_primitive_spec"
+            ],
+            "media_types": [
+              "application/json"
+            ],
+            "formats": [
+              "json"
+            ],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          },
+          {
+            "port_id": "annotations",
+            "role": "pdf_text_annotations_v1",
+            "kinds": [
+              "pdf_text_annotations"
+            ],
+            "media_types": [
+              "application/json"
+            ],
+            "formats": [
+              "pdf-text-annotations-v1"
+            ],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          }
+        ],
+        "capabilities": [
+          "scene2d.analyze.pdf-to-annotated-primitives"
+        ],
+        "requirements": {
+          "network": "not_required",
+          "gpu": "not_required",
+          "minimum_memory_mb": 128,
+          "notes": [
+            "Python standard library uniquement; aucun subprocess, réseau, GPU, modèle, téléchargement, navigateur ou rendu.",
+            "L’entrée binaire complète est plafonnée à 8 MiB. Seul un PDF 1.7 du profil OWOW annotated-vector-v1 à une page et exactement six objets indirects est admis.",
+            "Le lecteur ne parse pas les PDF généraux. Il requiert le marqueur OWOW de J29, décode un payload source strictement borné contenant scene et annotations, régénère le PDF canonique et refuse si un seul octet ne correspond pas.",
+            "La scène restaure les caps svg_primitive_spec de J28. Les annotations restaurées sont limitées à 256 labels, 65536 octets CP1252 agrégés, coordonnées absolues ≤1000000 et tailles de police 1–72 points.",
+            "Les labels utilisent le texte CP1252/WinAnsi et Helvetica Type 1 standard non embarquée. La couleur none est refusée et black est la valeur par défaut. Les glyphes absents, caractères de contrôle, CR/LF et contenus hors profil sont refusés; aucun texte n’est inféré du flux graphique.",
+            "La sortie restitue deux artefacts JSON canoniques, scène et annotations. Les valeurs d’origine sont récupérées du payload privé et vérifiées par reconstruction complète, pas d’une extraction PDF générale.",
+            "Le PDF source reste intact et deux nouveaux artefacts sont émis. Aucune validation visuelle indépendante ni conformité PDF/A/UA ou d’impression n’est affirmée."
+          ]
+        },
+        "cost_profile": {
+          "estimated_seconds": 10,
+          "peak_memory_mb": 128,
+          "external_cost_minor_units": 0,
+          "currency": "EUR",
+          "estimate_basis": "Estimation locale non mesurée pour un PDF complet ≤8 MiB à six objets, une scène ≤8 MiB, des annotations ≤8 MiB, 10000 paires de points et 256 labels; ce n’est pas un plafond CPU/RSS."
+        },
+        "reversibility": {
+          "reversible": true,
+          "inverse_contract_id": "scene2d.synthesize.annotated-primitives-to-pdf",
+          "loss_profile": "known_loss",
+          "losses": [
+            "L’apparence des cercles et ellipses reste l’approximation graphique documentée par J28; les deux structures IR d’origine restent exactes dans le payload canonique.",
+            "Le profil ne transporte pas de métadonnées PDF extérieures, polices embarquées, paragraphes, tableaux, shaping Unicode ou contenu d’un PDF arbitraire."
+          ],
+          "notes": "Restitue exactement les deux IR uniquement depuis un PDF canonique de J29, après reconstruction et égalité octet à octet; les PDF arbitraires sont refusés."
+        },
+        "execution": {
+          "deterministic": true,
+          "output_policy": "new_artifact",
+          "side_effects": false,
+          "cacheable": true
+        },
+        "extensions": {
+          "owow.adapter": {
+            "input_mode": "bounded-buffer",
+            "max_input_bytes": 8388608
+          },
+          "owow.execution": {
+            "requires_human_approval": false,
+            "parameters": {
+              "required": [],
+              "additional_properties": false
+            }
+          },
+          "owow.pdf_vector_reference": {
+            "profile_id": "owow-svg-annotated-pdf-v1",
+            "scene_schema": "svg-primitive-spec-v1",
+            "annotation_schema": "pdf-text-annotations-v1",
+            "pdf_version": "1.7",
+            "pdf_format_id": "pdf-1.7-owow-annotated-vector-v1",
+            "maximum_json_bytes_per_input": 8388608,
+            "maximum_source_json_bytes": 8388608,
+            "maximum_output_bytes": 8388608,
+            "maximum_pages": 1,
+            "exact_indirect_objects": 6,
+            "maximum_indirect_objects": 6,
+            "maximum_primitives": 1000,
+            "maximum_points_aggregate": 10000,
+            "maximum_labels": 256,
+            "maximum_text_bytes_aggregate": 65536,
+            "maximum_absolute_coordinate": 1000000,
+            "maximum_page_dimension_points": 14400,
+            "font_size_points": {
+              "minimum": 1,
+              "maximum": 72
+            },
+            "annotation_root_exact_keys": [
+              "labels"
+            ],
+            "label_required_keys": [
+              "x",
+              "y",
+              "text",
+              "font_size"
+            ],
+            "label_optional_keys": [
+              "color"
+            ],
+            "text_encoding": "Windows-1252 bytes using PDF WinAnsiEncoding; strict conversion, no Unicode fallback",
+            "reject_text": [
+              "empty strings",
+              "line breaks",
+              "control characters",
+              "characters not encodable as Windows-1252"
+            ],
+            "base_font": "Helvetica, Type1, standard-14, not embedded",
+            "text_coordinates": "points; origin top-left; x is left edge; y is baseline; map y to page_height-y in PDF space",
+            "text_paint_order": "labels in JSON order after all scene primitives",
+            "default_text_color": "black",
+            "supported_text_colors": [
+              "black",
+              "white",
+              "red",
+              "green",
+              "blue",
+              "#RRGGBB"
+            ],
+            "unsupported_text_layout": [
+              "wrapping",
+              "rotation",
+              "right-or-center alignment",
+              "paragraphs",
+              "tables",
+              "font embedding",
+              "full Unicode shaping",
+              "multiple pages"
+            ],
+            "source_payload": "Canonical object containing scene and annotations retained in OWOWSourceHex; inverse requires full canonical PDF reconstruction and byte equality.",
+            "inverse_acceptance": "Reject any PDF outside the six-object single-page writer profile; validate marker and both source artifacts, rebuild the canonical PDF and require full input-byte equality.",
+            "roundtrip_scope": "exact svg_primitive_spec and pdf_text_annotations values; not source SVG lexemes, font metrics, rendered appearance or arbitrary PDF content",
+            "arbitrary_pdf_policy": "reject",
+            "human_file_policy": "inputs remain immutable; all outputs are new artifacts",
+            "semantic_interpretation": false,
+            "rendering_performed": false,
+            "inverse_direction": true,
+            "none_text_color_policy": "reject; labels are always visible"
           }
         }
       }
