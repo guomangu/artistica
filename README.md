@@ -41,7 +41,9 @@ enregistre-les avec `artifact add`, en donnant un chemin relatif et un
 (`opaque_file`, `application/octet-stream`, `binary`). Cette commande ne
 décode, ne copie, ne déplace ni ne modifie les octets source. Le guide
 [Installation et premier projet](docs/usage/installation.md) décrit les limites
-de chemin et les métadonnées enregistrées.
+de chemin et les métadonnées enregistrées. Les sources doivent se trouver dans
+un sous-dossier ordinaire du projet; `.owow/**`, le manifeste géré et leurs
+alias hardlink sont réservés au registre.
 
 ## Graphe bidirectionnel
 

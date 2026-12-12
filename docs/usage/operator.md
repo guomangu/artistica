@@ -89,10 +89,25 @@ owow --project ./mon-projet artifact add --path assets/source.dat --artifact-id 
 ```
 
 `--path` désigne un fichier régulier existant à l'intérieur du projet. Les
-chemins absolus, URI distantes, `..`, sorties du dossier projet, liens
-symboliques (y compris les dossiers parents) et fichiers spéciaux sont
+chemins absolus, URI distantes, `.` ou `..` comme composants, séparateurs
+backslash ou encodages ambigus, sorties du dossier projet, liens symboliques
+(y compris les dossiers parents) et fichiers spéciaux sont
 refusés. Le fichier doit être placé avant l'appel; la commande n'en copie,
 déplace, modifie ni ne remplace jamais les octets.
+
+Place la source dans un sous-dossier de données ordinaire, par exemple
+`assets/` ou `sources/`. `.owow/**` et le `project-manifest.json` géré sont
+réservés; leurs alias hardlink sont aussi refusés, notamment ceux de la base
+SQLite et de ses fichiers WAL, SHM ou journal. Ces fichiers peuvent être
+modifiés par le registre ou la mise à jour du manifeste : les enregistrer
+comme source ferait pointer l'artefact vers des octets qui changent pendant
+l'opération.
+
+La vérification de stabilité compare le descripteur et le chemin pendant la
+lecture. Elle ne constitue pas un verrou absolu contre un processus du même
+compte qui modifie le fichier en parallèle, ni contre les systèmes de fichiers
+dont les garanties no-follow diffèrent. Évite de modifier la source pendant
+l'enregistrement et conserve une copie de sauvegarde si sa stabilité importe.
 
 `--artifact-id` est requis. Sans options supplémentaires, les métadonnées
 restent volontairement opaques : `kind=opaque_file`,
@@ -103,6 +118,15 @@ métadonnées connues, ajoute explicitement les options :
 python -m owow --project ./mon-projet artifact add --path assets/brief.txt --artifact-id brief-1 --kind text_document --media-type text/plain --format utf-8
 ```
 
+`artifact-id` doit contenir 1 à 200 caractères ASCII, commencer par une lettre
+ou un chiffre et utiliser uniquement lettres, chiffres, `.`, `_`, `:` et `-`.
+`kind`, `media-type` et `format` doivent commencer par une lettre ou un chiffre
+ASCII et n'utiliser que lettres, chiffres, `.`, `_`, `+`, `-`, avec au plus
+une barre `/` séparant deux éléments de 1 à 100 caractères chacun; leurs
+limites totales sont respectivement 160, 200 et 80 caractères. Les valeurs
+libres, espaces et caractères Unicode ne sont pas acceptés par ces options.
+Les erreurs n'affichent ni chemin ni valeur refusée.
+
 Cette déclaration ne déclenche aucun décodage, analyse sémantique ou plugin;
 elle ne prouve que les métadonnées déclarées. Le stockage calcule un SHA-256
 et une taille par lecture bornée, vérifie la stabilité du fichier pendant la
@@ -112,7 +136,9 @@ d'URI échoue sans toucher au fichier existant.
 
 Le rapport ne révèle pas le chemin local ni de métadonnée libre; il retourne
 l'identifiant, les métadonnées autorisées, la taille, le SHA-256 et la
-provenance d'import. Ensuite, `discover` permet de retrouver l'artefact, puis
+provenance d'import (`origin=imported`, `content_hash_algorithm=sha256`). Le
+registre conserve aussi la provenance relative et l'horodatage d'import,
+sans les exposer dans ce rapport. Ensuite, `discover` permet de retrouver l'artefact, puis
 `preview` ou `plan` peut rechercher un chemin compatible. Sans contrat et
 adaptateur déclarés, l'artefact reste opaque et aucun convertisseur n'est
 inventé. Ces commandes restent non vérifiées et `DEFERRED_USER`.
