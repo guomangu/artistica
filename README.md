@@ -667,7 +667,11 @@ résolus depuis le répertoire courant (`../fichier.mp4` fonctionne depuis la
 racine du projet). Les URI distantes et chemins avec liens symboliques sont
 refusés. L'import ne décode ni n'analyse le média; son URI source reste privée
 au registre et n'apparaît pas dans les rapports opérateur. Utilise `export-run`
-pour ranger les étapes produites sous `workspace/media/`.
+pour ranger les étapes produites sous `workspace/media/`. Le fichier destination
+est visible pendant la copie; une interruption brutale peut laisser une copie
+partielle non enregistrée. Les parents créés peuvent rester vides et, si l'état
+du registre est incertain, OWOW conserve le fichier créé par prudence. Vérifie
+le registre et la destination avant une nouvelle tentative.
 
 Après une exécution, `export-run --run-id ID --output-dir DOSSIER` copie toutes
 les sorties vérifiées d'une étape vers un nouveau dossier local. Tu peux ainsi
