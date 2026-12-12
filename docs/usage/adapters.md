@@ -573,6 +573,8 @@ formés de lignes vides seules sont refusés. Une entrée WebVTT sans cue doit
 être exactement `WEBVTT\n\n` après retrait d'un éventuel BOM initial et
 normalisation des CRLF; les lignes vides supplémentaires sont refusées. Ces
 cas vides donnent respectivement une sortie SRT zéro octet et `WEBVTT\n\n`.
+En WebVTT, seul `&amp;` exact est accepté pour coder `&` et décodé en `&` dans
+la sortie SRT; un `&` brut/non échappé ou toute autre référence est refusé.
 
 Voir le [guide du pont SRT ↔ WebVTT](subtitle-bridge.md) pour la grammaire,
 les limites, les formes canoniques et les pertes. Aucun test fonctionnel ou
