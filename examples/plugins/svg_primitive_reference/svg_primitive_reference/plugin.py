@@ -1477,28 +1477,24 @@ def _parse_svg(payload: bytes) -> dict[str, Any]:
                     raise SvgPrimitiveAdapterError("La profondeur XML dépasse 16.")
                 if depth == 1:
                     root = item
-                elif depth == 2:
-                    element_name, _namespace = _local_name_and_namespace(item.tag)
-                    if element_name == "g":
-                        group_count += 1
-                        if group_count > _MAX_GROUPS:
-                            raise SvgPrimitiveAdapterError("Le document dépasse 1000 groupes SVG.")
-                    else:
-                        shape_count += 1
-                        if shape_count > _MAX_SHAPES:
-                            raise SvgPrimitiveAdapterError("Le document dépasse 1000 formes source.")
-                elif depth == 3:
-                    parent_name, _namespace = _local_name_and_namespace(element_stack[-1].tag)
-                    if parent_name != "g":
-                        raise SvgPrimitiveAdapterError("Seuls les groupes SVG peuvent contenir des éléments.")
-                    shape_name, _namespace = _local_name_and_namespace(item.tag)
-                    if shape_name not in _SVG_SHAPE_ATTRIBUTES:
-                        raise SvgPrimitiveAdapterError("Les groupes ne peuvent contenir que des primitives directes.")
-                    shape_count += 1
-                    if shape_count > _MAX_SHAPES:
-                        raise SvgPrimitiveAdapterError("Le document dépasse 1000 formes source.")
                 else:
-                    raise SvgPrimitiveAdapterError("Les formes imbriquées sont refusées.")
+                    parent_name, _parent_namespace = _local_name_and_namespace(element_stack[-1].tag)
+                    element_name, _namespace = _local_name_and_namespace(item.tag)
+                    if depth == 2 or parent_name == "g":
+                        if element_name == "g":
+                            group_count += 1
+                            if group_count > _MAX_GROUPS:
+                                raise SvgPrimitiveAdapterError("Le document dépasse 1000 groupes SVG.")
+                        elif element_name in _SVG_SHAPE_ATTRIBUTES:
+                            shape_count += 1
+                            if shape_count > _MAX_SHAPES:
+                                raise SvgPrimitiveAdapterError("Le document dépasse 1000 formes source.")
+                        else:
+                            raise SvgPrimitiveAdapterError(
+                                "Les SVG imbriqués ne peuvent contenir que des groupes et primitives autorisés."
+                            )
+                    else:
+                        raise SvgPrimitiveAdapterError("Les formes primitives ne peuvent pas avoir d'enfants.")
                 element_stack.append(item)
             elif event == "end":
                 depth -= 1
@@ -1565,34 +1561,46 @@ def _parse_svg(payload: bytes) -> dict[str, Any]:
                 raise SvgPrimitiveAdapterError("Une primitive doit contenir au moins un attribut.")
             elements.append({"type": output_shape, "attributes": normalized_attributes})
 
-    for child in list(root):
-        shape, namespace = _local_name_and_namespace(child.tag)
-        if namespace != root_namespace:
-            raise SvgPrimitiveAdapterError("Les éléments doivent utiliser le namespace de la racine.")
-        if shape != "g":
-            append_primitive(child, {})
-            continue
-
-        if any(name.startswith("{") for name in child.attrib):
+    def append_group(element: ET.Element, inherited_attributes: Mapping[str, str]) -> None:
+        shape, namespace = _local_name_and_namespace(element.tag)
+        if shape != "g" or namespace != root_namespace:
+            raise SvgPrimitiveAdapterError("Les groupes doivent utiliser le namespace de la racine.")
+        if any(name.startswith("{") for name in element.attrib):
             raise SvgPrimitiveAdapterError("Les attributs XML namespacés sont refusés.")
-        group_attribute_names = set(child.attrib)
+        group_attribute_names = set(element.attrib)
         if not group_attribute_names.issubset({"fill", "stroke", "stroke-width"}):
             raise SvgPrimitiveAdapterError("Un groupe SVG accepte uniquement fill, stroke et stroke-width.")
-        if not _xml_whitespace_only(child.text) or not _xml_whitespace_only(child.tail):
+        if not _xml_whitespace_only(element.text) or not _xml_whitespace_only(element.tail):
             raise SvgPrimitiveAdapterError("Les groupes ne peuvent contenir que des primitives, sans texte.")
-        group_children = list(child)
+        group_children = list(element)
         if not group_children:
             raise SvgPrimitiveAdapterError("Un groupe SVG doit contenir au moins une primitive.")
 
-        for name, value in child.attrib.items():
+        for name, value in element.attrib.items():
             if name in {"fill", "stroke"}:
                 _parse_paint(name, value)
             else:
                 _parse_length(value, name, positive=True)
 
-        inherited_attributes = dict(child.attrib)
+        resolved_attributes = dict(inherited_attributes)
+        resolved_attributes.update(element.attrib)
         for group_child in group_children:
-            append_primitive(group_child, inherited_attributes)
+            child_name, child_namespace = _local_name_and_namespace(group_child.tag)
+            if child_namespace != root_namespace:
+                raise SvgPrimitiveAdapterError("Les éléments doivent utiliser le namespace de la racine.")
+            if child_name == "g":
+                append_group(group_child, resolved_attributes)
+            else:
+                append_primitive(group_child, resolved_attributes)
+
+    for child in list(root):
+        shape, namespace = _local_name_and_namespace(child.tag)
+        if namespace != root_namespace:
+            raise SvgPrimitiveAdapterError("Les éléments doivent utiliser le namespace de la racine.")
+        if shape == "g":
+            append_group(child, {})
+        else:
+            append_primitive(child, {})
 
     return {"width": width, "height": height, "elements": elements}
 
