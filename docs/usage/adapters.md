@@ -213,6 +213,83 @@ validation comportementale n'a été exécutée; tout reste **`DEFERRED_USER`**.
 Voir le [guide STL binaire ↔ glTF](binary-stl.md) pour les limites, pertes et
 références d'interopérabilité.
 
+## Plugin ASCII STL ↔ glTF (J18, facultatif)
+
+Le plugin `examples/plugins/stl_reference/` conserve ses deux opérations J17
+de STL binaire et ajoute deux contrats indépendants pour le texte ASCII :
+
+| Contrat | Entrée → sortie | Résultat |
+| --- | --- | --- |
+| `scene3d.synthesize.ascii-stl-to-gltf` | `stl` (`scene.mesh`, `model/stl`, `stl`) → `gltf` (`scene.3d`, `model/gltf+json`, `gltf`) | Parse le profil ASCII STL borné, quantifie les sommets en float32, puis crée un glTF embedded J10. |
+| `scene3d.analyze.embedded-gltf-to-ascii-stl` | `gltf` (`scene.3d`, `model/gltf+json`, `gltf`) → `stl` (`scene.mesh`, `model/stl`, `stl`) | Valide le profil glTF J10 et écrit un ASCII STL canonique avec normales recalculées. |
+
+Le fichier source doit être de l'ASCII 7-bit sans BOM, au plus 8 Mio, 100 000
+lignes physiques et 64 Kio par ligne. LF et CRLF sont acceptés; CR isolé est
+refusé. La longueur de ligne exclut ses octets de fin de ligne et un LF final
+facultatif ne crée pas de ligne physique supplémentaire. Les lignes vides ou
+ne contenant que des espaces/tabs ASCII peuvent apparaître avant `solid`,
+entre les productions et après `endsolid`; elles comptent dans le plafond de
+100 000 lignes physiques. Les productions non vides peuvent
+avoir une indentation et des espaces/tabs avant/après; les tokens d'une
+production sont séparés par un ou
+plusieurs espaces ou tabs. Les mots-clés sont en minuscules sensibles à la
+casse. Les nombres doivent respecter la grammaire décimale
+`[-+]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][-+]?[0-9]+)?`; NaN, Inf,
+hexadécimal, séparateurs underscore, commentaires et autres directives sont
+refusés.
+
+La structure est strictement : une ligne `solid [name]`, suivie d'une à
+10 000 séquences `facet normal x y z`, `outer loop`, exactement trois lignes
+`vertex x y z`, `endloop`, `endfacet`, puis une ligne `endsolid [name]` et
+aucune donnée non blanche après. Les lignes vides peuvent précéder `solid`,
+séparer les productions ou suivre `endsolid`. Chaque nom facultatif ne contient
+que des caractères ASCII imprimables; `#` n'est un caractère spécial que dans
+les noms, et non un marqueur de commentaire. Les espaces ou tabs de bord du
+nom sont retirés; la comparaison est exacte et sensible à la casse. Les noms
+de départ et de fin sont facultatifs indépendamment; si le nom final est fourni,
+il doit être identique au nom de départ après retrait. Le nom final est refusé
+si aucun nom de départ n'existe. Un nom ne fait pas partie du maillage glTF et
+n'est pas conservé.
+
+Chaque nombre doit être fini; les coordonnées de sommets sont limitées en
+valeur absolue à 1 000 000, puis converties en float32 et doivent rester
+finies. La normale texte source doit aussi être finie, mais elle est perdue.
+Le triplet quantifié est dédupliqué d'après ses 12 octets float32 exacts; la
+première occurrence, l'ordre des facettes et leur winding sont conservés.
+`+0` et `-0` restent distincts, mais des lexèmes numériques différents peuvent
+s'arrondir au même float32 puis être fusionnés. Le résultat doit contenir 3 à
+10 000 sommets distincts et 1 à 10 000 triangles; les autres nombres sont
+refusés pour rester compatible avec J10.
+
+Le glTF entrant et produit suit uniquement `embedded-triangle-mesh-v1` de J10 :
+JSON au plus 8 Mio, buffer base64 embedded au plus 4 Mio, une scène, un node,
+un mesh, une primitive `TRIANGLES`, `POSITION` float32 `VEC3`, indices uint16
+`SCALAR`, et aucun buffer/URI externe, `.glb`, extension ou champ hors profil.
+Le retour vers ASCII écrit en LF un fichier canonique `solid OWOW` et
+`endsolid OWOW`, avec le même ordre de facettes et winding, normales de facettes
+recalculées depuis les sommets float32, normales nulles pour les triangles
+dégénérés et nombres formatés à 9 chiffres significatifs. La sortie est
+limitée à 8 Mio. Le texte lexical source, la casse/indentation, les noms et
+normales source ne sont pas récupérables. Les champs glTF hors profil sont
+refusés; les champs facultatifs admis mais non représentés dans le texte,
+comme `asset.generator`, ne sont pas restaurés.
+
+Ce n'est pas un interpréteur de texte libre ni un convertisseur de scènes
+générales. Aucune unité n'est déduite ou convertie, et le plugin ne garantit
+pas manifoldness, étanchéité, absence de trous ni aptitude à l'impression. Le
+plafond de 10 000 triangles dépasse celui du rasteriseur J11 (256 faces au
+maximum); un mesh accepté ici n'est donc pas nécessairement composable vers
+les images ou la vidéo.
+
+Le plugin ne requiert qu'une bibliothèque standard, aucun réseau, GPU ou outil
+externe. Il doit être explicitement consenti par fingerprint et chacune de
+ses opérations approuvée. La synthèse ASCII→glTF est déterministe/cacheable;
+glTF→ASCII laisse son cache désactivé tant que l'environnement mathématique
+local utilisé par les normales n'est pas fingerprinté. Les estimations de
+ressources ne sont pas des plafonds durs CPU/RSS. Aucune validation
+comportementale n'est exécutée pendant le développement; tout reste
+**`DEFERRED_USER`**. Consulter le [guide du profil ASCII STL](ascii-stl.md).
+
 ## Plugin vidéo FFmpeg de référence (facultatif)
 
 Le plugin de référence est fourni sous
