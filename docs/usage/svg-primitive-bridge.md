@@ -238,10 +238,11 @@ syntaxe moderne sans virgules et l'alpha après slash ne sont pas admis.
 
 Les pourcentages, signes, décimales, entiers hors de `[0, 255]` (refusés sans
 clipping), `rgba()`, noms de couleur système, caractères inattendus et texte
-après la parenthèse sont refusés. Les couleurs source `#RGB` et `#RRGGBB`, ainsi
-que les mots simples admis, gardent leurs règles respectives. Le JSON émis ne
-contient toujours que des couleurs hexadécimales opaques à six chiffres, comme
-attendu par `svg.synthesize.primitives`.
+après la parenthèse sont refusés. Les formes numériques `#RGB`, `#RRGGBB` et
+`rgb()` sont émises en hexadécimal opaque à six chiffres, comme attendu par
+`svg.synthesize.primitives`. Les mots simples admis gardent leurs règles
+respectives : en particulier, `transparent` reste le mot `transparent` et
+conserve son alpha nul; les autres mots ne sont pas normalisés en hexadécimal.
 
 Les composantes numériques sont des décimaux finis (notation signée ou exposant
 admise), avec valeur absolue ≤1 000 000 avant et après conversion. `NaN`, les

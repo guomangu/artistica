@@ -347,11 +347,11 @@ signés ASCII de 0 à 255, séparés par des virgules; les espaces CSS SP, TAB,
 CR et LF sont facultatifs autour des nombres et virgules, sans espace entre le
 nom de fonction et `(`. Le nom de fonction est insensible à la casse ASCII.
 La couleur devient un hexadécimal sRGB opaque `#rrggbb` en minuscules. Les
-pourcentages, signes, décimales, valeurs hors
-plage (refusées sans clipping), `rgba()`, syntaxe moderne sans virgules,
-alpha après slash, couleurs système et autres formats hors profil restent
-refusés. Le JSON émis garde le format six chiffres déjà consommé par le
-synthétiseur natif.
+pourcentages, signes, décimales, valeurs hors plage (refusées sans clipping),
+`rgba()`, syntaxe moderne sans virgules, alpha après slash, couleurs système
+et autres formats hors profil restent refusés. Les couleurs numériques sont
+émises en hexadécimal à six chiffres, comme attendu par le synthétiseur natif;
+le mot `transparent` reste inchangé et conserve son alpha nul.
 Voir le
 [guide SVG ↔ primitives](docs/usage/svg-primitive-bridge.md) et les
 [grilles J26](docs/acceptance/milestone26.md),
