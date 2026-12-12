@@ -120,6 +120,20 @@ sont nécessaires, le cache reste désactivé, et toutes les validations
 fonctionnelles restent **`DEFERRED_USER`**. Voir le
 [guide du pont audiovisuel](docs/usage/audiovisual-bridge.md).
 
+Le plugin facultatif `examples/plugins/subtitle_reference/` ajoute le pont
+texte `text.convert.srt-to-webvtt` et `text.convert.webvtt-to-srt`. Il traite un
+sous-ensemble strict de SRT et du profil WebVTT J14 : UTF-8 seulement, cues
+ordonnés et non chevauchants, bornes de taille/cues explicites, sans HTML,
+styles ou réglages. L'esperluette SRT est représentée comme `&amp;` en WebVTT;
+les formes hors profil échouent sans réécriture silencieuse. Les timestamps en
+millisecondes sont préservés, mais BOM, fins de ligne, compteur SRT, séparateur
+virgule/point et forme lexicale sont normalisés; aucun aller-retour octet par
+octet n'est promis. Les deux opérations convertissent uniquement des cues
+horodatés : elles n'interprètent ni prose, ni audio, ni vidéo. Elles utilisent
+la bibliothèque standard, sans FFmpeg, sous-processus, réseau ou GPU. Voir le
+[guide SRT ↔ WebVTT](docs/usage/subtitle-bridge.md); toutes les validations
+fonctionnelles restent **`DEFERRED_USER`**.
+
 Le plugin OBJ J15, facultatif et livré sous `examples/plugins/obj_reference/`,
 relie un sous-ensemble strict de maillage Wavefront OBJ au glTF autonome du
 profil J10, dans les deux sens avec `scene3d.synthesize.wavefront-obj-to-gltf`
@@ -286,7 +300,8 @@ restent **`DEFERRED_USER`** jusqu'à une demande ultérieure d'utilisation
 concrète. Consulte les grilles d'acceptation [J11](docs/acceptance/milestone11.md),
 [J12](docs/acceptance/milestone12.md), [J13](docs/acceptance/milestone13.md),
 [J14](docs/acceptance/milestone14.md), [J15](docs/acceptance/milestone15.md),
-[J16](docs/acceptance/milestone16.md) et
-[J19](docs/acceptance/milestone19.md)
+[J16](docs/acceptance/milestone16.md), [J19](docs/acceptance/milestone19.md),
+[J20](docs/acceptance/milestone20.md) et
+[J21](docs/acceptance/milestone21.md)
 pour le statut précis. Toutes les
 validations comportementales restent **`DEFERRED_USER`**.

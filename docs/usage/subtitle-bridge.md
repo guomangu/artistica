@@ -1,0 +1,143 @@
+# Pont de conversion SRT ↔ WebVTT (Jalon 21)
+
+Le plugin facultatif `examples/plugins/subtitle_reference/` convertit des
+cues de sous-titres déjà horodatés entre un profil strict de SubRip (SRT) et
+un profil texte strict de WebVTT. Il utilise uniquement la bibliothèque
+standard de Python. Il ne comprend pas le sens des phrases, ne produit pas de
+nouveaux cues, et ne lit, ne crée ou ne modifie aucun média audio ou vidéo.
+Le handler ne lance aucun sous-processus, n'utilise ni fichier temporaire ni
+cache, et ne contacte ni réseau ni GPU.
+
+Les deux directions ont des contrats distincts :
+
+| Contrat | Entrée | Sortie |
+| --- | --- | --- |
+| `text.convert.srt-to-webvtt` | Un artefact `text.subtitle_track`, `text/plain`, format `srt` | Un artefact `text.subtitle_track`, `text/vtt`, format `webvtt` |
+| `text.convert.webvtt-to-srt` | Un artefact `text.subtitle_track`, `text/vtt`, format `webvtt` | Un artefact `text.subtitle_track`, `text/plain`, format `srt` |
+
+`text/plain` est le type texte déclaré pour SRT; aucun type MIME SRT
+spécifique n'est inventé. Chaque opération exige exactement un artefact sur
+son port d'entrée et produit un artefact sur son port de sortie. Elle ne prend
+aucun paramètre. Le plugin reste facultatif et son activation doit être
+explicite. Ces contrats ne changent pas les opérations J14 ou J20 du plugin
+FFmpeg.
+
+## Encodage et plafonds
+
+- Entrée : au plus 1 Mio d'octets; sortie canonique : au plus 8 Mio.
+- Au plus 4096 cues; texte UTF-8 d'un cue : au plus 16 Kio.
+- UTF-8 strict uniquement. Un BOM UTF-8 initial est facultatif; aucun autre
+  encodage n'est deviné.
+- Les séparateurs de lignes LF et CRLF sont acceptés; CR isolé, NUL et
+  caractères de contrôle non admis sont refusés. LF/CRLF nécessaires à la
+  structure et aux lignes de texte sont traités comme des séparateurs.
+- Les sorties sont en UTF-8, avec LF et sans BOM.
+- Un fichier SRT vide et un WebVTT composé de l'en-tête et de sa ligne vide
+  sont des pistes sans cue acceptées. La sortie correspondante est soit un
+  SRT vide, soit exactement `WEBVTT\n\n`.
+
+Une entrée invalide, un dépassement ou un texte de cue qui pourrait être
+interprété comme balisage fait échouer l'opération. Aucun résultat partiel
+n'est exposé.
+
+## Profil SRT accepté
+
+Le fichier se compose de blocs séparés par une ligne vide. Chaque bloc
+contient un compteur décimal positif strictement supérieur à celui du bloc
+précédent, une ligne temporelle exacte et au moins une ligne de texte non
+vide :
+
+```text
+1
+00:00:01,000 --> 00:00:02,250
+Bonjour & bienvenue
+```
+
+Les compteurs peuvent avoir des trous : `1`, `3`, `12` sont acceptés dans cet
+ordre. Ils doivent rester strictement croissants; répétitions et valeurs hors
+ordre sont refusées. Les compteurs ne désignent pas des identifiants de cue
+conservés par le format de sortie.
+
+Les deux heures du timestamp comportent exactement deux chiffres de `00` à
+`99`; minutes et secondes vont de `00` à `59`, et les millisecondes comportent
+exactement trois chiffres. La fin doit être postérieure au début. Les cues
+doivent être ordonnés et ne pas se chevaucher. Un cue vide, un champ
+supplémentaire, un timestamp différent du profil ou du HTML/style (dont
+`<...>`) est refusé. Il n'y a pas d'interprétation de variantes SRT.
+
+## Profil WebVTT accepté
+
+Le fichier commence exactement par `WEBVTT` puis une ligne vide. Chaque cue
+contient une ligne temporelle au format strict
+`HH:MM:SS.mmm --> HH:MM:SS.mmm`, puis du texte brut non vide. Les heures,
+minutes, secondes et millisecondes ont les mêmes bornes et la même précision
+que dans le profil SRT ci-dessus. Les cues sont ordonnés et non chevauchants.
+
+Le profil suit les restrictions texte du WebVTT utilisé par J14, avec le
+contrôle d'esperluette nécessaire à la conversion : `&amp;` représente le
+caractère `&` et est décodé en texte SRT. Toute référence de caractère autre
+que `&amp;` ou mal formée est refusée. Lors du sens SRT→WebVTT, chaque `&` du
+texte SRT est encodé en `&amp;`. Les marqueurs `<` et `>` et le balisage sont
+refusés afin qu'un cue ne devienne pas du markup.
+
+Les identifiants de cue, réglages de ligne, positionnement, blocs `STYLE`,
+`REGION` et `NOTE`, balisage, texte de contrôle et autres extensions hors
+profil sont refusés. Les lignes vides qui pourraient terminer un cue ou créer
+un bloc ambigu ne sont pas acceptées dans son texte. Un résultat hors profil
+échoue sans supprimer ou réécrire silencieusement les informations.
+
+## Forme de sortie, pertes et aller-retour
+
+Les timestamps et leur précision à la milliseconde sont conservés. Les lignes
+de texte restent dans leur ordre; l'entité WebVTT `&amp;` est normalisée en
+`&` dans SRT et toute esperluette SRT est écrite comme `&amp;` dans WebVTT.
+Le SRT de sortie numérote les cues de 1 à N, sans conserver les valeurs ni les
+trous des compteurs d'entrée. Le WebVTT de sortie n'émet ni identifiants ni
+réglages.
+
+Les sorties sont canoniques : le BOM est retiré, les fins de ligne deviennent
+LF, et le séparateur temporel est une virgule en SRT ou un point en WebVTT.
+Les compteurs SRT, graphies d'entités et détails lexicaux du document source
+ne peuvent donc pas être récupérés octet par octet. Le texte temporel est
+réutilisable dans le graphe, mais ce contrat n'annonce pas une réversibilité
+lexicale complète.
+
+Exemple conceptuel, sans commande ni conversion exécutée :
+
+```text
+SRT source :
+7
+00:00:01,000 --> 00:00:02,250
+Bonjour & bienvenue
+
+WebVTT canonique :
+WEBVTT
+
+00:00:01.000 --> 00:00:02.250
+Bonjour &amp; bienvenue
+
+SRT de retour :
+1
+00:00:01,000 --> 00:00:02,250
+Bonjour & bienvenue
+```
+
+Le pont est une conversion de format pour des cues existants. Il ne transforme
+pas une prose libre en sous-titres, ne transcrit pas de son et ne résume pas
+une vidéo.
+
+## Références et validations différées
+
+La description du texte SubRip et de ses compteurs/timestamps est référencée
+auprès de la [Bibliothèque du Congrès](https://www.loc.gov/preservation/digital/formats/fdd/fdd000569.shtml).
+Le profil WebVTT plus large est défini dans la
+[spécification W3C WebVTT](https://www.w3.org/TR/webvtt/). Le modèle général
+Reader/Writer de [pycaption](https://github.com/pbs/pycaption) sous
+[Apache-2.0](https://github.com/pbs/pycaption/blob/main/LICENSE) a été
+examiné comme référence conceptuelle; sa dépendance et sa portée générale ne
+sont pas ajoutées. Aucun code ou asset n'est repris.
+
+La documentation et la grille [d'acceptation J21](../acceptance/milestone21.md)
+décrivent les contrôles attendus. Les validations de parsing, des tailles, des
+allers-retours et des pertes restent **`DEFERRED_USER`**. Aucun test, build,
+import OWOW, CLI, runtime, handler, plugin ou média n'a été exécuté.
