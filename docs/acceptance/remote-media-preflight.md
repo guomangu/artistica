@@ -75,10 +75,14 @@ et revue croisée des trois livrables.
   champs `cost_plan.volumes`, les valeurs de stockage (allocation, durée
   création-à-destruction, GB-heures), `prior_confirmed_spend_usd`, chaque ligne
   de `line_items_usd`, `subtotal_usd`, `reserve_usd`, `estimated_total_usd` et
-  `hard_cap_usd`. `provider_offer.offer_id` est non vide, le quote ID, les taux,
-  le devis et sa revalidation sont renseignés et valides; les calculs et
-  l’inégalité cumulée sont contrôlés sémantiquement. Les `null` permis dans le
-  schéma restent réservés au brouillon ou au plan bloqué.
+  `hard_cap_usd`. `provider_offer.offer_id`,
+  `cost_plan.provider_quote_id` et `provider_offer.quote_id` sont non vides; le
+  lien `cost_plan.provider_quote_id = provider_offer.quote_id` est vérifié
+  sémantiquement. Les taux, le devis et sa revalidation sont renseignés et
+  valides. `human_review.max_wait_hours`, `total_hours`, `correction_hours` et
+  `budget_usd` sont renseignés par des valeurs numériques non `null`. Les
+  calculs et l’inégalité cumulée sont contrôlés sémantiquement. Les `null`
+  permis dans le schéma restent réservés au brouillon ou au plan bloqué.
 - [ ] Le plan n’invente aucun prix lorsque le tarif de l’offre manque. Un devis
   ultérieur et toute reprise nécessitent une nouvelle vérification des prix.
 
