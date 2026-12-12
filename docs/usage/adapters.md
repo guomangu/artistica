@@ -23,7 +23,7 @@ from owow.presentation.adapters import format_adapter_inventory
 
 summary = format_adapter_inventory(
     manifests,
-    requested_formats=("csv-rfc4180-utf8", "video/mp4", "vendor/unknown"),
+    requested_formats=("rfc4180-utf8", "video/mp4", "vendor/unknown"),
 )
 ```
 
