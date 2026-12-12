@@ -28,6 +28,11 @@ opérateur est détaillé dans [Utiliser OWOW](docs/usage/operator.md); les
 capacités natives et plugins sont inventoriés dans
 [Inspecter les adaptateurs](docs/usage/adapters.md).
 
+Pour créer un premier projet, utilise `python -m owow --project ./mon-projet init`
+depuis le checkout, ou `owow --project ./mon-projet init` après installation.
+Cette commande prépare uniquement un registre local vide et son manifeste; elle
+ne crée ni artefact ni contenu média.
+
 ## Graphe bidirectionnel
 
 Un brief texte peut alimenter des contrats optionnels d'analyse, de
@@ -58,5 +63,5 @@ commandes et limites de consentement sont décrites dans le guide opérateur.
 La revue de code et de documentation est distincte de l'exécution réelle.
 Tous les tests, builds, imports, commandes, plugins et parcours médias restent
 **`DEFERRED_USER`** jusqu'à une demande ultérieure d'utilisation concrète.
-Consulte [la grille d'acceptation](docs/acceptance/milestone6.md) pour le
+Consulte [la grille d'acceptation](docs/acceptance/milestone7.md) pour le
 statut précis.

@@ -24,6 +24,7 @@ le checkout, les exemples ci-dessous utilisent `PYTHONPATH=src`.
 Les formes courtes des commandes opérateur sont :
 
 ```text
+python -m owow --project PATH init
 python -m owow --project PATH discover
 python -m owow --project PATH preview --sources ID... --target-json JSON [--policy-json JSON]
 python -m owow --project PATH plan --sources ID... --target-json JSON [--policy-json JSON] --output PLAN.json
@@ -37,13 +38,32 @@ python -m owow --project PATH resume --plan PLAN.json [--approval-digest SHA256 
 python -m owow --project PATH export --artifact-id ID --output PATH
 ```
 
-`--project PATH` désigne un répertoire déjà initialisé avec son registre et
-son manifeste. Le CLI n'expose pas encore de commande `init`; le guide
-d'installation montre l'API `ProjectStore.initialize`. `preview` et `plan` prennent les IDs
-des artefacts source et une cible JSON; `plan` écrit également le plan demandé
-dans `--output`. `discover` ne propose pas de filtre de format. Ces commandes
-restent distinctes : le résultat d'une inspection ou d'un aperçu ne lance pas
-automatiquement l'action suivante.
+`--project PATH` désigne le répertoire du projet. `init` est la commande de
+première initialisation; les autres commandes attendent un registre SQLite et
+un manifeste versionné. `init` accepte un nouveau chemin ou un dossier existant
+sans état OWOW, et refuse sans remplacement un registre `.owow` ou un
+`project-manifest.json` présent. Il ne crée pas d'artefact. Après l'initialisation,
+`discover` liste les capacités déclarées sans charger de plugin. `preview` et
+`plan` prennent les IDs des artefacts source et une cible JSON; `plan` écrit
+également le plan demandé dans `--output`. `discover` ne propose pas de filtre
+de format. Ces commandes restent distinctes : le résultat d'une inspection ou
+d'un aperçu ne lance pas automatiquement l'action suivante.
+
+Depuis la racine du checkout, avec `PYTHONPATH=src`, utilise
+`python -m owow --project PATH init`. Après installation, utilise
+`owow --project PATH init`. Le rapport de réussite est le JSON fixe
+`{"manifest_name":"project-manifest.json","project_id":"owow-project","status":"initialized"}`.
+Le manifeste utilise le titre `Nouveau projet OWOW`, une date UTC de création
+avec `Z`, des listes d'artefacts et de cibles vides, `default_locked=true`,
+`overwrite_mode=never` et déverrouillage explicite requis. Réseau et GPU sont
+désactivés et le budget externe est nul. Le rapport n'affiche aucun chemin ou
+contenu sensible. Les commandes restent non vérifiées et `DEFERRED_USER`.
+Si le registre ou le manifeste existe, la commande retourne un échec fixe sans
+modifier les fichiers :
+
+```json
+{"code":"ProjectAlreadyInitializedError","message":"Le projet contient déjà un registre ou un manifeste; aucun fichier n'a été modifié.","status":"error"}
+```
 
 1. **`discover`** lit les manifestes disponibles et présente les formats,
    capacités, opérations et dépendances déclarées. Il ne fait aucun import de

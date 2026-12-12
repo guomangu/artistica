@@ -31,12 +31,17 @@ export PYTHONPATH=src${PYTHONPATH:+:$PYTHONPATH}
 Les commandes du checkout s'écrivent ensuite sous cette forme :
 
 ```sh
+python -m owow --project ./mon-projet init
 python -m owow --project ./mon-projet discover
 python -m owow --project ./mon-projet preview --sources ARTIFACT_ID --target-json '{"kind":"text_document","media_type":"text/plain","format":"utf-8"}'
 ```
 
-Ces exemples n'ont pas été invoqués. Le deuxième exemple ne produit un chemin
-que si un artefact source et un contrat compatible sont déjà enregistrés.
+`init` crée le répertoire s'il manque; un répertoire existant peut contenir
+d'autres fichiers. Il refuse sans remplacement un registre `.owow` ou un
+`project-manifest.json` déjà présent. Il ne crée ni artefact ni média. `discover`
+peut ensuite confirmer les capacités déclarées sans charger de plugin. Le
+dernier exemple ne trouve un chemin que si un artefact source et un contrat
+compatible sont déjà enregistrés.
 
 ## Installer le paquet
 
@@ -47,6 +52,7 @@ isolée :
 python3 -m venv .venv
 . .venv/bin/activate
 python -m pip install .
+owow --project ./mon-projet init
 owow --project ./mon-projet discover
 ```
 
@@ -58,36 +64,47 @@ le paquet, utilise `PYTHONPATH=src` et `python -m owow`.
 
 ## Créer le registre d'un projet
 
-Le CLI ne fournit pas encore de commande `init`. Il attend un répertoire de
-projet dont le registre SQLite et le manifeste versionné sont initialisés.
-L'API locale correspondante est `ProjectStore.initialize`; voici la forme
-minimale du manifeste conforme à
-[`project-manifest.schema.json`](../../src/owow/schemas/project-manifest.schema.json) :
+La commande `init` est la procédure prévue pour préparer un projet, sans code
+Python manuel :
 
-```python
-from owow.storage import ProjectStore
+```sh
+# Depuis la racine du checkout, après avoir défini PYTHONPATH=src
+python -m owow --project ./mon-projet init
 
-ProjectStore("./mon-projet").initialize(
-    {
-        "schema_version": "1.0.0",
-        "project_id": "mon-projet",
-        "title": "Mon projet de contenu",
-        "created_at": "2026-01-01T00:00:00Z",
-        "artifact_ids": [],
-        "desired_outputs": [],
-        "human_input_policy": {
-            "default_locked": True,
-            "overwrite_mode": "never",
-            "unlock_requires_explicit_action": True,
-        },
-    }
-)
+# Après installation du paquet
+owow --project ./mon-projet init
 ```
 
-Ce fragment documente l'API; il n'a pas été importé ni exécuté. Il crée un
-registre vide, pas un artefact média. La protection des entrées humaines est
-activée par défaut. Le dépôt ne fournit pas encore de commande opérateur pour
-initialiser ce premier manifeste.
+Si le chemin du projet n'existe pas, il est créé. Un dossier existant peut
+contenir des fichiers sans rapport avec OWOW. L'initialisation refuse de
+modifier un projet qui contient déjà le registre `.owow` ou le manifeste
+`project-manifest.json`; elle ne réinitialise pas, ne migre pas et ne remplace
+pas cet état. La commande retourne un rapport JSON minimal, sans chemin :
+
+```json
+{"manifest_name":"project-manifest.json","project_id":"owow-project","status":"initialized"}
+```
+
+Le manifeste versionné utilise `schema_version: "1.0.0"`, `project_id:
+"owow-project"`, `title: "Nouveau projet OWOW"` et une date de création UTC
+au format ISO-8601 à la seconde avec `Z`, générée à l'appel. Les listes
+d'artefacts et de sorties souhaitées sont vides. La politique humaine verrouille les entrées par
+défaut (`default_locked: true`), interdit leur écrasement (`overwrite_mode:
+"never"`) et exige une action explicite pour les déverrouiller. La politique
+initiale refuse aussi réseau et GPU et fixe le budget externe à zéro. Le
+registre SQLite local ne contient alors aucun artefact. Le schéma canonique
+est [`project-manifest.schema.json`](../../src/owow/schemas/project-manifest.schema.json).
+
+La commande et ce rapport sont documentés à partir du code, mais n'ont pas été
+invoqués ou vérifiés. Toutes les validations fonctionnelles restent
+**`DEFERRED_USER`** jusqu'à une demande ultérieure.
+
+Si le registre ou le manifeste existe déjà, la commande s'arrête avec un
+rapport fixe, sans divulguer le chemin et sans modifier les fichiers :
+
+```json
+{"code":"ProjectAlreadyInitializedError","message":"Le projet contient déjà un registre ou un manifeste; aucun fichier n'a été modifié.","status":"error"}
+```
 
 ## Capacités et parcours
 
@@ -141,4 +158,4 @@ exact. Pour les formats et pertes, voir
 Tous les tests, builds, imports, commandes, plugins, médias et validations
 BrowserOS restent **`DEFERRED_USER`** jusqu'à la demande ultérieure. La grille
 de statut est dans
-[`docs/acceptance/milestone6.md`](../acceptance/milestone6.md).
+[`docs/acceptance/milestone7.md`](../acceptance/milestone7.md).
