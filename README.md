@@ -385,8 +385,9 @@ chaque nombre. Un exposant décimal est facultatif et peut porter son propre
 signe; le signe unaire de la mantisse est refusé. Chaque token numérique est
 limité à 64 caractères et la valeur absolue de l'exposant à 323; les valeurs
 non finies, hors profil ou sous-débordées sont refusées. Chaque canal de `0%`
-à `100%` est converti exactement en octet sRGB par arrondi vers `+∞` de
-`255 × valeur / 100`, puis émis en `#rrggbb` minuscule. Ainsi `0%`, `50%` et
+à `100%` est converti en octet sRGB par arithmétique rationnelle exacte,
+sans flottants, en arrondissant vers `+∞` `255 × valeur / 100`, puis émis en
+`#rrggbb` minuscule. Ainsi `0%`, `50%` et
 `100%` donnent les octets 0, 128 et 255. Les composantes doivent toutes être
 en pourcentage; les canaux négatifs ou supérieurs à `100%` sont refusés sans
 clipping, comme les composantes mixtes, la syntaxe moderne sans virgules,
