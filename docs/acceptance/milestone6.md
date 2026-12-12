@@ -2,16 +2,19 @@
 
 ## Portée et statut
 
-Cette grille décrit le contenu intégré sur `main` au commit `bb29ecd` :
+Cette grille décrit le contenu intégré sur `main` au commit `2b07611` :
 configuration de paquetage, schémas embarqués, documentation checkout/install
 et revues statiques runtime/stockage. Elle rapporte seulement des observations
 de fichiers et de diffs; elle ne valide pas le fonctionnement d’une
 installation.
 
 **Toutes les validations comportementales restent `DEFERRED_USER`.** Aucun
-test n’a été écrit ou lancé. Aucun build, installation, import Python, CLI,
-application, runtime, handler, plugin, serveur, BrowserOS, média, modèle d’IA,
-instance VastAI, téléchargement ou démo n’a été exécuté. Ces validations
+test n’a été écrit ou lancé. Aucun build, installation, import du package
+OWOW ou de ses handlers/plugins, CLI, application, runtime, serveur, BrowserOS,
+média ou modèle d’IA n’a été exécuté; aucune instance VastAI, téléchargement
+ou démo n’a été utilisé. Les fusions Git ont utilisé le helper local
+d’orchestration `tools.git_worktree.merge_worker_into_main` via `python3 -c`;
+ce helper ne charge ni n’exécute OWOW. Les validations comportementales
 attendront l’achèvement du projet et une demande ultérieure de l’utilisateur.
 
 ## Grille des preuves et des vérifications différées
