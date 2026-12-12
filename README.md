@@ -1,3 +1,62 @@
-# uniw
+# OWOW — framework universel de contenu
 
-Projet développé avec l'espace swarm portable.
+OWOW est un framework local et extensible pour cataloguer, analyser,
+synthétiser et transformer des artefacts par un graphe de contrats. Son cadre
+est universel; les formats et opérations réellement pris en charge dépendent
+des adaptateurs déclarés et activés.
+
+## État des capacités
+
+Le noyau déclare des opérations déterministes de texte, JSON, CSV et SVG, ainsi
+que des sondages structurels bornés pour PNG, JPEG, WAV, glTF, GLB et STL. Un
+sondage de signature ou de métadonnées n'est pas un décodeur : il ne lit pas
+les pixels, ne décode pas l'audio, ne rend pas la vidéo ou la 3D et ne déduit
+pas le sens d'un texte.
+
+Les codecs, rendus vidéo, conversions 3D/CAO, OCR, transcription et analyse
+sémantique nécessitent des plugins optionnels qui déclarent leurs formats,
+pertes, dépendances, ressources, réseau/GPU et coût. Un format sans contrat
+compatible reste opaque. Le noyau n'installe ni ne télécharge ces dépendances
+et ne requiert aucun modèle d'IA, GPU ou service VastAI.
+
+## Démarrer
+
+Les commandes de checkout, d'installation prévue, d'initialisation d'un
+projet et leurs limites sont décrites dans
+[Installation et premier projet](docs/usage/installation.md). Le parcours
+opérateur est détaillé dans [Utiliser OWOW](docs/usage/operator.md); les
+capacités natives et plugins sont inventoriés dans
+[Inspecter les adaptateurs](docs/usage/adapters.md).
+
+## Graphe bidirectionnel
+
+Un brief texte peut alimenter des contrats optionnels d'analyse, de
+spécification, de création 3D puis de rendu vidéo. Une vidéo peut être
+déconstruite en métadonnées, images échantillonnées et texte estimatif si les
+adaptateurs requis sont disponibles. La vidéo seule ne permet pas de retrouver
+exactement la scène 3D cachée ou originale. Les exemples et pertes sont
+documentés dans [Exemples opérateur bidirectionnels](docs/architecture/operator_examples.md)
+et [Parcours UX](docs/architecture/workflows_bidirectionnels.md).
+
+Chaque sortie devient un nouvel artefact avec empreinte et provenance; les
+sources humaines restent verrouillées. Une opération inverse n'existe que si
+un contrat inverse explicite restaure les informations promises. Les pertes,
+estimations, coûts inconnus et prérequis manquants doivent rester visibles.
+
+## Sécurité et ressources
+
+La découverte et la planification ne chargent pas de plugin. L'activation
+exige un consentement lié au fingerprint du code et des dépendances; elle
+reste en processus et ne constitue pas une sandbox. Les budgets d'octets et
+les politiques réseau/GPU sont contrôlés par le noyau, mais les estimations
+CPU/RSS ne confinent pas un plugin Python tiers. Pour une machine de 8 Go,
+commence par les contrats locaux bornés et évite les médias lourds. Les
+commandes et limites de consentement sont décrites dans le guide opérateur.
+
+## Validations
+
+La revue de code et de documentation est distincte de l'exécution réelle.
+Tous les tests, builds, imports, commandes, plugins et parcours médias restent
+**`DEFERRED_USER`** jusqu'à une demande ultérieure d'utilisation concrète.
+Consulte [la grille d'acceptation](docs/acceptance/milestone6.md) pour le
+statut précis.

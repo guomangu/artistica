@@ -16,14 +16,14 @@ estimations de ressources déclarées par les étapes correspondantes.
 
 Ces décisions restent séparées :
 
-1. **Consentement plugin :** un plugin tiers n'est importé qu'après une action
-   explicite de la personne via
-   `AdapterRegistry.load_plugin_explicitly(adapter_id, version)`. Cette action
-   est séparée de l'exécution. Importer son entrypoint ne lie pas son code à un
-   handler. En J4, `RuntimeEngine` choisit seulement les handlers natifs déjà
-   enregistrés; les adaptateurs média/vidéo externes ne sont donc pas
-   exécutables. J5 doit fournir leur cycle d'activation et d'enregistrement,
-   avec une frontière de confiance/sandbox explicite.
+1. **Consentement plugin :** le cycle J5 permet l'activation d'un manifeste et
+   le binding de ses handlers uniquement après consentement explicite lié au
+   fingerprint du code et des dépendances. Les commandes `run` et `resume`
+   doivent fournir les paires manifeste/digest à chaque invocation; un
+   processus CLI ne conserve pas le binding de la commande précédente. Sans
+   handler actif, l'étape reste bloquée. L'activation est une action distincte
+   de l'exécution et n'est pas une sandbox : le plugin Python s'exécute dans le
+   même processus.
 2. **Gate humain du contrat :** si un contrat demande une approbation métier,
    le runtime crée une demande avec `approval_id`, `approval_digest`,
    `plan_sha256`, séquence, contrat/version, capacités et profil de coût. Le
@@ -66,7 +66,7 @@ La politique du projet décide si les prérequis réseau/GPU sont autorisés, pa
 si la personne a consenti à une opération. Les besoins déclarés réseau/GPU
 (`optional` ou `required`) sont refusés si la politique correspondante
 l'interdit; l'autoriser dans la politique ne remplace pas un gate humain
-requis. En J4, un plugin Python in-process n'est ni isolé ni confiné par ces
+requis. Un plugin Python in-process n'est ni isolé ni confiné par ces
 permissions.
 
 `side_effects=true` génère un motif d'approbation. Après l'accord explicite et
@@ -131,9 +131,9 @@ runtime peut finaliser le run `succeeded` sans recalcul. Sinon, il bloque
 l'étape avec `nondeterministic_replay_blocked`; les IDs déjà présents restent
 des sorties partielles non finales (`outputs_final=false`) et
 `retryable=false`. Le formateur les énumère et signale qu'aucun rejeu
-automatique n'a lieu. Une nouvelle tentative de calcul ou une attestation des
-sorties nécessitera un mécanisme de confirmation explicite prévu pour un
-jalon ultérieur (J5); la reprise J4 ne l'infère pas.
+automatique n'a lieu. J5 ne fournit pas de commande d'attestation pour des
+sorties ambiguës : l'opérateur doit laisser le run bloqué et résoudre
+explicitement l'état avant de lancer un nouveau travail.
 
 ## Limites d'exécution et échec sûr
 

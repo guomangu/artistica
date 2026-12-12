@@ -13,8 +13,11 @@ commandes ci-dessous :
 export PYTHONPATH=src${PYTHONPATH:+:$PYTHONPATH}
 ```
 
-Les métadonnées de packaging et d'installation ne sont pas encore fournies;
-ces exemples s'exécutent depuis le checkout configuré ci-dessus.
+Le packaging J6 déclare la distribution `owow-content-framework` version
+`0.1.0`, Python `>=3.10`, sans dépendance d'exécution et avec le script
+`owow`. L'installation n'a pas été exécutée; vois le guide
+[Installation et premier projet](installation.md) pour les deux modes. Depuis
+le checkout, les exemples ci-dessous utilisent `PYTHONPATH=src`.
 
 ## Parcours explicite
 
@@ -26,6 +29,7 @@ python -m owow --project PATH preview --sources ID... --target-json JSON [--poli
 python -m owow --project PATH plan --sources ID... --target-json JSON [--policy-json JSON] --output PLAN.json
 python -m owow --project PATH plugin inspect --manifest FILE
 python -m owow --project PATH plugin activate --manifest FILE --consent-digest SHA256
+python -m owow --project PATH plugin scaffold DIRECTORY --id ADAPTER_ID [--version VERSION]
 python -m owow --project PATH consent --digest SHA256 --decision approve|deny
 python -m owow --project PATH run --plan PLAN.json [--approval-digest SHA256 ...] [--activate-manifest FILE --plugin-consent-digest SHA256]...
 python -m owow --project PATH pause --plan-sha256 SHA256
@@ -33,7 +37,9 @@ python -m owow --project PATH resume --plan PLAN.json [--approval-digest SHA256 
 python -m owow --project PATH export --artifact-id ID --output PATH
 ```
 
-`--project PATH` désigne le projet local. `preview` et `plan` prennent les IDs
+`--project PATH` désigne un répertoire déjà initialisé avec son registre et
+son manifeste. Le CLI n'expose pas encore de commande `init`; le guide
+d'installation montre l'API `ProjectStore.initialize`. `preview` et `plan` prennent les IDs
 des artefacts source et une cible JSON; `plan` écrit également le plan demandé
 dans `--output`. `discover` ne propose pas de filtre de format. Ces commandes
 restent distinctes : le résultat d'une inspection ou d'un aperçu ne lance pas
@@ -49,6 +55,8 @@ automatiquement l'action suivante.
 3. **`plugin inspect`** montre l'identité et la version exactes du manifeste,
    son entrypoint, ses opérations, dépendances facultatives, capacités,
    ressources, accès externes et pertes. L'inspection ne charge pas son code.
+   **`plugin scaffold`** écrit un squelette de plugin non exécutable et un
+   manifeste à compléter. Il ne charge pas le squelette.
 4. **`consent`** enregistre `approve` ou `deny` pour le digest d'approbation
    exact fourni dans `approval_requests` par une première commande `run` qui
    renvoie `status=awaiting_approval`. `preview` et `plan` ne calculent pas ces

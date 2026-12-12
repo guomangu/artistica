@@ -127,14 +127,14 @@ opaque et peut être conservé comme artefact sans prétendre le comprendre.
 Le noyau ne décode ni n'encode vidéo. Il ne rend pas les scènes 3D, ne convertit
 pas la CAO et ne réalise pas d'analyse sémantique d'image, d'audio ou de vidéo.
 Ces opérations exigent un contrat distinct et un plugin qui déclare ses formats,
-capacités, pertes, dépendances, besoins réseau/GPU et coût. Les dépendances de
-codec ou de moteur externe restent optionnelles et ne sont chargées qu'après
-une action explicite. Importer l'entrypoint d'un plugin ne lie pas son code à
-un handler du runtime. En J4, seul un handler déjà enregistré (actuellement,
-un handler natif) est invocable; l'analyse/transformation média externe et la
-vidéo ne sont pas exécutables. J5 doit fournir le cycle d'enregistrement et
-une frontière de confiance/sandbox explicite. L'inventaire n'installe,
-n'importe ni ne charge ces plugins.
+capacités, pertes, dépendances, besoins réseau/GPU et coût. J5 fournit un
+lifecycle d'activation explicite : l'opérateur inspecte le manifeste, accepte
+son fingerprint, puis le runtime peut lier les handlers déclarés à cette
+invocation. L'activation n'installe aucune dépendance et ne rend pas les codecs
+ou moteurs indisponibles présents par magie; les formats et opérations
+correspondants restent bloqués s'ils ne sont pas installés et liés. Les plugins
+s'exécutent en processus et ne sont pas confinés par une sandbox. L'inventaire
+n'installe, n'importe ni ne charge ces plugins.
 
 Un nom de fichier tel que `clip.mp4` ne prouve pas qu'un fichier est une vidéo
 valide et n'ajoute pas de chemin de transformation. Sans signature ou contrat
