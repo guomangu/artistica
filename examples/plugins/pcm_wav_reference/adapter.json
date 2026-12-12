@@ -1,0 +1,488 @@
+{
+  "schema_version": "1.0.0",
+  "adapter_id": "owow.audio.pcm-wav-reference",
+  "version": "0.1.0",
+  "formats": [
+    "json",
+    "pcm-s16le",
+    "wav"
+  ],
+  "capabilities": [
+    "audio.pcm16.synthesize.score",
+    "audio.pcm16.analyze.wav",
+    "audio.pcm16.synthesize.canonical-wav"
+  ],
+  "entrypoint": "pcm_wav_reference.plugin:handlers",
+  "description": "Plugin facultatif en bibliothèque standard pour générer des cues carrés simples depuis un JSON strict, extraire exactement les échantillons d'un WAV PCM16 strict et les réassembler dans un WAV canonique. Il ne lit pas le son, n'utilise aucun périphérique et n'interprète aucune prose.",
+  "operations": [
+    {
+      "operation_id": "audio.synthesize.score-json-to-pcm16-wav",
+      "implementation_available": true,
+      "direction": "synthesize",
+      "formats": [
+        "json",
+        "wav"
+      ],
+      "capabilities": [
+        "audio.pcm16.synthesize.score"
+      ],
+      "description": "Crée un nouveau WAV PCM signé 16 bits little-endian canonique à partir d'un score JSON structuré de cues à onde carrée; aucune phrase ou instruction en prose n'est interprétée.",
+      "input_mode": "bounded-buffer",
+      "max_input_bytes": 1048576,
+      "contract": {
+        "schema_version": "1.0.0",
+        "contract_id": "audio.synthesize.score-json-to-pcm16-wav",
+        "version": "1.0.0",
+        "plugin": {
+          "plugin_id": "owow.audio.pcm-wav-reference",
+          "version": "0.1.0",
+          "entrypoint": "pcm_wav_reference.plugin:handlers"
+        },
+        "direction": "synthesize",
+        "description": "Le score contient une cadence, un nombre de canaux, une durée et des cues numériques exacts. L'opération produit un WAV PCM16; les champs lexicaux du JSON ne sont pas encodés comme métadonnées de conteneur et aucun contenu musical général n'est inféré.",
+        "inputs": [
+          {
+            "port_id": "score",
+            "role": "strict_pcm16_score",
+            "kinds": [
+              "audio.score"
+            ],
+            "media_types": [
+              "application/json"
+            ],
+            "formats": [
+              "json"
+            ],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          }
+        ],
+        "outputs": [
+          {
+            "port_id": "wav",
+            "role": "canonical_pcm16_wave",
+            "kinds": [
+              "audio.recording"
+            ],
+            "media_types": [
+              "audio/wav"
+            ],
+            "formats": [
+              "wav"
+            ],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          }
+        ],
+        "capabilities": [
+          "audio.pcm16.synthesize.score"
+        ],
+        "requirements": {
+          "network": "not_required",
+          "gpu": "not_required",
+          "minimum_memory_mb": 128,
+          "notes": [
+            "Python 3.10+ standard library only; the writer emits classic RIFF/WAVE PCM format tag 1 with a 16-byte fmt chunk followed by one data chunk.",
+            "The UTF-8 score JSON is at most 1 MiB, has exactly schema_version, sample_rate, channels, duration_ms and events, and contains 1–64 events. Each event has exactly start_ms, duration_ms, frequency_hz and amplitude; unknown fields, booleans in numeric fields and non-finite JSON constants are rejected.",
+            "Rates are 8 000–48 000 Hz, channels are mono or stereo, total duration is at most 30 seconds, frequency is 20–min(4 000, sample_rate/2) Hz and amplitude is an integer from 1 to 12 000. Events use 50% square waves with integer phase reset per cue; stereo duplicates the signal to both channels, overlaps add and saturate to signed PCM16.",
+            "Milliseconds are converted to frame offsets with integer round-half-up. Events must fit the declared duration and the sum of channel sample values written across events is capped at 2 880 000. The resulting PCM is at most 5 760 000 bytes and the canonical WAV at most 8 MiB.",
+            "The handler builds samples using bounded integer work and standard-library WAV writing. It does not play audio, access devices, transcribe, interpret prose, resample, or use a codec, native package, network, GPU, model or external cost. CPU and memory figures are estimates, not hard process limits."
+          ]
+        },
+        "cost_profile": {
+          "estimated_seconds": 30,
+          "peak_memory_mb": 128,
+          "external_cost_minor_units": 0,
+          "currency": "EUR",
+          "estimate_basis": "Estimation non mesurée pour 30 secondes au plus, 48 kHz, deux canaux, 64 cues et 2,88 millions de valeurs de samples écrites; CPU/RSS ne sont pas confinés."
+        },
+        "reversibility": {
+          "reversible": false,
+          "loss_profile": "known_loss",
+          "losses": [
+            "Le WAV ne contient pas la forme lexicale du score ni l'indexation des cues; plusieurs scores peuvent produire les mêmes échantillons.",
+            "Le WAV décrit seulement les données PCM et les paramètres de cadence/canaux/durée; il n'encode aucune interprétation ou structure musicale générale."
+          ],
+          "notes": "La source JSON reste un artefact distinct et immuable; aucune opération inverse exacte ne reconstruit le score d'origine depuis le signal PCM."
+        },
+        "execution": {
+          "deterministic": true,
+          "output_policy": "new_artifact",
+          "side_effects": false,
+          "cacheable": true
+        },
+        "extensions": {
+          "owow.adapter": {
+            "input_mode": "bounded-buffer",
+            "max_input_bytes": 1048576
+          },
+          "owow.pcm_wav": {
+            "profile_id": "owow.pcm16-wav.v1",
+            "operation_profile": "integer-square-cue-score-to-canonical-wav",
+            "score_schema_version": "1.0.0",
+            "score_fields": [
+              "schema_version",
+              "sample_rate",
+              "channels",
+              "duration_ms",
+              "events"
+            ],
+            "event_fields": [
+              "start_ms",
+              "duration_ms",
+              "frequency_hz",
+              "amplitude"
+            ],
+            "sample_rate_hz_minimum": 8000,
+            "sample_rate_hz_maximum": 48000,
+            "channels_allowed": [
+              1,
+              2
+            ],
+            "duration_ms_maximum": 30000,
+            "event_count_minimum": 1,
+            "event_count_maximum": 64,
+            "event_frequency_hz_minimum": 20,
+            "event_frequency_hz_maximum": 4000,
+            "event_amplitude_minimum": 1,
+            "event_amplitude_maximum": 12000,
+            "waveform": "square-50-percent",
+            "event_phase": "reset-at-event-start",
+            "stereo_policy": "duplicate-to-both-channels",
+            "overlap_policy": "sum-and-saturate-signed-pcm16",
+            "milliseconds_to_frames": "integer-round-half-up",
+            "maximum_event_sample_values_written": 2880000,
+            "maximum_pcm_bytes": 5760000,
+            "maximum_wav_bytes": 8388608,
+            "container_profile": "classic-riff-wave-pcm-format-tag-1-fmt16-data",
+            "text_interpretation": false
+          }
+        }
+      }
+    },
+    {
+      "operation_id": "audio.analyze.pcm16-wav-to-samples",
+      "implementation_available": true,
+      "direction": "analyze",
+      "formats": [
+        "wav",
+        "pcm-s16le",
+        "json"
+      ],
+      "capabilities": [
+        "audio.pcm16.analyze.wav"
+      ],
+      "description": "Déconstruit uniquement le profil WAV PCM16 RIFF/WAVE strict en bytes d'échantillons bruts pcm-s16le et métadonnées JSON bornées. Aucun son n'est lu ni interprété.",
+      "input_mode": "bounded-buffer",
+      "max_input_bytes": 8388608,
+      "contract": {
+        "schema_version": "1.0.0",
+        "contract_id": "audio.analyze.pcm16-wav-to-samples",
+        "version": "1.0.0",
+        "plugin": {
+          "plugin_id": "owow.audio.pcm-wav-reference",
+          "version": "0.1.0",
+          "entrypoint": "pcm_wav_reference.plugin:handlers"
+        },
+        "direction": "analyze",
+        "description": "Vérifie un RIFF/WAVE classique strict au format PCM entier 16 bits et extrait sans modification le seul chunk data en PCM signé little-endian. Les métadonnées restituent cadence, canaux et longueur d'échantillons, pas les octets du conteneur.",
+        "inputs": [
+          {
+            "port_id": "wav",
+            "role": "strict_pcm16_wave_recording",
+            "kinds": [
+              "audio.recording"
+            ],
+            "media_types": [
+              "audio/wav"
+            ],
+            "formats": [
+              "wav"
+            ],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          }
+        ],
+        "outputs": [
+          {
+            "port_id": "samples",
+            "role": "raw_pcm_samples",
+            "kinds": [
+              "audio.pcm_samples"
+            ],
+            "media_types": [
+              "application/octet-stream"
+            ],
+            "formats": [
+              "pcm-s16le"
+            ],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          },
+          {
+            "port_id": "metadata",
+            "role": "strict_pcm16_sample_metadata",
+            "kinds": [
+              "analysis_report"
+            ],
+            "media_types": [
+              "application/json"
+            ],
+            "formats": [
+              "json"
+            ],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          }
+        ],
+        "capabilities": [
+          "audio.pcm16.analyze.wav"
+        ],
+        "requirements": {
+          "network": "not_required",
+          "gpu": "not_required",
+          "minimum_memory_mb": 128,
+          "notes": [
+            "Python 3.10+ standard library only. Le parseur accepte exactement un fichier RIFF/WAVE PCM classique: en-tête RIFF/WAVE, fmt de 16 bytes avec format tag 1, suivi d'un unique chunk data, tailles RIFF exactes et aucun octet final.",
+            "Le chunk fmt doit déclarer PCM signé 16 bits entier, 1 ou 2 canaux, 8 000–48 000 Hz, alignement d'échantillon cohérent; le chunk data doit contenir au plus 30 secondes et être aligné sur une trame complète.",
+            "Tous les autres chunks, ordre data-before-fmt, padding, chunks extensibles, RIFF WAVE float/compressé, RIFX, RF64 et constructions inconnues sont refusés avant la sortie. L'entrée WAV est plafonnée à 8 MiB; PCM extrait à 5 760 000 bytes et métadonnées à 16 KiB.",
+            "La sortie samples conserve exactement les bytes PCM du chunk data. Les métadonnées ne contiennent que profile, sample_format, sample_rate, channels, sample_width_bytes, frame_count et pcm_byte_length; aucune donnée brute, URI ou nom de fichier n'est ajoutée.",
+            "L'opération n'utilise aucun codec, paquet audio, périphérique, réseau, GPU ou coût externe; elle ne lit ni ne décode le son au sens perceptif. Les estimations CPU/mémoire ne sont pas des plafonds d'exécution ou de RSS."
+          ]
+        },
+        "cost_profile": {
+          "estimated_seconds": 10,
+          "peak_memory_mb": 128,
+          "external_cost_minor_units": 0,
+          "currency": "EUR",
+          "estimate_basis": "Estimation non mesurée pour une entrée WAV de 8 MiB au plus et 5 760 000 bytes PCM extraits; CPU/RSS ne sont pas confinés."
+        },
+        "reversibility": {
+          "reversible": false,
+          "loss_profile": "known_loss",
+          "losses": [
+            "Les bytes du chunk data PCM sont préservés exactement, mais la représentation lexicale du RIFF/WAVE et ses bytes d'en-tête ne sont pas restitués comme source.",
+            "Aucune chunk additionnelle n'est acceptée; le rapport ne contient que des champs structurels de profil et n'est pas un inverse du conteneur."
+          ],
+          "notes": "La paire samples + metadata peut être réassemblée en un WAV PCM16 canonique, sans garantie de récupérer les bytes exacts de conteneur d'origine."
+        },
+        "execution": {
+          "deterministic": true,
+          "output_policy": "new_artifact",
+          "side_effects": false,
+          "cacheable": true
+        },
+        "extensions": {
+          "owow.adapter": {
+            "input_mode": "bounded-buffer",
+            "max_input_bytes": 8388608
+          },
+          "owow.pcm_wav": {
+            "profile_id": "owow.pcm16-wav.v1",
+            "container_format": "RIFF/WAVE",
+            "format_tag": 1,
+            "fmt_chunk_bytes_exact": 16,
+            "chunk_sequence": [
+              "fmt",
+              "data"
+            ],
+            "additional_chunks": "reject",
+            "riff_size_must_match_file": true,
+            "trailing_bytes": "reject",
+            "sample_format": "pcm-s16le",
+            "sample_width_bytes": 2,
+            "channels_allowed": [
+              1,
+              2
+            ],
+            "sample_rate_hz_minimum": 8000,
+            "sample_rate_hz_maximum": 48000,
+            "duration_seconds_maximum": 30,
+            "maximum_input_wav_bytes": 8388608,
+            "maximum_pcm_bytes": 5760000,
+            "maximum_metadata_json_bytes": 16384,
+            "metadata_fields": [
+              "schema_version",
+              "profile",
+              "sample_format",
+              "sample_rate",
+              "channels",
+              "sample_width_bytes",
+              "frame_count",
+              "pcm_byte_length"
+            ],
+            "refused": [
+              "RIFF WAVE compressed",
+              "WAVE_FORMAT_EXTENSIBLE",
+              "IEEE float",
+              "RIFX",
+              "RF64",
+              "extra or reordered chunks",
+              "trailing bytes"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "operation_id": "audio.synthesize.pcm16-samples-to-canonical-wav",
+      "implementation_available": true,
+      "direction": "synthesize",
+      "formats": [
+        "pcm-s16le",
+        "json",
+        "wav"
+      ],
+      "capabilities": [
+        "audio.pcm16.synthesize.canonical-wav"
+      ],
+      "description": "Réassemble les bytes PCM pcm-s16le et les métadonnées de profil vérifiées dans un nouveau WAV PCM16 canonique; les bytes d'échantillons restent inchangés.",
+      "input_mode": "bounded-buffer",
+      "max_input_bytes": 5760000,
+      "contract": {
+        "schema_version": "1.0.0",
+        "contract_id": "audio.synthesize.pcm16-samples-to-canonical-wav",
+        "version": "1.0.0",
+        "plugin": {
+          "plugin_id": "owow.audio.pcm-wav-reference",
+          "version": "0.1.0",
+          "entrypoint": "pcm_wav_reference.plugin:handlers"
+        },
+        "direction": "synthesize",
+        "description": "Valide les champs de métadonnées de profil avec une longueur cohérente, puis utilise un writer standard WAVE pour créer les chunks fmt PCM tag 1 (16 bytes) puis data. Les octets de sample PCM sont transmis sans changement.",
+        "inputs": [
+          {
+            "port_id": "samples",
+            "role": "raw_pcm_samples",
+            "kinds": [
+              "audio.pcm_samples"
+            ],
+            "media_types": [
+              "application/octet-stream"
+            ],
+            "formats": [
+              "pcm-s16le"
+            ],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          },
+          {
+            "port_id": "metadata",
+            "role": "strict_pcm16_sample_metadata",
+            "kinds": [
+              "analysis_report"
+            ],
+            "media_types": [
+              "application/json"
+            ],
+            "formats": [
+              "json"
+            ],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          }
+        ],
+        "outputs": [
+          {
+            "port_id": "wav",
+            "role": "canonical_pcm16_wave",
+            "kinds": [
+              "audio.recording"
+            ],
+            "media_types": [
+              "audio/wav"
+            ],
+            "formats": [
+              "wav"
+            ],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          }
+        ],
+        "capabilities": [
+          "audio.pcm16.synthesize.canonical-wav"
+        ],
+        "requirements": {
+          "network": "not_required",
+          "gpu": "not_required",
+          "minimum_memory_mb": 128,
+          "notes": [
+            "PCM input is capped at 5 760 000 bytes, metadata JSON at 16 KiB and canonical WAV output at 8 MiB; duration, sample rate, channels and frame count are revalidated before writing.",
+            "Metadata must contain exactly schema_version, profile, sample_format, sample_rate, channels, sample_width_bytes, frame_count and pcm_byte_length with profile `owow.pcm16-wav.v1`. The PCM byte length must equal frame_count × channels × 2 and preserve complete frames.",
+            "The standard-library writer emits canonical RIFF/WAVE PCM format tag 1, fmt chunk 16 bytes, followed by one data chunk. It does not recreate source container header bytes, alternative chunk ordering or any ancillary metadata.",
+            "Sample payload bytes are copied into the canonical WAVE unchanged. No audio device, playback, decoder, codec package, network, GPU, model or external cost is used; CPU/RSS values are estimates, not hard limits."
+          ]
+        },
+        "cost_profile": {
+          "estimated_seconds": 10,
+          "peak_memory_mb": 128,
+          "external_cost_minor_units": 0,
+          "currency": "EUR",
+          "estimate_basis": "Estimation non mesurée pour 5 760 000 bytes PCM maximum et un WAV canonique inférieur à 8 MiB; CPU/RSS ne sont pas confinés."
+        },
+        "reversibility": {
+          "reversible": false,
+          "loss_profile": "known_loss",
+          "losses": [
+            "Les échantillons PCM d'entrée restent exacts, mais la représentation et les éventuels détails de conteneur d'un WAV source ne peuvent pas être restaurés depuis ces deux artefacts.",
+            "Le writer crée uniquement une disposition canonique fmt→data et n'invente aucune chunk ou métadonnée de conteneur absente du profil."
+          ],
+          "notes": "Le WAV est un nouvel artefact conteneur. La conservation exacte porte sur les bytes pcm-s16le, pas sur les bytes RIFF/WAVE d'un fichier précédemment analysé."
+        },
+        "execution": {
+          "deterministic": true,
+          "output_policy": "new_artifact",
+          "side_effects": false,
+          "cacheable": true
+        },
+        "extensions": {
+          "owow.adapter": {
+            "input_mode": "bounded-buffer",
+            "max_input_bytes": 5760000
+          },
+          "owow.pcm_wav": {
+            "profile_id": "owow.pcm16-wav.v1",
+            "operation_profile": "raw-pcm-and-profile-metadata-to-canonical-wav",
+            "sample_format": "pcm-s16le",
+            "sample_width_bytes": 2,
+            "sample_rate_hz_minimum": 8000,
+            "sample_rate_hz_maximum": 48000,
+            "channels_allowed": [
+              1,
+              2
+            ],
+            "duration_seconds_maximum": 30,
+            "maximum_pcm_bytes": 5760000,
+            "maximum_metadata_json_bytes": 16384,
+            "maximum_wav_bytes": 8388608,
+            "metadata_fields": [
+              "schema_version",
+              "profile",
+              "sample_format",
+              "sample_rate",
+              "channels",
+              "sample_width_bytes",
+              "frame_count",
+              "pcm_byte_length"
+            ],
+            "writer_container_profile": "classic-riff-wave-pcm-format-tag-1-fmt16-data",
+            "writer_chunk_sequence": [
+              "fmt",
+              "data"
+            ],
+            "pcm_payload_policy": "preserve-bytes-exactly",
+            "container_byte_reversibility": false
+          }
+        }
+      }
+    }
+  ]
+}
