@@ -103,6 +103,9 @@ Le réassemblage vérifie le profil, la fréquence, les canaux, le nombre de
 frames et la taille effective des octets PCM; il exige
 `pcm_byte_length == frame_count × channels × 2` et la durée maximale. Il
 refuse le metadata JSON incomplet, contradictoire ou avec champs libres.
+Le runtime borne au total les deux entrées du réassemblage à 5 776 384 octets
+(5 760 000 octets PCM + 16 384 octets de métadonnées); chaque entrée garde
+également sa propre limite individuelle.
 La sortie écrit un nouveau conteneur WAV PCM classique. L'ordre des chunks,
 les bytes du header d'origine, chunks texte/métadonnées, padding et toute
 structure lexicale ne sont pas préservés; ce profil strict rejette déjà les
