@@ -70,6 +70,11 @@ _ROOT_LENGTH_TOKEN = re.compile(
 _PATH_NUMBER_TOKEN = re.compile(r"[+-]?(?:[0-9]+\.[0-9]+|\.[0-9]+|[0-9]+)(?:[eE][+-]?[0-9]+)?")
 _PATH_COMMANDS = set("MmLlHhVvCcSsQqTtAaZz")
 _PATH_WHITESPACE = " \t\r\n"
+_CSS_WHITESPACE = " \t\r\n\f"
+_SVG_STYLE_PROPERTIES = {"fill", "stroke", "stroke-width", "opacity"}
+_SVG_GROUP_STYLE_PROPERTIES = {"fill", "stroke", "stroke-width"}
+_MAX_STYLE_CHARACTERS = 4096
+_MAX_STYLE_DECLARATIONS = 8
 _XML_DECLARATION = re.compile(r"\A<\?xml(?:[ \t\r\n])([^?]*)\?>")
 _XML_ENCODING = re.compile(r"\bencoding\s*=\s*(['\"])(.*?)\1", re.IGNORECASE | re.DOTALL)
 _SVG_SHAPE_ATTRIBUTES: dict[str, set[str]] = {
@@ -1377,6 +1382,57 @@ def _parse_paint(name: str, value: str) -> str:
     raise SvgPrimitiveAdapterError(f"La peinture {name} n'est pas dans la palette simple admise.")
 
 
+def _parse_inline_style(
+    value: str, *, group: bool
+) -> dict[str, str]:
+    """Parse the deliberately small, declaration-only SVG style profile."""
+
+    if len(value) > _MAX_STYLE_CHARACTERS:
+        raise SvgPrimitiveAdapterError("Un attribut style SVG dépasse 4096 caractères.")
+    if "\\" in value or "/*" in value or "*/" in value:
+        raise SvgPrimitiveAdapterError(
+            "Les échappements et commentaires CSS sont refusés dans style SVG."
+        )
+
+    stripped = value.strip(_CSS_WHITESPACE)
+    if not stripped:
+        return {}
+    declarations = stripped.split(";")
+    if declarations[-1].strip(_CSS_WHITESPACE) == "":
+        declarations.pop()
+    if not declarations or len(declarations) > _MAX_STYLE_DECLARATIONS:
+        raise SvgPrimitiveAdapterError("Un attribut style SVG accepte au plus 8 déclarations.")
+
+    allowed = _SVG_GROUP_STYLE_PROPERTIES if group else _SVG_STYLE_PROPERTIES
+    parsed: dict[str, str] = {}
+    for declaration in declarations:
+        if not declaration.strip(_CSS_WHITESPACE) or declaration.count(":") != 1:
+            raise SvgPrimitiveAdapterError("Une déclaration style SVG est mal formée.")
+        raw_name, raw_value = declaration.split(":", 1)
+        property_name = raw_name.strip(_CSS_WHITESPACE)
+        property_value = raw_value.strip(_CSS_WHITESPACE)
+        if not property_name.isascii() or not re.fullmatch(r"[A-Za-z-]+", property_name):
+            raise SvgPrimitiveAdapterError("Un nom de propriété CSS non ASCII ou mal formé est refusé.")
+        property_name = property_name.lower()
+        if property_name not in allowed:
+            raise SvgPrimitiveAdapterError(
+                f"La propriété {property_name} n'est pas admise dans style SVG."
+            )
+        if not property_value or "!" in property_value:
+            raise SvgPrimitiveAdapterError(
+                "Une valeur style SVG est vide ou utilise une priorité CSS refusée."
+            )
+        if property_name in {"fill", "stroke"}:
+            _parse_paint(property_name, property_value)
+        elif property_name == "stroke-width":
+            _parse_length(property_value, property_name, positive=True)
+        else:
+            _parse_opacity(property_value)
+        # CSS declarations are applied in source order; a later duplicate wins.
+        parsed[property_name] = property_value
+    return parsed
+
+
 def _shape_attributes(
     shape: str,
     raw_attributes: Mapping[str, str],
@@ -1604,7 +1660,12 @@ def _parse_svg(payload: bytes) -> dict[str, Any]:
         if any(name.startswith("{") for name in element.attrib):
             raise SvgPrimitiveAdapterError("Les attributs XML namespacés sont refusés.")
         raw_attributes = dict(inherited_attributes)
-        raw_attributes.update(element.attrib)
+        style_value = element.attrib.get("style")
+        raw_attributes.update(
+            (name, value) for name, value in element.attrib.items() if name != "style"
+        )
+        if style_value is not None:
+            raw_attributes.update(_parse_inline_style(style_value, group=False))
         output_shapes, points_total = _shape_attributes(
             shape,
             raw_attributes,
@@ -1629,22 +1690,29 @@ def _parse_svg(payload: bytes) -> dict[str, Any]:
         if any(name.startswith("{") for name in element.attrib):
             raise SvgPrimitiveAdapterError("Les attributs XML namespacés sont refusés.")
         group_attribute_names = set(element.attrib)
-        if not group_attribute_names.issubset({"fill", "stroke", "stroke-width"}):
-            raise SvgPrimitiveAdapterError("Un groupe SVG accepte uniquement fill, stroke et stroke-width.")
+        if not group_attribute_names.issubset({"fill", "stroke", "stroke-width", "style"}):
+            raise SvgPrimitiveAdapterError(
+                "Un groupe SVG accepte uniquement fill, stroke, stroke-width et style."
+            )
         if not _xml_whitespace_only(element.text) or not _xml_whitespace_only(element.tail):
             raise SvgPrimitiveAdapterError("Les groupes ne peuvent contenir que des primitives, sans texte.")
         group_children = list(element)
         if not group_children:
             raise SvgPrimitiveAdapterError("Un groupe SVG doit contenir au moins une primitive.")
 
-        for name, value in element.attrib.items():
+        presentation_attributes = {
+            name: value for name, value in element.attrib.items() if name != "style"
+        }
+        for name, value in presentation_attributes.items():
             if name in {"fill", "stroke"}:
                 _parse_paint(name, value)
             else:
                 _parse_length(value, name, positive=True)
 
         resolved_attributes = dict(inherited_attributes)
-        resolved_attributes.update(element.attrib)
+        resolved_attributes.update(presentation_attributes)
+        if "style" in element.attrib:
+            resolved_attributes.update(_parse_inline_style(element.attrib["style"], group=True))
         for group_child in group_children:
             child_name, child_namespace = _local_name_and_namespace(group_child.tag)
             if child_namespace != root_namespace:
