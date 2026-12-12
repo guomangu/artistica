@@ -36,8 +36,9 @@ elle doit annoncer UTF-8. Les déclarations `DOCTYPE` et `ENTITY` ainsi que
 les références externes sont refusées. Les références XML prédéfinies et
 numériques peuvent être décodées, mais la valeur obtenue doit respecter les
 règles de l’attribut concerné. Les commentaires XML sont ignorés et perdus;
-les instructions de traitement sont refusées, à l’exception de la déclaration
-XML initiale.
+la seule instruction de traitement admise est la déclaration XML initiale,
+qui doit annoncer UTF-8. Les sections CDATA et toute autre instruction de
+traitement ou déclaration sont refusées.
 
 La racine est `svg` sans namespace ou dans le namespace SVG exact
 `http://www.w3.org/2000/svg`. Tous les éléments enfants ont le même choix de
@@ -75,9 +76,12 @@ Les valeurs numériques sont des tokens décimaux complets, éventuellement
 signés ou en notation exponentielle, finis, sans unité, et d’une valeur
 absolue au plus égale à 1 000 000. `NaN`, les infinis et une valeur non nulle
 qui sous-déborde à zéro sont refusés. `points` est converti en tableau JSON
-plat de nombres organisé en paires `[x1, y1, x2, y2, ...]`; le compte total
-est au plus 10 000 paires. Le document est limité à 1 000 formes et 1 001
-nœuds XML éléments (racine incluse), avec profondeur de parsing au plus 16.
+plat de nombres organisé en paires `[x1, y1, x2, y2, ...]`. Les tokens de
+`points` sont séparés par un ou plusieurs espaces XML (SP, TAB, LF ou CR), ou
+par une virgule unique éventuellement entourée de ces espaces; les virgules
+consécutives ou finales sont refusées. Le compte total est au plus 10 000
+paires. Le document est limité à 1 000 formes et 1 001 nœuds XML éléments
+(racine incluse), avec profondeur de parsing au plus 16.
 
 Sont refusés : éléments imbriqués/groupes, tags ou attributs inconnus, unités,
 CSS, `style`, `class`, présentation héritée, références externes, `path`,
