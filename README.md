@@ -341,6 +341,8 @@ qualité. Chaque dossier ordonné contient de 2 à 32 pages; une page combine
 la scène J28, les annotations J29 et des tables à grille fixe. Les colonnes,
 lignes et alignements sont fournis explicitement; chaque cellule tient sur une
 ligne CP1252, mesurée avec les polices Type 1 Courier/Courier-Bold standard.
+La ligne de base est positionnée à `(h − 0,786 × s)/2 + 0,629 × s` depuis
+le haut de la ligne, où `h` est sa hauteur et `s` la taille de police.
 Le profil borne les tables et leurs textes, rejette les débordements et ne
 répartit pas une table entre les pages. J28–J30 et leurs octets restent
 inchangés; le lecteur inverse reconnaît seulement les PDF canoniques de ce
