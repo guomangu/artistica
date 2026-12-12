@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import math
 import re
+import unicodedata
 from collections.abc import Iterable, Mapping, Sequence
 from decimal import Decimal
 from typing import Any
@@ -18,16 +19,21 @@ from owow.adapters.base import AdapterHandler, AdapterInput, ExecutionContext
 
 OP_PRIMITIVES_TO_PDF = "scene2d.synthesize.primitives-to-pdf"
 OP_PDF_TO_PRIMITIVES = "scene2d.analyze.pdf-to-primitives"
+OP_ANNOTATED_PRIMITIVES_TO_PDF = "scene2d.synthesize.annotated-primitives-to-pdf"
+OP_PDF_TO_ANNOTATED_PRIMITIVES = "scene2d.analyze.pdf-to-annotated-primitives"
 
 _MAX_JSON_BYTES = 8 * 1024 * 1024
 _MAX_PDF_BYTES = 8 * 1024 * 1024
 _MAX_SHAPES = 1_000
 _MAX_POINTS = 10_000
+_MAX_TEXT_LABELS = 256
+_MAX_TEXT_BYTES = 64 * 1024
 _MAX_COORDINATE = 1_000_000.0
 _MAX_PAGE_POINTS = 14_400.0
 _READ_CHUNK_BYTES = 64 * 1024
 _JSON_CHUNK_BYTES = 64 * 1024
 _PDF_PROFILE = b"owow-svg-primitive-pdf-v1"
+_ANNOTATED_PDF_PROFILE = b"owow-svg-annotated-pdf-v1"
 _PDF_SOURCE_PATTERN = re.compile(rb"/OWOWSourceHex <([0-9A-F]*)>")
 _PDF_HEADER = b"%PDF-1.7\n%\xe2\xe3\xcf\xd3\n"
 _BEZIER_KAPPA = 0.5522847498307936
@@ -68,6 +74,8 @@ def handlers() -> Mapping[str, AdapterHandler]:
     return {
         OP_PRIMITIVES_TO_PDF: _primitives_to_pdf_handler,
         OP_PDF_TO_PRIMITIVES: _pdf_to_primitives_handler,
+        OP_ANNOTATED_PRIMITIVES_TO_PDF: _annotated_primitives_to_pdf_handler,
+        OP_PDF_TO_ANNOTATED_PRIMITIVES: _pdf_to_annotated_primitives_handler,
     }
 
 
@@ -81,6 +89,23 @@ def _one_reader(inputs: Mapping[str, Sequence[AdapterInput]], port_id: str) -> A
     if not callable(getattr(reader, "read", None)):
         raise PdfVectorAdapterError("Le lecteur d'entrée est invalide.")
     return reader
+
+
+def _readers_for_ports(
+    inputs: Mapping[str, Sequence[AdapterInput]], port_ids: set[str]
+) -> dict[str, AdapterInput]:
+    if not isinstance(inputs, Mapping) or set(inputs) != port_ids:
+        raise PdfVectorAdapterError("Les ports ne correspondent pas au profil PDF annoté.")
+    result: dict[str, AdapterInput] = {}
+    for port_id in port_ids:
+        readers = inputs.get(port_id)
+        if not isinstance(readers, Sequence) or len(readers) != 1:
+            raise PdfVectorAdapterError("Chaque port exige exactement un artefact d'entrée.")
+        reader = readers[0]
+        if not callable(getattr(reader, "read", None)):
+            raise PdfVectorAdapterError("Un lecteur d'entrée est invalide.")
+        result[port_id] = reader
+    return result
 
 
 def _read_limited(reader: AdapterInput, limit: int, label: str) -> bytes:
@@ -383,6 +408,212 @@ def _render_page(scene: Mapping[str, Any]) -> bytes:
     if len(encoded) > _MAX_PDF_BYTES:
         raise PdfVectorAdapterError("Le flux vectoriel PDF dépasse 8 Mio.")
     return encoded
+
+
+def _parse_text_annotations(payload: bytes) -> dict[str, Any]:
+    if len(payload) > _MAX_JSON_BYTES:
+        raise PdfVectorAdapterError("Les annotations JSON dépassent 8 Mio.")
+    value = _parse_json(payload)
+    if not isinstance(value, dict) or set(value) != {"labels"}:
+        raise PdfVectorAdapterError("Les annotations doivent contenir exactement labels.")
+    labels = value["labels"]
+    if not isinstance(labels, list) or len(labels) > _MAX_TEXT_LABELS:
+        raise PdfVectorAdapterError("Les annotations doivent contenir au plus 256 labels.")
+
+    encoded_total = 0
+    normalized: list[dict[str, Any]] = []
+    for index, label in enumerate(labels):
+        if not isinstance(label, dict):
+            raise PdfVectorAdapterError(f"labels[{index}] doit être un objet.")
+        keys = frozenset(label)
+        required = {"x", "y", "text", "font_size"}
+        if keys not in {frozenset(required), frozenset(required | {"color"})}:
+            raise PdfVectorAdapterError(
+                f"labels[{index}] doit contenir x, y, text, font_size et color optionnel."
+            )
+        _number(label["x"], f"labels[{index}].x")
+        _number(label["y"], f"labels[{index}].y")
+        font_size = _number(label["font_size"], f"labels[{index}].font_size", positive=True)
+        if not 1 <= font_size <= 72:
+            raise PdfVectorAdapterError("La taille du texte doit rester entre 1 et 72 points.")
+        text = label["text"]
+        if not isinstance(text, str) or not text:
+            raise PdfVectorAdapterError(f"labels[{index}].text doit être une chaîne non vide.")
+        if any(unicodedata.category(character) in {"Cc", "Cf", "Cs"} for character in text):
+            raise PdfVectorAdapterError("Les retours de ligne et caractères de contrôle sont refusés.")
+        try:
+            encoded = text.encode("cp1252", errors="strict")
+        except UnicodeEncodeError as exc:
+            raise PdfVectorAdapterError(
+                "Le texte doit être représentable par l'encodage PDF WinAnsi/CP1252."
+            ) from exc
+        encoded_total += len(encoded)
+        if encoded_total > _MAX_TEXT_BYTES:
+            raise PdfVectorAdapterError("Les annotations dépassent 65536 octets CP1252.")
+
+        normalized_label = {
+            "x": label["x"],
+            "y": label["y"],
+            "text": text,
+            "font_size": label["font_size"],
+        }
+        if "color" in label:
+            color = _paint(label["color"], "color")
+            if color == "none":
+                raise PdfVectorAdapterError("Une annotation texte doit avoir une couleur visible.")
+            normalized_label["color"] = color
+        normalized.append(normalized_label)
+    return {"labels": normalized}
+
+
+def _render_text_annotations(annotations: Mapping[str, Any], page_height: float) -> bytes:
+    content: list[str] = []
+    for label in annotations["labels"]:
+        x = _number(label["x"], "label.x")
+        y = _number(page_height - _number(label["y"], "label.y"), "label.y après conversion PDF")
+        font_size = _number(label["font_size"], "font_size", positive=True)
+        color = label.get("color", "black")
+        text_bytes = label["text"].encode("cp1252", errors="strict")
+        content.extend(
+            (
+                "q\n",
+                _rgb_operator(color, stroke=False),
+                "BT\n/F1 ",
+                _pdf_number(font_size),
+                " Tf\n",
+                _pdf_number(x),
+                " ",
+                _pdf_number(y),
+                " Td\n<",
+                text_bytes.hex().upper(),
+                "> Tj\nET\nQ\n",
+            )
+        )
+    encoded = "".join(content).encode("ascii")
+    if len(encoded) > _MAX_PDF_BYTES:
+        raise PdfVectorAdapterError("Le flux texte PDF dépasse 8 Mio.")
+    return encoded
+
+
+def _build_annotated_pdf(
+    scene: Mapping[str, Any], annotations: Mapping[str, Any]
+) -> tuple[bytes, bytes, bytes]:
+    scene_json = _canonical_json(scene)
+    annotations_json = _canonical_json(annotations)
+    source_json = _canonical_json({"annotations": annotations, "scene": scene})
+    source_hex = source_json.hex().upper().encode("ascii")
+    if len(source_hex) > _MAX_PDF_BYTES:
+        raise PdfVectorAdapterError("Le PDF dépasserait 8 Mio avec sa source JSON intégrée.")
+    page_height = _number(scene["height"], "height", positive=True)
+    stream = _render_page(scene) + _render_text_annotations(annotations, page_height)
+    if len(source_hex) + len(stream) + 2_500 > _MAX_PDF_BYTES:
+        raise PdfVectorAdapterError("Le PDF dépasserait 8 Mio avec ses primitives et annotations.")
+
+    info = (
+        b"<< /Producer (OWOW PDF annotated vector reference) /Creator (OWOW) "
+        b"/OWOWProfile (owow-svg-annotated-pdf-v1) /OWOWSourceHex <"
+        + source_hex
+        + b"> >>"
+    )
+    objects = (
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        (
+            b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 "
+            + _pdf_number(_number(scene["width"], "width", positive=True)).encode("ascii")
+            + b" "
+            + _pdf_number(_number(scene["height"], "height", positive=True)).encode("ascii")
+            + b"] /Resources << /Font << /F1 6 0 R >> >> /Contents 4 0 R >>"
+        ),
+        b"<< /Length "
+        + str(len(stream)).encode("ascii")
+        + b" >>\nstream\n"
+        + stream
+        + b"endstream",
+        info,
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
+    )
+    output = bytearray(_PDF_HEADER)
+    offsets = [0]
+    for number, body in enumerate(objects, start=1):
+        offsets.append(len(output))
+        output.extend(f"{number} 0 obj\n".encode("ascii"))
+        output.extend(body)
+        output.extend(b"\nendobj\n")
+        if len(output) > _MAX_PDF_BYTES:
+            raise PdfVectorAdapterError("La sortie PDF annotée dépasse 8 Mio.")
+
+    xref_offset = len(output)
+    output.extend(b"xref\n0 7\n0000000000 65535 f \n")
+    for offset in offsets[1:]:
+        output.extend(f"{offset:010d} 00000 n \n".encode("ascii"))
+    output.extend(
+        b"trailer\n<< /Size 7 /Root 1 0 R /Info 5 0 R >>\nstartxref\n"
+        + str(xref_offset).encode("ascii")
+        + b"\n%%EOF\n"
+    )
+    if len(output) > _MAX_PDF_BYTES:
+        raise PdfVectorAdapterError("La sortie PDF annotée dépasse 8 Mio.")
+    return bytes(output), scene_json, annotations_json
+
+
+def _annotated_primitives_to_pdf_handler(
+    inputs: Mapping[str, Sequence[AdapterInput]],
+    parameters: Mapping[str, Any],
+    context: ExecutionContext,
+) -> Mapping[str, Iterable[bytes]]:
+    """Create a bounded canonical PDF page with separately supplied text labels."""
+
+    del context
+    _no_parameters(parameters)
+    readers = _readers_for_ports(inputs, {"scene", "annotations"})
+    scene_payload = _read_limited(readers["scene"], _MAX_JSON_BYTES, "La scène JSON")
+    annotation_payload = _read_limited(readers["annotations"], _MAX_JSON_BYTES, "Les annotations JSON")
+    scene = _parse_scene(scene_payload)
+    annotations = _parse_text_annotations(annotation_payload)
+    pdf, _, _ = _build_annotated_pdf(scene, annotations)
+    return {"pdf": _chunks(pdf)}
+
+
+def _pdf_to_annotated_primitives_handler(
+    inputs: Mapping[str, Sequence[AdapterInput]],
+    parameters: Mapping[str, Any],
+    context: ExecutionContext,
+) -> Mapping[str, Iterable[bytes]]:
+    """Recover scene and labels only from this exact canonical PDF profile."""
+
+    del context
+    _no_parameters(parameters)
+    payload = _read_limited(_one_reader(inputs, "pdf"), _MAX_PDF_BYTES, "Le PDF annoté")
+    if not payload.startswith(_PDF_HEADER):
+        raise PdfVectorAdapterError("Seul un PDF 1.7 annoté canonique OWOW est accepté.")
+    profile = b"/OWOWProfile (" + _ANNOTATED_PDF_PROFILE + b")"
+    source_match = _PDF_SOURCE_PATTERN.search(payload)
+    if (
+        payload.count(profile) != 1
+        or source_match is None
+        or _PDF_SOURCE_PATTERN.search(payload, source_match.end()) is not None
+    ):
+        raise PdfVectorAdapterError("Le PDF annoté ne porte pas l'unique marqueur canonique attendu.")
+    source_hex = source_match.group(1)
+    if len(source_hex) % 2 or len(source_hex) // 2 > _MAX_JSON_BYTES:
+        raise PdfVectorAdapterError("La source du PDF annoté est mal formée ou dépasse 8 Mio.")
+    try:
+        source_json = bytes.fromhex(source_hex.decode("ascii"))
+    except (UnicodeDecodeError, ValueError) as exc:
+        raise PdfVectorAdapterError("La source hexadécimale du PDF annoté est mal formée.") from exc
+    bundle = _parse_json(source_json)
+    if not isinstance(bundle, dict) or set(bundle) != {"scene", "annotations"}:
+        raise PdfVectorAdapterError("La source du PDF annoté doit contenir scene et annotations.")
+    scene = _parse_scene(_canonical_json(bundle["scene"]))
+    annotations = _parse_text_annotations(_canonical_json(bundle["annotations"]))
+    canonical_bundle = _canonical_json({"annotations": annotations, "scene": scene})
+    if canonical_bundle != source_json:
+        raise PdfVectorAdapterError("La source intégrée n'est pas canonique pour ce profil PDF annoté.")
+    expected, scene_json, annotations_json = _build_annotated_pdf(scene, annotations)
+    if expected != payload:
+        raise PdfVectorAdapterError("Le PDF annoté est modifié ou hors profil canonique.")
+    return {"scene": _chunks(scene_json), "annotations": _chunks(annotations_json)}
 
 
 def _build_pdf(scene: Mapping[str, Any], source_json: bytes) -> bytes:
