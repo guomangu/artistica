@@ -321,7 +321,9 @@ et converties. J36 ne lève pas la restriction
 J34: lorsque les échelles `sx` et `sy` diffèrent, tout trait visible et tout
 `stroke-width` explicite restent refusés, même avec une unité absolue.
 Le document source UTF-8 strict sans BOM et le JSON de sortie restent bornés
-à 8 Mio chacun et 1 000 formes XML source. Après expansion des chemins, le
+à 8 Mio chacun. Le document accepte au plus 1 000 primitives feuilles source,
+1 000 groupes `<g>` et 2 001 nœuds XML au total, racine comprise; la profondeur
+XML est plafonnée à 16. Après expansion des chemins, le
 JSON contient au plus 1 000 primitives; le plafond agrégé reste aussi de
 10 000 paires de points. Les budgets limitent
 à 10 000 lettres de commande, 10 000 segments d'entrée et 10 000 segments de
