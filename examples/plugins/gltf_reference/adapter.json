@@ -132,8 +132,7 @@
             "position_component_type": 5126,
             "position_accessor_type": "VEC3",
             "index_component_types": [
-              5123,
-              5125
+              5123
             ],
             "index_accessor_type": "SCALAR",
             "primitive_mode": 4,
@@ -270,8 +269,7 @@
             "position_component_type": 5126,
             "position_accessor_type": "VEC3",
             "index_component_types": [
-              5123,
-              5125
+              5123
             ],
             "index_accessor_type": "SCALAR",
             "primitive_mode": 4,
