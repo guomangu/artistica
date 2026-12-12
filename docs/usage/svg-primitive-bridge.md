@@ -445,6 +445,6 @@ XML source octet par octet. Aucun trajet ne promet de préserver des
 constructions qui ne figurent pas dans l'IR.
 
 La revue de code et de documentation est statique. Aucune conversion SVG,
-opération native, validation fonctionnelle ou rendu n'a été exécuté pour J26,
-J27, J32, J33, J34, J35, J36, J37 ou J41. Les critères comportementaux et visuels
-restent **`DEFERRED_USER`** jusqu'à une demande ultérieure de l'utilisateur.
+opération native, validation fonctionnelle ou rendu n'a été exécuté pour les
+jalons J26, J27 et J32–J41. Les critères comportementaux et visuels restent
+**`DEFERRED_USER`** jusqu'à une demande ultérieure de l'utilisateur.
