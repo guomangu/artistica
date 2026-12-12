@@ -1,0 +1,303 @@
+{
+  "schema_version": "1.0.0",
+  "adapter_id": "owow.text.subtitle-reference",
+  "version": "0.1.0",
+  "formats": [
+    "srt",
+    "webvtt"
+  ],
+  "capabilities": [
+    "text.subtitle.convert.srt-to-webvtt",
+    "text.subtitle.convert.webvtt-to-srt"
+  ],
+  "entrypoint": "subtitle_reference.plugin:handlers",
+  "description": "Plugin facultatif en bibliothèque standard Python pour convertir un profil strict de sous-titres SRT en WebVTT et inversement. Il préserve les cues et leur minutage à la milliseconde, normalise la syntaxe des conteneurs et ne réinterprète pas les textes.",
+  "operations": [
+    {
+      "operation_id": "text.convert.srt-to-webvtt",
+      "implementation_available": true,
+      "direction": "convert",
+      "formats": [
+        "srt",
+        "webvtt"
+      ],
+      "capabilities": [
+        "text.subtitle.convert.srt-to-webvtt"
+      ],
+      "description": "Valide un SRT UTF-8 strict à compteurs et cues bornés puis produit un WebVTT canonique. Le SRT utilise le media type générique text/plain et le format ID srt.",
+      "input_mode": "bounded-buffer",
+      "max_input_bytes": 1048576,
+      "contract": {
+        "schema_version": "1.0.0",
+        "contract_id": "text.convert.srt-to-webvtt",
+        "version": "1.0.0",
+        "plugin": {
+          "plugin_id": "owow.text.subtitle-reference",
+          "version": "0.1.0",
+          "entrypoint": "subtitle_reference.plugin:handlers"
+        },
+        "direction": "convert",
+        "description": "Convertit seulement les blocs SRT du profil déclaré vers des cues WebVTT sans identifiant ni markup. Chaque ampersand littéral du SRT devient l'entité WebVTT &amp;; les timestamps restent exacts à la milliseconde. Les compteurs et détails lexicaux du fichier source ne sont pas conservés.",
+        "inputs": [
+          {
+            "port_id": "srt",
+            "role": "strict_srt_subtitle_track",
+            "kinds": [
+              "text.subtitle_track"
+            ],
+            "media_types": [
+              "text/plain"
+            ],
+            "formats": [
+              "srt"
+            ],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          }
+        ],
+        "outputs": [
+          {
+            "port_id": "webvtt",
+            "role": "canonical_webvtt_subtitle_track",
+            "kinds": [
+              "text.subtitle_track"
+            ],
+            "media_types": [
+              "text/vtt"
+            ],
+            "formats": [
+              "webvtt"
+            ],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          }
+        ],
+        "capabilities": [
+          "text.subtitle.convert.srt-to-webvtt"
+        ],
+        "requirements": {
+          "network": "not_required",
+          "gpu": "not_required",
+          "minimum_memory_mb": 128,
+          "notes": [
+            "Python 3.10+ standard library only. Aucun sous-processus, codec, FFmpeg/ffprobe, réseau, GPU, modèle, téléchargement, fichier temporaire ou appel audio/vidéo n'est utilisé.",
+            "Lecture bornée à 1 MiB. Le décodage UTF-8 est strict; un BOM UTF-8 est accepté uniquement au début et retiré. LF et CRLF sont acceptés; CR isolé, NUL, tabulations et autres caractères de contrôle C0/C1 sont refusés. Aucun encodage n'est deviné.",
+            "Le profil SRT accepte des blocs séparés par des lignes vides, chacun avec une ligne compteur décimale positive strictement croissante et une ligne temporelle exacte HH:MM:SS,mmm --> HH:MM:SS,mmm. Les compteurs peuvent comporter des trous; les valeurs d'heures vont de 00 à 99, minutes et secondes de 00 à 59, millisecondes de 000 à 999. Chaque début précède sa fin; les cues sont ordonnés et non chevauchants. Un cue doit contenir au moins une ligne de texte non vide.",
+            "Au plus 4096 cues; texte UTF-8 de chaque cue au plus 16 KiB. Le texte multiligne est conservé. Les lignes vides délimitent les cues. Les caractères < et >, HTML/markup/style, champs supplémentaires, contrôles et toute construction hors profil sont refusés, pas supprimés.",
+            "L'entrée SRT vide est acceptée uniquement si le fichier contient zéro octet ou seulement le BOM UTF-8 initial; un fichier composé uniquement de lignes LF/CRLF vides est refusé. Cette piste vide produit exactement le WebVTT canonique WEBVTT\\n\\n. L'entrée non vide produit UTF-8/LF sans BOM, avec un en-tête WEBVTT, une ligne vide, des timestamps à point et des cues séparés par une ligne vide.",
+            "Le WebVTT de sortie est plafonné à 8 MiB. Chaque caractère & du texte SRT est encodé en &amp; afin d'éviter une interprétation d'entité; les autres caractères de cue restent inchangés s'ils respectent le profil. Aucune entité HTML ni donnée de style n'est inventée.",
+            "La conversion est déterministe et sans effets de bord, mais aucun cache n'est activé ou utilisé par ce plugin. Les ressources indiquées sont des estimations, pas des limites du processus."
+          ]
+        },
+        "cost_profile": {
+          "estimated_seconds": 5,
+          "peak_memory_mb": 128,
+          "external_cost_minor_units": 0,
+          "currency": "EUR",
+          "estimate_basis": "Estimation locale non mesurée pour une entrée de 1 MiB, 4096 cues et une sortie plafonnée à 8 MiB; aucun coût externe et aucune limite dure CPU/RSS."
+        },
+        "reversibility": {
+          "reversible": false,
+          "inverse_contract_id": "text.convert.webvtt-to-srt",
+          "loss_profile": "known_loss",
+          "losses": [
+            "La sortie renumérote les cues de 1 à N; les valeurs de compteurs SRT d'origine et leurs éventuels trous sont perdus.",
+            "Le BOM, les fins de ligne et les détails d'espacement/écriture sont normalisés vers UTF-8 sans BOM et LF; le séparateur temporel virgule devient un point.",
+            "Seul le texte brut et le minutage à la milliseconde du profil sont transférés; markup, styles, identifiants ou champs hors profil sont refusés et ne sont jamais préservés. Les octets source ne sont pas récupérables exactement."
+          ],
+          "notes": "L'opération inverse préserve les cues et le texte du profil après décodage de &amp;, mais n'est pas un inverse octet par octet du SRT d'origine."
+        },
+        "execution": {
+          "deterministic": true,
+          "output_policy": "new_artifact",
+          "side_effects": false,
+          "cacheable": false
+        },
+        "extensions": {
+          "owow.adapter": {
+            "input_mode": "bounded-buffer",
+            "max_input_bytes": 1048576
+          },
+          "owow.execution": {
+            "requires_human_approval": false
+          },
+          "owow.subtitle": {
+            "profile_id": "owow.srt-webvtt-plain-cues.v1",
+            "operation_profile": "strict-srt-to-canonical-webvtt",
+            "maximum_input_bytes": 1048576,
+            "maximum_output_bytes": 8388608,
+            "maximum_cues": 4096,
+            "maximum_utf8_bytes_per_cue": 16384,
+            "maximum_timestamp_hours": 99,
+            "timestamp_grammar": "HH:MM:SS,mmm with exact ASCII digits and range-checked fields",
+            "counter_grammar": "positive ASCII decimal integers, strictly increasing numerically; gaps accepted; output is renumbered consecutively from one",
+            "cue_order": "ordered and non-overlapping; start < end",
+            "cue_text": "one or more nonempty plain-text lines; blank lines delimit blocks; reject controls, <, >, markup, styles, and unknown fields",
+            "text_ampersand_policy": "encode each literal SRT ampersand as the exact WebVTT entity &amp;",
+            "input_encoding": "strict-utf8-optional-leading-bom",
+            "input_line_endings": [
+              "LF",
+              "CRLF"
+            ],
+            "lone_carriage_return": "reject",
+            "control_characters": "reject C0/C1, including NUL and tab, except LF/CRLF structural line endings",
+            "empty_input_policy": "accept zero-byte SRT or BOM-only SRT; reject newline-only/blank-line-only SRT",
+            "empty_output": "exact WEBVTT\\n\\n",
+            "output_encoding": "UTF-8 without BOM",
+            "output_line_ending": "LF",
+            "output_cue_separator": "one blank line",
+            "container_byte_reversibility": false,
+            "cache_enabled": false,
+            "external_processes": false
+          }
+        }
+      }
+    },
+    {
+      "operation_id": "text.convert.webvtt-to-srt",
+      "implementation_available": true,
+      "direction": "convert",
+      "formats": [
+        "webvtt",
+        "srt"
+      ],
+      "capabilities": [
+        "text.subtitle.convert.webvtt-to-srt"
+      ],
+      "description": "Valide un profil WebVTT strict et compatible avec les cues J14 puis produit un SRT canonique. Les références de caractère hors du profil fermé sont refusées sans réécriture silencieuse.",
+      "input_mode": "bounded-buffer",
+      "max_input_bytes": 1048576,
+      "contract": {
+        "schema_version": "1.0.0",
+        "contract_id": "text.convert.webvtt-to-srt",
+        "version": "1.0.0",
+        "plugin": {
+          "plugin_id": "owow.text.subtitle-reference",
+          "version": "0.1.0",
+          "entrypoint": "subtitle_reference.plugin:handlers"
+        },
+        "direction": "convert",
+        "description": "Convertit le profil strict WebVTT, compatible avec les cues J14, en blocs SRT canoniques numérotés de 1 à N. Seule l'entité exacte &amp; est décodée comme ampersand littéral; aucune autre référence, balise ou sémantique WebVTT n'est interprétée.",
+        "inputs": [
+          {
+            "port_id": "webvtt",
+            "role": "strict_webvtt_subtitle_track",
+            "kinds": [
+              "text.subtitle_track"
+            ],
+            "media_types": [
+              "text/vtt"
+            ],
+            "formats": [
+              "webvtt"
+            ],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          }
+        ],
+        "outputs": [
+          {
+            "port_id": "srt",
+            "role": "canonical_srt_subtitle_track",
+            "kinds": [
+              "text.subtitle_track"
+            ],
+            "media_types": [
+              "text/plain"
+            ],
+            "formats": [
+              "srt"
+            ],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          }
+        ],
+        "capabilities": [
+          "text.subtitle.convert.webvtt-to-srt"
+        ],
+        "requirements": {
+          "network": "not_required",
+          "gpu": "not_required",
+          "minimum_memory_mb": 128,
+          "notes": [
+            "Python 3.10+ standard library only. Aucun sous-processus, codec, FFmpeg/ffprobe, réseau, GPU, modèle, téléchargement, fichier temporaire ou appel audio/vidéo n'est utilisé.",
+            "Lecture bornée à 1 MiB. Le décodage UTF-8 est strict; un BOM UTF-8 est accepté uniquement au début et retiré. LF et CRLF sont acceptés; CR isolé, NUL, tabulations et autres caractères de contrôle C0/C1 sont refusés. Aucun encodage n'est deviné.",
+            "L'en-tête est exactement WEBVTT, suivi d'une ligne vide; aucun texte de métadonnées d'en-tête n'est accepté. Les lignes de cue ont la forme exacte HH:MM:SS.mmm --> HH:MM:SS.mmm, avec heures 00–99, minutes/secondes 00–59 et millisecondes 000–999. Les cues sont strictement ordonnés, non chevauchants, ont start < end et contiennent au moins une ligne de texte non vide.",
+            "Le profil accepte au plus 4096 cues et 16 KiB UTF-8 de texte par cue. Identifiants, cue settings, STYLE, REGION, NOTE, tags, HTML/markup, <, >, contrôles et constructions hors profil sont refusés. Les lignes vides délimitent les cues et ne peuvent pas apparaître dans un corps de cue.",
+            "Une référence d'entité WebVTT exacte &amp; est acceptée et décodée en ampersand littéral pour le SRT. Toute autre référence ou toute esperluette brute non échappée est refusée; les chevrons < et > restent interdits. La sortie SRT encode le texte en UTF-8/LF sans BOM, utilise une ligne compteur canonique 1..N, des timestamps à virgule et une ligne vide entre les blocs.",
+            "Une piste WebVTT vide est acceptée uniquement si, après retrait du BOM UTF-8 optionnel et normalisation des CRLF, l'entrée est exactement WEBVTT suivi de deux LF (WEBVTT\\n\\n); toute ligne vide supplémentaire est refusée. Elle produit un SRT de zéro octet. La sortie est bornée à 8 MiB; le nombre de cues et leur texte restent dans les caps déclarés.",
+            "La conversion est déterministe et sans effets de bord, mais aucun cache n'est activé ou utilisé par ce plugin. Les ressources indiquées sont des estimations, pas des limites du processus."
+          ]
+        },
+        "cost_profile": {
+          "estimated_seconds": 5,
+          "peak_memory_mb": 128,
+          "external_cost_minor_units": 0,
+          "currency": "EUR",
+          "estimate_basis": "Estimation locale non mesurée pour une entrée de 1 MiB, 4096 cues et une sortie plafonnée à 8 MiB; aucun coût externe et aucune limite dure CPU/RSS."
+        },
+        "reversibility": {
+          "reversible": false,
+          "inverse_contract_id": "text.convert.srt-to-webvtt",
+          "loss_profile": "known_loss",
+          "losses": [
+            "Le BOM, les fins de ligne et les détails d'écriture du WebVTT source sont normalisés vers UTF-8 sans BOM et LF; le séparateur temporel point devient une virgule.",
+            "Les compteurs SRT de sortie sont créés de 1 à N; aucun numéro d'origine n'existe dans le WebVTT strict et il n'y a pas de numéro source à récupérer. Le texte ampersand est décodé depuis &amp; et sera réencodé par l'opération inverse.",
+            "Seuls les cues simples et leur minutage à la milliseconde sont transférés. Les identifiants, settings, styles, régions, notes, markup et autres constructions sont refusés; aucune récupération octet par octet n'est promise."
+          ],
+          "notes": "La paire conserve les cues, l'ordre, les instants et le texte du profil; elle normalise les conventions lexicales de chaque format et ne restitue pas les octets WebVTT initiaux."
+        },
+        "execution": {
+          "deterministic": true,
+          "output_policy": "new_artifact",
+          "side_effects": false,
+          "cacheable": false
+        },
+        "extensions": {
+          "owow.adapter": {
+            "input_mode": "bounded-buffer",
+            "max_input_bytes": 1048576
+          },
+          "owow.execution": {
+            "requires_human_approval": false
+          },
+          "owow.subtitle": {
+            "profile_id": "owow.srt-webvtt-plain-cues.v1",
+            "operation_profile": "strict-webvtt-to-canonical-srt",
+            "maximum_input_bytes": 1048576,
+            "maximum_output_bytes": 8388608,
+            "maximum_cues": 4096,
+            "maximum_utf8_bytes_per_cue": 16384,
+            "maximum_timestamp_hours": 99,
+            "timestamp_grammar": "HH:MM:SS.mmm with exact ASCII digits and range-checked fields",
+            "cue_order": "ordered and non-overlapping; start < end",
+            "cue_text": "one or more nonempty plain-text lines; blank lines delimit cues; reject controls, <, >, markup, settings, identifiers, STYLE, REGION, NOTE, and unknown fields",
+            "webvtt_header": "exact WEBVTT plus one blank line; no header metadata",
+            "webvtt_ampersand_policy": "accept only the exact entity &amp;, decode once to a literal SRT ampersand; reject bare ampersands and every other entity/reference",
+            "input_encoding": "strict-utf8-optional-leading-bom",
+            "input_line_endings": [
+              "LF",
+              "CRLF"
+            ],
+            "lone_carriage_return": "reject",
+            "control_characters": "reject C0/C1, including NUL and tab, except LF/CRLF structural line endings",
+            "empty_input_policy": "after optional leading BOM removal and CRLF normalization, accept exactly WEBVTT\\n\\n; reject extra blank lines",
+            "empty_output": "zero-byte SRT",
+            "output_encoding": "UTF-8 without BOM",
+            "output_line_ending": "LF",
+            "output_counter_policy": "renumber consecutively from one",
+            "output_timestamp_separator": ",",
+            "output_cue_separator": "one blank line",
+            "container_byte_reversibility": false,
+            "cache_enabled": false,
+            "external_processes": false
+          }
+        }
+      }
+    }
+  ]
+}
