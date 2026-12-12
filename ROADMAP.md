@@ -1,6 +1,6 @@
 # Roadmap Autonome — uniw
 
-_Dernière mise à jour : 2026-12-12T22:11:31+01:00_
+_Dernière mise à jour : 2026-12-12T22:12:41+01:00_
 
 - [x] **Jalon 1 — Architecture bidirectionnelle & contrats** (`DONE` — 2026-12-12T02:53:42+01:00)
   - Contrats du graphe bidirectionnel, exemples UX, grille d’acceptation statique et quatre schémas JSON intégrés. Revue statique propre; aucune exécution ni aucun test du projet.
@@ -78,8 +78,8 @@ _Dernière mise à jour : 2026-12-12T22:11:31+01:00_
   - J33 traite le mapping viewBox→viewport uniforme SVG2 meet et ses neuf alignements bornés. Comparaison W3C SVG2 et svgelements MIT; aucune dépendance ni code repris.
 - [x] **Jalon 33 — Mapping SVG viewBox borné vers viewport** (`DONE` — 2026-12-12T19:15:05+01:00)
   - Intégré au SHA bc97e38 : mapping viewBox vers le viewport par échelle uniforme SVG2 meet, neuf alignements preserveAspectRatio, coordonnées/dimensions/rayons/stroke-width transformés et tolérance J27/J32 ajustée. Identité/absence viewBox contournent les calculs pour garder J26–J32 byte-for-byte; paramètres et géométries dérivés bornés ±1e6. 5 fichiers dans 5 répertoires; revue statique et git diff --check propres; dépôt + quatre worktrees synchronisés. Aucun test/build/import/runtime/conversion SVG/rendu exécuté; validations comportementales DEFERRED_USER.
-- [ ] **Cycle d'amélioration continue — preserveAspectRatio** (`IN_PROGRESS` — 2026-12-12T19:16:51+01:00)
-  - Audit après J33: W3C SVG2 définit aussi preserveAspectRatio=none pour étirer le viewBox non uniformément sur tout le viewport; J33 ne traite que meet. Le contrat IR a une largeur scalaire de trait, donc une anisotropie avec contour visible ne se représente pas exactement. Références comparées: W3C SVG2 coords et svgelements (MIT, viewport/preserveAspectRatio). Scores: none restreint aux géométries sans trait visible quand sx≠sy I=8,A=10,E=8,S=10; sous-chemins multiples fill:none I=8,A=10,E=8,S=10; transforms arbitraires I=9,A=10,E=9,S=10; unités physiques I=8,A=8,E=8,S=8. J34 sélectionne l’extension native none, avec refus explicite des traits visibles et conversion circle→ellipse si l’échelle est anisotrope.
+- [x] **Cycle d'amélioration continue — preserveAspectRatio** (`DONE` — 2026-12-12T22:12:41+01:00)
+  - Entrée historique conservée avec apostrophe ASCII, distincte du checkpoint typographique déjà DONE. Le travail de cette entrée a été réalisé et clôturé par le Jalon 34 — viewBox non uniforme borné sans contours de trait, intégré et indiqué DONE dans ROADMAP.md. Fermeture de l’état SQLite afin d’éviter qu’un ancien cycle terminé reste IN_PROGRESS.
 - [x] **Jalon 34 — viewBox non uniforme borné sans contours de trait** (`DONE` — 2026-12-12T19:28:15+01:00)
   - J34 intégré au SHA d1ab5d0: preserveAspectRatio=none mappe séparément sx/sy, transforme les primitives et chemins, convertit circle en ellipse et traite rx/ry de rect avec clamps SVG. Traits visibles et stroke-width explicite refusés sous anisotropie; tolérance de flattening ajustée, caps et bornes conservés. 5 fichiers touchés dans 5 répertoires; dépôt et quatre worktrees propres/synchronisés; git diff --check propre. Aucun test/build/import/runtime/conversion SVG/rendu exécuté; validations comportementales DEFERRED_USER.
 - [x] **Cycle d’amélioration continue — preserveAspectRatio** (`DONE` — 2026-12-12T19:28:15+01:00)
