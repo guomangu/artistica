@@ -411,7 +411,7 @@
             "instance_active": { "$ref": "#/$defs/nullableNumber" },
             "storage_create_to_destroy": { "$ref": "#/$defs/nullableNumber" }
           },
-          "description": "Include setup and model downloads while the instance is Running, transfer time, active GPU work, human review/corrections, and full instance/storage lifetime. review and corrections are subsets of the continuous active session duration, not additional durations to add on top of it. Semantic preflight outside JSON Schema must enforce review <= human_review.max_wait_hours, corrections <= human_review.correction_hours, and review + corrections <= human_review.total_hours, and reconcile all active work against instance_active as the single session duration without double-counting."
+          "description": "local_preparation finishes before remote instance/storage creation and is excluded from instance_active and compute. instance_active is the single duration of the remote instance in Running state, not just GPU kernel time; it includes waiting, setup, model downloads, transfers, review, corrections, processing, and finalization when they occur while Running. Phase durations can overlap and must not be summed blindly: semantic preflight outside JSON Schema reconciles their overlaps against instance_active without double-counting. Review and corrections are subsets of instance_active; semantic preflight enforces review <= human_review.max_wait_hours, corrections <= human_review.correction_hours, and review + corrections <= human_review.total_hours."
         },
         "volumes": {
           "type": "object",
