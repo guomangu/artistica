@@ -596,12 +596,13 @@ ignore explicitement `audio_source`, `bpm`, `beats`, `downbeats`, `sections`,
 `shot_cut_grid` et les phonèmes; les mots, temps et voix disponibles sont
 projetés vers les cues. Les secondes sont arrondies en centisecondes avec
 `Decimal`/demi supérieur; l'erreur est plafonnée à 5 ms par bord et à 10 ms
-sur une durée. `\kf` couvre un mot entier : aucune précision phonémique n'est
-inventée. `speaker` est préservé dans `Name`; les entrées sans voix donnent un
-`null` dans l'IR. La disposition est déterministe et réutilise la première
-lane libre; huit lanes simultanément actives au total sont admises, sans
-plafond séparé sur le nombre de speakers. Au-delà, le traitement échoue sans
-éliminer de mots.
+sur une durée. Les départs décroissants sont refusés; les départs égaux
+conservent l'ordre source. `\kf` couvre un mot entier : aucune précision
+phonémique n'est inventée. `speaker` est préservé dans `Name`; les entrées
+sans voix donnent un `null` dans l'IR. La disposition est déterministe et
+réutilise la première lane libre; huit lanes simultanément actives au total
+sont admises, sans plafond séparé sur le nombre de speakers. Au-delà, le
+traitement échoue sans éliminer de mots.
 
 Les entrées sont bornées à 1 Mio, les sorties à 8 Mio, la durée doit rester
 inférieure à 100 heures, le compte à 4096 mots/cues et chaque texte à 1 Kio.

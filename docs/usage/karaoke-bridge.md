@@ -34,7 +34,7 @@ refusée.
 
 Chaque entrée `words` contient uniquement `word`, `start`, `end` et les champs
 optionnels `phonemes` et `speaker`. Les phonèmes, lorsqu'ils existent, doivent
-être un tableau d'au plus 128 chaînes non vides, chacune de 64 octets UTF-8 au
+être un tableau de 0 à 128 chaînes non vides, chacune de 64 octets UTF-8 au
 plus et sans caractères de contrôle; le profil les valide puis les ignore,
 car aucun temps phonémique n'est fourni. Le `speaker`, lorsqu'il existe, est
 un identifiant ASCII correspondant à `[A-Za-z0-9][A-Za-z0-9_-]{0,63}`;
@@ -43,8 +43,7 @@ autre clé de mot, texte vide, multi-ligne, contenant des contrôles, accolades
 ou antislash, ou supérieur à 1 Kio UTF-8 est refusé. Les valeurs de temps
 doivent être finies, chaque début précède sa fin et reste dans la durée. Les
 départs décroissants sont refusés; les égalités conservent l'ordre source.
-L'opération ne fabrique pas de timing, ne reconstitue pas de phonèmes et ne
-réordonne pas silencieusement les mots hors profil.
+L'opération ne fabrique pas de timing et ne reconstitue pas de phonèmes.
 
 Le format intermédiaire porte l'identifiant de schéma
 `owow.karaoke-cues/1.0.0` et le format d'artefact
@@ -103,19 +102,21 @@ UTF-8 sans BOM, avec fins de ligne LF et une dernière nouvelle ligne. Il
 contient exactement `[Script Info]`, `ScriptType: v4.00+`, `PlayResX: 1280`,
 `PlayResY: 720` et `OWOWDurationCS:<n>`, puis `[V4+ Styles]`, un en-tête de
 styles exact
-`Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding`
+`Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding`
 et uniquement les styles de lanes utilisées `OWOW_Lane01` à `OWOW_Lane08`.
+Un track sans cue est valide et ne comporte aucune ligne de style.
 Chaque style fixe Arial 48, les couleurs `&H00FFFFFF`, `&H0000FFFF`,
 `&H00000000`, `&H64000000`, échelle 100, bordure 1, contour 2, ombre 0,
 alignement 2 et encodage 1; la marge verticale de la lane `n` est
 `40 + 64*(n-1)` (marges horizontales 40). Enfin `[Events]` et l'en-tête exact
-`Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text`
+`Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text`
 précèdent un `Dialogue` par cue : `Layer` est un entier de 0 à 7 (lane moins
-un), l'heure est `H:MM:SS.cc`, `Name` est la voix ou vide si elle est nulle,
+un), l'heure est `H:MM:SS.cc` (heure non rembourrée de 0 à 99; minutes,
+secondes et centisecondes sur deux chiffres), `Name` est la voix ou vide si elle est nulle,
 les marges et l'effet sont nuls. Le champ texte commence par une accolade
-ouvrante, le seul override `\kf` suivi de la durée du cue en centisecondes,
-puis une accolade fermante et le mot sûr; il n'y a pas d'antislash avant
-l'accolade ouvrante.
+ouvrante, le seul override `\kf` suivi de `end_cs - start_cs`, soit la durée
+du cue en centisecondes, puis une accolade fermante et le mot sûr; il n'y a
+pas d'antislash avant l'accolade ouvrante.
 Un rendu par un lecteur ou un éditeur ASS n'est pas produit ni validé ici.
 
 Le parseur ASS inverse n'accepte que le fichier canonique défini par le

@@ -148,10 +148,12 @@ de mot en centisecondes; aucun découpage phonémique ni rendu audio/vidéo n'es
 produit. L'analyse de timeline ignore les phonèmes, l'audio source, le BPM, les
 beats/downbeats, sections et grille de plans. Les bords sont quantifiés au
 centiseconde, avec perte maximale de 5 ms par bord et 10 ms pour la durée. Le
-placement déterministe permet au plus huit lanes actives simultanément au
-total. Les formats, caps, refus et limites de réversibilité sont dans le
-[guide du pont karaoké](docs/usage/karaoke-bridge.md). Toutes les validations
-comportementales restent **`DEFERRED_USER`**; J14, J20 et J21 ne sont pas modifiés.
+profil refuse les départs de mots décroissants et conserve l'ordre source en
+cas d'égalité. Le placement déterministe permet au plus huit lanes actives
+simultanément au total. Les formats, caps, refus et limites de réversibilité
+sont détaillés dans le [guide du pont karaoké](docs/usage/karaoke-bridge.md).
+Toutes les validations comportementales restent **`DEFERRED_USER`**; J14, J20
+et J21 ne sont pas modifiés.
 
 Le plugin OBJ J15, facultatif et livré sous `examples/plugins/obj_reference/`,
 relie un sous-ensemble strict de maillage Wavefront OBJ au glTF autonome du
