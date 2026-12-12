@@ -82,10 +82,10 @@
           "minimum_memory_mb": 128,
           "notes": [
             "Python standard library uniquement; aucune dépendance, sous-processus, ressource externe, outil graphique, GPU, accès réseau, modèle ou téléchargement. Les estimations de temps/mémoire ne sont pas un confinement CPU/RSS.",
-            "Le buffer source est limité à 8 MiB et doit être UTF-8 strict; BOM et encodages UTF-16 sont refusés. Une déclaration XML initiale peut omettre l'attribut encoding; si cet attribut est présent, sa valeur doit être UTF-8. La racine est un élément svg sans namespace ou dans le namespace SVG exact http://www.w3.org/2000/svg; tous les enfants doivent employer le même namespace résolu. Les namespaces étrangers, les namespaces mélangés et les attributs namespacés sont refusés. Seuls width, height, viewBox et preserveAspectRatio conditionnel sont admis sur la racine. width et height sont obligatoires, numériques, sans unité, finis, strictement positifs et au plus 1000000. viewBox est absent ou contient quatre nombres finis min-x/min-y signés, puis une largeur/hauteur strictement positives. preserveAspectRatio n'est admis qu'avec viewBox; le profil accepte xMin/xMid/xMax × YMin/YMid/YMax avec meet optionnel et défaut xMidYMid meet, ainsi que none seul; none suivi de tout mot additionnel (dont meet, slice ou defer), slice, defer et les valeurs mal formées sont refusés.",
+            "Le buffer source est limité à 8 MiB et doit être UTF-8 strict; BOM et encodages UTF-16 sont refusés. Une déclaration XML initiale peut omettre l'attribut encoding; si cet attribut est présent, sa valeur doit être UTF-8. La racine est un élément svg sans namespace ou dans le namespace SVG exact http://www.w3.org/2000/svg; tous les enfants doivent employer le même namespace résolu. Les namespaces étrangers, les namespaces mélangés et les attributs namespacés sont refusés. Seuls width, height, viewBox et preserveAspectRatio conditionnel sont admis sur la racine. width et height sont obligatoires et acceptent soit un nombre unitless, soit un nombre suivi sans espace d’une unité absolue CSS parmi px, in, cm, mm, Q, pt et pc (suffixes insensibles à la casse ASCII). Les valeurs sont finies, strictement positives et ≤1000000 avant comme après conversion; les unités absolues sont normalisées en pixels CSS (96 px/in) avant le mapping viewBox, et la sortie conserve width/height comme nombres unitless en px. Les pourcentages, unités relatives/contextuelles, calc(), espaces entre nombre et unité et autres unités sont refusés. viewBox est absent ou contient quatre nombres finis min-x/min-y signés, puis une largeur/hauteur strictement positives. preserveAspectRatio n'est admis qu'avec viewBox; le profil accepte xMin/xMid/xMax × YMin/YMid/YMax avec meet optionnel et défaut xMidYMid meet, ainsi que none seul; none suivi de tout mot additionnel (dont meet, slice ou defer), slice, defer et les valeurs mal formées sont refusés.",
             "Seuls les enfants directs rect, circle, ellipse, line, polygon, polyline et path sont admis, sans enfants imbriqués. Les espaces XML seuls sont tolérés entre les éléments et dans leur contenu; tout texte significatif est refusé. Chaque primitive exige ses champs géométriques propres: rect x/y/width/height avec width/height positifs et rx/ry facultatifs non négatifs; circle cx/cy/r avec r positif; ellipse cx/cy/rx/ry avec rx/ry positifs; line x1/y1/x2/y2; polygon/polyline points. Un path exige d et est aplati vers polygon ou polyline. Les autres attributs géométriques et tous les attributs inconnus sont refusés.",
             "Les seuls attributs de présentation partagés sont fill, stroke, stroke-width et opacity. fill/stroke acceptent les mots none, black, white, red, green, blue, transparent ou une couleur #RRGGBB. stroke-width doit être un nombre positif; opacity doit être dans [0,1]. Sous un mapping none anisotrope (sx != sy), toute peinture stroke visible et tout stroke-width explicite sont refusés; si sx == sy, les traits restent pris en charge comme avec le mapping uniforme. Styles CSS, attributs style/class, héritage, transformations explicites, filtres, animations et références ne sont pas pris en charge.",
-            "Toutes les valeurs numériques source et calculées doivent être finies et d'une valeur absolue ≤1000000, y compris les résultats du mapping viewBox vers le viewport. Les nombres sont des tokens numériques complets, sans unité; un token décimal non nul qui sous-déborde lors de sa conversion en binary64 vers 0.0 est refusé. Le fichier contient au plus 1000 formes et 10000 paires de points polygon/polyline au total; polygon requiert au moins 3 paires de points et polyline au moins 2. La profondeur de parsing est plafonnée à 16; le profil sémantique n'autorise toutefois que la racine et un niveau d'enfants directs.",
+            "Toutes les valeurs numériques source et calculées doivent être finies et d'une valeur absolue ≤1000000, y compris les composantes numériques des dimensions racine, leur conversion en px et les résultats du mapping viewBox. Les nombres des attributs de géométrie et de viewBox sont des tokens numériques complets sans unité; les dimensions racine suivent le profil d’unité séparé ci-dessous. Tout token non nul qui sous-déborde lors de sa conversion en binary64 vers 0.0 est refusé. Le fichier contient au plus 1000 formes et 10000 paires de points polygon/polyline au total; polygon requiert au moins 3 paires de points et polyline au moins 2. La profondeur de parsing est plafonnée à 16; le profil sémantique n'autorise toutefois que la racine et un niveau d'enfants directs.",
             "Un path comporte un attribut d non vide et commence par un unique M/m; la suite ne forme qu'un sous-chemin. Les commandes admises sont M/m, L/l, H/h, V/v, C/c, S/s, Q/q, T/t, A/a et Z/z, avec répétitions de jeux de paramètres; après la première paire M/m, ses paires répétées sont interprétées comme L/l implicites. Un Z/z est terminal: selon la sémantique SVG2, toute commande de tracé après Z/z ouvrirait un autre sous-chemin et est refusée. Toute autre moveto, tout deuxième sous-chemin, token invalide ou donnée restante/tronquée est refusé.",
             "Un jeu A/a suit l'ordre rx, ry, rotation d'axe en degrés, large-arc-flag, sweep-flag, x, y. Chaque drapeau est exactement un caractère ASCII 0 ou 1; un séparateur est requis avant le large-arc-flag, mais les drapeaux peuvent être adjacents (exemple `01`) et le x final peut suivre le sweep-flag sans séparateur. Les deux champs d'extrémité x/y seulement sont relatifs pour a. La conversion endpoint→centre suit SVG2: les rayons négatifs deviennent positifs, les deux rayons sont uniformément agrandis s'ils ne peuvent atteindre l'extrémité, un rayon nul produit un segment droit et des extrémités identiques omettent l'arc. Les drapeaux sélectionnent le grand/petit arc et le sens de balayage. Les rayons corrigés et le centre calculé, comme les points générés, restent finis et dans ±1000000.",
             "La grammaire des nombres path suit le sous-ensemble lexical SVG2: nombres complets sans point décimal terminal; espaces XML et comma-wsp sont admis. Le séparateur peut être omis seulement lorsque le token suivant commence par +, - ou . (par exemple `M10-20` ou `M0.6.5`). Chaque paquet de paramètres répété est interprété selon sa commande; S/s réfléchit le contrôle précédent uniquement après C/c/S/s, sinon son premier contrôle est le point courant. T/t suit la même règle après Q/q/T/t. Les coordonnées relatives sont ajoutées au point courant; coordonnées, contrôles et résultats calculés sont vérifiés après relativisation et doivent rester finis dans ±1000000.",
@@ -174,7 +174,23 @@
               ],
               "unknown": "reject"
             },
-            "viewport_policy": "unitless-finite-positive-width-height; viewBox-absent-or-finite-min-x-min-y-positive-width-height; output retains viewport width and height",
+            "viewport_policy": "root width/height are unitless or supported absolute CSS lengths; finite-positive source and px result; normalize absolute lengths to unitless CSS px before viewBox mapping; preserve output viewport dimensions in px; viewBox absent or finite min-x/min-y and positive width/height",
+            "root_dimension_units": {
+              "unitless": "accepted unchanged for compatibility",
+              "absolute_units_css_px": {
+                "px": "1",
+                "in": "96",
+                "cm": "96/2.54",
+                "mm": "96/25.4",
+                "q": "96/101.6",
+                "pt": "96/72",
+                "pc": "16"
+              },
+              "unit_suffix_case": "ASCII-case-insensitive",
+              "conversion_order": "convert root width/height to unitless CSS px before viewBox mapping",
+              "numeric_policy": "numeric source component and converted result finite, strictly positive, absolute value <=1000000; reject nonzero decimal underflow to binary64 zero",
+              "unsupported": "percentage, relative/context-dependent units, calc(), whitespace between number and unit, other units; child geometry remains unitless"
+            },
             "viewbox_mapping": {
               "schema": "four finite numbers: signed min-x, signed min-y, positive width, positive height; absolute source and derived values <=1000000",
               "preserve_aspect_ratio": "root attribute allowed only when viewBox exists; default xMidYMid meet; accepted alignments xMinYMin, xMidYMin, xMaxYMin, xMinYMid, xMidYMid, xMaxYMid, xMinYMax, xMidYMax, xMaxYMax with optional meet token, or standalone none with no additional token",
@@ -192,7 +208,7 @@
                 "clipping, nested SVG viewports and general SVG rendering"
               ]
             },
-            "numeric_tokens": "complete-finite-decimal-or-exponent-without-unit; absolute-value-at-most-1000000; reject-nonzero-token-underflowing-to-binary64-zero; allow-nonzero-representable-subnormals",
+            "numeric_tokens": "geometry-and-viewBox-complete-finite-decimal-or-exponent-without-unit; root-width-height-use-root_dimension_units; absolute-value-at-most-1000000; reject-nonzero-token-underflowing-to-binary64-zero; allow-nonzero-representable-subnormals",
             "xml_encoding": "strict-UTF-8; reject-BOM-and-UTF-16; XML-declaration-encoding-optional; if-present-must-be-UTF-8",
             "xml_entity_policy": "reject-DOCTYPE-and-ENTITY-declarations; predefined-and-numeric-references-only-if-decoded-attribute-value-is-valid",
             "processing_instructions": "reject-except-initial-xml-declaration",
@@ -357,7 +373,7 @@
               "groups, nesting or child content",
               "text or script",
               "explicit transforms, filters or animations",
-              "units, unknown namespaces, tags or attributes",
+              "relative/context-dependent units or units on child geometry; unknown namespaces, tags or attributes",
               "other SVG features outside the native primitive synthesizer",
               "multiple contours, holes or unsupported SVG path syntax"
             ],
