@@ -75,7 +75,7 @@ _RUN_TRANSITIONS = {
 _RUNTIME_EVENT_TYPES = {
     "approval.required", "approved", "denied", "step.started", "step.succeeded",
     "step.failed", "step.blocked", "step.skipped", "output.published", "runtime.resumed",
-    "checkpoint.recorded",
+    "runtime.publish_failed", "runtime.checkpoint_failed", "checkpoint.recorded",
 }
 _RUNTIME_STATE_FIELDS = {
     "plan_sha256", "next_step_index", "source_artifacts", "outputs",
