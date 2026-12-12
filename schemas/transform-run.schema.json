@@ -1,0 +1,92 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://owow.local/schemas/transform-run.schema.json",
+  "title": "OWOW Transform Run",
+  "description": "An immutable provenance record for planning, executing, caching, resuming, or failing a declared transform.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "run_id", "project_id", "contract_id", "contract_version", "status", "input_artifact_ids", "output_artifact_ids", "created_at", "cache"],
+  "properties": {
+    "schema_version": { "const": "1.0.0" },
+    "run_id": { "type": "string", "minLength": 1, "maxLength": 200 },
+    "project_id": { "type": "string", "minLength": 1, "maxLength": 64 },
+    "contract_id": { "type": "string", "minLength": 1, "maxLength": 200 },
+    "contract_version": { "type": "string", "minLength": 1, "maxLength": 80 },
+    "plugin_id": { "type": "string", "minLength": 1, "maxLength": 160 },
+    "plugin_version": { "type": "string", "minLength": 1, "maxLength": 80 },
+    "status": { "enum": ["planned", "running", "succeeded", "failed", "cancelled", "blocked", "stale", "skipped_cache"] },
+    "input_artifact_ids": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1, "maxLength": 200 },
+      "uniqueItems": true
+    },
+    "output_artifact_ids": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1, "maxLength": 200 },
+      "uniqueItems": true,
+      "description": "Only references newly created artifacts or versions; human inputs are never overwritten."
+    },
+    "parameter_sha256": { "type": "string", "pattern": "^[a-fA-F0-9]{64}$" },
+    "input_sha256": { "type": "array", "items": { "type": "string", "pattern": "^[a-fA-F0-9]{64}$" } },
+    "created_at": { "type": "string", "format": "date-time" },
+    "started_at": { "type": "string", "format": "date-time" },
+    "finished_at": { "type": "string", "format": "date-time" },
+    "checkpoint_id": { "type": "string", "minLength": 1, "maxLength": 200 },
+    "cache": { "$ref": "#/$defs/cacheRecord" },
+    "loss_report": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["category", "impact"],
+        "properties": {
+          "category": { "type": "string", "minLength": 1, "maxLength": 120 },
+          "impact": { "enum": ["none", "estimated", "lost", "unknown"] },
+          "description": { "type": "string", "maxLength": 2000 },
+          "affected_artifact_ids": { "type": "array", "items": { "type": "string", "minLength": 1, "maxLength": 200 }, "uniqueItems": true }
+        }
+      }
+    },
+    "resource_usage": { "$ref": "#/$defs/resourceUsage" },
+    "failure": { "$ref": "#/$defs/failure" },
+    "extensions": {
+      "type": "object",
+      "propertyNames": { "pattern": "^[a-z][a-z0-9_-]*(\\.[a-z][a-z0-9_-]*)+$" },
+      "additionalProperties": { "type": "object" }
+    }
+  },
+  "$defs": {
+    "cacheRecord": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["eligible", "state"],
+      "properties": {
+        "eligible": { "type": "boolean" },
+        "state": { "enum": ["not_checked", "miss", "hit", "not_eligible", "invalidated"] },
+        "key_sha256": { "type": "string", "pattern": "^[a-fA-F0-9]{64}$" },
+        "basis": { "type": "array", "items": { "enum": ["contract_version", "input_hashes", "parameters", "plugin_version", "environment"] }, "uniqueItems": true }
+      }
+    },
+    "resourceUsage": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "elapsed_ms": { "type": "integer", "minimum": 0 },
+        "peak_memory_mb": { "type": "integer", "minimum": 0 },
+        "cpu_threads": { "type": "integer", "minimum": 0 },
+        "external_cost_minor_units": { "type": "integer", "minimum": 0, "default": 0 },
+        "currency": { "type": "string", "pattern": "^[A-Z]{3}$" }
+      }
+    },
+    "failure": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code", "message"],
+      "properties": {
+        "code": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "message": { "type": "string", "minLength": 1, "maxLength": 4000 },
+        "retryable": { "type": "boolean" }
+      }
+    }
+  }
+}
