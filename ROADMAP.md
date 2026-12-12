@@ -1,6 +1,6 @@
 # Roadmap Autonome — uniw
 
-_Dernière mise à jour : 2026-12-12T18:58:19+01:00_
+_Dernière mise à jour : 2026-12-12T19:01:49+01:00_
 
 - [x] **Jalon 1 — Architecture bidirectionnelle & contrats** (`DONE` — 2026-12-12T02:53:42+01:00)
   - Contrats du graphe bidirectionnel, exemples UX, grille d’acceptation statique et quatre schémas JSON intégrés. Revue statique propre; aucune exécution ni aucun test du projet.
@@ -74,3 +74,7 @@ _Dernière mise à jour : 2026-12-12T18:58:19+01:00_
   - J32 ferme le gap des arcs elliptiques A/a de J27. Références W3C SVG2 et dépôts svgpathtools MIT/svgpath2mpl BSD-3 comparés; aucun code ni dépendance repris.
 - [x] **Jalon 32 — Arcs elliptiques SVG vers polylignes** (`DONE` — 2026-12-12T18:58:18+01:00)
   - Intégré au SHA b6f1354 : J27 prend maintenant en charge SVG2 A/a, y compris les groupes répétés et flags contextuels accolés, conversion endpoint-centre, radii correction et arcs nuls/identiques. Aplatissement conservateur tolérance 0,25; maximum 256 cordes/arc et quotas J27 conservés. 5 fichiers dans 5 répertoires; revue statique et git diff --check propres; dépôt + quatre worktrees propres/synchronisés. Aucun test/build/import/runtime/conversion SVG/rendu exécuté; validations comportementales DEFERRED_USER.
+- [ ] **Cycle d'amélioration continue — coordonnées SVG** (`IN_PROGRESS` — 2026-12-12T19:01:49+01:00)
+  - Audit après J32: le plugin refuse un viewBox qui diffère de 0 0 width height, alors que le white paper dépend de scènes vectorielles exportables et que des SVG courants utilisent un viewBox de coordonnées distinct des dimensions du viewport. Sources: [W3C SVG2 viewport transform](https://www.w3.org/TR/SVG/coords.html), [svgelements MIT](https://github.com/meerk40t/svgelements) et [licence MIT](https://raw.githubusercontent.com/meerk40t/svgelements/master/LICENSE); svgelements traite viewBox/preserveAspectRatio; aucun code/dépendance repris. Scores: mapping viewBox borné et aspect-preserving I=9,A=10,E=7,S=12,86; transform path arbitraire I=9,A=10,E=9,S=10; sous-chemins multiples I=8,A=10,E=8,S=10; unités physiques I=8,A=8,E=8,S=8. J33 retient le mapping viewBox avec meet et alignement contrôlé, excluant slice/none/CSS.
+- [ ] **Jalon 33 — Mapping SVG viewBox borné vers viewport** (`IN_PROGRESS` — 2026-12-12T19:01:49+01:00)
+  - Étendre l’adaptateur SVG pour accepter un viewBox fini à quatre nombres, min-x/min-y signés et largeur/hauteur positives, puis appliquer le mapping uniforme SVG2 vers root width/height (preserveAspectRatio xMin/xMid/xMax et YMin/YMid/YMax, meet seulement; xMidYMid meet par défaut). Gérer uniquement l’attribut racine preserveAspectRatio lorsque viewBox est présent. Appliquer la même échelle aux formes, points, rayons et stroke-width; ajuster l’aplatissement J27/J32 pour que l’erreur transformée reste ≤0,25 viewport units. Rejeter slice, none, valeurs dérivées non finies/hors ±1e6 et autres constructions. Préserver les sorties J26–J32 pour les documents sans viewBox et les viewBox identité. Revue statique seulement, exécution différée.
