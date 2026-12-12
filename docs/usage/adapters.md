@@ -550,3 +550,25 @@ l'ensemble du binaire de la GPL. OWOW ne fournit ni ne redistribue ces
 exécutables : l'opérateur vérifie la licence et la configuration du binaire
 local qu'il choisit. Voir les
 [considérations légales officielles de FFmpeg](https://www.ffmpeg.org/legal.html).
+
+## Plugin de conversion SRT ↔ WebVTT (J21, facultatif)
+
+Le plugin stdlib optionnel `examples/plugins/subtitle_reference/` expose deux
+contrats distincts. Il ne lance aucun processus externe et ne dépend pas de
+FFmpeg.
+
+| Contrat | Entrée → sortie | Opération |
+| --- | --- | --- |
+| `text.convert.srt-to-webvtt` | Un artefact `text.subtitle_track` (`text/plain`, format `srt`) → un `text.subtitle_track` (`text/vtt`, format `webvtt`) | Valide le profil SRT strict puis émet un WebVTT canonique. |
+| `text.convert.webvtt-to-srt` | Un artefact `text.subtitle_track` (`text/vtt`, format `webvtt`) → un `text.subtitle_track` (`text/plain`, format `srt`) | Valide le profil texte WebVTT puis émet un SRT canonique. |
+
+`text/plain` décrit le texte SRT; le contrat n'invente pas de type MIME SRT
+spécifique. Chaque port prend exactement un artefact, aucune direction ne
+prend de paramètre, et une direction n'est disponible que lorsque son
+contrat est explicitement déclaré. Les entrées et sorties sont bornées et
+validées avant toute exposition d'artefact. Le plugin ne fait aucune
+interprétation sémantique des textes et ne produit ni audio ni vidéo.
+
+Voir le [guide du pont SRT ↔ WebVTT](subtitle-bridge.md) pour la grammaire,
+les limites, les formes canoniques et les pertes. Aucun test fonctionnel ou
+fichier média n'a été exécuté; les validations restent **`DEFERRED_USER`**.
