@@ -1312,6 +1312,9 @@
                 "\\"
               ],
               "nonempty_cues_required": true,
+              "minimum_rendered_frame_pts_per_cue": 1,
+              "cue_frame_pts_coverage_rule": "ceil(start_ms*24/1000) < ceil(end_ms*24/1000)",
+              "zero_frame_cues": "reject-before-subprocess",
               "maximum_last_cue_end_milliseconds": 30000,
               "output_duration_basis": "ceil(last_cue_end_ms*24/1000)/24",
               "frame_rate_num": 24,
@@ -1371,7 +1374,7 @@
             "burned_text_reversibility": "not-recoverable-from-pixels; mov_text-track-retains-normalizable-cues",
             "font_fallback_policy": "system-local-fallback; glyph appearance is environment-dependent and no coverage guarantee is made",
             "cache_disabled_reason": "FFmpeg, libass, codecs, local font provider and their versions/fingerprints are not captured by the OWOW cache.",
-            "enforcement_notes": "Preflight only occurs at explicit handler invocation. The handler validates nonempty cues, stages all bounded input/output, validates MP4 structure and ffprobe output before returning any artifact bytes. No partial MP4 is exposed. External process CPU/RSS is not sandboxed."
+            "enforcement_notes": "Preflight only occurs at explicit handler invocation. The handler validates nonempty cues and requires each cue to cover at least one rendered frame PTS: ceil(start_ms*24/1000) must be strictly less than ceil(end_ms*24/1000); zero-frame cues are rejected before any subprocess. It stages all bounded input/output, validates MP4 structure and ffprobe output before returning any artifact bytes. No partial MP4 is exposed. External process CPU/RSS is not sandboxed. This additional frame-coverage restriction applies only to burned rendering; existing J14 WebVTT mux/extraction operations are unchanged."
           }
         }
       }
