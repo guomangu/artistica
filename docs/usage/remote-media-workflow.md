@@ -150,9 +150,17 @@ ou d'indisponibilité de l'hôte. L'instance reste active pendant tout le rush :
 setup et téléchargement des modèles une fois, traitement du DAG,
 prévisualisations, revue/corrections bornées puis finalisation. Garder les
 modèles chauds pour les étapes de preview et de correction. Ne pas mettre en
-pause ou arrêter l'instance entre deux stages. L'arrêt anticipé pour respecter
-le plafond reste l'exception : enregistrer et vérifier localement les
-checkpoints avant la destruction, comme l'exige `checkpoint_before_budget_stop`.
+pause l'instance ni utiliser l'action `Stop` entre deux stages ou pendant le
+rush. À la fin normale, après sauvegarde locale et vérification des livrables
+et intermédiaires requis, utiliser `Destroy` pour supprimer l'instance. `Stop`
+ne coupe pas les frais de stockage tant que l'instance existe.
+
+L'arrêt anticipé pour respecter le plafond est l'unique sortie avant la
+finalisation : ne lancer aucun traitement supplémentaire, créer le checkpoint,
+copier les artefacts requis sur le PC, vérifier leurs tailles et SHA-256, puis
+utiliser `Destroy` avant de dépasser le plafond. Ne pas utiliser `Stop` pour
+ce checkpoint; réserver du budget au transfert et à la vérification avant la
+session, comme l'exige `checkpoint_before_budget_stop`.
 
 Prévoir dans `human_review` une durée maximale, un nombre maximal de rondes de
 correction et le coût réservé. Fixer la fenêtre de réponse de l'utilisateur et
@@ -161,12 +169,11 @@ checkpoint local puis sortie selon le plan). Ne jamais attendre indéfiniment
 avec l'instance active. Le temps de revue et de corrections doit être inclus
 dans la durée active et la réserve.
 
-Si les dépenses réelles approchent le plafond avant la fin, arrêter les
-nouveaux traitements, créer un checkpoint, copier les artefacts nécessaires
-sur le PC, vérifier leurs tailles et SHA-256, puis détruire l'instance avant
-que le total ne dépasse le cap. Ne pas continuer à dépenser pour terminer à
-tout prix. Une reprise après destruction exige une nouvelle session et un
-nouveau devis revalidé; le plan repart des checkpoints locaux.
+Si les dépenses réelles approchent le plafond avant la fin, appliquer le
+checkpoint anticipé et le `Destroy` décrits ci-dessus. Ne pas continuer à
+dépenser pour terminer à tout prix. Une reprise après destruction exige une
+nouvelle session et un nouveau devis revalidé; le plan repart des checkpoints
+locaux.
 
 ## Archiver et reprendre par dépendance
 
