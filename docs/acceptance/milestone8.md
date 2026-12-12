@@ -39,7 +39,16 @@ déduction à partir du nom ou de l’extension.
 Le fichier doit déjà exister sous le dossier du projet. Le chemin doit être
 relatif et canonique. Sont refusés : URI ou source distante, chemin absolu,
 traversée `..`, séparateur ou encodage ambigu, composant symbolique, lien ou
-fichier spécial, dossier, fichier absent ou chemin qui sort du projet.
+fichier spécial, dossier, fichier absent ou chemin qui sort du projet. Les
+chemins gérés OWOW sont réservés et refusés, notamment `project-manifest.json`
+et tout chemin sous `.owow/`.
+
+Un fichier régulier situé ailleurs dans le projet reste refusé s’il est un
+alias hardlink de `project-manifest.json`, de `.owow/index.sqlite3` ou de ses
+sidecars `-wal`, `-shm` et `-journal`. La comparaison de `(st_dev, st_ino)` du
+fichier protégé et du candidat doit précéder tout appel susceptible de réparer
+ou réécrire le snapshot manifeste. Une collision hardlink ne doit donc pas
+déclencher la réparation du manifeste avant d’être rejetée.
 
 ## Contrat de stockage attendu
 
@@ -47,7 +56,9 @@ La revue statique doit confirmer que le service appelle une API de stockage
 spécifique à l’enregistrement humain plutôt que de contourner ses garanties
 avec un chemin générique. Cette API doit :
 
-- vérifier tous les composants du chemin sous le projet et ouvrir le fichier
+- vérifier tous les composants du chemin sous le projet, refuser les zones
+  d’état gérées et comparer `(st_dev, st_ino)` aux fichiers protégés avant
+  toute lecture qui pourrait réparer le manifeste; ouvrir ensuite le candidat
   sans suivre de lien symbolique, avec des contrôles fd-relative/no-follow là
   où le système les fournit;
 - n’accepter qu’un fichier régulier et hacher le même descripteur ouvert par
@@ -88,7 +99,7 @@ dépendance de DVC n’est repris ou téléchargé.
 | Domaine | Contrôle statique à l’intégration | Validation fonctionnelle |
 | --- | --- | --- |
 | CLI et documentation | Vérifier le sous-parseur `artifact add`, le dispatch, les valeurs par défaut, les options exactes et les deux procédures checkout/installation. | `DEFERRED_USER` — invoquer les formes de commande seulement après autorisation. |
-| Chemin local | Vérifier le refus des URI, absolus, escapes, `..`, symlinks, spéciaux, dossiers et fichiers absents; s’assurer qu’aucun chemin absolu ne rejoint le rapport. | `DEFERRED_USER` — vérifier ces cas sur plusieurs systèmes de fichiers et encodages. |
+| Chemin local | Vérifier le refus des URI, absolus, escapes, `..`, symlinks, spéciaux, dossiers, fichiers absents, `project-manifest.json` et `.owow/**`; s’assurer que les hardlinks vers manifeste/index/WAL/SHM/journal sont rejetés avant toute réparation du manifeste et qu’aucun chemin absolu ne rejoint le rapport. | `DEFERRED_USER` — vérifier ces cas sur plusieurs systèmes de fichiers et encodages, notamment les alias hardlink. |
 | Hash et stabilité | Vérifier que le hash lit par blocs sur le FD validé, que SHA-256/taille sont persistés et que les stat/identités sont comparées avant/après. | `DEFERRED_USER` — comparer le hash à une référence connue et tenter des modifications/remplacements concurrents. |
 | Protection et provenance | Vérifier `owner=human`, `locked=true`, `overwrite_policy=never`, provenance `imported` et le refus des conflits ID/URI sans mutation de données. | `DEFERRED_USER` — confirmer l’octet-pour-octet du fichier avant/après et les conflits répétés; vérifier le lock en planification. |
 | Rapport et confidentialité | Vérifier l’allowlist de sortie et l’absence de URI/chemin, données brutes, métadonnées libres et texte d’exception. | `DEFERRED_USER` — examiner stdout/stderr avec des chemins privés, valeurs non valides et erreurs d’E/S représentatives. |
@@ -98,10 +109,10 @@ dépendance de DVC n’est repris ou téléchargé.
 
 L’ouverture et les vérifications avant/après réduisent les courses de fichiers,
 mais ne verrouillent pas contre un autre processus du même utilisateur ou un
-système de fichiers qui ne fournit pas les mêmes garanties. Une édition
-ultérieure du fichier source ne change pas ses octets automatiquement dans le
-registre; les opérations futures doivent vérifier l’empreinte persistée et
-signaler une divergence. Le hachage est streaming et borné en mémoire, sans
+système de fichiers non POSIX qui ne fournit pas les mêmes garanties. Une
+édition ultérieure du fichier source ne change pas ses octets automatiquement
+dans le registre; les opérations futures doivent vérifier l’empreinte persistée
+et signaler une divergence. Le hachage est streaming et borné en mémoire, sans
 garantie de plafond CPU ou durée. Ces limites ne doivent pas être présentées
 comme une sandbox.
 
