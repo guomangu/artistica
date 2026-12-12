@@ -302,17 +302,26 @@ de sortie; les plafonds incluent 10 000 lettres de commande, 10 000 segments
 d'entrée, 10 000 segments de sortie et 10 000 paires de points.
 J33 mappe un `viewBox` borné vers le viewport `width`/`height` avec une échelle
 uniforme `meet` et un alignement `preserveAspectRatio` explicite ou par défaut
-`xMidYMid meet`. Les coordonnées, dimensions, rayons et épaisseurs de trait
-sont mis à l'échelle; la tolérance d'aplatissement finale reste ≤ 0,25 unité
-du viewport. `none`, `slice`, les unités physiques et les transformations
-explicites restent hors profil. L'absence de `viewBox` ou un viewBox identique
-à `0 0 width height` garde les sorties J26–J32.
+`xMidYMid meet`. J34 ajoute `preserveAspectRatio="none"`, qui applique les
+échelles directes `sx=width/viewBoxWidth` et `sy=height/viewBoxHeight` et
+transforme séparément coordonnées et rayons sur chaque axe. Un `circle` devient
+alors une `ellipse`; les `rx`/`ry` de rectangle manquants sont d'abord
+normalisés selon les règles SVG. Lorsque `sx != sy`, les formes avec trait
+visible et tout `stroke-width` explicite sont refusés, car l'IR ne représente
+pas une largeur de trait anisotrope; quand les échelles sont égales, les traits
+restent pris en charge. La tolérance d'aplatissement des paths est ajustée pour
+garder l'erreur finale ≤ 0,25 unité du viewport. Les valeurs calculées restent
+bornées à ±1 000 000; `none` avec un token supplémentaire, `slice`, les unités
+physiques et les transformations explicites restent hors profil. La nouvelle
+branche ne change pas les sorties admises par J26–J33; l'absence de `viewBox`
+ou un viewBox identique à `0 0 width height` garde les sorties antérieures.
 Voir le
 [guide SVG ↔ primitives](docs/usage/svg-primitive-bridge.md) et les
 [grilles J26](docs/acceptance/milestone26.md),
 [J27](docs/acceptance/milestone27.md) et
 [J32](docs/acceptance/milestone32.md) et
-[J33](docs/acceptance/milestone33.md); les validations restent
+[J33](docs/acceptance/milestone33.md) et
+[J34](docs/acceptance/milestone34.md); les validations restent
 **`DEFERRED_USER`**.
 
 Le plugin facultatif `examples/plugins/pdf_vector_reference/` relie le même
