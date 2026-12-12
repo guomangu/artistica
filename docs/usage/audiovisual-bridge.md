@@ -47,9 +47,9 @@ incomplète échoue et n'est pas présentée comme un artefact final.
 
 L'opération d'analyse exige ces trois paramètres et n'en déduit aucun :
 
-- `audio_stream_index` : index entier global de 0 à 255 du flux dans le MP4,
-  tel que déclaré par ffprobe; les indices locaux `a:0`/« première piste
-  audio » ne sont pas substitués automatiquement;
+- `audio_stream_index` : index entier global de 0 à 7 du flux dans le MP4,
+  tel que déclaré par ffprobe; le profil inspecte au plus huit flux. Les indices
+  locaux `a:0`/« première piste audio » ne sont pas substitués automatiquement;
 - `sample_rate` : fréquence de sortie entre 8 000 et 48 000 Hz;
 - `channels` : 1 ou 2 canaux.
 
