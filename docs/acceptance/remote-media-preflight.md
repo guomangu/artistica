@@ -86,7 +86,8 @@ et revue croisée des trois livrables.
 
 - [ ] La politique exprime une session on-demand continue unique et interdit
   explicitement pause et arrêt pendant tout le rush, y compris entre étapes.
-  Elle exige `checkpoint_before_budget_destroy=true` et
+  Elle exige `stop_allowed_during_rush=false`,
+  `checkpoint_before_budget_destroy=true` et
   `destroy_instance_after_final_verification=true`.
   L’on-demand est décrit comme un choix qui réduit le risque de préemption,
   sans garantie contre les pannes ou l’indisponibilité de l’hôte.
@@ -97,6 +98,12 @@ et revue croisée des trois livrables.
 - [ ] Le plan borne la revue par une durée/fenêtre de réponse, un nombre de
   rondes de correction et un budget. Il définit quoi faire en l’absence de
   réponse et interdit toute attente indéfinie avec l’instance facturée active.
+  Sémantiquement, `cost_plan.durations_hours.review <=
+  human_review.max_wait_hours`, `cost_plan.durations_hours.corrections <=
+  human_review.correction_hours` et leur somme ne dépasse pas
+  `human_review.total_hours`. Ces durées sont comprises une seule fois dans
+  `cost_plan.durations_hours.instance_active`; JSON Schema peut documenter ces
+  relations, mais leur calcul relève du prévol sémantique.
 - [ ] Une limite budgétaire qui menace la finition déclenche un checkpoint,
   copie locale des artefacts nécessaires et vérification de leur présence,
   taille et SHA-256; ensuite, détruire l’instance avant dépassement du plafond.
