@@ -403,6 +403,9 @@ d'être écartées silencieusement. Les unités physiques ne sont pas inférées
 les coordonnées sont des nombres de dessin sans échelle physique garantie.
 Les tokens numériques décimaux sont interprétés en binary64; les non-zéros qui
 sous-débordent vers zéro sont rejetés et la sortie normalise les lexèmes.
+Le DXF généré ne contient ni étendues de dessin (`$EXTMIN`/`$EXTMAX`) ni
+configuration de vue; l'affichage initial dépend du logiciel CAO et peut
+demander un zoom des étendues.
 
 L'IR conserve l'ordre des entités et des sommets ainsi que l'état ouvert/fermé
 des polylignes. Le chemin DXF→IR→DXF reconstitue la géométrie représentée dans

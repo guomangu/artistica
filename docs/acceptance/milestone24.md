@@ -18,7 +18,7 @@ statique et `git diff --check` sont autorisés.
 
 | Opération | Entrée → sortie | Attendu statique | Validation comportementale |
 | --- | --- | --- | --- |
-| `scene2d.analyze.dxf-r12-to-geometry-ir` | Un artefact `scene.2d`, `text/plain`, format `dxf-r12` au port `dxf` → un artefact `scene.2d`, `application/json`, format `owow-dxf-2d-v1` au port `geometry` | Lit uniquement le profil DXF ASCII R12 ci-dessous et projette les entités dans leur ordre d’origine vers l’IR. | `DEFERRED_USER` — découverte explicite du plugin, analyse DXF, données et refus hors profil. |
+| `scene2d.analyze.dxf-r12-to-geometry-ir` | Un artefact `scene.2d`, `text/plain`, format `dxf-r12` au port `dxf` → un artefact `scene.2d`, `application/json`, format `owow-dxf-2d-v1` au port `geometry` | Référence explicitement le contrat de synthèse comme partenaire; reste `reversible:false` avec pertes lexicales et documentaires déclarées. | `DEFERRED_USER` — découverte explicite du plugin, analyse DXF, données et refus hors profil. |
 | `scene2d.synthesize.geometry-ir-to-dxf-r12` | Un artefact `scene.2d`, `application/json`, format `owow-dxf-2d-v1` au port `geometry` → un nouvel artefact `scene.2d`, `text/plain`, format `dxf-r12` au port `dxf` | Valide l’IR exacte et écrit uniquement les entités géométriques prises en charge dans le wrapper R12 canonique. | `DEFERRED_USER` — synthèse, limites, refus fail-closed et compatibilité. |
 
 Chaque opération attend exactement un artefact sur son port d’entrée, émet
@@ -118,7 +118,7 @@ ne restaure pas l’original octet par octet. La source n’est jamais modifiée
 | Parser ASCII borné, paires de groupe exactes, wrapper AC1009/ENTITIES seulement, lignes LF/CRLF, codes et limites. | `DEFERRED_USER` |
 | Entités et attributs autorisés, défauts communs, dimensions planes, radii/angles, POLYLINE/VERTEX/SEQEND et fermeture. | `DEFERRED_USER` |
 | Validateur IR exact, nombres finis/bornés, clés dupliquées/inconnues, ordre, entités vides et limites agrégées. | `DEFERRED_USER` |
-| Sortie R12 entièrement canonique et bornée; aucune sortie partielle n’est publiée en cas d’erreur. | `DEFERRED_USER` |
+| Sortie R12 entièrement canonique et bornée; aucune sortie partielle n’est publiée en cas d’erreur. L'en-tête ne fournit pas d'étendues ni de vue. | `DEFERRED_USER` |
 | Pertes lexicales, absence d’unités/échelle et limites CAO/impression clairement expliquées. | `DEFERRED_USER` |
 | Sources immuables, nouvel artefact, aucune dépendance, processus externe ou effet de bord. | `DEFERRED_USER` |
 

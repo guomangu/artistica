@@ -101,6 +101,7 @@
         },
         "reversibility": {
           "reversible": false,
+          "inverse_contract_id": "scene2d.synthesize.geometry-ir-to-dxf-r12",
           "loss_profile": "known_loss",
           "losses": [
             "L'IR conserve la géométrie et l'ordre du sous-ensemble, mais pas les codes de groupe, espaces, précision lexicale, fins de ligne ou organisation du fichier source.",
@@ -381,7 +382,7 @@
             "L'entrée JSON UTF-8 stricte est limitée à 8 MiB, 10000 entités et 10000 sommets de polylignes au total. Les clés inconnues/dupliquées, constantes non finies, types d'entités inconnus, champs non déclarés et nombres non finis sont refusés. Les nombres sont interprétés en binary64 fini; les valeurs décimales non nulles qui sous-débordent vers zéro sont refusées.",
             "Le JSON logique owow.dxf-2d-geometry/1.0.0 a schema_version='1.0.0' et exactement les clés racine schema_version et entities. Les formes d'entités sont celles du profil; coordonnées absolues ≤1000000, rayon strictement positif ≤1000000, angles d'arc finis distincts dans [0,360) et polylignes ouvertes/fermées ayant au moins 2/3 sommets.",
             "La sortie est limitée à 8 MiB et 100000 lignes physiques et suit un document ASCII R12 canonique avec HEADER ($ACADVER=AC1009), ENTITIES et EOF. Les nombres binary64 sont écrits avec la représentation shortest-roundtrip de Python; aucune précision décimale arbitraire n'est garantie. Chaque primitive est sérialisée en groupes DXF compatibles avec le profil d'analyse; ordre des entités/sommets et fermeture de polyligne sont conservés.",
-            "Les coordonnées sont unitless. Le plugin ne fait pas d'interprétation de texte libre, de dessin assisté, de CAO B-Rep, de cotation, d'échange STEP/IGES, de rendu ni d'estimation d'imprimabilité."
+            "Les coordonnées sont unitless. Le DXF généré ne contient ni étendues de dessin ($EXTMIN/$EXTMAX) ni configuration de vue; l'affichage initial dépend du logiciel CAO et peut demander un zoom des étendues. Le plugin ne fait pas d'interprétation de texte libre, de dessin assisté, de CAO B-Rep, de cotation, d'échange STEP/IGES, de rendu ni d'estimation d'imprimabilité."
           ]
         },
         "cost_profile": {

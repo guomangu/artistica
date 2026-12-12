@@ -109,6 +109,9 @@ Le writer utilise le même wrapper `HEADER`/`ENTITIES`/`EOF`, avec une fin de
 ligne LF finale. Il parcourt les entités dans leur ordre d'entrée, sans les
 regrouper par type, et écrit les paires de codes dans un ordre fixe pour
 chaque entité; les sommets d'une polyligne suivent leur ordre dans l'IR.
+Il n'émet pas d'étendues de dessin (`$EXTMIN`/`$EXTMAX`) ni de configuration
+de vue; l'affichage initial dépend du logiciel CAO et peut demander un zoom
+des étendues.
 
 ## Pertes et portée du trajet retour
 
@@ -130,7 +133,7 @@ fournit aucun slicer ou outil de conception.
 
 Les références utilisées pour concevoir les contrats sont la
 [référence Autodesk DXF R12](https://damassets.autodesk.net/content/dam/autodesk/www/developer-network/platform-technologies/autocad-dxf-archive/acad_r12_dxf.pdf)
-pour le format AC1009 et ses groupes de codes, ainsi que la
+pour le format AC1009, ses groupes de codes et la structure des sections, ainsi que la
 [documentation ezdxf R12 Writer](https://ezdxf.readthedocs.io/en/stable/addons/r12writer.html)
 comme comparaison conceptuelle d'un profil d'écriture. La
 [licence MIT d'ezdxf](https://github.com/mozman/ezdxf/blob/master/LICENSE)

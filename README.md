@@ -260,7 +260,9 @@ arcs et polylignes 2D simples; les artefacts sont limités à 8 Mio, le DXF à
 100 000 lignes/65 536 octets par ligne, et les entités/sommets à 10 000. Ce
 n'est pas un moteur de CAO et il ne prend pas en charge les plans cotés, B-Rep,
 STEP/IGES ni l'impression. Les unités ne sont pas inférées. Les conversions
-normalisent la sérialisation et perdent des éléments DXF non portés par l'IR. Voir le
+normalisent la sérialisation et perdent des éléments DXF non portés par l'IR.
+Le fichier généré ne définit ni étendues de dessin ni vue initiale; un zoom
+des étendues peut être nécessaire selon le logiciel. Voir le
 [guide DXF R12](docs/usage/dxf-bridge.md) et la
 [grille d'acceptation J24](docs/acceptance/milestone24.md); toutes les
 validations comportementales restent **`DEFERRED_USER`**.
