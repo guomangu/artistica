@@ -264,6 +264,8 @@ def _parse_obj(raw: bytes) -> tuple[list[tuple[float, float, float]], list[tuple
         stripped = line.strip(" \t")
         if not stripped or stripped.startswith("#"):
             continue
+        if any((ord(char) < 32 and char != "\t") or ord(char) == 127 for char in line):
+            raise PlyAdapterError(f"Un caractère de contrôle OBJ est refusé ligne {line_number}.")
         if line.rstrip(" \t").endswith("\\"):
             raise PlyAdapterError(f"La continuation de ligne OBJ est refusée (ligne {line_number}).")
         if not stripped.isascii():
