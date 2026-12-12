@@ -4,7 +4,8 @@ Le plugin facultatif `examples/plugins/svg_primitive_reference/` analyse un
 profil étroit de SVG et projette le résultat dans le port `scene` du
 synthétiseur natif `svg.synthesize.primitives`. J26 couvre les formes
 primitives; J27 ajoute un sous-ensemble des tracés `<path>`, complété par les
-arcs elliptiques J32. Le parcours reste
+arcs elliptiques J32. J33 mappe aussi un `viewBox` borné vers le viewport root
+avec `preserveAspectRatio` meet. Le parcours reste
 explicite :
 
 ```text
@@ -56,9 +57,44 @@ La racine est `svg`, sans namespace ou dans le namespace SVG exact
 de namespace; les namespaces étrangers, les mélanges et les attributs
 namespacés sont refusés. La racine exige `width` et `height`, positifs, finis,
 sans unité et d'une valeur absolue au plus égale à 1 000 000. `viewBox` est
-facultatif; s'il est présent, il contient exactement quatre nombres finis
-numériquement égaux à `0 0 width height`. Tout autre attribut de racine est
-refusé.
+facultatif et suit les règles de mapping J33 ci-dessous. Tout attribut racine
+hors de `width`, `height`, `viewBox` et `preserveAspectRatio` est refusé.
+
+## Mapping J33 : `viewBox` vers viewport
+
+J33 accepte un `viewBox` de quatre nombres finis `min-x min-y largeur hauteur`,
+de valeur absolue ≤ 1 000 000. `min-x` et `min-y` peuvent être signés; largeur
+et hauteur doivent être strictement positives. Le viewport reste celui des
+attributs root `width` et `height`, exprimés sans unité et bornés à 1 000 000.
+Sans `viewBox`, la scène conserve le mapping J26–J32 et `preserveAspectRatio`
+est refusé.
+
+Quand `viewBox` est présent, `preserveAspectRatio` est absent ou contient
+l'un des neuf alignements `xMin|xMid|xMax` × `YMin|YMid|YMax`, suivi
+facultativement de `meet`. Sa valeur par défaut est `xMidYMid meet`. Seul le
+mode `meet` est pris en charge : le mapping utilise l'échelle uniforme
+`s = min(width / viewBoxWidth, height / viewBoxHeight)`, puis place le contenu
+selon l'alignement choisi dans l'espace restant du viewport. Pour l'axe X,
+`offset-x` vaut 0, la moitié ou tout l'espace horizontal restant pour
+`xMin`, `xMid` ou `xMax`; l'axe Y applique la même règle à `yMin`, `yMid` ou
+`yMax`. `none`, `slice`, `defer` et toute autre valeur sont refusés.
+`preserveAspectRatio` ne peut pas apparaître sans `viewBox`.
+
+Le mapping transforme les coordonnées de toutes les formes par
+`x' = (x - min-x) × s + offset-x` et
+`y' = (y - min-y) × s + offset-y`. Les dimensions, rayons et `stroke-width`
+sont multipliés par `s`; le viewport de sortie garde `width` et `height`.
+Pour les paths J27/J32, la tolérance de flattening est ajustée à l'échelle afin
+que l'erreur après mapping reste ≤ 0,25 unité du viewport. Les nombres et
+valeurs calculées doivent rester finis; les coordonnées et tailles finales
+sont bornées à ±1 000 000. Les caps existants sur formes, points, segments et
+cordes restent applicables.
+
+Un `viewBox` absent ou identique à `0 0 width height` conserve les sorties
+J26–J32 octet pour octet. Le profil ne prend pas en charge les unités
+physiques, `slice`, `none`, CSS, `clipPath`, transformations SVG explicites,
+groupes ou autres viewports imbriqués. Le mapping du viewBox ne crée pas une
+prise en charge des autres attributs ou fonctions SVG.
 
 Les éléments enfants pris en charge sont des formes directes, sans enfant
 propre, sans nesting :
@@ -198,6 +234,13 @@ et `svgpath2mpl` (BSD-3-Clause,
 comparés comme références conceptuelles uniquement; aucun code ni dépendance
 n'est repris.
 
+Le mapping du viewport J33 est comparé aux règles de
+[coordonnées SVG2 du W3C](https://www.w3.org/TR/SVG/coords.html) et au projet
+[`svgelements`](https://github.com/meerk40t/svgelements), publié sous
+[licence MIT](https://raw.githubusercontent.com/meerk40t/svgelements/master/LICENSE).
+Ces sources servent de références conceptuelles uniquement; aucun code,
+texte, asset ou dépendance n'est repris.
+
 ## Pertes et limites
 
 L'IR conserve les dimensions, les formes dans leur ordre source, leurs
@@ -213,5 +256,5 @@ constructions qui ne figurent pas dans l'IR.
 
 La revue de code et de documentation est statique. Aucune conversion SVG,
 opération native, validation fonctionnelle ou rendu n'a été exécuté pour J26,
-J27 ou J32. Les critères comportementaux et visuels restent
+J27, J32 ou J33. Les critères comportementaux et visuels restent
 **`DEFERRED_USER`** jusqu'à une demande ultérieure de l'utilisateur.

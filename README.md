@@ -300,11 +300,19 @@ externes, unités et constructions inconnues restent refusés. Le document
 source UTF-8 strict sans BOM reste borné à 8 Mio, 1 000 formes et 10 000 points
 de sortie; les plafonds incluent 10 000 lettres de commande, 10 000 segments
 d'entrée, 10 000 segments de sortie et 10 000 paires de points.
+J33 mappe un `viewBox` borné vers le viewport `width`/`height` avec une échelle
+uniforme `meet` et un alignement `preserveAspectRatio` explicite ou par défaut
+`xMidYMid meet`. Les coordonnées, dimensions, rayons et épaisseurs de trait
+sont mis à l'échelle; la tolérance d'aplatissement finale reste ≤ 0,25 unité
+du viewport. `none`, `slice`, les unités physiques et les transformations
+explicites restent hors profil. L'absence de `viewBox` ou un viewBox identique
+à `0 0 width height` garde les sorties J26–J32.
 Voir le
 [guide SVG ↔ primitives](docs/usage/svg-primitive-bridge.md) et les
 [grilles J26](docs/acceptance/milestone26.md),
 [J27](docs/acceptance/milestone27.md) et
-[J32](docs/acceptance/milestone32.md); les validations restent
+[J32](docs/acceptance/milestone32.md) et
+[J33](docs/acceptance/milestone33.md); les validations restent
 **`DEFERRED_USER`**.
 
 Le plugin facultatif `examples/plugins/pdf_vector_reference/` relie le même
