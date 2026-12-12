@@ -5,6 +5,17 @@ plugin, l'exécution et l'export. Le module de présentation
 `owow.presentation.operator` ne pilote aucune de ces actions : il met en forme
 les rapports structurés remis par l'appelant.
 
+Depuis la racine du checkout OWOW, le dépôt utilise une arborescence `src/`.
+Dans un shell POSIX, ajoute ce répertoire aux imports avant d'utiliser les
+commandes ci-dessous :
+
+```sh
+export PYTHONPATH=src${PYTHONPATH:+:$PYTHONPATH}
+```
+
+Les métadonnées de packaging et d'installation ne sont pas encore fournies;
+ces exemples s'exécutent depuis le checkout configuré ci-dessus.
+
 ## Parcours explicite
 
 Les formes courtes des commandes opérateur sont :

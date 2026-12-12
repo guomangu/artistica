@@ -4,6 +4,17 @@ Un adaptateur déclare ce qu'il peut réellement analyser, synthétiser, convert
 ou empaqueter. Le registre de contrats est séparé du code d'exécution :
 découvrir ou inspecter un manifeste ne charge jamais son entrypoint.
 
+Le dépôt utilise une arborescence `src/` sans métadonnées de packaging ou
+d'installation. Depuis la racine du checkout, configure l'import dans un shell
+POSIX avant de lancer les commandes OWOW :
+
+```sh
+export PYTHONPATH=src${PYTHONPATH:+:$PYTHONPATH}
+```
+
+Ce guide décrit l'utilisation depuis le checkout; il ne suppose pas qu'un
+package installable soit disponible.
+
 ## Manifeste et contrat
 
 Chaque adaptateur déclare un `adapter_id`, une version, un entrypoint
