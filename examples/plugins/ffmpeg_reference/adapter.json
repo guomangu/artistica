@@ -17,10 +17,11 @@
     "audio.extract.selected-stream-pcm16-wav",
     "video.mux.subtitles.webvtt",
     "video.extract.subtitles.webvtt",
-    "video.extract.frame-sequence"
+    "video.extract.frame-sequence",
+    "video.render.burned-subtitles.webvtt"
   ],
   "entrypoint": "ffmpeg_reference.plugin:handlers",
-  "description": "Plugin local facultatif. Il assemble des PNG bornés en MP4, inspecte un MP4, extrait 120 PNG d'une fenêtre vidéo de cinq secondes, ajoute une piste WAV PCM16 ou WebVTT explicitement fournie et extrait une piste audio ou des sous-titres textuels choisis explicitement. Les formats webvtt et kind text.subtitle_track sont des artefacts textuels explicites, sans interprétation sémantique. Il ne rend pas une scène 3D, ne transcrit pas et n'infère pas le contenu. Aucun binaire n'est fourni, installé ou lancé par la découverte du manifeste.",
+  "description": "Plugin local facultatif. Il assemble des PNG bornés en MP4, inspecte un MP4, extrait des PNG, ajoute des pistes WAV PCM16 ou WebVTT, extrait des flux audio/sous-titres, et peut graver des cues WebVTT sur un fond noir uniforme silencieux. Le rendu texte-vers-vidéo ne génère aucun contenu sémantique; les formats webvtt et kind text.subtitle_track restent des artefacts textuels explicites. Aucun binaire n'est fourni, installé ou lancé par la découverte du manifeste.",
   "operations": [
     {
       "operation_id": "video.synthesize.png-sequence-to-mp4",
@@ -1171,6 +1172,202 @@
           "frame_sequence_profile": "exactly-120-png-frames-resampled-at-24fps-from-a-5000ms-window",
           "cache_disabled_reason": "La version, les codecs et la configuration système de FFmpeg/ffprobe ne sont pas fingerprintés par le cache OWOW.",
           "enforcement_notes": "Le handler doit contrôler les plafonds agrégés pendant la production, valider les 120 PNG et leur complétude, puis seulement retourner AdapterOutputBatch. Toute sortie incomplète ou hors limite échoue avant publication d'une sortie finale. Les estimations ne sont pas une sandbox CPU/RSS; une I/O locale bloquée peut ne pas être interrompue."
+        }
+      }
+    },
+    {
+      "operation_id": "video.synthesize.webvtt-to-burned-mp4",
+      "implementation_available": true,
+      "direction": "synthesize",
+      "formats": [
+        "webvtt",
+        "mp4"
+      ],
+      "capabilities": [
+        "video.render.burned-subtitles.webvtt"
+      ],
+      "description": "Crée un MP4 silencieux à fond noir uniforme 640×360 et grave les cues WebVTT en pixels à 24 fps; la même piste textuelle est muxée en mov_text pour une réextraction ultérieure. Il s'agit uniquement d'un rendu de cues, sans génération sémantique ou interprétation de prose.",
+      "input_mode": "stream",
+      "contract": {
+        "schema_version": "1.0.0",
+        "contract_id": "video.synthesize.webvtt-to-burned-mp4",
+        "version": "1.0.0",
+        "plugin": {
+          "plugin_id": "owow.media.ffmpeg-reference",
+          "version": "0.1.0",
+          "entrypoint": "ffmpeg_reference.plugin:handlers"
+        },
+        "direction": "synthesize",
+        "description": "La source WebVTT seule détermine une vidéo silencieuse noire 640×360. La durée correspond à la fin du dernier cue, arrondie au nombre supérieur de frames à 24 fps. Les cues visibles sont gravés avec le filtre subtitles/libass et restent aussi une piste mov_text explicitement encodée.",
+        "inputs": [
+          {
+            "port_id": "captions",
+            "role": "strict_webvtt_cues_for_burn_and_text_track",
+            "kinds": [
+              "text.subtitle_track"
+            ],
+            "media_types": [
+              "text/vtt"
+            ],
+            "formats": [
+              "webvtt"
+            ],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          }
+        ],
+        "outputs": [
+          {
+            "port_id": "video",
+            "role": "silent_black_video_with_burned_cues_and_mov_text",
+            "kinds": [
+              "video.clip"
+            ],
+            "media_types": [
+              "video/mp4"
+            ],
+            "formats": [
+              "mp4"
+            ],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          }
+        ],
+        "capabilities": [
+          "video.render.burned-subtitles.webvtt"
+        ],
+        "requirements": {
+          "network": "not_required",
+          "gpu": "not_required",
+          "minimum_memory_mb": 1024,
+          "notes": [
+            "Le système opérateur doit déjà fournir ffmpeg/ffprobe. Le build FFmpeg doit inclure le device d'entrée lavfi, la source/filter color, le filtre subtitles lié à libass, les encodeurs mpeg4 (MPEG-4 Part 2) et mov_text, ainsi que le muxer mp4. Le handler préflight ces capacités à l'invocation explicite via les listings bornés filters/devices/encoders/muxers; la découverte/planification ne lance aucun binaire. Aucun outil, codec, libass, police ou package Python n'est installé ou téléchargé.",
+            "Aucun outil de découverte de polices n'est requis ou lancé. Le démarrage réel du filtre peut échouer si le provider ou les polices locales ne sont pas disponibles; dans ce cas le handler échoue sans publier le MP4. Les glyphes et leur fallback dépendent du provider et des polices locales; leur apparence peut varier entre machines et glyphes absents peuvent être substitués ou manquer. Le handler n'accepte qu'un WebVTT UTF-8 conforme au profil strict J14, plafonné à 1 MiB et 4096 cues. Un document sans cue est refusé.",
+            "La durée de sortie est ceil(last_cue_end_ms × 24 / 1000) / 24 secondes, soit 1 à 720 frames à 24 fps et au plus 30 secondes. Le fond est noir uniforme 640×360, sans piste audio. Les cues sont gravés et muxés explicitement en mov_text; le texte n'est pas interprété ou généré sémantiquement.",
+            "Le filtre subtitles reçoit uniquement le nom relatif constant captions.vtt dans le répertoire temporaire privé du handler; aucun chemin utilisateur, URI ou texte de cue n'est interpolé dans le filtergraph. Le même fichier VTT est passé comme entrée WebVTT par argv séparé, sans shell; protocoles file/pipe seulement.",
+            "Le WebVTT d'entrée est limité à 1 MiB. Le MP4 final est plafonné à 63 MiB; le staging agrégé, entrée WebVTT et fichiers temporaires/cache de polices inclus, est plafonné à 64 MiB. Le handler rescane le répertoire temporaire pendant chaque chunk et après finalisation, refuse liens symboliques/fichiers spéciaux et plus de 4096 entrées, puis valide le MP4 complet par son contrôle et ffprobe (vidéo 640×360/24 fps, piste mov_text, silence, durée valide) avant que le moindre octet final soit exposé.",
+            "Le handler utilise un thread, une échéance déclarée de 60 s et vérifie le temps entre opérations et chunks; une lecture/écriture locale bloquée n'est pas interrompable par cette échéance. Les plafonds ne sandboxent ni le CPU/RSS du processus natif ni les ressources internes du décodeur/font provider."
+          ]
+        },
+        "cost_profile": {
+          "estimated_seconds": 60,
+          "peak_memory_mb": 1024,
+          "external_cost_minor_units": 0,
+          "currency": "EUR",
+          "estimate_basis": "Estimation locale non mesurée pour 4096 cues/1 MiB, 720 frames à 640×360 et un thread. Le timeout et les plafonds de données sont appliqués par le handler, mais aucun plafond dur CPU/RSS du processus FFmpeg n'est garanti."
+        },
+        "reversibility": {
+          "reversible": false,
+          "loss_profile": "known_loss",
+          "losses": [
+            "La piste visuelle est un fond noir uniforme; aucune image, scène ou sémantique n'est générée à partir des cues.",
+            "Les cues sont gravés dans des pixels avec l'encodeur MPEG-4 Part 2 avec perte. Le texte des pixels ne peut pas être extrait sans OCR, qui n'est pas fourni; l'apparence dépend des polices locales et ne peut pas être restaurée exactement.",
+            "La piste mov_text conserve les cues comme texte structuré pour le chemin d'extraction J14, mais son encodage et extraction normalisent les timestamps/texte et ne garantissent pas la restauration octet par octet du WebVTT source.",
+            "La vidéo est silencieuse; aucun audio ou autre média n'est produit. Le conteneur et ses métadonnées sont nouveaux et canoniques, pas une représentation réversible du document d'entrée."
+          ],
+          "notes": "Le WebVTT source reste un artefact séparé et immuable. Cette opération est un rendu de cues horodatés seulement, sans modèle, transcription, interprétation de texte libre ou génération sémantique."
+        },
+        "execution": {
+          "deterministic": false,
+          "output_policy": "new_artifact",
+          "side_effects": false,
+          "cacheable": false,
+          "timeout_seconds": 60
+        },
+        "extensions": {
+          "owow.adapter": {
+            "input_mode": "stream"
+          },
+          "owow.execution": {
+            "requires_human_approval": true
+          },
+          "owow.ffmpeg": {
+            "parameters": {
+              "required": [],
+              "additional_properties": false
+            },
+            "system_binaries": [
+              {
+                "command": "ffmpeg",
+                "purpose": "preflight color/subtitles/libass filters, lavfi input device, mpeg4/mov_text encoders, and MP4 muxer using bounded listings; render and encode the bounded silent video",
+                "checked_at_handler_entry_before_output_generation": true
+              },
+              {
+                "command": "ffprobe",
+                "purpose": "inspect the fully staged MP4 tracks, dimensions, frame rate and duration after generation",
+                "resolved_at_handler_entry_before_output_generation": true,
+                "executed_after_generation_before_output_exposure": true
+              }
+            ],
+            "resource_limits": {
+              "maximum_webvtt_input_bytes": 1048576,
+              "maximum_webvtt_cues": 4096,
+              "maximum_cue_text_utf8_bytes": 16384,
+              "maximum_total_cue_text_utf8_bytes": 1048576,
+              "nonempty_cues_required": true,
+              "maximum_last_cue_end_milliseconds": 30000,
+              "output_duration_basis": "ceil(last_cue_end_ms*24/1000)/24",
+              "frame_rate_num": 24,
+              "frame_rate_den": 1,
+              "minimum_output_frames": 1,
+              "maximum_output_frames": 720,
+              "output_width_px": 640,
+              "output_height_px": 360,
+              "output_background": "solid-black",
+              "output_audio_streams": 0,
+              "output_video_codec": "mpeg4",
+              "output_subtitle_codec": "mov_text",
+              "maximum_output_streams": 2,
+            "output_stream_order": [
+              "video:index-0",
+              "mov_text_subtitle:index-1"
+            ],
+              "maximum_mp4_output_bytes": 66060288,
+              "maximum_temporary_disk_bytes_aggregate_including_input": 67108864,
+              "maximum_temporary_directory_entries": 4096,
+              "temporary_symlinks_and_special_files": "reject",
+              "temporary_directory_budget_scan": "each-output-chunk-and-after-finalization",
+              "maximum_threads": 1,
+              "operation_timeout_seconds": 60,
+              "ffprobe_json_bytes_maximum": 1048576,
+              "capability_listing_bytes_maximum": 1048576,
+              "capability_listing_limit_scope": "combined-stdout-stderr-per-command",
+              "capability_listing_commands": [
+                "-filters",
+                "-devices",
+                "-encoders",
+                "-muxers"
+              ],
+              "allowed_protocols": [
+                "file",
+                "pipe"
+              ]
+            },
+            "webvtt_input_profile": "strict-j14-utf8-optional-bom-webvtt-plain-cues-no-settings-markup-style-region-or-note",
+            "subtitle_filter_profile": {
+              "filter": "subtitles",
+              "requires_libass": true,
+              "font_provider_probe": "none; actual subtitle-filter initialization/render is fail-closed before publication",
+              "filtergraph_filename": "captions.vtt",
+              "path_policy": "fixed-relative-private-staging-name; never interpolate user paths or cue text"
+            },
+            "required_capabilities": {
+              "source": "color filter/source listed as color |->V or V->V",
+              "input_device": "D lavfi",
+              "video_filter": "subtitles V->V listing line containing libass",
+              "video_encoder": "mpeg4",
+              "subtitle_encoder": "mov_text",
+              "muxer": "mp4",
+              "font_provider": "not-probed-separately; filter initialization failure prevents publication"
+            },
+            "output_profile": "silent-black-640x360-mp4-24fps-mpeg4-video-with-burned-subtitles-and-one-mov_text-track",
+            "burned_text_reversibility": "not-recoverable-from-pixels; mov_text-track-retains-normalizable-cues",
+            "font_fallback_policy": "system-local-fallback; glyph appearance is environment-dependent and no coverage guarantee is made",
+            "cache_disabled_reason": "FFmpeg, libass, codecs, local font provider and their versions/fingerprints are not captured by the OWOW cache.",
+            "enforcement_notes": "Preflight only occurs at explicit handler invocation. The handler validates nonempty cues, stages all bounded input/output, validates MP4 structure and ffprobe output before returning any artifact bytes. No partial MP4 is exposed. External process CPU/RSS is not sandboxed."
+          }
         }
       }
     }
