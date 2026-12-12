@@ -8,7 +8,8 @@ arcs elliptiques J32. J33 mappe un `viewBox` borné avec `meet`; J34 ajoute le
 mapping non uniforme `preserveAspectRatio="none"`; J35 convertit les unités
 absolues des dimensions racine vers les pixels CSS; J36 étend ces unités aux
 longueurs des primitives et à `stroke-width`; J37 sépare les sous-chemins
-admis en primitives distinctes. Le parcours reste explicite :
+admis en primitives distinctes; J41 étend le profil borné de `opacity`. Le
+parcours reste explicite :
 
 ```text
 SVG simple (svg+xml) → svg_primitive_spec (JSON) → nouveau SVG (svg+xml)
@@ -115,14 +116,16 @@ unitless continuent d'employer le parseur historique et conservent les sorties
 JSON des versions précédentes. Les règles de signe ne changent pas : largeur,
 hauteur et rayon de cercle/ellipse sont positifs; les rayons de rectangle sont
 positifs ou nuls; les coordonnées et `stroke-width` suivent le profil déjà
-déclaré. `opacity`, les valeurs de `points`, les nombres dans `path d` et les
-quatre valeurs de `viewBox` restent des nombres sans suffixe.
+déclaré. `opacity` suit les formes unitless et pourcentage de J41; les valeurs
+de `points`, les nombres dans `path d` et les quatre valeurs de `viewBox`
+restent des nombres sans suffixe.
 
 La valeur source et sa conversion doivent rester finies et bornées à
 ±1 000 000; les sous-débordements non nuls vers zéro sont refusés. Les
-pourcentages, unités relatives/contextuelles (`em`, `rem`, `ex`, unités de
-viewport), `calc()`, espaces entre nombre et unité et suffixes inconnus sont
-refusés. Les transformations J33/J34 s'appliquent ensuite aux coordonnées et
+pourcentages dans les longueurs géométriques, unités relatives/contextuelles
+(`em`, `rem`, `ex`, unités de viewport), `calc()`, espaces entre nombre et
+unité et suffixes inconnus sont refusés. L'exception `opacity` est limitée à
+J41. Les transformations J33/J34 s'appliquent ensuite aux coordonnées et
 longueurs déjà normalisées; J34 continue de refuser un `stroke-width`
 explicite sous échelle anisotrope, même s'il porte une unité absolue.
 
@@ -213,7 +216,7 @@ sont les attributs directs `fill`, `stroke`, `stroke-width` et `opacity`;
 charge. `fill`/`stroke` acceptent seulement `none`, `black`, `white`, `red`,
 `green`, `blue`, `transparent` ou une couleur `#RRGGBB`; J38–J40 étendent les
 syntaxes source comme décrit ci-dessous. `stroke-width` est strictement
-positif; `opacity` appartient à `[0, 1]`.
+positif; après normalisation J41, `opacity` appartient à `[0, 1]`.
 
 ## Couleurs compactes J38 : `#RGB`
 
@@ -261,6 +264,30 @@ historiques ou des couleurs hexadécimales à six chiffres. Références compar�
 [CSS Color Module Level 3](https://www.w3.org/TR/css-color-3/#extended-color-keywords)
 et [svgelements](https://github.com/meerk40t/svgelements) (MIT); aucune
 dépendance ni aucun code n'est repris.
+
+## Opacité CSS bornée J41
+
+`opacity` continue d'accepter les nombres unitless du parseur historique,
+notamment sa syntaxe signée et ses exposants, tant que la valeur est dans
+`[0, 1]`; cette voie conserve les nombres JSON déjà émis. J41 ajoute un
+pourcentage CSS strict de `0%` à `100%`, normalisé en `[0, 1]` avant émission.
+La mantisse est un nombre décimal ASCII non signé; un exposant est facultatif
+et son signe `+` ou `-` est admis. Le suffixe `%` doit suivre immédiatement le
+nombre, sans espace. Par exemple, `0%`, `75.5%`, `.5e+2%` et `1e2%` sont admis;
+`+50%`, `-1%`, `100.1%`, `1e-999%`, `50 %` et les formes non numériques sont
+refusés. Aucune valeur hors plage n'est écrêtée; les valeurs non finies et les
+sous-débordements vers zéro sont aussi refusés.
+
+Le même parseur normalise `opacity` avant le contrôle du trait sous
+`preserveAspectRatio="none"` anisotrope: une opacité normalisée à zéro rend le
+trait invisible pour ce garde, tandis qu'une valeur positive le laisse visible
+et donc refusée. J37 exige encore, pour plusieurs sous-chemins, une opacité
+absente ou exactement égale à `1` après normalisation; `100%` satisfait cette
+condition. Les attributs `style`, les groupes, l'héritage et les autres
+propriétés CSS ne sont pas introduits. Cette extension limitée s'aligne sur la
+forme number/percentage de
+[CSS Color Module Level 4](https://www.w3.org/TR/2026/CRD-css-color-4-20261204/#transparency);
+le profil du plugin refuse explicitement les valeurs hors plage.
 
 Les composantes numériques sont des décimaux finis (notation signée ou exposant
 admise), avec valeur absolue ≤1 000 000 avant et après conversion. `NaN`, les
@@ -317,13 +344,14 @@ Un chemin avec un seul sous-chemin conserve la sortie J27/J32 octet pour
 octet. Si plusieurs sous-chemins sont présents, chacun devient une primitive
 `polyline` ou `polygon` à sa place dans l'ordre source; les attributs de
 présentation admis sont propagés à chacune. Cette décomposition exige un
-`fill="none"` explicite et `opacity` absente ou de valeur numérique exactement
-égale à 1. Ainsi, aucun remplissage n'est interprété séparément et aucune
-opacité de groupe semi-transparente n'est répétée. Pour plusieurs sous-chemins,
-un `fill` autre que `none`, les contours composés ou les trous restent refusés;
-`fill-rule` reste hors profil dans tous les cas. Une `opacity` différente de
-1, `Z/z` suivi d'autre chose qu'un nouveau `M/m`, les commandes inconnues et les
-constructions hors profil restent refusés. Un sous-chemin sans segment ou
+`fill="none"` explicite et `opacity` absente ou de valeur normalisée exactement
+égale à 1 (y compris `100%`). Ainsi, aucun remplissage n'est interprété
+séparément et aucune opacité de groupe semi-transparente n'est répétée. Pour
+plusieurs sous-chemins, un `fill` autre que `none`, les contours composés ou les
+trous restent refusés; `fill-rule` reste hors profil dans tous les cas. Une
+`opacity` normalisée différente de 1, `Z/z` suivi d'autre chose qu'un nouveau
+`M/m`, les commandes inconnues et les constructions hors profil restent refusés.
+Un sous-chemin sans segment ou
 sous le minimum de points du synthétiseur est refusé; aucun chemin n'est réduit
 silencieusement à son premier contour. Les chemins ouverts deviennent des
 `polyline`; les fermés deviennent des `polygon` après retrait du point terminal
@@ -417,6 +445,6 @@ XML source octet par octet. Aucun trajet ne promet de préserver des
 constructions qui ne figurent pas dans l'IR.
 
 La revue de code et de documentation est statique. Aucune conversion SVG,
-opération native, validation fonctionnelle ou rendu n'a été exécuté pour J26,
-J27, J32, J33, J34, J35, J36 ou J37. Les critères comportementaux et visuels
-restent **`DEFERRED_USER`** jusqu'à une demande ultérieure de l'utilisateur.
+opération native, validation fonctionnelle ou rendu n'a été exécuté pour les
+jalons J26, J27 et J32–J41. Les critères comportementaux et visuels restent
+**`DEFERRED_USER`** jusqu'à une demande ultérieure de l'utilisateur.

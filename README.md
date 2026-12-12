@@ -297,7 +297,8 @@ Les chemins sans arc gardent le comportement et les sérialisations J27.
 J37 accepte aussi plusieurs sous-chemins dans un même `<path>`, dans leur ordre
 source, et émet un `polygon` ou une `polyline` par sous-chemin. Le cas à
 sous-chemin unique conserve sa sérialisation antérieure. La décomposition
-multiple exige `fill="none"` explicite et une opacité absente ou égale à 1;
+multiple exige `fill="none"` explicite et une opacité normalisée absente ou
+égale à 1;
 les remplissages composés, contours avec trous et opacités de groupe
 semi-transparentes restent refusés. Ce n'est pas un lecteur général ni un
 moteur de rendu: transforms, `fill-rule`, CSS, texte, groupes, références
@@ -309,11 +310,13 @@ unitless existantes et les unités absolues CSS `px`, `in`, `cm`, `mm`, `Q`,
 `ellipse`, `line` et à `stroke-width`; elles sont converties en pixels CSS de
 l'espace utilisateur avant le mapping `viewBox`. Les suffixes sont
 insensibles à la casse ASCII et doivent suivre immédiatement le nombre. Les
-valeurs unitless conservent leurs sorties antérieures. `opacity`, les listes
-`points`, les nombres du `path d` et les nombres du `viewBox` restent
-unitless. Pourcentages, unités relatives/contextuelles, `calc()`, espaces
-entre nombre et unité et unités inconnues sont refusés. La limite ±1 000 000
-est appliquée aux valeurs source et converties. J36 ne lève pas la restriction
+valeurs unitless conservent leurs sorties antérieures. `opacity` conserve sa
+syntaxe numérique historique et accepte en plus le pourcentage borné décrit
+par J41; les listes `points`, les nombres du `path d` et du `viewBox` restent
+unitless. Les pourcentages des longueurs géométriques, unités
+relatives/contextuelles, `calc()`, espaces entre nombre et unité et unités
+inconnues sont refusés. La limite ±1 000 000 est appliquée aux valeurs source
+et converties. J36 ne lève pas la restriction
 J34: lorsque les échelles `sx` et `sy` diffèrent, tout trait visible et tout
 `stroke-width` explicite restent refusés, même avec une unité absolue.
 Le document source UTF-8 strict sans BOM et le JSON de sortie restent bornés
@@ -358,6 +361,16 @@ insensibles à la casse ASCII. Les nouveaux noms, comme `orange` ou
 mots de base déjà admis en minuscules gardent leur forme et `transparent`
 reste distinct avec un alpha nul. `currentColor`, les couleurs système,
 `inherit`, HSL, les formats avec alpha et `color()` restent refusés.
+J41 étend séparément `opacity`: la valeur numérique sans unité conserve le
+parseur historique et son résultat JSON; un nombre décimal ASCII non signé,
+éventuellement suivi d'un exposant (dont l'exposant peut porter un signe), puis
+immédiatement de `%`, est accepté de `0%` à `100%` et normalisé en `[0, 1]`.
+Le signe unaire, les espaces autour du `%`, les valeurs hors plage, non finies
+ou sous-débordées sont refusés sans clamp. La valeur normalisée pilote le
+contrôle du trait visible sous `preserveAspectRatio="none"` anisotrope; la
+décomposition J37 de plusieurs sous-chemins exige toujours une opacité absente
+ou égale à `1` après normalisation, donc accepte `100%`. Les styles CSS,
+l'héritage et les groupes restent hors profil.
 Voir le
 [guide SVG ↔ primitives](docs/usage/svg-primitive-bridge.md) et les
 [grilles J26](docs/acceptance/milestone26.md),
@@ -370,7 +383,8 @@ Voir le
 [J37](docs/acceptance/milestone37.md) et
 [J38](docs/acceptance/milestone38.md) et
 [J39](docs/acceptance/milestone39.md) et
-[J40](docs/acceptance/milestone40.md); les validations restent
+[J40](docs/acceptance/milestone40.md) et
+[J41](docs/acceptance/milestone41.md); les validations restent
 **`DEFERRED_USER`**.
 
 Le plugin facultatif `examples/plugins/pdf_vector_reference/` relie le même
