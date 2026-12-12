@@ -452,7 +452,7 @@
     a7a6891..HEAD` propre. Les validations comportementales restent
     `DEFERRED_USER`; aucun test/build/install/import/CLI/runtime/handler/plugin,
     outil CAD/slicer, média, modèle, VastAI ou téléchargement.
-- [ ] **Jalon 20 — WebVTT → vidéo de cartons textuels** (`PENDING`)
+- [x] **Jalon 20 — WebVTT → vidéo de cartons textuels** (`DONE`)
   - L'audit guidé par `CULTURE.md` constate une lacune directe dans la demande
     « texte → vidéo » : J14 ajoute des sous-titres à une vidéo existante, mais
     aucun chemin ne produit de vidéo lorsqu'un texte horodaté est la seule
@@ -461,7 +461,8 @@
     grave les cues avec le filtre `subtitles`; conserver aussi les cues comme
     piste MP4 `mov_text`, pour réutiliser l'extraction inverse J14. Le résultat
     est un carton vidéo silencieux à 640×360, 24 fps, durée ≤30 s; l'entrée VTT
-    reste ≤1 Mio/4096 cues et la sortie MP4 ≤64 Mio. Il ne résume, n'interprète
+    reste ≤1 Mio/4096 cues, la sortie MP4 ≤63 Mio et le staging agrégé ≤64 Mio.
+    Il ne résume, n'interprète
     ni n'illustre la prose. Exiger FFmpeg/ffprobe déjà présents, le filtre
     `subtitles` compilé avec `libass`, l'encodeur `mpeg4`, `mov_text` et le
     muxer MP4; vérifier les capacités avant lancement et échouer sans publier
@@ -484,8 +485,17 @@
     [licences FFmpeg](https://ffmpeg.org/legal.html),
     [OpenTimelineIO](https://github.com/AcademySoftwareFoundation/OpenTimelineIO),
     [licence Apache-2.0](https://github.com/AcademySoftwareFoundation/OpenTimelineIO/blob/main/LICENSE.txt).
-    Toutes validations restent `DEFERRED_USER`; aucune commande FFmpeg/ffprobe,
-    aucun test/build/import/CLI/runtime/plugin, rendu ou média ne sera lancé.
+    Intégré au SHA `803f9ef`: handler FFmpeg, manifeste, README, deux guides
+    d'usage et grille d'acceptation — 6 fichiers dans 7 répertoires hors racine.
+    Le profil brûlé rejette les cues contenant accolades ou antislashs, ainsi
+    que ceux qui ne couvrent aucun PTS à 24 fps; ces restrictions ne changent
+    pas J14. Le
+    résultat est entièrement stagé et validé par ffprobe avant exposition, avec
+    indices de flux et durée contrôlés. Revue statique et
+    `git diff --check 5854ea9..HEAD` propres; toutes les validations
+    comportementales restent `DEFERRED_USER`. Aucun test/build/import/CLI/
+    runtime/handler/plugin, FFmpeg/ffprobe, rendu, média, modèle, VastAI ou
+    téléchargement n'a été lancé.
 - [ ] **Validation comportementale après achèvement** (`DEFERRED_USER`)
   - Tests, exécution locale et intégrations de médias ne seront lancés qu'après
     la fin du développement et sur demande ultérieure de l'utilisateur.
@@ -540,8 +550,10 @@
     et validation par slicer restent hors profil. L'audit interne fondé sur
     `CULTURE.md` et l'examen des références publiques a sélectionné J20 pour
     relier WebVTT à une vidéo de cartons textuels et garder une piste texte
-    extractible. Le texte
-    libre→géométrie sémantique, les matériaux, textures, CAD précis, le rendu
+    extractible. J20 est intégré au SHA `803f9ef`, avec revue statique des six
+    fichiers touchés; les essais média restent différés. Le prochain audit
+    continue à partir des besoins réels du white paper et de `CULTURE.md`.
+    Le texte libre→géométrie sémantique, les matériaux, textures, CAD précis, le rendu
     vidéo intégré et les autres codecs restent des extensions à évaluer.
     Aucun code, cache, asset ou dépendance DVC n'est repris; l'inspiration
     locale Musicamical n'a pas de licence globale vérifiée.
