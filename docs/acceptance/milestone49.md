@@ -38,7 +38,7 @@ vérifications permises sont la revue statique, la lecture JSON et
 | Groupe imbriqué | Combiner chaque transformation de groupe dans l’ordre d’ascendance, puis celle de la primitive. Un scale parent multiplie la translation de l’enfant sur chaque axe correspondant. | `DEFERRED_USER` |
 | Coordonnées | Appliquer `x'=sx×x+tx` et `y'=sy×y+ty` aux positions de l’espace utilisateur. | `DEFERRED_USER` |
 | Rectangle | Multiplier `x`, `width` et `rx` par `sx`; multiplier `y`, `height` et `ry` par `sy`; conserver les règles positives/non négatives et vérifier les bords calculés. | `DEFERRED_USER` |
-| Cercle et ellipse | Un cercle devient une ellipse si les échelles cumulées X/Y diffèrent (`rx=sx×r`, `ry=sy×r`); il reste cercle lorsque le scale cumulé est uniforme. Appliquer séparément `sx`/`sy` aux rayons d’une ellipse. | `DEFERRED_USER` |
+| Cercle et ellipse | Un cercle devient une ellipse si l’échelle cumulée de l’élément ou le mapping `viewBox` est anisotrope (`rx=sx×r`, `ry=sy×r`); il reste cercle lorsque les deux mappings sont uniformes. Appliquer séparément `sx`/`sy` aux rayons d’une ellipse. | `DEFERRED_USER` |
 | Ligne, polygone et polyligne | Transformer chaque coordonnée X avec `sx` et chaque coordonnée Y avec `sy`, en préservant l’ordre des extrémités et paires de points. | `DEFERRED_USER` |
 | Path | Après l’aplatissement existant, transformer chaque paire de points par axe et préserver le nombre, le type et l’ordre des primitives émises tant que les quotas sont respectés. | `DEFERRED_USER` |
 | Tolérance des paths | Diviser la tolérance source déjà ajustée par le `viewBox` par `max(sx_cumulé, sy_cumulé)`, afin que l’erreur des Béziers et arcs après toutes les transformations reste ≤0,25 unité du viewport. | `DEFERRED_USER` |
