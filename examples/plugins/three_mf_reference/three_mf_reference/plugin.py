@@ -503,12 +503,21 @@ def _parse_xml(data: bytes, label: str) -> ET.Element:
         "relations OPC": _REL_NS,
     }[label]
     try:
-        iterator = ET.iterparse(io.BytesIO(data), events=("start-ns", "comment", "pi"))
+        iterator = ET.iterparse(
+            io.BytesIO(data), events=("start-ns", "start", "end", "comment", "pi")
+        )
+        depth = 0
         for event, value in iterator:
             if event == "start-ns":
                 _prefix, namespace = value
                 if namespace != expected_namespace:
                     raise ThreeMFAdapterError(f"Un namespace XML additionnel ou étranger est hors profil dans {label}.")
+            elif event == "start":
+                depth += 1
+                if depth > 16:
+                    raise ThreeMFAdapterError("La profondeur XML dépasse le profil structurel borné.")
+            elif event == "end":
+                depth -= 1
             else:
                 raise ThreeMFAdapterError(f"Commentaires et instructions de traitement XML sont hors profil dans {label}.")
         root = iterator.root
