@@ -13,6 +13,7 @@ import re
 import stat
 import sys
 from contextlib import ExitStack, contextmanager
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterable, Mapping, Sequence
 
@@ -34,6 +35,8 @@ _MAX_PLAN_BYTES = 8 * 1024 * 1024
 _MAX_JSON_BYTES = 1 * 1024 * 1024
 _CHUNK_BYTES = 64 * 1024
 _SHA256_RE = re.compile(r"^[a-f0-9]{64}$")
+_INITIAL_PROJECT_ID = "owow-project"
+_INITIAL_PROJECT_TITLE = "Nouveau projet OWOW"
 
 
 def _read_json(path: str | Path, *, maximum: int) -> Any:
@@ -128,6 +131,34 @@ class OperatorService:
                     )
                 adapters.register_manifest(manifest)
         return transforms, adapters
+
+    def initialize_project(self) -> dict[str, Any]:
+        """Create a fresh local project without touching pre-existing state."""
+
+        manifest = {
+            "schema_version": "1.0.0",
+            "project_id": _INITIAL_PROJECT_ID,
+            "title": _INITIAL_PROJECT_TITLE,
+            "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z"),
+            "artifact_ids": [],
+            "desired_outputs": [],
+            "human_input_policy": {
+                "default_locked": True,
+                "overwrite_mode": "never",
+                "unlock_requires_explicit_action": True,
+            },
+            "resource_policy": {
+                "allow_network": False,
+                "allow_gpu": False,
+                "max_external_cost_minor_units": 0,
+            },
+        }
+        self.store.initialize_new(manifest)
+        return {
+            "status": "initialized",
+            "project_id": _INITIAL_PROJECT_ID,
+            "manifest_name": "project-manifest.json",
+        }
 
     def discover(self) -> dict[str, Any]:
         """Report registry inventory without loading plugins or opening content."""
