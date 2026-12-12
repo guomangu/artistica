@@ -502,6 +502,11 @@ class _PNGPipeReader:
         del self.buffer[:amount]
         return result
 
+    def close(self) -> None:
+        close = getattr(self.chunks, "close", None)
+        if callable(close):
+            close()
+
 
 def _stage_png_sequence(
     chunks: Iterable[bytes],
@@ -510,9 +515,29 @@ def _stage_png_sequence(
     source_bytes: int,
     deadline: float,
 ) -> tuple[tuple[Path, ...], tuple[int, int], int]:
-    """Split, CRC-check, and stage a complete image2pipe sequence under live byte caps."""
+    """Split, CRC-check, and stage the full sequence; close FFmpeg on every exit path."""
 
     source = _PNGPipeReader(chunks, deadline)
+    try:
+        return _stage_png_sequence_from_reader(
+            source,
+            directory,
+            source_bytes=source_bytes,
+            deadline=deadline,
+        )
+    finally:
+        source.close()
+
+
+def _stage_png_sequence_from_reader(
+    source: _PNGPipeReader,
+    directory: Path,
+    *,
+    source_bytes: int,
+    deadline: float,
+) -> tuple[tuple[Path, ...], tuple[int, int], int]:
+    """Validate PNG signatures, chunk boundaries/CRCs, dimensions and sequence count."""
+
     staged: list[Path] = []
     total_bytes = 0
     dimensions: tuple[int, int] | None = None
@@ -624,7 +649,7 @@ def _stage_png_sequence(
         staged.append(path)
 
     if len(staged) != _FRAME_SEQUENCE_COUNT or dimensions is None:
-        raise FFmpegAdapterError("FFmpeg n'a pas produit exactement 120 PNG complets pour la fenêtre demandée.")
+        raise FFmpegAdapterError("FFmpeg n'a pas produit exactement 120 PNG structurellement complets pour la fenêtre demandée.")
     return tuple(staged), dimensions, total_bytes
 
 
@@ -876,30 +901,15 @@ class _PNGSequenceLease:
         self.deadline = deadline
         self.closed = False
 
-    def stream(self, path: Path) -> Iterator[bytes]:
-        return self._stream(path)
+    def stream(self, path: Path) -> "_PNGSequenceStream":
+        return _PNGSequenceStream(self, path)
 
-    def _stream(self, path: Path) -> Iterator[bytes]:
-        completed = False
-        try:
-            try:
-                with path.open("rb") as source:
-                    while True:
-                        _remaining(self.deadline)
-                        chunk = source.read(_READ_CHUNK)
-                        if not chunk:
-                            break
-                        yield chunk
-            except OSError as exc:
-                raise FFmpegAdapterError("Une image PNG stagée ne peut pas être lue.") from exc
-            completed = True
-        finally:
-            if completed:
-                self.remaining -= 1
-                if self.remaining <= 0:
-                    self.close()
-            else:
-                self.close()
+    def mark_complete(self) -> None:
+        if self.closed:
+            return
+        self.remaining -= 1
+        if self.remaining <= 0:
+            self.close()
 
     def close(self) -> None:
         if not self.closed:
@@ -908,6 +918,62 @@ class _PNGSequenceLease:
 
     def __del__(self) -> None:
         self.close()
+
+
+class _PNGSequenceStream:
+    """File-backed output iterator with explicit cancellation and abandonment cleanup."""
+
+    def __init__(self, lease: _PNGSequenceLease, path: Path) -> None:
+        self.lease = lease
+        self.path = path
+        self.source: Any = None
+        self.closed = False
+        self.completed = False
+
+    def __iter__(self) -> "_PNGSequenceStream":
+        return self
+
+    def __next__(self) -> bytes:
+        if self.closed:
+            raise StopIteration
+        if self.lease.closed:
+            self.close()
+            raise FFmpegAdapterError("Le staging du lot PNG a été fermé avant la lecture complète.")
+        try:
+            if self.source is None:
+                self.source = self.path.open("rb")
+            _remaining(self.lease.deadline)
+            chunk = self.source.read(_READ_CHUNK)
+        except OSError as exc:
+            self.close()
+            raise FFmpegAdapterError("Une image PNG stagée ne peut pas être lue.") from exc
+        except BaseException:
+            self.close()
+            raise
+        if chunk:
+            return chunk
+        self.completed = True
+        self.close()
+        raise StopIteration
+
+    def close(self) -> None:
+        if self.closed:
+            return
+        self.closed = True
+        try:
+            if self.source is not None:
+                self.source.close()
+        finally:
+            if self.completed:
+                self.lease.mark_complete()
+            else:
+                self.lease.close()
+
+    def __del__(self) -> None:
+        try:
+            self.close()
+        except Exception:
+            pass
 
 
 def _extract_frame_sequence_handler(
