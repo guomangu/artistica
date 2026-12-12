@@ -79,11 +79,12 @@ minutes, secondes et millisecondes ont les mêmes bornes et la même précision
 que dans le profil SRT ci-dessus. Les cues sont ordonnés et non chevauchants.
 
 Le profil suit les restrictions texte du WebVTT utilisé par J14, avec le
-contrôle d'esperluette nécessaire à la conversion : `&amp;` représente le
-caractère `&` et est décodé en texte SRT. Toute référence de caractère autre
-que `&amp;` ou mal formée est refusée. Lors du sens SRT→WebVTT, chaque `&` du
-texte SRT est encodé en `&amp;`. Les marqueurs `<` et `>` et le balisage sont
-refusés afin qu'un cue ne devienne pas du markup.
+contrôle d'esperluette nécessaire à la conversion : seul `&amp;` exact est
+accepté dans le texte WebVTT pour représenter le caractère `&`, puis il est
+décodé en texte SRT. Un `&` brut/non échappé, toute référence différente de
+`&amp;` et toute référence mal formée sont refusés. Lors du sens SRT→WebVTT,
+chaque `&` du texte SRT est encodé en `&amp;`. Les marqueurs `<` et `>` et le
+balisage sont refusés afin qu'un cue ne devienne pas du markup.
 
 Les identifiants de cue, réglages de ligne, positionnement, blocs `STYLE`,
 `REGION` et `NOTE`, balisage, texte de contrôle et autres extensions hors

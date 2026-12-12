@@ -124,12 +124,14 @@ Le plugin facultatif `examples/plugins/subtitle_reference/` ajoute le pont
 texte `text.convert.srt-to-webvtt` et `text.convert.webvtt-to-srt`. Il traite un
 sous-ensemble strict de SRT et du profil WebVTT J14 : UTF-8 seulement, cues
 ordonnés et non chevauchants, bornes de taille/cues explicites, sans HTML,
-styles ou réglages. L'esperluette SRT est représentée comme `&amp;` en WebVTT;
-les formes hors profil échouent sans réécriture silencieuse. Les timestamps en
-millisecondes sont préservés, mais BOM, fins de ligne, compteur SRT, séparateur
-virgule/point et forme lexicale sont normalisés; aucun aller-retour octet par
-octet n'est promis. Une entrée SRT sans cue doit être vide (zéro octet après
-retrait d'un BOM initial éventuel); les seules lignes vides sont invalides.
+styles ou réglages. Chaque `&` SRT est représenté comme `&amp;` en WebVTT;
+en entrée WebVTT, seul `&amp;` exact est accepté puis décodé; un `&` brut/non
+échappé est refusé. Les formes hors profil échouent sans réécriture silencieuse.
+Les timestamps en millisecondes sont préservés, mais BOM, fins de ligne,
+compteur SRT, séparateur virgule/point et forme lexicale sont normalisés;
+aucun aller-retour octet par octet n'est promis. Une entrée SRT sans cue doit
+être vide (zéro octet après retrait d'un BOM initial éventuel); les seules
+lignes vides sont invalides.
 Pour WebVTT, l'entrée sans cue est exactement `WEBVTT\n\n` après retrait d'un
 BOM initial et normalisation de CRLF; toute ligne vide supplémentaire est
 refusée. Les sorties correspondantes sont SRT zéro octet et `WEBVTT\n\n`.
