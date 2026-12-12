@@ -365,7 +365,8 @@ insensibles à la casse ASCII. Les nouveaux noms, comme `orange` ou
 `aliceblue`, deviennent un hexadécimal opaque `#rrggbb` en minuscules; les
 mots de base déjà admis en minuscules gardent leur forme et `transparent`
 reste distinct avec un alpha nul. `currentColor`, les couleurs système,
-`inherit`, HSL, les formats avec alpha et `color()` restent refusés.
+`inherit`, `hsla()`, les syntaxes avec alpha et `color()` restent refusés;
+J45 ajoute uniquement la forme legacy opaque `hsl()` décrite ci-dessous.
 J41 étend séparément `opacity`: la valeur numérique sans unité conserve le
 parseur historique et son résultat JSON; un nombre décimal ASCII non signé,
 éventuellement suivi d'un exposant (dont l'exposant peut porter un signe), puis
@@ -391,6 +392,27 @@ en pourcentage; les canaux négatifs ou supérieurs à `100%` sont refusés sans
 clipping, comme les composantes mixtes, la syntaxe moderne sans virgules,
 slash/alpha, `rgba()` et les tokens hors profil. La forme entière de J39 garde
 son comportement.
+J45 accepte en plus la syntaxe legacy opaque `hsl(h,s%,l%)`, avec trois
+composantes séparées par des virgules et le nom `hsl` insensible à la casse
+ASCII. Les espaces CSS SP, TAB, CR et LF sont facultatifs autour des
+composantes et des virgules, sans espace avant `(`. Le hue est un nombre
+décimal ASCII signé, sans unité et exprimé en degrés; il est normalisé modulo
+360. La saturation et la lumière sont des décimaux ASCII à mantisse non
+signée, tous deux suivis immédiatement de `%`, et doivent appartenir à
+`[0%, 100%]`. Les exposants `e`/`E` sont admis avec signe facultatif; chaque
+token numérique est limité à 64 caractères et l'exposant à une valeur
+absolue de 323. Les valeurs
+non finies, hors de la limite absolue `1 000 000` ou sous-débordées sont
+refusées. Chaque couleur est convertie en sRGB `#rrggbb` opaque par calcul
+rationnel exact, puis chaque canal est arrondi vers `+∞` à l'octet le plus
+proche supérieur. Ainsi `hsl(0,100%,50%)`, `hsl(120,100%,50%)`,
+`hsl(240,100%,50%)` et `hsl(0,0%,50%)` donnent respectivement
+`#ff0000`, `#00ff00`, `#0000ff` et `#808080`; un hue négatif ou supérieur à
+360° s'enroule modulo 360. Les valeurs S/L hors plage sont refusées sans
+clamp. La forme moderne sans virgules, slash/alpha, `hsla()`, les unités,
+les signes unaires sur S/L et les tokens mal formés ou hors profil restent
+refusés. Les couleurs déjà admises, `transparent` compris, gardent leurs
+règles et leur représentation.
 J43 permet des éléments `<g>` comme enfants directs de `svg`, contenant
 uniquement des formes primitives directes. J44 permet aussi d'imbriquer ces
 groupes jusqu'à la profondeur XML maximale du document. Chaque groupe peut

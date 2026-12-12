@@ -260,7 +260,8 @@ pris en charge. La seule héritabilité admise est celle des trois attributs de
 présentation d'un groupe J43/J44. `fill`/`stroke` acceptent seulement `none`,
 `black`, `white`, `red`,
 `green`, `blue`, `transparent` ou une couleur `#RRGGBB`; J38–J40 étendent les
-syntaxes source comme décrit ci-dessous. `stroke-width` est strictement
+syntaxes source, et J45 ajoute `hsl()`, comme décrit ci-dessous.
+`stroke-width` est strictement
 positif; après normalisation J41, `opacity` appartient à `[0, 1]`.
 
 ## Couleurs compactes J38 : `#RGB`
@@ -304,10 +305,11 @@ déjà admis en forme historique (`black`, `white`, `red`, `green`, `blue`)
 restent inchangés; `transparent` reste le mot transparent existant et conserve
 son alpha nul.
 
-Les noms contextuels `currentColor`, les couleurs système, `inherit`, les
-couleurs HSL, `rgba()` et `color()` restent hors profil. La palette normalisée
-est compatible avec le validateur `svg_primitive_spec`, qui reçoit des mots
-historiques ou des couleurs hexadécimales à six chiffres. Références comparées:
+Les noms contextuels `currentColor`, les couleurs système, `inherit`,
+`hsla()`, les syntaxes avec alpha et `color()` restent hors profil; J45 ajoute
+uniquement la forme legacy opaque `hsl()` décrite plus bas. La palette
+normalisée est compatible avec le validateur `svg_primitive_spec`, qui reçoit
+des mots historiques ou des couleurs hexadécimales à six chiffres. Références comparées:
 [CSS Color Module Level 3](https://www.w3.org/TR/css-color-3/#extended-color-keywords)
 et [svgelements](https://github.com/meerk40t/svgelements) (MIT); aucune
 dépendance ni aucun code n'est repris.
@@ -366,6 +368,37 @@ contrat de sortie restent inchangés. Références comparées:
 [CSS Color Module Level 4](https://www.w3.org/TR/css-color-4/) et
 [svgelements](https://github.com/meerk40t/svgelements) (MIT); aucune dépendance
 ni aucun code n'est repris.
+
+## Couleurs `hsl()` opaques J45
+
+`fill` et `stroke` acceptent aussi la forme legacy `hsl(h,s%,l%)`, avec
+exactement trois composantes séparées par des virgules. Le nom `hsl` est
+insensible à la casse ASCII. Les espaces CSS SP, TAB, CR ou LF peuvent
+entourer les nombres et les virgules, sans espace entre le nom et `(`. Le hue
+est un décimal ASCII signé sans unité, exprimé en degrés; les valeurs
+négatives ou supérieures à 360 sont normalisées modulo 360. Saturation et
+lumière sont des décimaux ASCII à mantisse non signée, chacun suivi
+immédiatement de `%`, dans `[0%, 100%]`. Les exposants `e` ou `E` sont admis
+avec un signe facultatif;
+chaque token numérique est limité à 64 caractères et la valeur absolue de
+l'exposant à 323. Le résultat doit être fini, rester dans la limite absolue
+`1 000 000` et ne pas sous-déborder vers zéro.
+
+La conversion HSL vers sRGB est effectuée en arithmétique rationnelle exacte,
+puis chaque canal sRGB est quantifié en octet par arrondi vers `+∞`; la sortie
+est un hexadécimal opaque minuscule `#rrggbb`. Ainsi
+`hsl(0,100%,50%)`, `hsl(120,100%,50%)`, `hsl(240,100%,50%)` et
+`hsl(0,0%,50%)` donnent respectivement `#ff0000`, `#00ff00`, `#0000ff` et
+`#808080`. Aucun calcul approximatif en flottant n'intervient.
+
+Les valeurs de saturation ou de lumière hors plage sont refusées sans clamp.
+La syntaxe moderne sans virgules (par exemple `hsl(0 100% 50%)`), le slash
+suivi d'alpha, `hsla()`, les unités, les signes unaires sur saturation ou
+lumière, les tokens mal formés, non finis, sous-débordés ou hors profil sont
+refusés. Les couleurs déjà acceptées, y compris le mot `transparent`, gardent
+leurs règles. Références comparées: [CSS Color Module Level 3 §4.2.4](https://www.w3.org/TR/css-color-3/#hsl-color)
+et [CSS Color Module Level 4](https://www.w3.org/TR/css-color-4/); `svgelements`
+(MIT) annonce également `hsl()`. Aucune dépendance ni aucun code n'est repris.
 
 Les composantes numériques sont des décimaux finis (notation signée ou exposant
 admise), avec valeur absolue ≤1 000 000 avant et après conversion. `NaN`, les
