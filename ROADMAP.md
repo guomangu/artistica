@@ -145,7 +145,7 @@
     laisser des sorties non finales. Revue statique achevée; validations
     fonctionnelles et visuelles `DEFERRED_USER`. Commit d'intégration :
     `ae4aeb2`.
-- [ ] **Jalon 12 — Audio PCM WAV local bidirectionnel** (`PENDING`)
+- [x] **Jalon 12 — Audio PCM WAV local bidirectionnel** (`DONE`)
   - Combler le dernier grand trou natif constaté dans l'audit multimodal : WAV
     n'est encore que sondé structurellement. Ajouter un plugin local en
     bibliothèque standard qui crée un WAV PCM16 canonique depuis un score JSON
@@ -164,12 +164,41 @@
     libsndfile couvre bien plus de formats mais reste une bibliothèque native
     sous LGPL 2.1 ou LGPL 3; elle est écartée du noyau léger :
     [présentation et licence libsndfile](https://github.com/libsndfile/libsndfile/blob/master/docs/index.md).
-    Aucun code ou asset externe n'est repris; aucune validation comportementale
-    n'aura lieu pendant le jalon.
+    Livré dans `examples/plugins/pcm_wav_reference/` : score JSON structuré
+    vers WAV PCM16, analyse WAV vers octets PCM exacts et métadonnées, puis
+    réassemblage WAV canonique. Le profil strict accepte seulement RIFF/WAVE
+    PCM16 classique; durée ≤30 s, 8–48 kHz, mono/stéréo, événements ≤64,
+    échantillons PCM ≤5 760 000 octets, métadonnées ≤16 384 octets et entrées
+    agrégées ≤5 776 384 octets. La forme d'onde est un signal carré à 50 %,
+    sans lecture audio ni interprétation de prose, musique ou parole. Revue
+    statique achevée; toutes validations comportementales restent
+    `DEFERRED_USER`. Aucun test, build, import ou lancement OWOW/audio.
+- [ ] **Jalon 13 — Pont audiovisuel PNG/WAV ↔ MP4** (`PENDING`)
+  - Fermer le raccord entre le renderer 3D→PNG de J11, le synthétiseur WAV
+    structuré de J12 et le packager vidéo silencieux de J9. Étendre le plugin
+    FFmpeg optionnel par deux contrats distincts : assembler une séquence PNG
+    et une piste WAV bornée en MP4 audiovisuel; extraire d'un MP4 une piste
+    audio sélectionnée explicitement vers WAV PCM16 canonique, compatible avec
+    J12. Préserver les opérations vidéo existantes. Borner conteneur, durée,
+    fréquence, canaux, résolution, threads, mémoire temporaire, délai et
+    octets; rejeter les flux ambigus/absents et les durées incompatibles avant
+    publication. Déclarer la recompression AAC avec perte à l'assemblage et le
+    rééchantillonnage éventuel à l'extraction; aucune promesse de fidélité du
+    bitstream original. FFmpeg ne sera ni installé ni lancé pendant le
+    développement. Priorité audit : I=9, A=10, E=6, S=15. Benchmark officiel :
+    le mapping explicite des flux et le muxer RIFF/WAVE fournissent les
+    primitives d'interopérabilité; les builds FFmpeg peuvent intégrer des
+    composants GPL et leur licence varie selon la configuration. OWOW gardera
+    FFmpeg optionnel, externe, avec consentement explicite et sans binaire/code
+    repris : [documentation FFmpeg](https://ffmpeg.org/ffmpeg.html),
+    [formats FFmpeg](https://ffmpeg.org/ffmpeg-formats.html),
+    [licence et configurations FFmpeg](https://ffmpeg.org/legal.html).
+    La revue sera statique seulement; les validations fonctionnelles restent
+    `DEFERRED_USER`.
 - [ ] **Validation comportementale après achèvement** (`DEFERRED_USER`)
   - Tests, exécution locale et intégrations de médias ne seront lancés qu'après
     la fin du développement et sur demande ultérieure de l'utilisateur.
-- [ ] **Cycle d'amélioration continue** (`IN_PROGRESS` — prochain J12)
+- [ ] **Cycle d'amélioration continue** (`IN_PROGRESS` — prochain J13)
   - Cycle post-J6 : J7 bootstrap `init` (I=9, A=9, E=2, S=40,5), puis J8
     enregistrement local d'artefacts (I=10, A=10, E=5, S=20). Le dernier audit
     conserve le graphe bidirectionnel, la provenance, les verrous humains, le
@@ -192,9 +221,12 @@
     ajoute un rasteriseur déterministe glTF→PNG en bibliothèque standard vers
     J9. Le dernier audit confirme que l'audio WAV reste sondé sans lire ni
     produire les échantillons; J12 ajoute une chaîne PCM locale structurée pour
-    fabriquer, extraire et réassembler des WAV bornés. Le texte libre→3D, le
-    rendu vidéo intégré, l'analyse sémantique et les autres codecs restent des
-    extensions distinctes à évaluer.
+    fabriquer, extraire et réassembler des WAV bornés. Le nouvel audit constate
+    que le packager vidéo et le WAV restent isolés malgré leurs contrats
+    composables; J13 doit raccorder image + audio vers MP4 puis extraire le son
+    d'une vidéo vers WAV borné. Le texte libre→3D, le rendu vidéo intégré,
+    l'analyse sémantique et les autres codecs restent des extensions distinctes
+    à évaluer.
     Aucun code, cache, asset ou dépendance DVC n'est repris; l'inspiration
     locale Musicamical n'a pas de licence globale vérifiée.
 
