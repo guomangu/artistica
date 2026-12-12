@@ -289,9 +289,10 @@ T/t et Z/z; J32 prend aussi en charge les arcs elliptiques A/a. Les courbes
 sont aplaties en polylignes/polygones sous une erreur maximale déclarée de
 0,25 unité utilisateur et 256 segments au plus par courbe/arc (profondeur 16
 pour les Béziers). Les arcs
-suivent les flags `large-arc`/`sweep` 0/1 et les règles SVG2 de correction des
-rayons; un rayon nul donne une ligne et des extrémités identiques omettent
-l'arc.
+suivent les flags `large-arc`/`sweep` strictement `0`/`1` et les règles SVG2
+de correction des rayons; le centre, les rayons corrigés et les points
+calculés restent finis et bornés à ±1 000 000. Un rayon nul donne une ligne;
+des extrémités identiques omettent l'arc.
 Les chemins sans arc gardent le comportement et les sérialisations J27.
 Ce n'est pas un lecteur général ni un moteur de rendu: les sous-chemins
 multiples, transforms, `fill-rule`, trous, CSS, texte, groupes, références

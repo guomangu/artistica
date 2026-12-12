@@ -146,19 +146,25 @@ leur graphie.
 
 Chaque groupe `A/a` contient `rx ry rotation large-arc-flag sweep-flag x y`;
 les groupes peuvent se répéter implicitement. Les flags doivent être des
-tokens stricts `0` ou `1`. `A` donne une extrémité absolue; `a` calcule
-l'extrémité depuis le point courant, tandis que rayons, rotation et flags
-restent des paramètres absolus. La rotation définit l'orientation de l'axe
-principal. Le flag `large-arc-flag` choisit l'arc petit ou grand parmi ceux
-qui relient les extrémités; `sweep-flag` en choisit le sens angulaire.
+caractères stricts `0` ou `1`, consommés un par un; `+1`, `1.0` et `2` sont
+refusés comme flags. Un séparateur est obligatoire après la rotation avant le
+premier flag; il est facultatif entre les deux flags et après le second, selon
+la grammaire SVG2. Par exemple, `M 0 0 A 20 30 0 01120 60` est valide : les
+flags `0` et `1` se suivent puis l'extrémité x commence immédiatement après
+le sweep flag. `A` donne une extrémité absolue; `a` calcule l'extrémité depuis
+le point courant, tandis que rayons, rotation et flags restent des paramètres
+absolus. La rotation définit l'orientation de l'axe principal. Le flag
+`large-arc-flag` choisit l'arc petit ou grand parmi ceux qui relient les
+extrémités; `sweep-flag` en choisit le sens angulaire.
 
 La conversion SVG2 depuis les extrémités vers le centre prend la valeur
 absolue des rayons. Si les rayons ne peuvent pas atteindre les deux points,
 ils sont augmentés uniformément juste assez pour construire l'ellipse. Si un
 rayon vaut zéro, l'arc devient une ligne. Si l'extrémité finale est identique
-au point courant, l'arc est omis. Les autres paramètres d'arc et les valeurs
-calculées doivent rester finis; les coordonnées émises restent dans
-±1 000 000.
+au point courant, l'arc est omis. Les rayons corrigés, le centre `(cx, cy)` et
+les autres valeurs calculées doivent rester finis et de valeur absolue au plus
+égale à 1 000 000; chaque point émis respecte la même borne. L'arc est refusé
+si la correction ou les calculs sortent de ces limites.
 
 L'arc est aplati de façon déterministe avec une borne d'écart conservatrice
 calculée depuis le plus grand rayon corrigé et la tolérance J27 de 0,25 unité
