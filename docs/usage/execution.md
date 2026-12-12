@@ -19,9 +19,11 @@ Ces décisions restent séparées :
 1. **Consentement plugin :** un plugin tiers n'est importé qu'après une action
    explicite de la personne via
    `AdapterRegistry.load_plugin_explicitly(adapter_id, version)`. Cette action
-   est séparée de l'exécution. `RuntimeEngine` ne charge ni n'importe aucun plugin;
-   il choisit uniquement des handlers déjà enregistrés. Les handlers natifs
-   n'exigent pas de plugin externe.
+   est séparée de l'exécution. Importer son entrypoint ne lie pas son code à un
+   handler. En J4, `RuntimeEngine` choisit seulement les handlers natifs déjà
+   enregistrés; les adaptateurs média/vidéo externes ne sont donc pas
+   exécutables. J5 doit fournir leur cycle d'activation et d'enregistrement,
+   avec une frontière de confiance/sandbox explicite.
 2. **Gate humain du contrat :** si un contrat demande une approbation métier,
    le runtime crée une demande avec `approval_id`, `approval_digest`,
    `plan_sha256`, séquence, contrat/version, capacités et profil de coût. Le
@@ -53,6 +55,27 @@ La demande d'approbation décrit une décision à prendre; elle ne constitue pas
 l'accord. Le formateur ne crée, ne valide et ne soumet jamais une approbation.
 L'appelant transmet dans `approvals` la décision associée au digest exact.
 
+Le runtime crée aussi une demande quand une opération annonce un coût externe
+positif, demande le réseau, requiert le GPU ou déclare `side_effects=true`; un
+contrat peut demander explicitement un gate humain. Les raisons sont portées
+dans `approval_reasons` et incluses dans le digest exact. Les codes natifs
+sont `human_approval_required`, `external_cost`, `network_access`,
+`gpu_access` et `side_effects`.
+
+La politique du projet décide si les prérequis réseau/GPU sont autorisés, pas
+si la personne a consenti à une opération. Les besoins déclarés réseau/GPU
+(`optional` ou `required`) sont refusés si la politique correspondante
+l'interdit; l'autoriser dans la politique ne remplace pas un gate humain
+requis. En J4, un plugin Python in-process n'est ni isolé ni confiné par ces
+permissions.
+
+`side_effects=true` génère un motif d'approbation, mais l'accord humain ne
+suffit pas à rendre l'opération exécutable en J4. L'API du handler ne fournit
+pas encore d'`ExecutionContext` avec un `run_id` stable ni de contrat
+d'idempotence; ces étapes restent bloquées avant le handler. J5 doit fournir
+ce contexte et les garanties de rejeu nécessaires. Les handlers natifs sans
+effet de bord restent exécutables selon leurs autres prérequis.
+
 ## Rapport, artefacts et reprise
 
 Le rapport expose l'état global (`succeeded`, `blocked`, `failed` ou
@@ -61,6 +84,11 @@ Le rapport expose l'état global (`succeeded`, `blocked`, `failed` ou
 peut afficher son identifiant de run, son gate, ses sorties et son checkpoint.
 Les objets `Artifact` fournis dans le rapport affichent leur propriétaire, URI,
 hash et provenance connue. Aucun chemin source n'est effacé ou modifié.
+
+Un plan prêt sans étape, parce que la source satisfait déjà la cible, est un
+no-op vérifié : le résultat est `succeeded`, `completed_steps=0`, sans run ni
+appel de handler. `outputs` ne contient que les sources dont le type, et les
+formats/médias éventuellement demandés, correspondent réellement à la cible.
 
 Les sorties provisoires du plan ont des identifiants `planned:*`. Le rapport
 `planned_to_artifact_ids` les relie aux vrais identifiants créés dans le
@@ -76,14 +104,30 @@ entrée change, si un hash ne concorde plus ou si le checkpoint n'est pas
 compatible, le run est obsolète ou bloqué et le plan doit être recalculé.
 L'idempotence ne se déduit pas de deux plans visuellement semblables : elle
 dépend du contrat déterministe, du digest exact, des versions et des hashes.
+Un warning `checkpoint_unavailable` peut accompagner une étape `succeeded`
+dont les sorties ont été publiées. Il indique que cette étape n'offre aucun
+checkpoint de reprise; la reprise globale dépend des autres checkpoints
+valides du rapport.
 
 ## Limites d'exécution et échec sûr
 
 Le runtime lit et écrit les artefacts en flux de chunks. Le rapport expose les
 plafonds `max_input_bytes_per_artifact`,
 `max_total_input_bytes_per_step`, `max_output_bytes_per_artifact`,
-`max_total_output_bytes_per_plan` et `chunk_size_bytes`. Ces budgets d'octets
-sont appliqués; aucune sortie partielle n'est publiée si une étape échoue.
+`max_total_output_bytes_per_step`, `max_total_output_bytes_per_plan`,
+`max_output_chunk_bytes`, `max_output_streams_per_step`,
+`max_output_chunks_per_step` et `chunk_size_bytes`. Ces budgets d'octets,
+chunks et flux sont appliqués. Une erreur du handler, une cardinalité
+incorrecte ou un dépassement détecté pendant la validation des flux survient
+avant publication et ne publie aucun artefact de sortie. La publication en
+base enregistre ensuite les artefacts de façon séquentielle, sans transaction
+atomique pour tout le lot : une panne pendant cette phase peut laisser certains
+artefacts liés au run `running`. Le rapport marque alors
+`outputs_final=false` et expose `partial_output_artifact_ids`; le blocage
+`output_publish_failed` précise aussi `run_id` et `retryable=true`. Ces sorties
+partielles ne sont pas finales, même si leurs métadonnées sont visibles; le run
+reste récupérable et doit être repris/réconcilié avant de considérer le lot
+complet. Le formateur les signale explicitement.
 
 Les valeurs RSS/mémoire et CPU déclarées par les contrats sont des estimations,
 pas des frontières de confinement pour un plugin Python dans le même

@@ -66,7 +66,11 @@ produit plusieurs artefacts, le handler renvoie
 `AdapterOutputBatch(streams: tuple[Iterable[bytes], ...])` : chaque élément de
 `streams` est le flux indépendant d'un artefact, dans l'ordre des
 `PlannedArtifact` du port. Il ne faut pas concaténer plusieurs artefacts dans
-un même flux.
+un même flux. Le type se trouve dans `owow.adapters.base` :
+
+```python
+from owow.adapters.base import AdapterOutputBatch
+```
 
 Le nombre de flux doit correspondre exactement au nombre de `PlannedArtifact`
 prévu pour le port. Le planner actuel génère ce nombre à partir de
@@ -79,15 +83,22 @@ Les budgets s'appliquent aux flux et aux étapes :
 | Limite | Portée |
 | --- | --- |
 | `max_output_bytes_per_artifact` | Octets émis dans le flux d'un artefact. |
+| `max_total_output_bytes_per_step` | Octets cumulés des sorties d'une étape. |
 | `max_total_output_bytes_per_plan` | Octets cumulés des sorties du plan. |
 | `max_output_chunk_bytes` | Taille maximale d'un chunk de sortie. |
 | `max_output_streams_per_step` | Nombre maximal de flux d'artefacts rendus par étape. |
 | `max_output_chunks_per_step` | Nombre maximal de chunks comptés pour l'ensemble des sorties d'une étape. |
 
-Le runtime vérifie les cardinalités et budgets pendant le streaming. Un
-dépassement ou une cardinalité incorrecte rejette la sortie concernée; aucun
-artefact partiel de cette étape n'est publié. Cette section décrit le contrat
-et ne lance ni handler ni transformation.
+Le runtime vérifie les cardinalités et budgets pendant le streaming. Une erreur
+du handler ou un dépassement/cardinalité incorrecte avant publication rejette la
+sortie concernée sans artefact partiel. Les flux sont validés avant leur
+publication, mais l'enregistrement en base des artefacts n'est pas atomique en
+lot : une panne pendant les écritures séquentielles peut laisser des artefacts
+partiels liés au run `running`. Le blocage expose alors
+`partial_output_artifact_ids`, `outputs_final=false`, `retryable=true` et le
+`run_id`; ces artefacts sont provisoires et ne doivent pas être pris pour des
+sorties finales avant la reprise/réconciliation du run. Cette section décrit le
+contrat et ne lance ni handler ni transformation.
 
 ## Sondage des formats image, audio et 3D
 
@@ -117,8 +128,13 @@ Le noyau ne décode ni n'encode vidéo. Il ne rend pas les scènes 3D, ne conver
 pas la CAO et ne réalise pas d'analyse sémantique d'image, d'audio ou de vidéo.
 Ces opérations exigent un contrat distinct et un plugin qui déclare ses formats,
 capacités, pertes, dépendances, besoins réseau/GPU et coût. Les dépendances de
-codec ou de moteur externe restent optionnelles et sont chargées uniquement
-sur demande explicite. L'inventaire ne les installe ni ne les charge.
+codec ou de moteur externe restent optionnelles et ne sont chargées qu'après
+une action explicite. Importer l'entrypoint d'un plugin ne lie pas son code à
+un handler du runtime. En J4, seul un handler déjà enregistré (actuellement,
+un handler natif) est invocable; l'analyse/transformation média externe et la
+vidéo ne sont pas exécutables. J5 doit fournir le cycle d'enregistrement et
+une frontière de confiance/sandbox explicite. L'inventaire n'installe,
+n'importe ni ne charge ces plugins.
 
 Un nom de fichier tel que `clip.mp4` ne prouve pas qu'un fichier est une vidéo
 valide et n'ajoute pas de chemin de transformation. Sans signature ou contrat
