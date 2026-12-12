@@ -1,8 +1,9 @@
-"""Strict binary STL ↔ embedded triangle-mesh glTF adapter.
+"""Strict ASCII/binary STL ↔ embedded triangle-mesh glTF adapter.
 
 This reference implementation uses only Python's standard library. It accepts
-one narrow binary STL profile and the project's strict embedded glTF mesh
-profile; it does not render, repair, scale, or infer printable geometry.
+one narrow binary STL profile, one narrow ASCII STL profile, and the project's
+strict embedded glTF mesh profile; it does not render, repair, scale, or infer
+printable geometry.
 """
 
 from __future__ import annotations
@@ -11,6 +12,7 @@ import base64
 import binascii
 import json
 import math
+import re
 import struct
 from collections.abc import Iterable, Mapping, Sequence
 from typing import Any
@@ -20,6 +22,8 @@ from owow.adapters.base import AdapterHandler, AdapterInput, ExecutionContext
 
 OP_STL_TO_GLTF = "scene3d.synthesize.binary-stl-to-gltf"
 OP_GLTF_TO_STL = "scene3d.analyze.embedded-gltf-to-binary-stl"
+OP_ASCII_STL_TO_GLTF = "scene3d.synthesize.ascii-stl-to-gltf"
+OP_GLTF_TO_ASCII_STL = "scene3d.analyze.embedded-gltf-to-ascii-stl"
 
 _GLTF_VERSION = "2.0"
 _STL_HEADER_BYTES = 80
@@ -30,6 +34,10 @@ _MAX_TRIANGLES = 10_000
 _MIN_VERTICES = 3
 _MAX_VERTICES = 10_000
 _MAX_STL_BYTES = _STL_FIXED_BYTES + _STL_RECORD_BYTES * _MAX_TRIANGLES
+_MAX_ASCII_STL_BYTES = 8 * 1024 * 1024
+_MAX_ASCII_LINES = 100_000
+_MAX_ASCII_LINE_BYTES = 64 * 1024
+_MAX_ASCII_OUTPUT_BYTES = 8 * 1024 * 1024
 _MAX_GLTF_BYTES = 8 * 1024 * 1024
 _MAX_BUFFER_BYTES = 4 * 1024 * 1024
 _MAX_COORDINATE_ABS = 1_000_000.0
@@ -42,6 +50,8 @@ _ARRAY_BUFFER_TARGET = 34962
 _ELEMENT_ARRAY_BUFFER_TARGET = 34963
 _TRIANGLES_MODE = 4
 _CANONICAL_HEADER = b"OWOW binary STL v1"
+_ASCII_NUMBER = re.compile(r"[-+]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][-+]?[0-9]+)?\Z")
+_ASCII_NAME = re.compile(r"(solid|endsolid)(?:[ \t]+(.*))?\Z")
 
 
 class BinarySTLAdapterError(ValueError):
@@ -54,6 +64,8 @@ def handlers() -> Mapping[str, AdapterHandler]:
     return {
         OP_STL_TO_GLTF: _binary_stl_to_gltf_handler,
         OP_GLTF_TO_STL: _gltf_to_binary_stl_handler,
+        OP_ASCII_STL_TO_GLTF: _ascii_stl_to_gltf_handler,
+        OP_GLTF_TO_ASCII_STL: _gltf_to_ascii_stl_handler,
     }
 
 
@@ -154,7 +166,176 @@ def _parse_binary_stl(data: bytes) -> tuple[list[tuple[float, float, float]], li
     return vertices, faces
 
 
-def _make_gltf(vertices: Sequence[tuple[float, float, float]], faces: Sequence[tuple[int, int, int]]) -> bytes:
+def _ascii_physical_lines(data: bytes) -> list[str]:
+    if not data or len(data) > _MAX_ASCII_STL_BYTES:
+        raise BinarySTLAdapterError("Le STL ASCII doit contenir de 1 à 8 Mio.")
+    try:
+        text = data.decode("ascii")
+    except UnicodeDecodeError as exc:
+        raise BinarySTLAdapterError("Le STL ASCII doit être du texte 7-bit sans BOM.") from exc
+
+    for offset, character in enumerate(text):
+        if character == "\r" and (offset + 1 >= len(text) or text[offset + 1] != "\n"):
+            raise BinarySTLAdapterError("Seuls les fins de ligne LF et CRLF sont acceptés.")
+
+    raw_lines = text.split("\n")
+    if text.endswith("\n"):
+        raw_lines.pop()
+    if len(raw_lines) > _MAX_ASCII_LINES:
+        raise BinarySTLAdapterError("Le STL ASCII dépasse 100 000 lignes physiques.")
+
+    lines: list[str] = []
+    for line_number, raw_line in enumerate(raw_lines, start=1):
+        line = raw_line[:-1] if raw_line.endswith("\r") else raw_line
+        if len(line) > _MAX_ASCII_LINE_BYTES:
+            raise BinarySTLAdapterError(f"La ligne {line_number} du STL ASCII dépasse 64 Kio.")
+        lines.append(line)
+    return lines
+
+
+def _ascii_nonblank_lines(data: bytes) -> list[tuple[int, str]]:
+    return [
+        (line_number, line.strip(" \t"))
+        for line_number, line in enumerate(_ascii_physical_lines(data), start=1)
+        if line.strip(" \t")
+    ]
+
+
+def _parse_ascii_solid_name(line: str, expected_keyword: str, line_number: int) -> str | None:
+    match = _ASCII_NAME.fullmatch(line)
+    if match is None or match.group(1) != expected_keyword:
+        raise BinarySTLAdapterError(
+            f"La ligne {line_number} doit être {expected_keyword} avec un nom optionnel."
+        )
+    name = match.group(2)
+    if name is None:
+        return None
+    name = name.strip(" \t")
+    if not name:
+        return None
+    if any(not (0x20 <= ord(character) <= 0x7E) for character in name):
+        raise BinarySTLAdapterError(f"Le nom à la ligne {line_number} doit être ASCII imprimable.")
+    return name
+
+
+def _ascii_tokens(line: str) -> list[str]:
+    return re.split(r"[ \t]+", line.strip(" \t"))
+
+
+def _parse_ascii_number(token: str, label: str) -> float:
+    if _ASCII_NUMBER.fullmatch(token) is None:
+        raise BinarySTLAdapterError(f"{label} n'est pas un nombre décimal du profil ASCII STL.")
+    try:
+        value = float(token)
+    except (OverflowError, ValueError) as exc:
+        raise BinarySTLAdapterError(f"{label} n'est pas un nombre décimal valide.") from exc
+    if not math.isfinite(value):
+        raise BinarySTLAdapterError(f"{label} doit être fini.")
+    return value
+
+
+def _quantize_ascii_vertex(tokens: Sequence[str], line_number: int) -> tuple[tuple[float, float, float], bytes]:
+    if len(tokens) != 4 or tokens[0] != "vertex":
+        raise BinarySTLAdapterError(f"La ligne {line_number} doit contenir exactement un vertex et trois nombres.")
+    coordinates = tuple(
+        _parse_ascii_number(token, f"La coordonnée à la ligne {line_number}")
+        for token in tokens[1:]
+    )
+    if any(abs(component) > _MAX_COORDINATE_ABS for component in coordinates):
+        raise BinarySTLAdapterError("Une coordonnée STL ASCII dépasse la limite absolue de 1 000 000.")
+    try:
+        bits = struct.pack("<fff", *coordinates)
+    except (OverflowError, struct.error) as exc:
+        raise BinarySTLAdapterError("Une coordonnée ne peut pas être quantifiée en float32.") from exc
+    point = struct.unpack("<fff", bits)
+    if any(not math.isfinite(component) or abs(component) > _MAX_COORDINATE_ABS for component in point):
+        raise BinarySTLAdapterError("Une coordonnée float32 est non finie ou dépasse la limite du profil.")
+    return point, bits
+
+
+def _parse_ascii_stl(data: bytes) -> tuple[list[tuple[float, float, float]], list[tuple[int, int, int]]]:
+    lines = _ascii_nonblank_lines(data)
+    if not lines:
+        raise BinarySTLAdapterError("Le STL ASCII est vide ou ne contient que des lignes blanches.")
+
+    cursor = 0
+    first_line_number, first_line = lines[cursor]
+    solid_name = _parse_ascii_solid_name(first_line, "solid", first_line_number)
+    cursor += 1
+
+    vertices: list[tuple[float, float, float]] = []
+    vertex_ids: dict[bytes, int] = {}
+    faces: list[tuple[int, int, int]] = []
+    ended = False
+
+    while cursor < len(lines):
+        line_number, line = lines[cursor]
+        tokens = _ascii_tokens(line)
+        if tokens[0] == "endsolid":
+            end_name = _parse_ascii_solid_name(line, "endsolid", line_number)
+            if end_name is not None and end_name != solid_name:
+                raise BinarySTLAdapterError("Un nom endsolid fourni doit correspondre au nom solid.")
+            cursor += 1
+            ended = True
+            if cursor != len(lines):
+                raise BinarySTLAdapterError("Aucune donnée n'est permise après endsolid.")
+            break
+
+        if len(tokens) != 5 or tokens[0] != "facet" or tokens[1] != "normal":
+            raise BinarySTLAdapterError(f"La ligne {line_number} doit être `facet normal` suivi de trois nombres.")
+        normal = tuple(
+            _parse_ascii_number(token, f"La normale à la ligne {line_number}")
+            for token in tokens[2:]
+        )
+        if any(not math.isfinite(component) for component in normal):
+            raise BinarySTLAdapterError(f"La normale de la ligne {line_number} doit être finie.")
+        cursor += 1
+
+        if cursor >= len(lines) or _ascii_tokens(lines[cursor][1]) != ["outer", "loop"]:
+            raise BinarySTLAdapterError("Chaque facette doit commencer son unique boucle avec `outer loop`.")
+        cursor += 1
+
+        face_indices: list[int] = []
+        for _ in range(3):
+            if cursor >= len(lines):
+                raise BinarySTLAdapterError("Une facette STL ASCII doit contenir exactement trois sommets.")
+            vertex_line_number, vertex_line = lines[cursor]
+            point, bits = _quantize_ascii_vertex(_ascii_tokens(vertex_line), vertex_line_number)
+            vertex_id = vertex_ids.get(bits)
+            if vertex_id is None:
+                if len(vertices) >= _MAX_VERTICES:
+                    raise BinarySTLAdapterError("Le maillage contient plus de 10 000 sommets float32 distincts.")
+                vertex_id = len(vertices)
+                vertex_ids[bits] = vertex_id
+                vertices.append(point)
+            face_indices.append(vertex_id)
+            cursor += 1
+
+        if cursor >= len(lines) or _ascii_tokens(lines[cursor][1]) != ["endloop"]:
+            raise BinarySTLAdapterError("Chaque facette doit se terminer par `endloop` après trois sommets.")
+        cursor += 1
+        if cursor >= len(lines) or _ascii_tokens(lines[cursor][1]) != ["endfacet"]:
+            raise BinarySTLAdapterError("Chaque facette doit se terminer par `endfacet`.")
+        cursor += 1
+
+        faces.append((face_indices[0], face_indices[1], face_indices[2]))
+        if len(faces) > _MAX_TRIANGLES:
+            raise BinarySTLAdapterError("Le STL ASCII dépasse 10 000 facettes.")
+
+    if not ended:
+        raise BinarySTLAdapterError("Le STL ASCII doit terminer par un `endsolid` correspondant.")
+    if not _MIN_TRIANGLES <= len(faces) <= _MAX_TRIANGLES:
+        raise BinarySTLAdapterError("Le STL ASCII doit contenir de 1 à 10 000 facettes.")
+    if not _MIN_VERTICES <= len(vertices) <= _MAX_VERTICES:
+        raise BinarySTLAdapterError("Le profil glTF exige de 3 à 10 000 sommets float32 distincts.")
+    return vertices, faces
+
+
+def _make_gltf(
+    vertices: Sequence[tuple[float, float, float]],
+    faces: Sequence[tuple[int, int, int]],
+    generator: str = "OWOW binary STL adapter 0.1.0",
+) -> bytes:
     if not _MIN_VERTICES <= len(vertices) <= _MAX_VERTICES:
         raise BinarySTLAdapterError("Le maillage exige de 3 à 10 000 sommets.")
     if not _MIN_TRIANGLES <= len(faces) <= _MAX_TRIANGLES:
@@ -203,7 +384,7 @@ def _make_gltf(vertices: Sequence[tuple[float, float, float]], faces: Sequence[t
                 "type": "SCALAR",
             },
         ],
-        "asset": {"version": _GLTF_VERSION, "generator": "OWOW binary STL adapter 0.1.0"},
+        "asset": {"version": _GLTF_VERSION, "generator": generator},
         "bufferViews": [
             {
                 "buffer": 0,
@@ -523,6 +704,62 @@ def _write_binary_stl(
     return bytes(output)
 
 
+def _format_ascii_stl_number(value: float) -> str:
+    if not math.isfinite(value):
+        raise BinarySTLAdapterError("Un nombre de sortie ASCII STL doit être fini.")
+    return format(value, ".9g")
+
+
+def _write_ascii_stl(
+    vertices: Sequence[tuple[float, float, float]],
+    faces: Sequence[tuple[int, int, int]],
+) -> bytes:
+    if not _MIN_TRIANGLES <= len(faces) <= _MAX_TRIANGLES:
+        raise BinarySTLAdapterError("La sortie ASCII STL exige de 1 à 10 000 facettes.")
+    if not _MIN_VERTICES <= len(vertices) <= _MAX_VERTICES:
+        raise BinarySTLAdapterError("La sortie ASCII STL exige de 3 à 10 000 sommets.")
+
+    output = bytearray()
+
+    def append_line(line: str) -> None:
+        try:
+            encoded = line.encode("ascii") + b"\n"
+        except UnicodeEncodeError as exc:
+            raise BinarySTLAdapterError("La sortie ASCII STL doit rester sur 7 bits.") from exc
+        if len(output) + len(encoded) > _MAX_ASCII_OUTPUT_BYTES:
+            raise BinarySTLAdapterError("La sortie ASCII STL dépasse 8 Mio.")
+        output.extend(encoded)
+
+    append_line("solid OWOW")
+    for face in faces:
+        if len(face) != 3 or any(
+            not isinstance(index, int) or isinstance(index, bool) or not 0 <= index < len(vertices)
+            for index in face
+        ):
+            raise BinarySTLAdapterError("La géométrie glTF contient un indice de sommet invalide.")
+        first, second, third = (vertices[index] for index in face)
+        normal = _facet_normal(first, second, third)
+        append_line(
+            "  facet normal "
+            + " ".join(_format_ascii_stl_number(component) for component in normal)
+        )
+        append_line("    outer loop")
+        for point in (first, second, third):
+            if len(point) != 3 or any(
+                not math.isfinite(component) or abs(component) > _MAX_COORDINATE_ABS
+                for component in point
+            ):
+                raise BinarySTLAdapterError("Une position ne respecte pas le profil ASCII STL.")
+            append_line(
+                "      vertex "
+                + " ".join(_format_ascii_stl_number(component) for component in point)
+            )
+        append_line("    endloop")
+        append_line("  endfacet")
+    append_line("endsolid OWOW")
+    return bytes(output)
+
+
 def _binary_stl_to_gltf_handler(
     inputs: Mapping[str, Sequence[AdapterInput]],
     parameters: Mapping[str, Any],
@@ -545,3 +782,31 @@ def _gltf_to_binary_stl_handler(
     raw = _read_limited(_one_input(inputs, "gltf"), _MAX_GLTF_BYTES, "Le document glTF")
     vertices, faces = _decode_embedded_mesh(raw)
     return {"stl": _chunks(_write_binary_stl(vertices, faces))}
+
+
+def _ascii_stl_to_gltf_handler(
+    inputs: Mapping[str, Sequence[AdapterInput]],
+    parameters: Mapping[str, Any],
+    context: ExecutionContext,
+) -> Mapping[str, Iterable[bytes]]:
+    del context
+    _no_parameters(parameters)
+    raw = _read_limited(_one_input(inputs, "stl"), _MAX_ASCII_STL_BYTES, "Le STL ASCII")
+    vertices, faces = _parse_ascii_stl(raw)
+    return {
+        "gltf": _chunks(
+            _make_gltf(vertices, faces, generator="OWOW ASCII STL adapter 0.1.0")
+        )
+    }
+
+
+def _gltf_to_ascii_stl_handler(
+    inputs: Mapping[str, Sequence[AdapterInput]],
+    parameters: Mapping[str, Any],
+    context: ExecutionContext,
+) -> Mapping[str, Iterable[bytes]]:
+    del context
+    _no_parameters(parameters)
+    raw = _read_limited(_one_input(inputs, "gltf"), _MAX_GLTF_BYTES, "Le document glTF")
+    vertices, faces = _decode_embedded_mesh(raw)
+    return {"stl": _chunks(_write_ascii_stl(vertices, faces))}
