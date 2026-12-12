@@ -334,6 +334,22 @@ octets J28/J29 restent inchangés. Les limites et exclusions sont dans le
 [guide PDF ↔ primitives](docs/usage/pdf-vector-bridge.md); la revue est statique
 et les validations comportementales restent **`DEFERRED_USER`**.
 
+J31 ajoute un profil de rapport distinct, `pdf-1.7-owow-report-v1`, avec un
+IR `pdf_report_spec` (`pdf-report-v1`) destiné aux tableaux du Tech Pack :
+nomenclature et matériaux, tailles ou paramètres de fabrication, et contrôle
+qualité. Chaque dossier ordonné contient de 2 à 32 pages; une page combine
+la scène J28, les annotations J29 et des tables à grille fixe. Les colonnes,
+lignes et alignements sont fournis explicitement; chaque cellule tient sur une
+ligne CP1252, mesurée avec les polices Type 1 Courier/Courier-Bold standard.
+Le profil borne les tables et leurs textes, rejette les débordements et ne
+répartit pas une table entre les pages. J28–J30 et leurs octets restent
+inchangés; le lecteur inverse reconnaît seulement les PDF canoniques de ce
+nouveau profil. Il ne fournit ni paragraphes à flux, ni retour à la ligne
+automatique, ni PDF arbitraire ou balisé. Voir le
+[guide PDF ↔ primitives](docs/usage/pdf-vector-bridge.md) et la
+[grille J31](docs/acceptance/milestone31.md). La revue est statique et les
+validations comportementales restent **`DEFERRED_USER`**.
+
 L'extracteur vidéo J16, facultatif et livré dans le plugin FFmpeg, transforme
 une fenêtre MP4 explicite de cinq secondes en exactement 120 PNG ordonnés à
 24 fps. Le paramètre entier `window_start_ms` (0–295 000 inclus) choisit son
