@@ -607,9 +607,11 @@ traitement échoue sans éliminer de mots.
 Les entrées sont bornées à 1 Mio, les sorties à 8 Mio, la durée doit rester
 inférieure à 100 heures (IR : 1 à 35 999 999 centisecondes), le compte à 4096
 mots/cues et chaque texte à 1 Kio.
-Le parseur refuse clés JSON dupliquées/inconnues, NaN/Inf, temporisations
-invalides, texte dangereux pour ASS, et tout style/override/directive hors
-profil canonique; seuls les huit styles `OWOW_Lane01..08` et le tag `\kf`
+Le parseur refuse les clés JSON dupliquées/inconnues, NaN/Inf, les
+temporisations invalides et le texte non vide contenant un BOM, `{}`, `<>`,
+un antislash ou un caractère de contrôle. Il refuse aussi les
+styles/overrides/directives hors profil canonique; seuls les huit styles
+`OWOW_Lane01..08` et le tag `\kf`
 exact sont admis. Les huit styles sont toujours présents, y compris si aucun
 cue n'est émis. Le temps ASS utilise `H:MM:SS.cc`, avec l'heure non rembourrée
 de 0 à 99. L'IR→ASS→IR préserve le
