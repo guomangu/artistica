@@ -652,6 +652,15 @@ un sous-dossier ordinaire du projet; les chemins `.owow/**` et
 du manifeste et des fichiers SQLite gérés `index.sqlite3`, `index.sqlite3-wal`,
 `index.sqlite3-shm` et `index.sqlite3-journal`.
 
+Après une exécution, `export-run --run-id ID --output-dir DOSSIER` copie toutes
+les sorties vérifiées d'une étape vers un nouveau dossier local. Tu peux ainsi
+conserver les étapes d'un flux dans des dossiers ordonnés. Pour un projet situé
+dans `workspace/uniw`, les destinations `../media/01_transcription` et
+`../media/02_montage` correspondent à `workspace/media/...`; chaque dossier
+contient un manifeste avec les artefacts et leurs empreintes. Le
+[guide opérateur](docs/usage/operator.md) décrit le parcours et les limites de
+reprise après erreur.
+
 ## Graphe bidirectionnel
 
 Un parcours réellement fourni entre J9–J11 part d'une spécification JSON

@@ -47,6 +47,7 @@ _SAFE_REPORT_KEYS = frozenset(
         "resumable", "limits", "paused_at_sequence", "planned_to_artifact_ids", "resource_estimates",
         "resource_usage", "loss_report", "failure", "output_written",
         "manifest_name", "scaffold_created", "output_written", "plan_sha256", "requested",
+        "manifest_file", "output_count", "relative_path", "schema_version",
         "cache_source_run_id", "cached_from_run_id", "cache_key_sha256", "cache_state",
         "plugin_code_sha256", "adapter_definition_sha256", "adapter_handler_sha256",
         "dependency_fingerprint_sha256", "runtime_version", "plugin_fingerprint_sha256",
@@ -76,7 +77,7 @@ _ENUM_KEYS = frozenset(
         "origin", "owner", "overwrite_policy", "loss_profile", "network", "gpu", "currency",
         "memory_enforcement", "cpu_estimate_status", "cpu_enforcement", "timeout_enforcement",
         "output_policy", "decision", "code", "version", "contract_version", "plugin_version",
-        "runtime_version", "basis",
+        "runtime_version", "basis", "schema_version",
     }
 )
 _ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$")
@@ -149,6 +150,10 @@ def _safe_string(key: str | None, value: Any) -> str | None:
         return value if pattern.fullmatch(value) else None
     if key == "manifest_name":
         return value if _PACKAGE_RE.fullmatch(value) else None
+    if key in {"manifest_file", "relative_path"}:
+        # Export reports name files in one flat, portable directory. Do not
+        # echo absolute paths or path components supplied by an operator.
+        return value if re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,255}", value) else None
     if key in {"format_options", "kind_options", "media_type_options"}:
         return value if _FORMAT_RE.fullmatch(value) else None
     return None
@@ -238,6 +243,15 @@ def _parser() -> argparse.ArgumentParser:
     export = commands.add_parser("export", help="Exporter localement un artefact vérifié sans écrasement.")
     export.add_argument("--artifact-id", required=True)
     export.add_argument("--output", required=True, type=Path)
+
+    export_run = commands.add_parser(
+        "export-run", help="Exporter les sorties d'une étape dans un nouveau dossier local."
+    )
+    export_run.add_argument("--run-id", required=True, help="Identifiant du run affiché par la commande run.")
+    export_run.add_argument(
+        "--output-dir", required=True, type=Path,
+        help="Nouveau dossier de destination pour toutes les sorties de cette étape.",
+    )
     return parser
 
 
@@ -298,6 +312,8 @@ def _dispatch(args: argparse.Namespace) -> dict[str, Any]:
         return service.request_pause(args.plan_sha256)
     if args.command == "export":
         return service.export_artifact(args.artifact_id, args.output)
+    if args.command == "export-run":
+        return service.export_run(args.run_id, args.output_dir)
     raise ValueError("Commande non prise en charge.")
 
 
