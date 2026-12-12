@@ -496,6 +496,37 @@
     comportementales restent `DEFERRED_USER`. Aucun test/build/import/CLI/
     runtime/handler/plugin, FFmpeg/ffprobe, rendu, média, modèle, VastAI ou
     téléchargement n'a été lancé.
+- [ ] **Jalon 21 — Sous-titres SRT ↔ WebVTT** (`PENDING`)
+  - L'audit post-J20 du white paper trouve une sortie de distribution
+    explicitement promise en `subtitles/*.srt`, alors que seul WebVTT est
+    reconnu. Ajouter le plugin facultatif `subtitle_reference`, en bibliothèque
+    standard, avec `text.convert.srt-to-webvtt` et
+    `text.convert.webvtt-to-srt`; aucune installation, aucun modèle, FFmpeg,
+    réseau ou GPU. Profil UTF-8 seulement (BOM UTF-8 optionnel), LF/CRLF lus et
+    UTF-8/LF canonique écrit; entrée ≤1 Mio, sortie ≤8 Mio, ≤4096 cues et
+    ≤16 Kio de texte par cue. SRT utilise des index positifs strictement
+    croissants et horodatages `HH:MM:SS,mmm` (heures `00`–`99`); les cues sont
+    triés et non chevauchants, et la sortie les renumérote. Le profil WebVTT
+    refuse identifiants, settings, STYLE/REGION/NOTE, markup, overlaps,
+    caractères `<`/`>` et références de caractère hors `&amp;`; les ampersands
+    textuels sont échappés/décodés explicitement. Les heures et millisecondes
+    admissibles sont préservées, mais BOM, fins de ligne, compteurs et graphie
+    des temps sont normalisés. Styles et positionnement ne sont pas convertis;
+    les deux formats restent du texte temporel, pas des vidéos. Les directions
+    sont déclarées séparément dans le graphe; le contrat annonce les pertes
+    lexicales et reste borné. Priorité
+    audit : I=9, A=10, E=5, S=18. La Bibliothèque du Congrès décrit les
+    compteurs, horodatages et sous-titres SRT comme un format texte courant;
+    WebVTT/W3C autorise des réglages, blocs et cues qui dépassent ce sous-ensemble.
+    Le benchmark `pycaption` propose un modèle Reader/Writer multi-format sous
+    Apache-2.0, mais sa dépendance et sa portée générale sont écartées; aucun
+    code n'est repris. Sources :
+    [description SRT de la Bibliothèque du Congrès](https://www.loc.gov/preservation/digital/formats/fdd/fdd000569.shtml),
+    [spécification W3C WebVTT](https://www.w3.org/TR/webvtt/),
+    [pycaption](https://github.com/pbs/pycaption),
+    [licence Apache-2.0 pycaption](https://github.com/pbs/pycaption/blob/main/LICENSE).
+    Validations restent `DEFERRED_USER`; aucun test/build/import/CLI/runtime/
+    handler/plugin ou fichier média ne sera exécuté pendant le développement.
 - [ ] **Validation comportementale après achèvement** (`DEFERRED_USER`)
   - Tests, exécution locale et intégrations de médias ne seront lancés qu'après
     la fin du développement et sur demande ultérieure de l'utilisateur.
@@ -553,8 +584,11 @@
     extractible. J20 est intégré au SHA `803f9ef`, avec revue statique des six
     fichiers touchés; les essais média restent différés. Le prochain audit
     continue à partir des besoins réels du white paper et de `CULTURE.md`.
-    Le texte libre→géométrie sémantique, les matériaux, textures, CAD précis, le rendu
-    vidéo intégré et les autres codecs restent des extensions à évaluer.
+    L'audit post-J20 cible le SRT manquant de la chaîne de distribution T8;
+    J21 prévoit une conversion stricte aller/retour avec WebVTT pour fermer
+    cette arête sans dépendance. ASS, le texte libre→géométrie sémantique, les
+    matériaux, textures, CAD précis, le rendu vidéo intégré et les autres
+    codecs restent des extensions à évaluer.
     Aucun code, cache, asset ou dépendance DVC n'est repris; l'inspiration
     locale Musicamical n'a pas de licence globale vérifiée.
 
