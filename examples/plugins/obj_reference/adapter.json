@@ -83,7 +83,7 @@
           "minimum_memory_mb": 128,
           "notes": [
             "Bibliothèque standard Python uniquement; aucun package externe, codec, moteur 3D, outil système, modèle, téléchargement ou accès réseau n'est requis.",
-            "L'OBJ doit être un document UTF-8 valide avec directives ASCII, au plus 8 MiB, et chaque ligne fait au plus 65 536 octets. Sont ignorées les lignes vides et les commentaires `#` de ligne entière; les commentaires en fin de directive et les continuations de ligne sont refusés.",
+            "L'OBJ doit être un document UTF-8 sans BOM avec directives ASCII, au plus 8 MiB, 100 000 lignes physiques (y compris les lignes vides/commentaires et le fragment final non terminé) et 65 536 octets par ligne. Sont ignorées les lignes vides et les commentaires `#` de ligne entière; les commentaires en fin de directive et les continuations de ligne sont refusés.",
             "Seuls `v X Y Z` avec exactement trois nombres finis de valeur absolue au plus 1 000 000 et `f i j k` triangulaires sont acceptés. Une face référence trois indices décimaux positifs, globaux et déjà déclarés. Le maillage contient de 3 à 10 000 sommets et de 1 à 10 000 triangles.",
             "Toutes les autres directives sont refusées : ressources MTL, `vt`, `vn`, couleurs, objets, groupes, quads/n-gons, indices slash ou négatifs, courbes, lignes, directives inconnues et données non représentables.",
             "Le résultat suit le profil glTF autonome embedded-triangle-mesh-v1 de J10: une scène, un node, un mesh et une primitive TRIANGLES; POSITION float32 VEC3, indices uint16 SCALAR, un buffer base64 data:application/octet-stream intégré. Le buffer est limité à 4 MiB et le document glTF à 8 MiB; URI externes, GLB, extensions, matériaux, textures, animation et sparse accessors sont refusés.",
@@ -121,8 +121,11 @@
           "owow.obj_reference": {
             "profile_id": "strict-wavefront-triangle-mesh-v1",
             "text_encoding": "utf-8",
+            "utf8_bom": "reject-anywhere",
             "maximum_input_bytes": 8388608,
             "maximum_line_bytes": 65536,
+            "maximum_physical_lines": 100000,
+            "physical_line_counting": "includes-blank-comment-lines-and-final-fragment",
             "minimum_vertices": 3,
             "maximum_vertices": 10000,
             "minimum_triangles": 1,
