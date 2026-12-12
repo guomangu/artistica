@@ -740,7 +740,7 @@
             "Le handler vérifie les exécutables uniquement à son entrée, après consentement du plugin et approbation de cette opération. La découverte, l'aperçu et la planification ne lancent ni binaire ni probe. Si un outil, codec ou flux requis manque, le handler échoue sans publier de sortie.",
             "Le VTT accepté est strict: UTF-8 (BOM optionnel), première ligne WEBVTT suivie d'une ligne vide; au plus 4096 cues sans identifiant, chacun avec timestamps HH:MM:SS.mmm exacts et texte brut. Les débuts sont non décroissants, chaque fin est strictement après son début et ne dépasse pas la durée finie du conteneur. Les settings, markup, styles, régions, NOTE, contrôles, NUL, CR seul et métadonnées non représentées sont refusés, pas supprimés silencieusement.",
             "Le MP4 source doit être local, faire au plus 128 MiB, contenir au plus 8 flux et exactement un flux vidéo de 1920 × 1080 au plus; sa durée finie doit être positive et au plus 300 s. Le VTT et son texte total font au plus 1 MiB; le texte d'un cue fait au plus 16 KiB. L'entrée stagée totale est limitée à 129 MiB.",
-            "Le handler mappe explicitement l'unique vidéo, tous les flux audio source et un sous-titre WebVTT. Pour respecter le plafond de 8 flux en sortie (une vidéo, jusqu'à six audios, un sous-titre), il refuse les sources ayant plus de six flux audio. Les autres flux, chapitres et métadonnées du MP4 source ne sont pas conservés. Le nouveau MP4 est limité à 256 MiB; le stockage temporaire du handler à 129 MiB; un thread et un délai de processus de 60 s au plus.",
+            "Le handler mappe explicitement l'unique vidéo, tous les flux audio source et un sous-titre WebVTT; l'output comporte au plus 9 flux (une vidéo, jusqu'à sept audios, un sous-titre). Les autres flux, chapitres et métadonnées du MP4 source ne sont pas conservés. Le nouveau MP4 est limité à 256 MiB; le stockage temporaire du handler à 129 MiB; un thread et un délai de processus de 60 s au plus.",
             "Aucun réseau ni GPU n'est requis; seuls les protocoles locaux file/pipe sont permis par le profil. Le budget mémoire est déclaratif et ne sandboxe ni ne confine la mémoire, le CPU ou les codecs natifs du processus FFmpeg. Les conditions de redistribution de FFmpeg dépendent des composants de son build."
           ]
         },
@@ -801,7 +801,7 @@
               "maximum_cues": 4096,
               "maximum_cue_text_utf8_bytes": 16384,
               "maximum_total_cue_text_utf8_bytes": 1048576,
-              "maximum_output_streams": 8,
+              "maximum_output_streams": 9,
               "maximum_mp4_output_bytes": 268435456,
               "maximum_temporary_disk_bytes": 135266304,
               "maximum_threads": 1,
