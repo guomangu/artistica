@@ -269,6 +269,8 @@ def _parse_obj(raw: bytes) -> tuple[list[tuple[float, float, float]], list[tuple
         if not stripped.isascii():
             raise PlyAdapterError(f"Les directives géométriques OBJ doivent être ASCII (ligne {line_number}).")
         tokens = stripped.split()
+        if not tokens:
+            raise PlyAdapterError(f"Une ligne OBJ non vide ne contient pas de directive (ligne {line_number}).")
         if tokens[0] == "v":
             if len(tokens) != 4:
                 raise PlyAdapterError(f"Une ligne v exige exactement trois coordonnées (ligne {line_number}).")
