@@ -1611,6 +1611,31 @@ class ProjectStore:
                 raise ArtifactConflictError(
                     f"L'URI est déjà associée à l'artefact {same_uri['artifact_id']!r}; créez un nouveau fichier/version."
                 )
+            # Exact idempotent records returned above do not depend on the
+            # current file still existing; this check protects new inserts.
+            if value.get("owner") == "human":
+                uri = value.get("uri")
+                parsed_uri = urlsplit(uri) if isinstance(uri, str) else None
+                if (
+                    parsed_uri is not None
+                    and not parsed_uri.scheme
+                    and not parsed_uri.netloc
+                    and not Path(uri).is_absolute()
+                ):
+                    # Human files registered by path are hashed before this
+                    # transaction starts. Reopen and hash again while holding
+                    # BEGIN IMMEDIATE so a concurrent import cleanup cannot
+                    # remove the file between that initial hash and insertion.
+                    parts = self._human_relative_parts(uri)
+                    current_path, current_hash, current_size = self._hash_stable_human_file(parts)
+                    if (
+                        current_path != Path(uri_key)
+                        or current_hash != value.get("sha256")
+                        or current_size != value.get("size_bytes")
+                    ):
+                        raise ArtifactIntegrityError(
+                            "Le fichier humain local a changé depuis sa validation initiale."
+                        )
             provenance = value["provenance"]
             for source_id in provenance.get("source_artifact_ids", []):
                 if connection.execute(
