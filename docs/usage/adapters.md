@@ -424,6 +424,59 @@ la comparaison de portée avec ezdxf (licence MIT) n'implique aucune reprise de
 code, texte, asset ou dépendance. Toutes les validations comportementales
 restent **`DEFERRED_USER`**. Voir le [guide détaillé DXF](dxf-bridge.md).
 
+## Plugin PLY ASCII ↔ Wavefront OBJ (J25, facultatif)
+
+Le plugin stdlib `examples/plugins/ply_reference/` expose deux conversions
+séparées entre un profil maillage PLY ASCII 1.0 et le profil OBJ triangulaire
+J15. Les mêmes formats sont réutilisés pour composer ensuite vers le glTF J10.
+
+| Contrat | Entrée → sortie | Résultat |
+| --- | --- | --- |
+| `scene3d.convert.ascii-ply-to-wavefront-obj` | `ply` (`scene.3d`, `text/plain`, `ply-ascii-1.0`) → `obj` (`scene.3d`, `text/plain`, `obj`) | Lit les seules positions XYZ et triangles, puis écrit des sommets `v` et faces `f` OBJ canoniques. |
+| `scene3d.convert.wavefront-obj-to-ascii-ply` | `obj` (`scene.3d`, `text/plain`, `obj`) → `ply` (`scene.3d`, `text/plain`, `ply-ascii-1.0`) | Valide le profil OBJ J15, puis écrit un PLY ASCII canonique à propriétés `double`. |
+
+Chaque port prend exactement un artefact; chaque opération crée un nouvel
+artefact sans paramètres ni écriture de la source. Le profil PLY est ASCII
+seulement : 3–10 000 sommets XYZ, 1–10 000 faces triangulaires indexées,
+coordonnées absolues ≤1 000 000, entrée/sortie ≤8 Mio, 100 000 lignes physiques
+maximum et 65 536 octets par ligne. Le header n'admet que le schéma `vertex`
+XYZ puis `face` avec `list uchar int vertex_indices`; des `comment` ASCII
+bornés peuvent être présents dans le header et sont perdus. Les variantes
+binaires, nuages de points sans faces, propriétés/éléments inconnus, couleurs,
+normales, UV, matériaux, unités et métadonnées sémantiques sont refusés.
+
+Les propriétés PLY `float`/`float32` ont la sémantique IEEE binary32 et sont
+quantifiées ainsi; `double`/`float64` est interprété en binary64. La sortie
+PLY utilise toujours `double` avec une écriture décimale courte qui retrouve la
+valeur binary64. Les conversions préservent l'ordre des sommets/faces et le
+winding; les indices PLY 0-based deviennent OBJ 1-based puis sont reconvertis.
+Le profil ne promet pas une copie à l'octet : les commentaires, types source,
+espacements, fins de ligne et présentation numérique sont normalisés. Lors
+d'une étape ultérieure J15 OBJ→glTF, les coordonnées sont quantifiées en
+float32; une valeur OBJ plus précise peut donc être perdue à cette étape.
+
+L'OBJ d'entrée correspond au sous-ensemble J15 : fichier UTF-8 sans BOM,
+lignes v/f géométriques ASCII, trois coordonnées ou indices triangulaires
+positifs globaux référençant des sommets déjà définis. Les lignes vides et
+commentaires complets `#` sont ignorés (leur texte peut contenir de l'UTF-8 et
+des contrôles); une ligne de commentaire complète est ignorée même si elle
+termine par `\`. Après ces lignes ignorées, les records géométriques ASCII
+refusent U+0000–U+001F sauf TAB et DEL, un profil local plus étroit que le
+découpage whitespace général de J15. Les commentaires en ligne, continuations
+dans les records `v`/`f` et autres directives sont refusés. Les indices OBJ
+commencent à 1; les zéros de tête décimaux acceptés par J15 restent permis.
+J15 quantifie float32 pour son opération vers glTF;
+le pont OBJ→PLY conserve le nombre binary64 lu dans le token OBJ. Les nombres
+non finis, les dépassements de plage et les indices invalides sont refusés.
+
+J11 ne rasterise qu'au plus 256 triangles et impose ses propres contrôles de
+pixels et de triangles dégénérés; un maillage accepté par le pont PLY/OBJ
+n'est pas nécessairement rendable. Ce plugin ne fait ni CAO B-Rep, ni surface,
+ni rendu et ne garantit pas la fabricabilité. Il n'ajoute aucune dépendance,
+ne lance aucun sous-processus et n'utilise ni réseau ni GPU. Les validations
+comportementales restent **`DEFERRED_USER`**; voir le
+[guide du profil PLY](ply-bridge.md).
+
 ## Plugin vidéo FFmpeg de référence (facultatif)
 
 Le plugin de référence est fourni sous

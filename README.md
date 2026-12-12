@@ -267,6 +267,20 @@ des étendues peut être nécessaire selon le logiciel. Voir le
 [grille d'acceptation J24](docs/acceptance/milestone24.md); toutes les
 validations comportementales restent **`DEFERRED_USER`**.
 
+Le plugin facultatif `examples/plugins/ply_reference/` ajoute le pont J25
+PLY ASCII 1.0 ↔ OBJ triangulaire, avec les formats `ply-ascii-1.0` et `obj`
+déjà utilisés par les adaptateurs de maillages. Il ne traite que les sommets
+XYZ et les faces triangulaires indexées; couleurs, normales, UV, matériaux,
+unités et données non déclarées sont refusés. Les fichiers sont limités à
+8 Mio, 100 000 lignes physiques/65 536 octets par ligne, 10 000 sommets et
+10 000 triangles. PLY `float` est interprété en float32, `double` en binary64;
+la sortie PLY canonique utilise `double`. Le passage OBJ→glTF J15 quantifie
+ensuite les positions en float32; le renderer J11 impose en plus 256 triangles
+maximum et ses contrôles de rendu. Voir le
+[guide PLY ↔ OBJ](docs/usage/ply-bridge.md) et la
+[grille d'acceptation J25](docs/acceptance/milestone25.md); toutes les
+validations comportementales restent **`DEFERRED_USER`**.
+
 L'extracteur vidéo J16, facultatif et livré dans le plugin FFmpeg, transforme
 une fenêtre MP4 explicite de cinq secondes en exactement 120 PNG ordonnés à
 24 fps. Le paramètre entier `window_start_ms` (0–295 000 inclus) choisit son
