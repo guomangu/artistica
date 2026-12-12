@@ -184,6 +184,7 @@ def _format_resource_estimates(
     approval_request: object = None,
     planned_step: object = None,
 ) -> list[str]:
+    resource_estimates = _get(step, "resource_estimates", {})
     contract = _get(planned_step, "contract", _get(step, "contract", {}))
     requirements = next(
         (
@@ -198,6 +199,7 @@ def _format_resource_estimates(
         {},
     )
     cost_sources = [
+        resource_estimates,
         _first(step, "cost_profile", "resource_estimate", "resource_profile"),
         _get(approval_request, "cost_profile"),
         _first(planned_step, "cost_profile", "resource_estimate", "resource_profile"),
@@ -212,8 +214,12 @@ def _format_resource_estimates(
         return None
 
     values: list[str] = []
-    peak_memory = cost_value("peak_memory_mb", "estimated_peak_memory_mb")
-    minimum_memory = _get(requirements, "minimum_memory_mb")
+    peak_memory = cost_value("estimated_peak_memory_mb", "peak_memory_mb")
+    minimum_memory = _first(
+        resource_estimates,
+        "declared_minimum_memory_mb",
+        default=_get(requirements, "minimum_memory_mb"),
+    )
     if peak_memory is not None:
         values.append(f"pic mémoire estimé {peak_memory} Mo")
     if minimum_memory is not None:
@@ -221,16 +227,55 @@ def _format_resource_estimates(
     cpu_estimate = cost_value("estimated_cpu_threads", "cpu_threads_estimate")
     if cpu_estimate is not None:
         values.append(f"CPU estimé {cpu_estimate} threads")
-    elapsed = cost_value("estimated_seconds")
+    elif _get(resource_estimates, "cpu_estimate_status") == "not_declared":
+        values.append("estimation CPU non déclarée")
+    for label, key in (
+        ("enforcement mémoire", "memory_enforcement"),
+        ("enforcement CPU", "cpu_enforcement"),
+    ):
+        state = _get(resource_estimates, key)
+        if state is not None:
+            values.append(f"{label}={_text(state)}")
+    elapsed = cost_value("declared_estimated_seconds", "estimated_seconds")
     external = cost_value("external_cost_minor_units")
     currency = cost_value("currency")
     if elapsed is not None:
         values.append(f"durée estimée {elapsed} s")
+    declared_timeout = _get(resource_estimates, "declared_timeout_seconds")
+    timeout_enforcement = _get(resource_estimates, "timeout_enforcement")
+    if declared_timeout is not None:
+        timeout_text = f"timeout déclaré {declared_timeout} s"
+        if timeout_enforcement is not None:
+            timeout_text += f" (enforcement={_text(timeout_enforcement)})"
+        values.append(timeout_text)
+    elif timeout_enforcement is not None:
+        values.append(f"enforcement timeout={_text(timeout_enforcement)}")
     if external is not None:
         values.append(f"coût externe estimé {external} unités mineures {currency or '(devise non fournie)'}")
     elif any(source is not None for source in cost_sources):
         values.append("coût externe non estimé")
     return ["   Ressources (estimations déclarées) : " + "; ".join(values)] if values else []
+
+
+def _format_warning(warning: object, *, step_status: str) -> str:
+    code = _text(_get(warning, "code"), "warning")
+    message = _first(warning, "message", "summary", "reason")
+    details = _get(warning, "details", {})
+    detail_text = "; détails : " + _describe(details) if isinstance(details, Mapping) and details else ""
+    if code == "checkpoint_unavailable":
+        if step_status == "succeeded":
+            text = "étape réussie et sorties publiées, mais aucun checkpoint de reprise n'est disponible"
+        else:
+            text = "checkpoint de reprise indisponible"
+        if message:
+            text += f" — {_text(message)}"
+        return f"Avertissement {code} : {text}{detail_text}."
+    text = _text(message, "")
+    if text:
+        text = f"{code} : {text}"
+    else:
+        text = code
+    return f"Avertissement : {text}{detail_text}."
 
 
 def _approval_details(
@@ -383,6 +428,8 @@ def _format_step(
     failure = _format_failure(_get(step, "failure"))
     if failure:
         lines.append("   " + failure)
+    for warning in _items(_get(step, "warnings", [])):
+        lines.append("   " + _format_warning(warning, step_status=_text(_get(step, "status"))))
     return lines
 
 
