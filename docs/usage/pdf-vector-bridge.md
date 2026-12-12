@@ -182,8 +182,8 @@ format `pdf-report-v1`.
 
 | Opération | Entrée → sortie | Résultat |
 | --- | --- | --- |
-| `scene2d.synthesize.report-to-pdf` | `report` (`pdf_report_spec`, `application/json`, `pdf-report-v1`) → `pdf` (`document`, `application/pdf`, `pdf-1.7-owow-report-v1`) | Valide et dessine le rapport canonique multipage. |
-| `scene2d.analyze.pdf-to-report` | `pdf` (`document`, `application/pdf`, `pdf-1.7-owow-report-v1`) → `report` (`pdf_report_spec`, `application/json`, `pdf-report-v1`) | Restitue l'IR uniquement depuis un PDF exact du profil J31. |
+| `scene2d.synthesize.report-to-pdf` | `document` (`pdf_report_spec`, `application/json`, `pdf-report-v1`) → `pdf` (`document`, `application/pdf`, `pdf-1.7-owow-report-v1`) | Valide et dessine le rapport canonique multipage. |
+| `scene2d.analyze.pdf-to-report` | `pdf` (`document`, `application/pdf`, `pdf-1.7-owow-report-v1`) → `document` (`pdf_report_spec`, `application/json`, `pdf-report-v1`) | Restitue l'IR uniquement depuis un PDF exact du profil J31. |
 
 La racine JSON contient `pages`, une liste ordonnée de 2 à 32 pages. Chaque
 page a exactement `scene`, `annotations` et `tables`. `scene` suit le format
@@ -204,10 +204,14 @@ cellule est encodée en CP1252. Courier a une largeur fixe de 0,6 em par octet
 CP1252; la validation exige que `0,6 × font_size × octets_CP1252` ne dépasse
 pas `column_width - 4`, le padding horizontal étant de 2 points de chaque
 côté. Chaque ligne doit avoir une hauteur supérieure ou égale à
-`font_size + 4` points; la ligne de base est centrée verticalement. Les
-alignements déclarés s'appliquent dans leur colonne. Les largeurs de colonnes
-et hauteurs de lignes doivent être positives; la table doit tenir entièrement
-dans la page, avec sa position et ses dimensions contrôlées avant le dessin.
+`font_size + 4` points. Pour `h = row_heights[i]` et `s = font_size`, la ligne
+de base, mesurée depuis le haut de la ligne, est placée à
+`(h - 0,786 × s)/2 + 0,629 × s`, soit `h/2 + 0,236 × s`; ces coefficients
+viennent de l'ascendant Courier Type 1 (0,629 em) et de son descendant
+(0,157 em). Les alignements déclarés s'appliquent dans leur colonne. Les
+largeurs de colonnes et hauteurs de lignes doivent être positives; la table
+doit tenir entièrement dans la page, avec sa position et ses dimensions
+contrôlées avant le dessin.
 
 Les plafonds s'appliquent à tout le rapport : JSON ≤ 8 Mio, PDF ≤ 8 Mio,
 2–32 pages, 128 tables et 16 384 cellules au total. Chaque page contient au
