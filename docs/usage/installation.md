@@ -31,12 +31,17 @@ export PYTHONPATH=src${PYTHONPATH:+:$PYTHONPATH}
 Les commandes du checkout s'écrivent ensuite sous cette forme :
 
 ```sh
+python -m owow --project ./mon-projet init
 python -m owow --project ./mon-projet discover
 python -m owow --project ./mon-projet preview --sources ARTIFACT_ID --target-json '{"kind":"text_document","media_type":"text/plain","format":"utf-8"}'
 ```
 
-Ces exemples n'ont pas été invoqués. Le deuxième exemple ne produit un chemin
-que si un artefact source et un contrat compatible sont déjà enregistrés.
+`init` crée le répertoire s'il manque; un répertoire existant peut contenir
+d'autres fichiers. Il refuse sans remplacement un registre `.owow` ou un
+`project-manifest.json` déjà présent. Il ne crée ni artefact ni média. `discover`
+peut ensuite confirmer les capacités déclarées sans charger de plugin. Le
+dernier exemple ne trouve un chemin que si un artefact source et un contrat
+compatible sont déjà enregistrés.
 
 ## Installer le paquet
 
@@ -47,6 +52,7 @@ isolée :
 python3 -m venv .venv
 . .venv/bin/activate
 python -m pip install .
+owow --project ./mon-projet init
 owow --project ./mon-projet discover
 ```
 
@@ -58,36 +64,78 @@ le paquet, utilise `PYTHONPATH=src` et `python -m owow`.
 
 ## Créer le registre d'un projet
 
-Le CLI ne fournit pas encore de commande `init`. Il attend un répertoire de
-projet dont le registre SQLite et le manifeste versionné sont initialisés.
-L'API locale correspondante est `ProjectStore.initialize`; voici la forme
-minimale du manifeste conforme à
-[`project-manifest.schema.json`](../../src/owow/schemas/project-manifest.schema.json) :
+La commande `init` est la procédure prévue pour préparer un projet, sans code
+Python manuel :
 
-```python
-from owow.storage import ProjectStore
+```sh
+# Depuis la racine du checkout, après avoir défini PYTHONPATH=src
+python -m owow --project ./mon-projet init
 
-ProjectStore("./mon-projet").initialize(
-    {
-        "schema_version": "1.0.0",
-        "project_id": "mon-projet",
-        "title": "Mon projet de contenu",
-        "created_at": "2026-01-01T00:00:00Z",
-        "artifact_ids": [],
-        "desired_outputs": [],
-        "human_input_policy": {
-            "default_locked": True,
-            "overwrite_mode": "never",
-            "unlock_requires_explicit_action": True,
-        },
-    }
-)
+# Après installation du paquet
+owow --project ./mon-projet init
 ```
 
-Ce fragment documente l'API; il n'a pas été importé ni exécuté. Il crée un
-registre vide, pas un artefact média. La protection des entrées humaines est
-activée par défaut. Le dépôt ne fournit pas encore de commande opérateur pour
-initialiser ce premier manifeste.
+Si le chemin du projet n'existe pas, il est créé. Un dossier existant peut
+contenir des fichiers sans rapport avec OWOW. L'initialisation refuse de
+modifier un projet qui contient déjà le registre `.owow` ou le manifeste
+`project-manifest.json`; elle ne réinitialise pas, ne migre pas et ne remplace
+pas cet état. La commande retourne un rapport JSON minimal, sans chemin ni titre :
+
+```json
+{"manifest_name":"project-manifest.json","project_id":"mon-projet","status":"initialized"}
+```
+
+Le `project_id` par défaut est dérivé du basename du chemin de projet résolu :
+NFKD puis conversion ASCII en ignorant les caractères non ASCII, minuscules,
+chaque suite hors `[a-z0-9]` remplacée par `-`, suppression des tirets de bord,
+troncature à 64 caractères puis nouvelle suppression des tirets de bord. Si
+le résultat est vide ou invalide, il devient `owow-project`.
+
+Le titre par défaut vient du basename en NFC. Les caractères Unicode de
+catégorie C et les caractères d'espacement sont remplacés par des espaces; les
+suites d'espaces sont réduites, puis le texte est rogné et limité à 240
+caractères. Un titre vide devient `Nouveau projet OWOW`. Par exemple, pour le
+chemin `./mon-projet`, l'ID et le titre par défaut sont tous deux
+`mon-projet`.
+
+Les options après `init` remplacent ces valeurs :
+
+```sh
+python -m owow --project ./mon-projet init --project-id campagne-2027 --title "Campagne 2027"
+owow --project ./mon-projet init --project-id campagne-2027 --title "Campagne 2027"
+```
+
+Un `--project-id` fourni est validé sans sanitization contre
+`[A-Za-z0-9][A-Za-z0-9._-]{0,63}`. Un `--title` fourni est normalisé NFC,
+rogné et doit contenir 1 à 240 caractères sans caractère de catégorie C. Les
+erreurs d'option n'affichent ni l'ID ni le titre fourni.
+
+Le manifeste versionné utilise `schema_version: "1.0.0"` et une date de
+création UTC ISO-8601 à la seconde avec `Z`, générée à l'appel. Les listes
+d'artefacts et de sorties souhaitées sont vides. La politique humaine verrouille
+les entrées par défaut (`default_locked: true`), interdit leur écrasement
+(`overwrite_mode: "never"`) et exige une action explicite pour les déverrouiller.
+La politique initiale refuse aussi réseau et GPU et fixe le budget externe à
+zéro. Le registre SQLite local ne contient alors aucun artefact. Le schéma
+canonique est
+[`project-manifest.schema.json`](../../src/owow/schemas/project-manifest.schema.json).
+
+La commande et ce rapport sont documentés à partir du code, mais n'ont pas été
+invoqués ou vérifiés. Toutes les validations fonctionnelles restent
+**`DEFERRED_USER`** jusqu'à une demande ultérieure.
+
+Si le registre ou le manifeste existe déjà, la commande s'arrête avec un
+rapport fixe, sans divulguer le chemin et sans modifier les fichiers :
+
+```json
+{"code":"ProjectAlreadyInitializedError","message":"Le projet contient déjà un registre ou un manifeste; aucun fichier n'a été modifié.","status":"error"}
+```
+
+Si une panne survient après la création du registre SQLite, mais avant la
+publication du manifeste, aucun nettoyage automatique ne supprime le registre
+ou d'autres fichiers. Préserve l'arborescence et fais examiner/récupérer cet
+état prudemment avant toute nouvelle tentative; le comportement de reprise
+reste **`DEFERRED_USER`**.
 
 ## Capacités et parcours
 
@@ -141,4 +189,4 @@ exact. Pour les formats et pertes, voir
 Tous les tests, builds, imports, commandes, plugins, médias et validations
 BrowserOS restent **`DEFERRED_USER`** jusqu'à la demande ultérieure. La grille
 de statut est dans
-[`docs/acceptance/milestone6.md`](../acceptance/milestone6.md).
+[`docs/acceptance/milestone7.md`](../acceptance/milestone7.md).
