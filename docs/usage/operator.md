@@ -26,6 +26,7 @@ Les formes courtes des commandes opérateur sont :
 ```text
 python -m owow --project PATH init [--project-id ID] [--title TITLE]
 python -m owow --project PATH artifact add --path RELATIVE_PATH --artifact-id ID [--kind KIND] [--media-type TYPE] [--format FORMAT]
+python -m owow --project PATH artifact import --source PATH --copy-to RELATIVE_PATH --artifact-id ID [--kind KIND] [--media-type TYPE] [--format FORMAT]
 python -m owow --project PATH discover
 python -m owow --project PATH preview --sources ID... --target-json JSON [--policy-json JSON]
 python -m owow --project PATH plan --sources ID... --target-json JSON [--policy-json JSON] --output PLAN.json
@@ -143,6 +144,40 @@ sans les exposer dans ce rapport. Ensuite, `discover` permet de retrouver l'arte
 `preview` ou `plan` peut rechercher un chemin compatible. Sans contrat et
 adaptateur déclarés, l'artefact reste opaque et aucun convertisseur n'est
 inventé. Ces commandes restent non vérifiées et `DEFERRED_USER`.
+
+## Copier une source locale externe dans le projet
+
+Utilise `artifact import` lorsqu'un fichier source se trouve hors de la racine
+du projet. Contrairement à `artifact add`, cette commande copie explicitement
+les octets vers un nouveau fichier ordinaire dans le projet, puis l'enregistre
+comme artefact humain immuable. La source d'origine reste en place. La commande
+ne suit aucune URI distante et ne décode ni n'analyse le média.
+
+`--source` peut être un chemin absolu ou un chemin relatif au répertoire courant
+du processus. Depuis `workspace/uniw`, `../fichier.mp4` désigne un fichier dans
+`workspace/`. `--copy-to` est toujours relatif à la racine du projet. Exemple
+depuis la racine `workspace/` quand les sources s'y trouvent :
+
+```sh
+python -m owow --project ./uniw artifact import \
+  --source ./artiste.mp4 --copy-to inputs/artiste.mp4 --artifact-id artiste-video \
+  --kind video --media-type video/mp4 --format mp4
+python -m owow --project ./uniw artifact import \
+  --source ./musique.aac --copy-to inputs/musique.aac --artifact-id musique-originale \
+  --kind audio --media-type audio/aac --format aac
+```
+
+Les liens symboliques dans le chemin source ou destination, les fichiers
+spéciaux, URI distantes, destinations déjà présentes ou hors projet, chemins
+ambigus, conflits d'identifiant et sources modifiées pendant la copie sont
+refusés. Le contenu est copié en flux borné et contrôlé par SHA-256/taille.
+En cas d'échec après création, OWOW ne retire que le fichier de destination
+créé par cette opération et dont l'identité correspond encore; il ne supprime
+jamais la source ni un fichier préexistant. La provenance détaillée conserve
+l'URI source dans le registre du projet, mais le rapport opérateur ne l'affiche
+pas. Il s'agit d'une copie supplémentaire locale : prévois l'espace disque
+nécessaire. `artifact add` reste adapté aux fichiers déjà sous la racine du
+projet et ne les copie pas.
 
 1. **`discover`** lit les manifestes disponibles et présente les formats,
    capacités, opérations et dépendances déclarées. Il ne fait aucun import de
@@ -275,6 +310,10 @@ python -m owow --project . export-run \
   --run-id RUN_ID_MONTAGE \
   --output-dir ../media/02_montage
 ```
+
+`artifact import` copie les sources dans `workspace/uniw/inputs`; `export-run`
+reste la commande pour ranger les intermédiaires produits sous
+`workspace/media/<étape>`.
 
 La destination doit être absente; aucun contenu existant n'est remplacé. Les
 sorties sont écrites dans l'ordre du run sous des noms relatifs sûrs et

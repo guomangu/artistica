@@ -210,6 +210,18 @@ def _parser() -> argparse.ArgumentParser:
     artifact_add.add_argument("--kind", default="opaque_file")
     artifact_add.add_argument("--media-type", default="application/octet-stream")
     artifact_add.add_argument("--format", default="binary")
+    artifact_import = artifact_commands.add_parser(
+        "import", help="Copier un fichier local externe dans le projet et l'enregistrer comme artefact humain."
+    )
+    artifact_import.add_argument(
+        "--source", required=True, type=Path,
+        help="Fichier local à copier; les chemins relatifs partent du cwd.",
+    )
+    artifact_import.add_argument("--copy-to", required=True, help="Nouveau chemin relatif dans le projet.")
+    artifact_import.add_argument("--artifact-id", required=True, help="Identifiant stable de l'artefact.")
+    artifact_import.add_argument("--kind", default="opaque_file")
+    artifact_import.add_argument("--media-type", default="application/octet-stream")
+    artifact_import.add_argument("--format", default="binary")
 
     preview = commands.add_parser("preview", help="Prévisualiser un plan sans exécution.")
     _add_plan_arguments(preview)
@@ -278,6 +290,15 @@ def _dispatch(args: argparse.Namespace) -> dict[str, Any]:
         if args.artifact_command == "add":
             return service.add_artifact(
                 args.path,
+                artifact_id=args.artifact_id,
+                kind=args.kind,
+                media_type=args.media_type,
+                format=args.format,
+            )
+        if args.artifact_command == "import":
+            return service.import_artifact(
+                args.source,
+                args.copy_to,
                 artifact_id=args.artifact_id,
                 kind=args.kind,
                 media_type=args.media_type,
