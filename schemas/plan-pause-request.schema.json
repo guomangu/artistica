@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://owow.local/schemas/plan-pause-request.schema.json",
+  "title": "OWOW Plan Pause Request",
+  "description": "A one-shot pause marker keyed only by a plan digest and request timestamp.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["plan_sha256", "requested_at"],
+  "properties": {
+    "plan_sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+    "requested_at": { "type": "string", "format": "date-time" }
+  }
+}

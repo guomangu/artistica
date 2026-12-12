@@ -60,11 +60,31 @@
       "type": "object",
       "additionalProperties": false,
       "required": ["eligible", "state"],
+      "allOf": [
+        {
+          "if": {
+            "properties": { "eligible": { "const": true }, "key_version": { "const": 2 } },
+            "required": ["eligible", "key_version"]
+          },
+          "then": {
+            "required": ["key_sha256", "basis"],
+            "properties": {
+              "basis": {
+                "allOf": [
+                  { "contains": { "const": "contract_definition" } },
+                  { "contains": { "const": "plugin_definition" } }
+                ]
+              }
+            }
+          }
+        }
+      ],
       "properties": {
         "eligible": { "type": "boolean" },
         "state": { "enum": ["not_checked", "miss", "hit", "not_eligible", "invalidated"] },
+        "key_version": { "type": "integer", "enum": [1, 2] },
         "key_sha256": { "type": "string", "pattern": "^[a-fA-F0-9]{64}$" },
-        "basis": { "type": "array", "items": { "enum": ["contract_version", "input_hashes", "parameters", "plugin_version", "environment"] }, "uniqueItems": true }
+        "basis": { "type": "array", "items": { "enum": ["contract_version", "contract_definition", "input_hashes", "parameters", "plugin_version", "plugin_definition", "environment"] }, "uniqueItems": true }
       }
     },
     "resourceUsage": {
