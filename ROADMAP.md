@@ -247,7 +247,7 @@
     caps, pertes et limites d'isolation sont déclarés. Revue statique achevée,
     `git diff --check` propre; validations comportementales `DEFERRED_USER`.
     Aucun test, build, import, lancement OWOW ou appel FFmpeg/ffprobe.
-- [ ] **Jalon 15 — Maillage Wavefront OBJ ↔ glTF embarqué** (`PENDING`)
+- [x] **Jalon 15 — Maillage Wavefront OBJ ↔ glTF embarqué** (`DONE`)
   - L'audit constate que le seul créateur de mesh de référence consomme une
     géométrie JSON structurée; il n'existe pas encore de chemin depuis un
     fichier 3D textuel interopérable ni vers celui-ci. Étendre les adaptateurs
@@ -273,12 +273,47 @@
     [description OBJ de la Library of Congress](https://www.loc.gov/preservation/digital/formats/fdd/fdd000507.shtml),
     [référence TinyObjLoader](https://github.com/tinyobjloader/tinyobjloader),
     [licence MIT](https://github.com/tinyobjloader/tinyobjloader/blob/release/LICENSE).
-    Aucun modèle, réseau, téléchargement ou binaire; revue statique uniquement,
-    validations comportementales `DEFERRED_USER`.
+    Livré dans `examples/plugins/obj_reference/` avec
+    `scene3d.synthesize.wavefront-obj-to-gltf` et
+    `scene3d.analyze.embedded-gltf-to-wavefront-obj`. Le profil UTF-8 strict
+    limite l'entrée à 8 Mio, 100 000 lignes physiques et 64 Kio par ligne;
+    rejette tout BOM et n'accepte que `v` et `f` triangulaires à indices
+    positifs déjà déclarés, avec 3–10 000 sommets, 1–10 000 triangles et
+    coordonnées ≤1 000 000. La sortie respecte le profil embedded glTF J10,
+    buffer ≤4 Mio et JSON ≤8 Mio; l'export OBJ refuse les coordonnées hors
+    profil et conserve les valeurs float32 avec neuf chiffres significatifs.
+    Manifest, handler, guide et grille statique sont intégrés dans le commit
+    `50cb243`. La composition J11 exige toujours ≤256 triangles et rejette
+    séparément les faces dégénérées. `git diff --check` propre; validations
+    fonctionnelles `DEFERRED_USER`. Aucun test, build, import OWOW, CLI,
+    runtime, rendu, modèle, VastAI, outil média ou téléchargement.
+- [ ] **Jalon 16 — Extraction vidéo vers séquence d'images** (`PENDING`)
+  - Le dernier audit du plugin FFmpeg constate que `video.analyze.metadata-and-frame`
+    ne produit qu'une seule frame médiane, ce qui ne permet pas de poursuivre
+    un montage vidéo en tant que séquence d'images réutilisable. Ajouter une
+    opération d'analyse MP4→PNG ordonnés avec fenêtre et cadence explicites,
+    jusqu'à 120 images, pour pouvoir reprendre le graphe depuis un extrait
+    vidéo et recomposer ces images par J9 ou J13. Mapper explicitement le flux
+    vidéo; borner conteneur, dimensions, durée, entrée/sortie agrégées, octets
+    par image, espace temporaire, délai et threads; rejeter les fenêtres hors
+    durée et les lots incomplets plutôt que publier une séquence partielle.
+    Déclarer la perte du bitstream, des timestamps non sélectionnés, de l'audio
+    et des représentations originales. L'extraction reste un plugin FFmpeg
+    externe facultatif avec consentement/approbation explicites; ne jamais
+    lancer ou installer FFmpeg durant le développement. Aucun OCR,
+    transcription, résumé ou reconstruction de contenu n'est inféré.
+    Priorité audit : I=9, A=10, E=6, S=15. Le muxer image2 de FFmpeg peut
+    émettre une séquence numérotée; sa documentation montre aussi l'extraction
+    échantillonnée en cadence constante. Les constructions et codecs FFmpeg
+    peuvent avoir des licences différentes selon les options compilées :
+    [documentation image2](https://ffmpeg.org/ffmpeg-formats.html),
+    [documentation FFmpeg](https://ffmpeg.org/ffmpeg.html),
+    [licence FFmpeg](https://ffmpeg.org/legal.html). Aucun code, binaire ou
+    asset externe ne sera repris.
 - [ ] **Validation comportementale après achèvement** (`DEFERRED_USER`)
   - Tests, exécution locale et intégrations de médias ne seront lancés qu'après
     la fin du développement et sur demande ultérieure de l'utilisateur.
-- [ ] **Cycle d'amélioration continue** (`IN_PROGRESS` — prochain J15)
+- [ ] **Cycle d'amélioration continue** (`IN_PROGRESS` — prochain J16)
   - Cycle post-J6 : J7 bootstrap `init` (I=9, A=9, E=2, S=40,5), puis J8
     enregistrement local d'artefacts (I=10, A=10, E=5, S=20). Le dernier audit
     conserve le graphe bidirectionnel, la provenance, les verrous humains, le
@@ -310,7 +345,12 @@
     ajoute ces deux arêtes sans OCR, transcription ou résumé. Le nouvel audit
     constate qu'aucun adaptateur ne prend une géométrie 3D sous forme de fichier
     textuel standard; J15 ajoute OBJ triangulaire borné ↔ glTF autonome afin de
-    créer/inspecter du contenu 3D textuel et de rejoindre le renderer. Le texte
+    créer/inspecter du contenu 3D textuel et de rejoindre le renderer. J15 est
+    intégré; la revue statique couvre les contrats et limites, les validations
+    fonctionnelles restant différées. Le nouvel audit constate que l'analyse
+    vidéo ne fournit qu'une image médiane; J16 ajoutera l'extraction bornée et
+    ordonnée de PNG, afin de rendre la déconstruction vidéo composable avec les
+    synthétiseurs d'images vers vidéo déjà présents. Le texte
     libre→géométrie sémantique, les matériaux, textures, CAD précis, le rendu
     vidéo intégré et les autres codecs restent des extensions à évaluer.
     Aucun code, cache, asset ou dépendance DVC n'est repris; l'inspiration
