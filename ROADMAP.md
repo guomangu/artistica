@@ -1,6 +1,6 @@
 # Roadmap Autonome — uniw
 
-_Dernière mise à jour : 2026-12-12T19:37:28+01:00_
+_Dernière mise à jour : 2026-12-12T19:38:39+01:00_
 
 - [x] **Jalon 1 — Architecture bidirectionnelle & contrats** (`DONE` — 2026-12-12T02:53:42+01:00)
   - Contrats du graphe bidirectionnel, exemples UX, grille d’acceptation statique et quatre schémas JSON intégrés. Revue statique propre; aucune exécution ni aucun test du projet.
@@ -84,7 +84,7 @@ _Dernière mise à jour : 2026-12-12T19:37:28+01:00_
   - J34 intégré au SHA d1ab5d0: preserveAspectRatio=none mappe séparément sx/sy, transforme les primitives et chemins, convertit circle en ellipse et traite rx/ry de rect avec clamps SVG. Traits visibles et stroke-width explicite refusés sous anisotropie; tolérance de flattening ajustée, caps et bornes conservés. 5 fichiers touchés dans 5 répertoires; dépôt et quatre worktrees propres/synchronisés; git diff --check propre. Aucun test/build/import/runtime/conversion SVG/rendu exécuté; validations comportementales DEFERRED_USER.
 - [x] **Cycle d’amélioration continue — preserveAspectRatio** (`DONE` — 2026-12-12T19:28:15+01:00)
   - J34 ferme le gap preserveAspectRatio=none. Les références W3C SVG2 et svgelements (MIT) ont été revues; aucune dépendance ni code repris. Revue statique achevée; validations comportementales différées selon le cahier des charges.
-- [x] **Cycle d’amélioration continue — unités SVG** (`DONE` — 2026-12-12T19:37:28+01:00)
+- [x] **Cycle d’amélioration continue — unités SVG** (`DONE` — 2026-12-12T19:38:39+01:00)
   - J35 traite les dimensions absolues de viewport racine. CSS Values & Units et svgelements (MIT) ont été comparés; aucun code ni dépendance repris. Revue statique achevée; validations comportementales différées selon le cahier des charges.
-- [x] **Jalon 35 — dimensions racine SVG en unités absolues** (`DONE` — 2026-12-12T19:37:28+01:00)
+- [x] **Jalon 35 — dimensions racine SVG en unités absolues** (`DONE` — 2026-12-12T19:38:39+01:00)
   - J35 intégré au SHA 02c2e37: width/height racine acceptent px, in, cm, mm, Q, pt et pc en casse ASCII libre, convertis vers px CSS (96 px/in) avant viewBox; valeurs sans unité conservent leur chemin exact. Unités relatives, pourcentages, calc, valeurs non finies/sous-débordées et résultats hors bornes refusés. Cinq fichiers dans cinq répertoires; dépôt et quatre worktrees propres/synchronisés; git diff --check propre. Aucun test/build/import/runtime/conversion SVG/rendu exécuté; validations comportementales DEFERRED_USER.
