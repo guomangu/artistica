@@ -70,7 +70,8 @@ est celle du noyau; le plugin ne duplique pas la synthèse.
 | Capacité | Profil déclaré | Refus notables |
 | --- | --- | --- |
 | Racine | `svg`, dimensions numériques positives sans unité; `viewBox` absent ou égal numériquement à `0 0 width height` | Attribut de racine inconnu, dimensions invalides, unité ou namespace étranger/mixte |
-| Formes directes | `rect`, `circle`, `ellipse`, `line`, `polygon`, `polyline` | Groupes, nesting, `path`, texte visible, script, tags inconnus |
+| Formes directes | `rect`, `circle`, `ellipse`, `line`, `polygon`, `polyline` | Groupes, nesting, texte visible, script, tags inconnus |
+| Chemins J27 | `<path>` avec M/m, L/l, H/h, V/v, C/c, S/s, Q/q, T/t, Z/z; Bézier aplatis vers `polyline` ou `polygon` | A/a, deuxième moveto, sous-chemins multiples, Z non terminal, tokens invalides/tronqués |
 | Présentation | `fill`/`stroke` parmi les couleurs simples supportées, `stroke-width`, `opacity` | CSS, héritage, `style`, URI externe, attribut inconnu ou namespacé |
 | Ressources | XML UTF-8 strict, ≤8 Mio, profondeur ≤16, ≤1 000 formes et ≤10 000 paires de points | BOM, UTF-16, DTD/ENTITY, références externes, valeurs non finies ou hors cap |
 
@@ -82,6 +83,20 @@ XML, la déclaration, les préfixes et l'ordre lexical des attributs sont
 normalisés ou perdus. Les constructions non représentables sont refusées,
 jamais supprimées silencieusement. La synthèse native écrit un nouveau SVG,
 mais aucune identité XML ou restitution octet par octet n'est promise.
+
+J27 autorise `path` seulement dans un profil de tracé unique décrit dans le
+[guide SVG ↔ primitives](svg-primitive-bridge.md). Les courbes cubiques et
+quadratiques sont approximées à ≤0,25 unité utilisateur par subdivision
+déterministe (profondeur ≤16 et ≤256 segments par courbe); si la tolérance ne
+peut être atteinte, l'opération entière échoue. Les lettres de commande,
+segments de chemin d'entrée et segments du résultat ont chacun un plafond
+distinct de 10 000, en plus des 10 000 paires de points JSON totales. Les
+lignes restent exactes; commandes et
+lexèmes de chemin sont perdus au profit des points résultants. Les arcs, les
+chemins composés, les trous, `fill-rule`, CSS et transforms restent refusés.
+Le plugin reste standard-library et ne rend pas le tracé; les estimations de
+ressources ne confinent pas durement le CPU/RSS. Les validations de J27 restent
+**`DEFERRED_USER`**.
 
 Ce n'est pas un lecteur ni un moteur de rendu SVG général. Il n'interprète pas
 de prose, ne traite ni filtre, animation, police ou ressource externe, et ne
