@@ -394,7 +394,7 @@ slash/alpha, `rgba()` et les tokens hors profil. La forme entière de J39 garde
 son comportement.
 J45 accepte en plus la syntaxe legacy opaque `hsl(h,s%,l%)`, avec trois
 composantes séparées par des virgules et le nom `hsl` insensible à la casse
-ASCII. Les espaces CSS SP, TAB, CR et LF sont facultatifs autour des
+ASCII. Les espaces CSS SP, TAB, FF, CR et LF sont facultatifs autour des
 composantes et des virgules, sans espace avant `(`. Le hue est un nombre
 décimal ASCII signé, sans unité et exprimé en degrés; il est normalisé modulo
 360. La saturation et la lumière sont des décimaux ASCII à mantisse non

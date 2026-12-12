@@ -373,7 +373,7 @@ ni aucun code n'est repris.
 
 `fill` et `stroke` acceptent aussi la forme legacy `hsl(h,s%,l%)`, avec
 exactement trois composantes séparées par des virgules. Le nom `hsl` est
-insensible à la casse ASCII. Les espaces CSS SP, TAB, CR ou LF peuvent
+insensible à la casse ASCII. Les espaces CSS SP, TAB, FF, CR ou LF peuvent
 entourer les nombres et les virgules, sans espace entre le nom et `(`. Le hue
 est un décimal ASCII signé sans unité, exprimé en degrés; les valeurs
 négatives ou supérieures à 360 sont normalisées modulo 360. Saturation et
