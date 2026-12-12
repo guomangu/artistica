@@ -1,6 +1,6 @@
 # Roadmap Autonome — uniw
 
-_Dernière mise à jour : 2026-12-12T19:28:15+01:00_
+_Dernière mise à jour : 2026-12-12T19:31:18+01:00_
 
 - [x] **Jalon 1 — Architecture bidirectionnelle & contrats** (`DONE` — 2026-12-12T02:53:42+01:00)
   - Contrats du graphe bidirectionnel, exemples UX, grille d’acceptation statique et quatre schémas JSON intégrés. Revue statique propre; aucune exécution ni aucun test du projet.
@@ -84,3 +84,7 @@ _Dernière mise à jour : 2026-12-12T19:28:15+01:00_
   - J34 intégré au SHA d1ab5d0: preserveAspectRatio=none mappe séparément sx/sy, transforme les primitives et chemins, convertit circle en ellipse et traite rx/ry de rect avec clamps SVG. Traits visibles et stroke-width explicite refusés sous anisotropie; tolérance de flattening ajustée, caps et bornes conservés. 5 fichiers touchés dans 5 répertoires; dépôt et quatre worktrees propres/synchronisés; git diff --check propre. Aucun test/build/import/runtime/conversion SVG/rendu exécuté; validations comportementales DEFERRED_USER.
 - [x] **Cycle d’amélioration continue — preserveAspectRatio** (`DONE` — 2026-12-12T19:28:15+01:00)
   - J34 ferme le gap preserveAspectRatio=none. Les références W3C SVG2 et svgelements (MIT) ont été revues; aucune dépendance ni code repris. Revue statique achevée; validations comportementales différées selon le cahier des charges.
+- [ ] **Cycle d’amélioration continue — unités SVG** (`IN_PROGRESS` — 2026-12-12T19:31:04+01:00)
+  - Audit interne: le handler SVG est borné et cohérent, mais width/height racine à unités absolues sont refusés, ce qui exclut de nombreux SVG orientés impression. BENCHMARKS.md et SWARM_BENCHMARK_REPOSITORIES/.env absents; comparaison web W3C CSS Values & Units et svgelements (MIT, aucune dépendance obligatoire), sans code repris. Scores: unités absolues racine converties en px CSS I=9,A=10,E=6,S=15; sous-chemins multiples fill=none I=8,A=10,E=7,S≈11,4; transformations path arbitraires I=9,A=10,E=9,S=10. J35 traite le gap mesuré avec un sous-ensemble absolu borné et stable.
+- [ ] **Jalon 35 — dimensions racine SVG en unités absolues** (`IN_PROGRESS` — 2026-12-12T19:31:18+01:00)
+  - Accepter sur la racine SVG les dimensions absolues CSS bornées px, in, cm, mm, Q, pt et pc, avec suffixes insensibles à la casse ASCII, et les convertir en px canoniques (96 px/in) avant mapping viewBox; maintenir les valeurs unitless inchangées. Refuser % et unités relatives/contextuelles, syntaxe mixte calc, nombres non finis/sous-débordés et résultats hors ±1e6. Conserver l’analyse des attributs de géométrie unitless, le profil existant et la compatibilité des sorties unitless. Aligner handler, manifeste, README, guide et grille statique; aucune dépendance. Revue statique seulement, exécution différée.
