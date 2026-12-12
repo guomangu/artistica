@@ -1,6 +1,6 @@
 # Roadmap Autonome — uniw
 
-_Dernière mise à jour : 2026-12-12T17:36:00+01:00_
+_Dernière mise à jour : 2026-12-12T17:55:34+01:00_
 
 - [x] **Jalon 1 — Architecture bidirectionnelle & contrats** (`DONE` — 2026-12-12T02:53:42+01:00)
   - Contrats du graphe bidirectionnel, exemples UX, grille d’acceptation statique et quatre schémas JSON intégrés. Revue statique propre; aucune exécution ni aucun test du projet.
@@ -60,5 +60,5 @@ _Dernière mise à jour : 2026-12-12T17:36:00+01:00_
   - J26 intégré au SHA 37a99a4 : plugin stdlib scene2d.analyze.svg-to-primitives vers le JSON svg_primitive_spec consommé par le synthétiseur natif. 7 fichiers dans 5 dossiers contenant des fichiers. Revue statique primaire et git diff --check propres; toutes validations comportementales DEFERRED_USER. Aucun test/build/import/exécution; daemon uniw inactif.
 - [x] **Jalon 27 — Chemins SVG vers polylignes** (`DONE` — 2026-12-12T17:33:19+01:00)
   - J27 intégré au SHA 5642299: profil SVG path M/m, L/l, H/h, V/v, C/c, S/s, Q/q, T/t, Z/z; aplatissement Bézier borné à 0,25 unité, profondeur 16, 256 segments par courbe et quotas explicites; arcs et sous-chemins multiples refusés. Six fichiers dans cinq dossiers. Revues statiques cohérentes entre parseur, manifeste, guides et grille; git diff --check propre. Aucun test/build/import/runtime exécuté; validations comportementales DEFERRED_USER.
-- [ ] **Jalon 28 — PDF vectoriel ↔ primitives JSON** (`IN_PROGRESS` — 2026-12-12T17:36:00+01:00)
-  - Audit CULTURE post-J27: le white paper exige ISO_DRAWING_PDF et TECHPACK_PDF; le registre ne possède aucun adaptateur PDF. Aucun BENCHMARKS.md ni SWARM_BENCHMARK_REPOSITORIES configuré. Comparaison: pont vectoriel PDF↔svg_primitive_spec I=9,A=10,E=8,S=11,25; PDF général I=9,A=10,E=9,S=10; SVG arcs I=8,A=9,E=7,S=10,29; STEP/IGES exacts I=9,A=10,E=10,S=9. PDF Association ISO 32000-1/PDF 1.7 et pypdf pur Python BSD-3-Clause utilisés comme références; pas de code, asset ni dépendance repris. J28 fournit un plugin standard-library réversible limité à une page vectorielle PDF canonique depuis/vers svg_primitive_spec, avec refus des PDF arbitraires et limites/pertes explicites. Revues statiques seulement; validations comportementales DEFERRED_USER.
+- [x] **Jalon 28 — PDF vectoriel ↔ primitives JSON** (`DONE` — 2026-12-12T17:55:34+01:00)
+  - J28 intégré au SHA 6409d84: plugin standard-library bidirectionnel svg_primitive_spec ↔ page PDF 1.7 canonique, six primitives et polylignes/polygones J27, format pdf-1.7-owow-vector-v1, inversion limitée aux PDF de ce profil avec égalité octet pour octet. Limites, couleurs/defaults, traits, approximation cercle/ellipse, pertes et refus alignés entre manifeste, guide, README et grille. Six fichiers dans cinq dossiers. Revues statiques et git diff --check propres; dépôt principal et quatre worktrees propres/synchronisés. Aucun test/build/import/runtime/PDF/rendu exécuté; validations comportementales et visuelles DEFERRED_USER. Références PDF Association ISO 32000-1 et pypdf BSD-3; aucun code ni dépendance repris.
