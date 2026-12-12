@@ -36,11 +36,11 @@ exécutable autorisée.
 
 | Élément | Attendu statique |
 | --- | --- |
-| Membres exacts | ZIP contient seulement `[Content_Types].xml`, `_rels/.rels` et `3D/3dmodel.model`; pas de répertoire ou entrée auxiliaire. |
+| Membres exacts et ordre | Le central directory peut lister les membres dans n'importe quel ordre, mais son set exact est `[Content_Types].xml`, `_rels/.rels` et `3D/3dmodel.model`; aucun répertoire ou membre auxiliaire n'est permis. La sortie canonique utilise `ZIP_STORE` et un ordre fixe des trois membres. |
 | Limites | Taille ZIP totale ≤8 Mio; total décompressé ≤8 Mio; modèle XML ≤8 Mio; content types et relations ≤16 Kio chacun. Les plafonds sont contrôlés pendant la lecture décompressée bornée, pas seulement après extraction. |
-| ZIP | Seules les méthodes Store et Deflate sont admises. Les doublons, entrées chiffrées, chemins ou membres inattendus, méthodes autres, tailles incohérentes, dépassements et CRC invalides sont refusés. Aucun chemin d'archive n'est extrait sur disque. |
+| ZIP et layout local | Seules les méthodes Store et Deflate sont admises en entrée. Les spans des enregistrements locaux sont contigus de l'offset 0 jusqu'au début du central directory, sans préfixe, espace entre membres ni donnée terminale après le central directory. Les doublons, entrées chiffrées, chemins ou membres inattendus, méthodes autres, tailles incohérentes, dépassements et CRC invalides sont refusés. Aucun chemin d'archive n'est extrait sur disque. |
 | Relations/content types | La relation StartPart interne unique pointe vers `3D/3dmodel.model`, avec type et media type 3MF attendus. Toute cible externe, relation supplémentaire ou type de contenu inattendu est refusé. |
-| XML et namespaces | Seuls les namespaces requis sont acceptés : OPC Content Types `http://schemas.openxmlformats.org/package/2006/content-types`, OPC Relationships `http://schemas.openxmlformats.org/package/2006/relationships` et 3MF Core `http://schemas.microsoft.com/3dmanufacturing/core/2015/02`. Les namespaces étrangers, DTD, déclarations/références d'entités, extensions, éléments, attributs et champs non prévus sont refusés. Le parseur n'effectue aucune résolution externe. |
+| XML et namespaces | Seuls les namespaces requis sont acceptés : OPC Content Types `http://schemas.openxmlformats.org/package/2006/content-types`, OPC Relationships `http://schemas.openxmlformats.org/package/2006/relationships` et 3MF Core `http://schemas.microsoft.com/3dmanufacturing/core/2015/02`. Tout préfixe lexical est accepté s'il résout vers l'URI exacte autorisée; les namespaces étrangers sont refusés. La profondeur XML maximale est 16. DTD, déclarations/références d'entités, commentaires et instructions de traitement (y compris hors de l'élément racine), extensions, éléments, attributs et champs non prévus sont refusés. Le parseur n'effectue aucune résolution externe. |
 | Sous-ensemble de modèle | Un objet unique de type `model`, un mesh triangulaire et exactement un item de build sans transform. Composants, transforms, matériaux, métadonnées, thumbnails, protection, ressources externes et éléments additionnels sont refusés. |
 
 ## Géométrie, unités et topologie
@@ -78,7 +78,7 @@ exécutable autorisée.
 | Élément à recouper sur les commits intégrés | Statut comportemental |
 | --- | --- |
 | IDs, directions, ports, media types, formats, cardinalités, prérequis, cache et bindings manifest/handler concordants. | `DEFERRED_USER` |
-| Package ZIP strictement limité à trois entrées, lecture décompressée bornée, XML sans DTD/entities/relations externes, refus fail-closed du contenu hors profil. | `DEFERRED_USER` |
+| Set ZIP exact de trois entrées malgré tout ordre du central directory, spans locaux contigus [0, offset du central directory] sans préfixe/gap/trailing data; sortie ZIP_STORE en ordre fixe; lecture décompressée bornée. XML de profondeur ≤16, namespaces autorisés par URI avec préfixes arbitraires, sans DTD/entities/commentaires/instructions de traitement (y compris hors racine), relations externes ou contenu hors profil. | `DEFERRED_USER` |
 | Conversion des unités/axes et échange de winding exacts, bornes ±1e6 m / ±1e9 mm, topologie et volume positif par composante edge-connected. | `DEFERRED_USER` |
 | Création d'artefacts immuables avec provenance; aucune publication partielle en cas d'erreur; consentement explicite et absence de chargement implicite. | `DEFERRED_USER` |
 | Documentation des cavités refusées, absence de garantie contre les auto-intersections, absence de garantie d'imprimabilité, coûts et limites de confinement. | `DEFERRED_USER` |
