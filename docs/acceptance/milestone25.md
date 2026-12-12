@@ -102,12 +102,15 @@ Le profil accepte seulement :
 
 Les commentaires inline, autres directives, quads/n-gons, continuations par
 antislash dans les records `v`/`f`, `vt`, `vn`, couleurs, matériaux, groupes,
-noms d’objets, courbes, points, lignes et records inconnus sont refusés.
-Après le traitement des lignes vides et commentaires complets, les lignes
-géométriques refusent les caractères C0 `U+0000..U+001F` sauf la tabulation
-`U+0009`, ainsi que `U+007F`; une ligne contenant seulement des espaces
-contrôle qui ne produit aucun token est aussi refusée proprement. Les espaces
-ou tabulations de séparation admis par le parser restent permis.
+noms d’objets, courbes, points, lignes et records inconnus sont refusés. Les
+seules lignes blanches ignorées sont celles composées uniquement d’espaces
+ASCII ou de tabulations ASCII. Après avoir ignoré ces lignes et les
+commentaires complets, chaque ligne géométrique non vide refuse les caractères
+C0 `U+0000..U+001F` sauf TAB `U+0009`, ainsi que DEL `U+007F`; une ligne
+géométrique qui ne produit aucun token est refusée proprement. Cette règle de
+contrôle est volontairement plus stricte que le découpage générique de
+whitespace de Python/J15; les espaces et tabulations comme séparateurs restent
+admis.
 
 Chaque opération impose `3..10 000` sommets, `1..10 000` triangles et des
 coordonnées absolues au plus `1 000 000`. Pour les tokens OBJ, le bridge lit la
@@ -151,7 +154,7 @@ interprétation d’unités, ni garantie de fabricabilité ou d’imprimabilité
 | --- | --- |
 | Les manifestes, handlers, README et guides concordent sur IDs, directions, ports, kinds, media types, formats, cardinalités, paramètres et sorties neuves. | `DEFERRED_USER` |
 | Le parser PLY applique le header exact, les aliases, types numériques et conversions documentées, les comptes, les limites et les rejets des formats/éléments/propriétés non pris en charge. | `DEFERRED_USER` |
-| Le parser OBJ suit le profil J15 indiqué, avec les mêmes formes v/f, indices, lignes et caps; les tolérances de commentaires/contrôles sont explicites. | `DEFERRED_USER` |
+| Le parser OBJ suit le profil lexical et les caps J15 pour v/f, indices, commentaires et lignes, avec le garde-fou de J25 qui rejette les contrôles C0 (sauf TAB) et DEL dans les records géométriques après avoir ignoré lignes blanches SP/HT et commentaires complets. | `DEFERRED_USER` |
 | Les conversions conservent ordre et winding, convertissent les indices 0-based↔1-based, respectent les pertes float32/binary64 et bornent les sorties avant publication. | `DEFERRED_USER` |
 | Les sources ne sont jamais modifiées; aucune dépendance, ressource externe, réseau, GPU, outil CAO ou interprétation sémantique n’est introduit. | `DEFERRED_USER` |
 | Le raccord glTF J10/J15 et le rendu J11 ne sont annoncés qu’avec leurs contraintes distinctes, notamment la perte float32 et le cap J11 à 256 triangles. | `DEFERRED_USER` |
