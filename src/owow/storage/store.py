@@ -221,6 +221,8 @@ def _normalize_cache_environment(value: Any) -> dict[str, str] | None:
             return None
         if any(ord(character) < 0x20 or 0x7F <= ord(character) <= 0x9F for character in item):
             return None
+        if field == "python_abi" and item.lower() == "unknown":
+            return None
         if field in {
             "runtime_version", "python_implementation", "python_version", "python_abi", "platform_tag",
             "adapter_id", "adapter_version", "plugin_id", "plugin_version",
