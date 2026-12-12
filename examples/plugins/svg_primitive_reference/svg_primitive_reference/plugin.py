@@ -191,15 +191,17 @@ def _distance_to_segment(
     return math.hypot(point[0] - nearest_x, point[1] - nearest_y)
 
 
-def _curve_is_flat(control_points: tuple[tuple[float, float], ...]) -> bool:
+def _curve_is_flat(
+    control_points: tuple[tuple[float, float], ...], tolerance: float
+) -> bool:
     """Bound the Bézier hull's distance to the finite endpoint segment."""
 
     start = control_points[0]
     end = control_points[-1]
     # A Bézier lies inside its control hull. Distance to the endpoint segment is
-    # convex, so bounding every control point bounds the entire curve by 0.25.
+    # convex, so the control-point bound also bounds the entire curve.
     return all(
-        _distance_to_segment(control, start, end) <= _CURVE_TOLERANCE
+        _distance_to_segment(control, start, end) <= tolerance
         for control in control_points[1:-1]
     )
 
@@ -226,7 +228,9 @@ def _split_curve(
 
 
 def _flatten_curve(
-    control_points: tuple[tuple[float, float], ...], budget: _SvgPathBudget
+    control_points: tuple[tuple[float, float], ...],
+    budget: _SvgPathBudget,
+    tolerance: float,
 ) -> list[tuple[float, float]]:
     """Approximate one quadratic/cubic curve with bounded De Casteljau splits."""
 
@@ -234,7 +238,7 @@ def _flatten_curve(
     endpoints: list[tuple[float, float]] = []
     while pending:
         segment, depth = pending.pop()
-        if _curve_is_flat(segment):
+        if _curve_is_flat(segment, tolerance):
             endpoints.append(segment[-1])
             if len(endpoints) > _MAX_CURVE_SEGMENTS:
                 raise SvgPrimitiveAdapterError("Une courbe dépasse 256 segments aplatis.")
@@ -258,8 +262,9 @@ def _flatten_arc(
     rotation_degrees: float,
     large_arc: bool,
     sweep: bool,
+    tolerance: float,
 ) -> list[tuple[float, float]]:
-    """Flatten one SVG endpoint-parameterized elliptical arc within 0.25 units."""
+    """Flatten one SVG endpoint-parameterized elliptical arc within tolerance."""
 
     if start == end:
         return []
@@ -332,10 +337,10 @@ def _flatten_arc(
         delta -= 2.0 * math.pi
 
     maximum_radius = max(radius_x, radius_y)
-    if maximum_radius <= _CURVE_TOLERANCE:
+    if maximum_radius <= tolerance:
         maximum_angle = math.pi
     else:
-        cosine = 1.0 - _CURVE_TOLERANCE / maximum_radius
+        cosine = 1.0 - tolerance / maximum_radius
         maximum_angle = min(math.pi, 2.0 * math.acos(cosine))
     if not math.isfinite(maximum_angle) or maximum_angle <= 0.0:
         raise SvgPrimitiveAdapterError("La tolérance d'arc ne produit pas un pas angulaire fini.")
@@ -369,9 +374,11 @@ class _SvgPathParser:
         value: str,
         budget: _SvgPathBudget,
         maximum_points: int,
+        tolerance: float = _CURVE_TOLERANCE,
     ) -> None:
         self.reader = _SvgPathTokenReader(value)
         self.budget = budget
+        self.tolerance = tolerance
         # A closed path may include one explicit terminal copy of its start,
         # which is removed before becoming a polygon.
         self.maximum_points_before_close = maximum_points + 1
@@ -470,6 +477,7 @@ class _SvgPathParser:
                 rotation,
                 large_arc,
                 sweep,
+                self.tolerance,
             )
             self.budget.add_output_segments(len(flattened))
             for point in flattened:
@@ -484,7 +492,7 @@ class _SvgPathParser:
             control_two = self._point_from_pair(values[2], values[3], relative, "Le second contrôle cubique")
             endpoint = self._point_from_pair(values[4], values[5], relative, "L'extrémité cubique")
             control_points = (self.current, control_one, control_two, endpoint)
-            flattened = _flatten_curve(control_points, self.budget)
+            flattened = _flatten_curve(control_points, self.budget, self.tolerance)
             for point in flattened:
                 self._append_point(point)
             self.current = endpoint
@@ -504,7 +512,9 @@ class _SvgPathParser:
                 )
             control_two = self._point_from_pair(values[0], values[1], relative, "Le second contrôle cubique")
             endpoint = self._point_from_pair(values[2], values[3], relative, "L'extrémité cubique")
-            flattened = _flatten_curve((self.current, control_one, control_two, endpoint), self.budget)
+            flattened = _flatten_curve(
+                (self.current, control_one, control_two, endpoint), self.budget, self.tolerance
+            )
             for point in flattened:
                 self._append_point(point)
             self.current = endpoint
@@ -516,7 +526,7 @@ class _SvgPathParser:
             values = self._read_values(4)
             control = self._point_from_pair(values[0], values[1], relative, "Le contrôle quadratique")
             endpoint = self._point_from_pair(values[2], values[3], relative, "L'extrémité quadratique")
-            flattened = _flatten_curve((self.current, control, endpoint), self.budget)
+            flattened = _flatten_curve((self.current, control, endpoint), self.budget, self.tolerance)
             for point in flattened:
                 self._append_point(point)
             self.current = endpoint
@@ -535,7 +545,7 @@ class _SvgPathParser:
                     "Le contrôle quadratique réfléchi",
                 )
             endpoint = self._point_from_pair(values[0], values[1], relative, "L'extrémité quadratique")
-            flattened = _flatten_curve((self.current, control, endpoint), self.budget)
+            flattened = _flatten_curve((self.current, control, endpoint), self.budget, self.tolerance)
             for point in flattened:
                 self._append_point(point)
             self.current = endpoint
@@ -745,9 +755,165 @@ def _number_list(value: str, label: str, *, maximum_values: int) -> list[float]:
     return numbers
 
 
-def _view_box_matches(value: str, width: float, height: float) -> bool:
-    numbers = _number_list(value, "viewBox", maximum_values=4)
-    return len(numbers) == 4 and numbers == [0.0, 0.0, width, height]
+def _view_box_transform(
+    root_attributes: Mapping[str, str], width: float, height: float
+) -> tuple[tuple[float, float, float] | None, float]:
+    """Return the uniform viewBox mapping and source-space path tolerance.
+
+    ``None`` denotes an identity transform and deliberately bypasses all
+    arithmetic on shape values to preserve the established JSON output.
+    """
+
+    if "viewBox" not in root_attributes:
+        if "preserveAspectRatio" in root_attributes:
+            raise SvgPrimitiveAdapterError("preserveAspectRatio exige un viewBox dans ce profil.")
+        return None, _CURVE_TOLERANCE
+
+    viewbox = _number_list(root_attributes["viewBox"], "viewBox", maximum_values=4)
+    if len(viewbox) != 4:
+        raise SvgPrimitiveAdapterError("viewBox doit contenir exactement quatre nombres.")
+    min_x, min_y, viewbox_width, viewbox_height = viewbox
+    if viewbox_width <= 0.0 or viewbox_height <= 0.0:
+        raise SvgPrimitiveAdapterError("La largeur et la hauteur de viewBox doivent être positives.")
+
+    raw_aspect = root_attributes.get("preserveAspectRatio", "xMidYMid meet")
+    if any(character.isspace() and character not in _XML_WHITESPACE for character in raw_aspect):
+        raise SvgPrimitiveAdapterError("preserveAspectRatio contient un séparateur hors profil.")
+    parts = [part for part in re.split(r"[ \t\r\n]+", raw_aspect.strip(_XML_WHITESPACE)) if part]
+    if len(parts) not in {1, 2} or (len(parts) == 2 and parts[1] != "meet"):
+        raise SvgPrimitiveAdapterError("Seul preserveAspectRatio <align> [meet] est pris en charge.")
+    alignments = {
+        "xMinYMin": (0.0, 0.0),
+        "xMidYMin": (0.5, 0.0),
+        "xMaxYMin": (1.0, 0.0),
+        "xMinYMid": (0.0, 0.5),
+        "xMidYMid": (0.5, 0.5),
+        "xMaxYMid": (1.0, 0.5),
+        "xMinYMax": (0.0, 1.0),
+        "xMidYMax": (0.5, 1.0),
+        "xMaxYMax": (1.0, 1.0),
+    }
+    if parts[0] not in alignments:
+        raise SvgPrimitiveAdapterError(
+            "preserveAspectRatio accepte uniquement les neuf alignements meet."
+        )
+    align_x, align_y = alignments[parts[0]]
+
+    scale_x = width / viewbox_width
+    scale_y = height / viewbox_height
+    if not math.isfinite(scale_x) or not math.isfinite(scale_y):
+        raise SvgPrimitiveAdapterError("Les échelles viewBox calculées doivent être finies.")
+    scale = min(scale_x, scale_y)
+    if not math.isfinite(scale) or scale <= 0.0 or scale > _MAX_ABSOLUTE_NUMBER:
+        raise SvgPrimitiveAdapterError(
+            "L'échelle viewBox calculée doit être finie, positive et dans ±1000000."
+        )
+    remaining_width = width - viewbox_width * scale
+    remaining_height = height - viewbox_height * scale
+    if not math.isfinite(remaining_width) or not math.isfinite(remaining_height):
+        raise SvgPrimitiveAdapterError("Les marges viewBox calculées ne sont pas finies.")
+    offset_x = max(0.0, remaining_width) * align_x
+    offset_y = max(0.0, remaining_height) * align_y
+    translate_x = -min_x * scale + offset_x
+    translate_y = -min_y * scale + offset_y
+    if not all(math.isfinite(value) for value in (translate_x, translate_y)):
+        raise SvgPrimitiveAdapterError("La translation viewBox calculée n'est pas finie.")
+    if abs(translate_x) > _MAX_ABSOLUTE_NUMBER or abs(translate_y) > _MAX_ABSOLUTE_NUMBER:
+        raise SvgPrimitiveAdapterError("La translation viewBox calculée dépasse ±1000000.")
+
+    if scale == 1.0 and translate_x == 0.0 and translate_y == 0.0:
+        return None, _CURVE_TOLERANCE
+    source_tolerance = _CURVE_TOLERANCE / scale
+    if not math.isfinite(source_tolerance) or source_tolerance <= 0.0:
+        raise SvgPrimitiveAdapterError("La tolérance d'aplatissement viewBox n'est pas finie.")
+    return (scale, translate_x, translate_y), source_tolerance
+
+
+def _bounded_output_number(
+    value: float, label: str, *, positive: bool = False, nonnegative: bool = False
+) -> float:
+    if not math.isfinite(value) or abs(value) > _MAX_ABSOLUTE_NUMBER:
+        raise SvgPrimitiveAdapterError(f"{label} transformé doit rester fini et dans ±1000000.")
+    if positive and value <= 0.0:
+        raise SvgPrimitiveAdapterError(f"{label} transformé doit rester strictement positif.")
+    if nonnegative and value < 0.0:
+        raise SvgPrimitiveAdapterError(f"{label} transformé doit rester positif ou nul.")
+    return value
+
+
+def _apply_viewbox_transform(
+    shape: str,
+    attributes: dict[str, Any],
+    transform: tuple[float, float, float],
+) -> dict[str, Any]:
+    """Apply one checked uniform viewport transform to a normalized shape."""
+
+    scale, translate_x, translate_y = transform
+
+    def x_coordinate(value: float, label: str) -> float:
+        return _bounded_output_number(value * scale + translate_x, label)
+
+    def y_coordinate(value: float, label: str) -> float:
+        return _bounded_output_number(value * scale + translate_y, label)
+
+    def length(
+        value: float,
+        label: str,
+        *,
+        positive: bool = False,
+        nonnegative: bool = False,
+    ) -> float:
+        return _bounded_output_number(
+            value * scale, label, positive=positive, nonnegative=nonnegative
+        )
+
+    result = dict(attributes)
+    if shape == "rect":
+        result["x"] = x_coordinate(attributes["x"], "x")
+        result["y"] = y_coordinate(attributes["y"], "y")
+        result["width"] = length(attributes["width"], "width", positive=True)
+        result["height"] = length(attributes["height"], "height", positive=True)
+        _bounded_output_number(result["x"] + result["width"], "Bord droit du rectangle")
+        _bounded_output_number(result["y"] + result["height"], "Bord inférieur du rectangle")
+        for name in ("rx", "ry"):
+            if name in attributes:
+                result[name] = length(attributes[name], name, nonnegative=True)
+    elif shape == "circle":
+        result["cx"] = x_coordinate(attributes["cx"], "cx")
+        result["cy"] = y_coordinate(attributes["cy"], "cy")
+        result["r"] = length(attributes["r"], "r", positive=True)
+        _bounded_output_number(result["cx"] - result["r"], "Bord gauche du cercle")
+        _bounded_output_number(result["cx"] + result["r"], "Bord droit du cercle")
+        _bounded_output_number(result["cy"] - result["r"], "Bord supérieur du cercle")
+        _bounded_output_number(result["cy"] + result["r"], "Bord inférieur du cercle")
+    elif shape == "ellipse":
+        result["cx"] = x_coordinate(attributes["cx"], "cx")
+        result["cy"] = y_coordinate(attributes["cy"], "cy")
+        result["rx"] = length(attributes["rx"], "rx", positive=True)
+        result["ry"] = length(attributes["ry"], "ry", positive=True)
+        _bounded_output_number(result["cx"] - result["rx"], "Bord gauche de l'ellipse")
+        _bounded_output_number(result["cx"] + result["rx"], "Bord droit de l'ellipse")
+        _bounded_output_number(result["cy"] - result["ry"], "Bord supérieur de l'ellipse")
+        _bounded_output_number(result["cy"] + result["ry"], "Bord inférieur de l'ellipse")
+    elif shape == "line":
+        for name in ("x1", "x2"):
+            result[name] = x_coordinate(attributes[name], name)
+        for name in ("y1", "y2"):
+            result[name] = y_coordinate(attributes[name], name)
+
+    if "points" in attributes:
+        points = attributes["points"]
+        result["points"] = [
+            coordinate
+            for index in range(0, len(points), 2)
+            for coordinate in (
+                x_coordinate(points[index], "Un point X"),
+                y_coordinate(points[index + 1], "Un point Y"),
+            )
+        ]
+    if "stroke-width" in attributes:
+        result["stroke-width"] = length(attributes["stroke-width"], "stroke-width", positive=True)
+    return result
 
 
 def _parse_paint(name: str, value: str) -> str:
@@ -765,6 +931,8 @@ def _shape_attributes(
     raw_attributes: Mapping[str, str],
     points_total: int,
     path_budget: _SvgPathBudget,
+    path_tolerance: float,
+    viewport_transform: tuple[float, float, float] | None,
 ) -> tuple[str, dict[str, Any], int]:
     geometry = _SVG_SHAPE_ATTRIBUTES[shape]
     allowed = geometry | _SVG_SHARED_ATTRIBUTES
@@ -787,7 +955,7 @@ def _shape_attributes(
     output_shape = shape
     if shape == "path":
         output_shape, path_points = _SvgPathParser(
-            raw_attributes["d"], path_budget, _MAX_POINTS - points_total
+            raw_attributes["d"], path_budget, _MAX_POINTS - points_total, path_tolerance
         ).parse()
         point_count = len(path_points) // 2
         if points_total + point_count > _MAX_POINTS:
@@ -827,6 +995,8 @@ def _shape_attributes(
             normalized[name] = number
     if shape == "path":
         points_total += len(normalized["points"]) // 2
+    if viewport_transform is not None:
+        normalized = _apply_viewbox_transform(shape, normalized, viewport_transform)
     return output_shape, normalized, points_total
 
 
@@ -883,13 +1053,14 @@ def _parse_svg(payload: bytes) -> dict[str, Any]:
     if any(name.startswith("{") for name in root_attributes):
         raise SvgPrimitiveAdapterError("Les attributs XML namespacés sont refusés.")
     if not {"width", "height"}.issubset(root_attributes) or not root_attributes.issubset(
-        {"width", "height", "viewBox"}
+        {"width", "height", "viewBox", "preserveAspectRatio"}
     ):
-        raise SvgPrimitiveAdapterError("La racine accepte uniquement width, height et viewBox optionnel.")
+        raise SvgPrimitiveAdapterError(
+            "La racine accepte uniquement width, height, viewBox et preserveAspectRatio optionnels."
+        )
     width = _parse_number(root.attrib["width"], "width", positive=True)
     height = _parse_number(root.attrib["height"], "height", positive=True)
-    if "viewBox" in root.attrib and not _view_box_matches(root.attrib["viewBox"], width, height):
-        raise SvgPrimitiveAdapterError("viewBox doit être numériquement égal à `0 0 width height`.")
+    viewport_transform, path_tolerance = _view_box_transform(root.attrib, width, height)
     if not _xml_whitespace_only(root.text):
         raise SvgPrimitiveAdapterError("Le SVG ne peut contenir que des formes, sans texte.")
 
@@ -909,7 +1080,12 @@ def _parse_svg(payload: bytes) -> dict[str, Any]:
         if any(name.startswith("{") for name in child.attrib):
             raise SvgPrimitiveAdapterError("Les attributs XML namespacés sont refusés.")
         output_shape, normalized_attributes, points_total = _shape_attributes(
-            shape, child.attrib, points_total, path_budget
+            shape,
+            child.attrib,
+            points_total,
+            path_budget,
+            path_tolerance,
+            viewport_transform,
         )
         if not normalized_attributes:
             raise SvgPrimitiveAdapterError("Une primitive doit contenir au moins un attribut.")
