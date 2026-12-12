@@ -21,11 +21,14 @@ et ne requiert aucun modèle d'IA, GPU ou service VastAI.
 
 Le plugin vidéo J9, facultatif et livré sous
 `examples/plugins/ffmpeg_reference/`, assemble une séquence de PNG en MP4 et
-extrait des métadonnées et une image d'une vidéo. Il exige les exécutables
-système `ffmpeg`/`ffprobe` installés séparément et le consentement explicite du
-plugin. Il ne promet aucun aller-retour exact et n'installe aucun outil
-automatiquement. Ses plafonds, pertes et limites d'isolation sont décrits dans le
-[guide des adaptateurs](docs/usage/adapters.md).
+extrait des métadonnées et une image d'une vidéo. J16 ajoute l'extraction d'un
+lot fixe de 120 PNG à 24 fps depuis une fenêtre vidéo de cinq secondes choisie
+explicitement. Il exige les exécutables système `ffmpeg`/`ffprobe` installés
+séparément et le consentement explicite du plugin. Il ne promet aucun
+aller-retour exact et n'installe aucun outil automatiquement. Ses plafonds,
+pertes et limites d'isolation sont décrits dans le
+[guide des adaptateurs](docs/usage/adapters.md) et le
+[guide d'extraction des frames vidéo](docs/usage/video-frame-extraction.md).
 
 Le plugin glTF J10, facultatif et livré sous
 `examples/plugins/gltf_reference/`, crée un mesh glTF autonome depuis une
@@ -110,6 +113,16 @@ quantification. OBJ→glTF ne peut être rendu que si le mesh passe aussi ces
 contraintes. Voir le [guide Wavefront OBJ](docs/usage/wavefront-obj.md); toutes
 les validations fonctionnelles restent **`DEFERRED_USER`**.
 
+L'extracteur vidéo J16, facultatif et livré dans le plugin FFmpeg, transforme
+une fenêtre MP4 explicite de cinq secondes en exactement 120 PNG ordonnés à
+24 fps. Le paramètre `window_start_ms` choisit son début; l'opération refuse la
+fenêtre si elle dépasse la durée mesurée de la vidéo. Le lot `frames` est
+compatible avec les opérations vidéo J9/J13. Il ne conserve ni les images hors
+fenêtre, ni leur chronologie source exacte, ni le son, ni le bitstream MP4; ce
+n'est pas un inverse de la vidéo. Voir le
+[guide d'extraction des frames vidéo](docs/usage/video-frame-extraction.md);
+toutes les validations fonctionnelles restent **`DEFERRED_USER`**.
+
 ## Démarrer
 
 Les commandes de checkout, d'installation prévue, d'initialisation d'un
@@ -144,10 +157,12 @@ Un parcours réellement fourni entre J9–J11 part d'une spécification JSON
 géométrique structurée, crée un mesh `.gltf` du sous-ensemble J10, le rasterise
 en 24 PNG, puis peut assembler ces images en MP4 avec le plugin J9 explicite.
 Le rasteriseur n'interprète pas un brief en texte libre et ne gère pas les
-matériaux, textures ou animations importées. Une vidéo peut être déconstruite
-en métadonnées et une image échantillonnée si le plugin J9 est disponible; ces
-sorties ne permettent pas de retrouver exactement la géométrie ou les images
-omises. Les exemples et pertes sont documentés dans
+matériaux, textures ou animations importées. Avec les plugins FFmpeg J9 et
+J16, une vidéo peut aussi fournir les métadonnées, une image échantillonnée ou
+un lot de 120 PNG d'une fenêtre de cinq secondes choisie. Ce lot ne restitue
+pas le flux source, l'audio, les autres frames ni leurs timestamps originaux.
+Ces sorties ne permettent pas de retrouver exactement la géométrie ou les
+images omises. Les exemples et pertes sont documentés dans
 [Exemples opérateur bidirectionnels](docs/architecture/operator_examples.md)
 et [Parcours UX](docs/architecture/workflows_bidirectionnels.md).
 
@@ -179,6 +194,7 @@ Tous les tests, builds, imports, commandes, plugins, rendus et parcours médias
 restent **`DEFERRED_USER`** jusqu'à une demande ultérieure d'utilisation
 concrète. Consulte les grilles d'acceptation [J11](docs/acceptance/milestone11.md),
 [J12](docs/acceptance/milestone12.md), [J13](docs/acceptance/milestone13.md),
-[J14](docs/acceptance/milestone14.md) et [J15](docs/acceptance/milestone15.md)
+[J14](docs/acceptance/milestone14.md), [J15](docs/acceptance/milestone15.md)
+et [J16](docs/acceptance/milestone16.md)
 pour le statut précis. Toutes les
 validations comportementales restent **`DEFERRED_USER`**.

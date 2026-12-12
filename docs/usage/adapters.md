@@ -173,6 +173,7 @@ Le plugin de référence est fourni sous
 | --- | --- | --- |
 | `video.synthesize.png-sequence-to-mp4` | Port `frames` (1–120 PNG) → port `video` (MP4) | Assemblage à 24 fps en MPEG-4 Part 2; ne crée pas d'images. |
 | `video.analyze.metadata-and-frame` | Port `video` (MP4) → `metadata` (JSON), puis `sampled_frame` (PNG) | Extrait des métadonnées et une frame au milieu; sans transcription, OCR ni analyse sémantique. |
+| `video.analyze.mp4-to-png-sequence` | `video` (MP4), paramètre explicite `window_start_ms` → `frames` (exactement 120 PNG ordonnés) | Échantillonne une fenêtre complète de cinq secondes à 24 fps; la séquence est compatible avec les entrées J9/J13. |
 | `video.synthesize.png-sequence-wav-to-mp4` | `frames` (1–120 PNG) + `audio` (WAV PCM16 J12) → `video` (MP4) | Muxage explicite d'une séquence à 24 fps et d'une piste AAC; exige une durée exacte compatible. |
 | `audio.analyze.mp4-stream-to-pcm16-wav` | `video` (MP4), paramètres explicites `audio_stream_index`, `sample_rate`, `channels` → `wav` (WAV PCM16 J12) | Extrait uniquement le flux audio indexé; refuse le flux absent et la piste complète de plus de 30 s. |
 | `video.synthesize.webvtt-to-mp4` | `video` (MP4) + `captions` (WebVTT) → `video` (MP4) | Copie l'unique vidéo source et tous ses flux audio mappés; ajoute les cues en piste `mov_text`; ne crée ni ne comprend du texte. |
@@ -203,6 +204,28 @@ système ne sont pas fingerprintés. Le timeout et le nombre de threads ne
 limitent pas le CPU/RSS du décodeur; aucune sandbox de processus système
 n'est promise.
 
+L'extraction J16 exige un MP4 du profil accepté par le handler, limité à
+128 Mio, 300 secondes, huit flux et 1920 × 1080; il faut exactement un flux
+vidéo. Les durées mesurées du conteneur et du flux vidéo doivent toutes deux
+être finies, positives et dans la limite. Le paramètre entier obligatoire
+`window_start_ms` choisit une fenêtre de cinq secondes; la fin est calculée en
+ajoutant 5 000 ms et doit rester dans la durée disponible. Le contrat impose
+une cadence fixe de 24/1 fps et exactement 120 artefacts PNG. Il ne permet ni
+une fenêtre plus courte ni une cadence différente. Le handler sélectionne
+explicitement `0:v:0`; il n'extrait aucun flux audio, autre vidéo ou sous-titre.
+Une vidéo ne contenant pas toute la fenêtre est refusée.
+
+Chaque image est plafonnée à 32 Mio et le lot à 128 Mio. Le répertoire
+temporaire du plugin est plafonné à 256 Mio pour le MP4 copié et les images
+stagiées; le runtime utilise ensuite son propre staging lors de la publication,
+qui ajoute de l'espace disque temporaire. Une seule frame manquante,
+supplémentaire, tronquée ou hors profil fait échouer le handler avant le retour
+du batch, sans sortie finale partielle. Les frames sont validées puis lues en
+chunks bornés depuis le staging; les opérations de disque bloquées ne peuvent
+pas être interrompues par la deadline in-process. Un thread et une échéance de
+60 secondes sont déclarés, mais ne confinent pas le CPU ou le RSS du décodeur
+FFmpeg.
+
 L'assemblage est une création avec pertes de représentation : la vidéo ne
 conserve pas nécessairement les octets PNG, métadonnées, palette ou détails
 hors du profil choisi. L'extraction est une analyse dérivée et ne permet pas
@@ -216,6 +239,16 @@ inverse exact ou une récupération du fichier source. Ces opérations
 n'existent que lorsque le plugin est explicitement activé et que le plan est
 approuvé; aucun consentement, exécutable ou comportement n'est présumé par
 l'inventaire.
+
+L'analyse J16 ne produit que les 120 frames de la fenêtre choisie et les
+rééchantillonne à 24 fps. FFmpeg peut écarter ou répéter des frames selon la
+cadence d'entrée. Les autres frames, leurs timestamps exacts, l'audio, les
+sous-titres, les métadonnées non exportées et les octets du conteneur ne sont
+pas conservés dans le lot. Ce n'est ni une extraction complète du film ni une
+opération inverse de la synthèse. Le consentement fingerprinté au plugin et
+l'approbation par opération sont nécessaires avant le handler; le cache reste
+désactivé car l'exécutable, sa version, ses codecs et sa configuration ne sont
+pas fingerprintés.
 
 Le pont J13 réutilise ces mêmes exécutables sans modifier les contrats J9.
 Il exige également l'approbation de chaque opération. Le muxeur refuse avant
@@ -242,6 +275,11 @@ vérifie les identifiants de format et marques MP4 et refuse le profil QuickTime
 MOV. Voir le
 [guide du pont WebVTT/MP4](audiovisual-bridge.md) pour les limites, pertes et
 validations différées.
+
+Le parcours J16 MP4→PNG et ses limites sont détaillés dans le
+[guide d'extraction des frames vidéo](video-frame-extraction.md). Pour les
+prérequis externes, profils de codec et licence des binaires FFmpeg, voir les
+références ci-dessus; aucune installation automatique n'a lieu.
 
 Les détails de prérequis, de consentement et d'installation manuelle sont
 dans [Développer un adaptateur](plugin-development.md) et
