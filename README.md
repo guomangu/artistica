@@ -283,21 +283,28 @@ validations comportementales restent **`DEFERRED_USER`**.
 
 Le plugin facultatif `examples/plugins/svg_primitive_reference/` analyse un
 sous-ensemble SVG simple et émet `svg_primitive_spec`, réutilisable par le
-synthétiseur natif `svg.synthesize.primitives`. J27 étend son entrée aux
-éléments `<path>` avec les commandes M/m, L/l, H/h, V/v, C/c, S/s, Q/q, T/t
-et Z/z uniquement: les segments Bézier sont aplatis en polylignes/polygones,
-avec une erreur maximale déclarée de 0,25 unité utilisateur. Ce n'est pas un
-lecteur général ni un moteur de rendu: arcs A/a, sous-chemins multiples,
-transforms, `fill-rule`, trous, CSS, texte, groupes, références externes,
-unités et constructions inconnues sont refusés. Le document source UTF-8
-strict sans BOM reste borné à 8 Mio, 1 000 formes et 10 000 points de sortie;
-J27 ajoute des plafonds séparés de 10 000 lettres de commande, 10 000 segments
-d'entrée, 10 000 segments de sortie, 256 segments par courbe et profondeur 16.
+synthétiseur natif `svg.synthesize.primitives`. J27 ajoute les éléments
+`<path>` avec M/m, L/l, H/h, V/v, C/c, S/s, Q/q,
+T/t et Z/z; J32 prend aussi en charge les arcs elliptiques A/a. Les courbes
+sont aplaties en polylignes/polygones sous une erreur maximale déclarée de
+0,25 unité utilisateur et 256 segments au plus par courbe/arc (profondeur 16
+pour les Béziers). Les arcs
+suivent les flags `large-arc`/`sweep` 0/1 et les règles SVG2 de correction des
+rayons; un rayon nul donne une ligne et des extrémités identiques omettent
+l'arc.
+Les chemins sans arc gardent le comportement et les sérialisations J27.
+Ce n'est pas un lecteur général ni un moteur de rendu: les sous-chemins
+multiples, transforms, `fill-rule`, trous, CSS, texte, groupes, références
+externes, unités et constructions inconnues restent refusés. Le document
+source UTF-8 strict sans BOM reste borné à 8 Mio, 1 000 formes et 10 000 points
+de sortie; les plafonds incluent 10 000 lettres de commande, 10 000 segments
+d'entrée, 10 000 segments de sortie et 10 000 paires de points.
 Voir le
-[guide SVG ↔ primitives](docs/usage/svg-primitive-bridge.md), la
-[grille J26](docs/acceptance/milestone26.md) et la
-[grille J27](docs/acceptance/milestone27.md); toutes les validations
-comportementales restent **`DEFERRED_USER`**.
+[guide SVG ↔ primitives](docs/usage/svg-primitive-bridge.md) et les
+[grilles J26](docs/acceptance/milestone26.md),
+[J27](docs/acceptance/milestone27.md) et
+[J32](docs/acceptance/milestone32.md); les validations restent
+**`DEFERRED_USER`**.
 
 Le plugin facultatif `examples/plugins/pdf_vector_reference/` relie le même
 `svg_primitive_spec` à une page PDF 1.7 vectorielle canonique de format
