@@ -209,7 +209,7 @@
     statique achevée et `git diff --check` propre; toutes validations
     comportementales restent `DEFERRED_USER`. Aucun test, build, import,
     lancement OWOW, exécution FFmpeg/ffprobe ou média.
-- [ ] **Jalon 14 — Sous-titres WebVTT ↔ piste texte MP4** (`PENDING`)
+- [x] **Jalon 14 — Sous-titres WebVTT ↔ piste texte MP4** (`DONE`)
   - Le nouvel audit confirme que le graphe relie maintenant 3D→PNG→MP4 et
     MP4→WAV, mais n'a pas encore d'arête de texte temporel entre contenu écrit
     et vidéo. Étendre le plugin FFmpeg optionnel par deux contrats : MP4 +
@@ -232,12 +232,53 @@
     [formats et codecs pris en charge](https://ffmpeg.org/general.html),
     [mapping manuel](https://ffmpeg.org/ffmpeg.html),
     [licence FFmpeg](https://ffmpeg.org/legal.html). Aucun code ou binaire
-    externe ne sera repris; revue statique seulement et validations
-    comportementales `DEFERRED_USER`.
+    externe n'est repris. Livré dans `examples/plugins/ffmpeg_reference/`
+    sous les contrats `video.synthesize.webvtt-to-mp4` et
+    `video.analyze.mp4-subtitles-to-webvtt`. Le premier ajoute un WebVTT strict
+    en `mov_text`, copie l'unique vidéo et tous les flux audio mappés; le second
+    exige l'index global 0–7 d'un flux `mov_text` et émet un artefact texte
+    `text/vtt`. Le profil d'entrée accepte uniquement des MP4 ISO déclarés et
+    refuse QuickTime MOV, les flux bitmap, les cues avec markup/styles/settings,
+    et les cues désordonnés ou chevauchants. Les durées conteneur et vidéo
+    doivent être toutes deux présentes, finies, positives et ≤300 s; la fin
+    d'un cue ne peut dépasser la plus courte. Le mux conserve les flux vidéo et
+    audio explicitement mappés mais omet les autres flux, chapitres et
+    métadonnées. Consentement plugin, approbation par opération, cache désactivé,
+    caps, pertes et limites d'isolation sont déclarés. Revue statique achevée,
+    `git diff --check` propre; validations comportementales `DEFERRED_USER`.
+    Aucun test, build, import, lancement OWOW ou appel FFmpeg/ffprobe.
+- [ ] **Jalon 15 — Maillage Wavefront OBJ ↔ glTF embarqué** (`PENDING`)
+  - L'audit constate que le seul créateur de mesh de référence consomme une
+    géométrie JSON structurée; il n'existe pas encore de chemin depuis un
+    fichier 3D textuel interopérable ni vers celui-ci. Étendre les adaptateurs
+    3D par deux opérations déterministes stdlib : parser un sous-ensemble
+    Wavefront OBJ textuel vers un glTF 2.0 autonome, et déconstruire le profil
+    glTF embarqué vers un OBJ canonique. Cela ajoute un chemin texte structuré
+    →maillage→PNG→MP4 via J11/J9 et un retour maillage→texte, sans prétendre
+    interpréter la prose naturelle. Borner octets, sommets, triangles et
+    coordonnées; supporter seulement des sommets `v` et faces triangulaires
+    `f` à indices positifs; refuser matériaux/MTL externes, textures, UV,
+    normales, groupes, quads/n-gons, courbes, indices négatifs ou directives
+    inconnues plutôt que perdre silencieusement des données. Reutiliser les
+    caps glTF existantes, rendre les pertes float32 explicites et garder les
+    sorties compatibles avec le rasterizer seulement dans son profil ≤256
+    triangles. Priorité audit : I=10, A=10, E=6, S=16,7, car la géométrie OBJ
+    textuelle est un point d'entrée courant et le maillage rejoint directement
+    le chemin rendu local. Benchmark : la Library of Congress décrit OBJ comme
+    un format ASCII structuré, orienté échange, dont `v`/`f` sont les records
+    les plus courants; les références `tinyobjloader` sous licence MIT montrent
+    l'étendue MTL/freeform/attributs, mais C++/C natif ajoute une intégration
+    superflue pour le profil local borné. OWOW implémentera son propre sous-
+    ensemble Python stdlib sans copier leur code ni leurs assets :
+    [description OBJ de la Library of Congress](https://www.loc.gov/preservation/digital/formats/fdd/fdd000507.shtml),
+    [référence TinyObjLoader](https://github.com/tinyobjloader/tinyobjloader),
+    [licence MIT](https://github.com/tinyobjloader/tinyobjloader/blob/release/LICENSE).
+    Aucun modèle, réseau, téléchargement ou binaire; revue statique uniquement,
+    validations comportementales `DEFERRED_USER`.
 - [ ] **Validation comportementale après achèvement** (`DEFERRED_USER`)
   - Tests, exécution locale et intégrations de médias ne seront lancés qu'après
     la fin du développement et sur demande ultérieure de l'utilisateur.
-- [ ] **Cycle d'amélioration continue** (`IN_PROGRESS` — prochain J14)
+- [ ] **Cycle d'amélioration continue** (`IN_PROGRESS` — prochain J15)
   - Cycle post-J6 : J7 bootstrap `init` (I=9, A=9, E=2, S=40,5), puis J8
     enregistrement local d'artefacts (I=10, A=10, E=5, S=20). Le dernier audit
     conserve le graphe bidirectionnel, la provenance, les verrous humains, le
@@ -265,10 +306,13 @@
     composables; J13 raccorde image + audio vers MP4 puis extrait une piste
     audio explicitement choisie vers WAV borné. Le nouvel audit relève une
     lacune ciblée dans le besoin de vidéo↔texte : les sous-titres textuels
-    horodatés ne sont ni extraits en VTT ni muxés comme piste textuelle. J14
-    ajoutera ces deux arêtes sans OCR, transcription ou résumé. Le texte libre→3D,
-    le rendu vidéo intégré, l'analyse sémantique et les autres codecs restent
-    des extensions distinctes à évaluer.
+    horodatés n'étaient ni extraits en VTT ni muxés comme piste textuelle. J14
+    ajoute ces deux arêtes sans OCR, transcription ou résumé. Le nouvel audit
+    constate qu'aucun adaptateur ne prend une géométrie 3D sous forme de fichier
+    textuel standard; J15 ajoute OBJ triangulaire borné ↔ glTF autonome afin de
+    créer/inspecter du contenu 3D textuel et de rejoindre le renderer. Le texte
+    libre→géométrie sémantique, les matériaux, textures, CAD précis, le rendu
+    vidéo intégré et les autres codecs restent des extensions à évaluer.
     Aucun code, cache, asset ou dépendance DVC n'est repris; l'inspiration
     locale Musicamical n'a pas de licence globale vérifiée.
 
