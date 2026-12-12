@@ -285,11 +285,12 @@ Les rayons `rx` et `ry` de l'ellipse doivent être strictement positifs. Ces
 règles s'appliquent aux nombres unitless comme aux longueurs converties J36.
 Les autres nombres géométriques peuvent être signés. Chaque forme doit porter
 au moins un attribut géométrique. Sur une forme, les présentations admises
-sont les attributs directs `fill`, `stroke`, `stroke-width` et `opacity`;
-`style`, `class`, les feuilles de style et l'héritage CSS général ne sont pas
-pris en charge. La seule héritabilité admise est celle des trois attributs de
-présentation d'un groupe J43/J44. `fill`/`stroke` acceptent seulement `none`,
-`black`, `white`, `red`,
+sont les attributs directs `fill`, `stroke`, `stroke-width` et `opacity`, ainsi
+que l'attribut `style` inline borné de J46. `class`, les feuilles de style et
+règles CSS, ainsi que l'héritage CSS général, restent refusés. L'héritabilité
+admise se limite à `fill`, `stroke` et `stroke-width` fournis par les groupes
+J43/J44, y compris dans leur `style` inline J46. `fill`/`stroke` acceptent
+seulement `none`, `black`, `white`, `red`,
 `green`, `blue`, `transparent` ou une couleur `#RRGGBB`; J38–J40 étendent les
 syntaxes source, et J45 ajoute `hsl()`, comme décrit ci-dessous.
 `stroke-width` est strictement
