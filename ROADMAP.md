@@ -1,6 +1,6 @@
 # Roadmap Autonome — uniw
 
-_Dernière mise à jour : 2026-12-13T03:35:54+01:00_
+_Dernière mise à jour : 2026-12-13T03:39:20+01:00_
 
 - [x] **Jalon 1 — Architecture bidirectionnelle & contrats** (`DONE` — 2026-12-12T02:53:42+01:00)
   - Contrats du graphe bidirectionnel, exemples UX, grille d’acceptation statique et quatre schémas JSON intégrés. Revue statique propre; aucune exécution ni aucun test du projet.
@@ -170,3 +170,7 @@ _Dernière mise à jour : 2026-12-13T03:35:54+01:00_
   - J55 clos après audit interne du manque d’accès CLI au contrôleur J54 et benchmark conceptuel DVC `--json` (Apache-2.0; aucune dépendance ni code repris), score I=9,A=10,E=6,S=15. L’interface locale, le rapport et la revue statique sont intégrés; le comportement reste DEFERRED_USER.
 - [x] **Jalon 55 — commande CLI locale pour évaluer la garde budgétaire** (`DONE` — 2026-12-13T03:35:54+01:00)
   - `remote-plan budget-guard --snapshot PATH` appelle localement le contrôleur pur J54 après lecture JSON bornée, régulière et stricte (clés dupliquées et non-finis rejetés, parse_float=Decimal). Rapport allowlisté Draft 2020-12 versionné 1.0.0 sur stdout et optionnellement dans un nouveau fichier no-clobber; les dossiers parents créés peuvent rester après erreur. Codes 0=continue seulement, 1=intervention, 2=erreur CLI/lecture/JSON/écriture. README, guide opérateur et grille statique alignés. `git diff --check` et parsing JSON réussis. Aucun test, build, import ou runtime OWOW, API/provider, SSH, modèle, média ou instance. Validation comportementale différée; dépense réelle non vérifiée et hard cap non garanti. Le plafond de la mission média demeure 5,00 USD tout compris.
+- [ ] **Cycle d’amélioration continue — validation runtime des rapports budgétaires** (`IN_PROGRESS` — 2026-12-13T03:39:20+01:00)
+  - Audit interne: J55 compare seulement le rapport à son schéma de sortie de façon statique; le CLI ne vérifie pas ce contrat à la publication. Le validateur JSON Schema est déjà une dépendance optionnelle `remote-preflight`; benchmark officiel: python-jsonschema Draft 2020-12, licence MIT, usage conceptuel uniquement, aucune dépendance nouvelle ni code repris. Score: I=9,A=10,E=5,S=18. Aucun test, build ou runtime durant le jalon.
+- [ ] **Jalon 56 — validation locale des snapshots et rapports J54/J55** (`PENDING` — 2026-12-13T03:39:20+01:00)
+  - Au bord CLI/service, valider snapshot d’entrée et rapport assaini contre leurs schémas Draft 2020-12 bornés et locaux, avec références internes seulement et types Decimal/int exacts. Validator absent, schéma illisible/invalide, external ref ou sortie invalide: fail-closed sans `continue`, sans rapport publié, erreurs génériques sans message raw. Snapshot lisible mais invalide: recommandation manual_intervention selon contrat. Documenter l’installation de l’extra existant, limiter à J54/J55, conserver no-network/no-provider/no-action. Mettre à jour README/runbook/grille statique. Aucun test/build/import/runtime OWOW.
