@@ -48,6 +48,8 @@ _SAFE_REPORT_KEYS = frozenset(
         "resource_usage", "loss_report", "failure", "output_written",
         "manifest_name", "scaffold_created", "output_written", "plan_sha256", "requested",
         "manifest_file", "output_count", "relative_path", "schema_version",
+        "checks_passed", "blocker_codes", "launch_performed", "provider_quote_fetched",
+        "recalculated_costs_usd",
         "cache_source_run_id", "cached_from_run_id", "cache_key_sha256", "cache_state",
         "plugin_code_sha256", "adapter_definition_sha256", "adapter_handler_sha256",
         "dependency_fingerprint_sha256", "runtime_version", "plugin_fingerprint_sha256",
@@ -85,6 +87,38 @@ _LABEL_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+-]{0,199}$")
 _FORMAT_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+-]{0,99}(?:/[A-Za-z0-9][A-Za-z0-9._+-]{0,99})?$")
 _PACKAGE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+-]{0,159}$")
 _SHA_RE = re.compile(r"^[a-f0-9]{64}$")
+_PREFLIGHT_CODE_RE = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
+_DECIMAL_TEXT_RE = re.compile(r"^(?:0|[1-9][0-9]{0,63})(?:\.[0-9]{1,64})?$")
+_PREFLIGHT_COST_AMOUNT_KEYS = frozenset({
+    "compute_instance", "storage", "ingress", "egress", "subtotal", "reserve", "estimated_total",
+    "prior_confirmed_spend", "cumulative_estimate", "hard_cap", "human_review_max",
+})
+_PREFLIGHT_CHECK_IDS = frozenset({
+    "json_schema", "identifiers", "references", "dag", "provider", "resources", "archive", "timestamps", "costing",
+})
+_PREFLIGHT_BLOCKER_CODES = frozenset({
+    "plan_json_unreadable", "preflight_unavailable", "plan_not_object", "max_quote_age_invalid",
+    "schema_validator_unavailable", "schema_unavailable", "schema_invalid",
+    "schema_external_reference", "schema_validation_failed",
+    "duplicate_identifiers", "artifact_reference_invalid", "component_reference_invalid",
+    "stage_reference_invalid", "stage_dependency_cycle", "producer_reference_invalid",
+    "artifact_dependency_invalid",
+    "provider_reference_invalid", "provider_quote_reference_mismatch", "provider_offer_reference_mismatch",
+    "resource_selection_invalid", "resource_requirement_unmet", "storage_allocation_invalid",
+    "provider_quote_not_valid", "quote_timestamp_missing", "quote_timestamp_invalid",
+    "quote_timestamp_order_invalid", "quote_timestamp_in_future", "quote_expired", "quote_too_old",
+    "archive_invalid", "archive_path_invalid", "plan_status_blocked",
+    "costing_validator_unavailable", "costing_validation_failed",
+    "cost_plan_invalid", "rate_missing_or_invalid", "duration_missing_or_invalid",
+    "volume_missing_or_invalid", "storage_quantity_invalid", "storage_gb_hours_mismatch",
+    "ingress_volume_underreported", "egress_volume_underreported",
+    "compute_cost_mismatch", "storage_cost_mismatch", "ingress_cost_mismatch",
+    "egress_cost_mismatch", "subtotal_mismatch", "reserve_invalid", "estimated_total_mismatch",
+    "prior_spend_invalid", "hard_cap_missing_or_invalid", "hard_cap_exceeded",
+    "review_wait_exceeded", "correction_hours_exceeded", "review_total_exceeded",
+    "review_exceeds_instance_active", "review_budget_missing_or_invalid", "review_compute_budget_exceeded",
+    "numeric_overflow",
+})
 
 
 class _SafeArgumentParser(argparse.ArgumentParser):
@@ -97,6 +131,16 @@ def _safe_report_value(value: Any, key: str | None = None) -> Any:
     """Project reports onto metadata-only allowlists before writing stdout."""
 
     if isinstance(value, Mapping):
+        if key == "recalculated_costs_usd":
+            return {
+                str(amount_key): amount
+                for amount_key, amount in value.items()
+                if isinstance(amount_key, str)
+                and amount_key in _PREFLIGHT_COST_AMOUNT_KEYS
+                and isinstance(amount, str)
+                and len(amount) <= 128
+                and _DECIMAL_TEXT_RE.fullmatch(amount)
+            }
         if key == "planned_to_artifact_ids":
             return {
                 str(plan_id): artifact_id
@@ -131,6 +175,10 @@ def _safe_string(key: str | None, value: Any) -> str | None:
         return None
     if key in _DIGEST_KEYS:
         return value if _SHA_RE.fullmatch(value) else None
+    if key == "checks_passed":
+        return value if value in _PREFLIGHT_CHECK_IDS and _PREFLIGHT_CODE_RE.fullmatch(value) else None
+    if key == "blocker_codes":
+        return value if value in _PREFLIGHT_BLOCKER_CODES and _PREFLIGHT_CODE_RE.fullmatch(value) else None
     if key in _ID_KEYS or key in {
         "artifact_ids", "source_artifact_ids", "sequence", "output_index",
     }:
@@ -264,7 +312,28 @@ def _parser() -> argparse.ArgumentParser:
         "--output-dir", required=True, type=Path,
         help="Nouveau dossier de destination pour toutes les sorties de cette étape.",
     )
+
+    remote_plan = commands.add_parser("remote-plan", help="Prévol local d’un plan média distant sans l’exécuter.")
+    remote_plan_commands = remote_plan.add_subparsers(dest="remote_plan_command", required=True)
+    remote_preflight = remote_plan_commands.add_parser(
+        "preflight", help="Valider localement un plan et son devis sans appel réseau ni lancement.",
+    )
+    remote_preflight.add_argument("--plan", required=True, type=Path, help="Fichier JSON local du plan.")
+    remote_preflight.add_argument(
+        "--max-quote-age-seconds", required=True, type=_positive_integer,
+        help="Âge maximal positif du devis en secondes.",
+    )
     return parser
+
+
+def _positive_integer(raw: str) -> int:
+    try:
+        value = int(raw)
+    except (TypeError, ValueError) as exc:
+        raise argparse.ArgumentTypeError("La valeur doit être un entier positif.") from exc
+    if value <= 0 or str(value) != raw:
+        raise argparse.ArgumentTypeError("La valeur doit être un entier positif.")
+    return value
 
 
 def _add_plan_arguments(parser: argparse.ArgumentParser) -> None:
@@ -281,6 +350,18 @@ def _add_run_arguments(parser: argparse.ArgumentParser) -> None:
 
 
 def _dispatch(args: argparse.Namespace) -> dict[str, Any]:
+    if args.command == "remote-plan" and args.remote_plan_command == "preflight":
+        try:
+            return OperatorService(args.project).preflight_remote_plan(args.plan, args.max_quote_age_seconds)
+        except Exception:
+            return {
+                "status": "blocked",
+                "checks_passed": [],
+                "blocker_codes": ["preflight_unavailable"],
+                "recalculated_costs_usd": {},
+                "launch_performed": False,
+                "provider_quote_fetched": False,
+            }
     service = OperatorService(args.project)
     if args.command == "init":
         return service.initialize_project(project_id=args.project_id, title=args.title)
