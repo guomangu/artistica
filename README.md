@@ -665,6 +665,12 @@ connue et couverte par `model_download_bytes`; `verified` reste une attestation
 opérateur sans vérification de cache ou de fichiers. Le contrôle ingress reste
 séparé et couvre aussi les entrées. Le [runbook multimédia distant](docs/usage/remote-media-workflow.md#composants-acquis-par-les-stages-distants)
 détaille les règles et les sources OCI/Vast.ai.
+Le contrôle `component_provenance` exige des valeurs non vides `version`,
+`license`, `source_uri` et `sha256` pour ces composants distants, même lorsque
+`cache_status=verified`; les composants locaux et non référencés sont exclus.
+Les valeurs restent déclaratives : aucun URI, fichier, hash ou droit de licence
+n'est vérifié. `NOASSERTION` consigne l'incertitude de licence, pas une
+validation. Voir le [détail de provenance](docs/usage/remote-media-workflow.md#provenance-des-composants-distants).
 Les autres détails de préparation locale figurent dans le
 [runbook multimédia distant](docs/usage/remote-media-workflow.md#préparer-le-travail-localement).
 Les cibles `--target-json` et `desired_outputs` sont validées strictement; les
