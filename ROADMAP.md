@@ -1,6 +1,6 @@
 # Roadmap Autonome — uniw
 
-_Dernière mise à jour : 2026-12-13T03:14:54+01:00_
+_Dernière mise à jour : 2026-12-13T03:18:07+01:00_
 
 - [x] **Jalon 1 — Architecture bidirectionnelle & contrats** (`DONE` — 2026-12-12T02:53:42+01:00)
   - Contrats du graphe bidirectionnel, exemples UX, grille d’acceptation statique et quatre schémas JSON intégrés. Revue statique propre; aucune exécution ni aucun test du projet.
@@ -166,3 +166,7 @@ _Dernière mise à jour : 2026-12-13T03:14:54+01:00_
   - J54 livré après revue interne et inspiration conceptuelle DVC (Apache-2.0; aucun code ni dépendance repris), score I=10,A=10,E=8,S=12,5. Contrôleur local déterministe avec projection J53, devis normalisé et observation horodatée; recommandations fail-closed avec burn poll+Destroy ventilé compute/storage/ingress/egress. Revue statique achevée; aucune garantie hard cap ni action/provider live; comportemental différé.
 - [x] **Jalon 54 — garde locale de budget pour session distante** (`DONE` — 2026-12-13T03:14:54+01:00)
   - Schéma 1.0.0, contrôleur pur Decimal, template/runbook et grille statique intégrés. Quote et observation fraîches/cohérentes, source locale seule fail-closed, réserve/cap et coût incrémental poll+borne Destroy par composant; rapport allowlisté, actual_spend_verified=false, aucune action exécutée. `git diff --check` et parsing JSON valides; aucun test/build/import/runtime/API/SSH/instance/média. Limites: binding opérateur non cryptographique, reset compteur non détectable avec snapshot unique, observation/tarif non vérifiés live; une requête Destroy ne garantit pas la destruction; hard cap absolu impossible sans limite atomique. Comportemental/provider-live/Destroy différés à une phase autorisée.
+- [ ] **Cycle d’amélioration continue — accès opérateur à la garde budgétaire** (`IN_PROGRESS` — 2026-12-13T03:18:07+01:00)
+  - Audit interne: J54 fournit un contrôleur pur, mais la CLI OWOW expose seulement `remote-plan preflight`; l’opérateur ne peut pas évaluer la garde depuis une commande supportée ni enregistrer son rapport local. Benchmark conceptuel: DVC `--json` pour les rapports CLI lisibles par machine et sans effet de bord; licence Apache-2.0 vérifiée, aucune dépendance ni code repris. Score: I=9,A=10,E=6,S=15. Aucun test ni exécution avant phase autorisée.
+- [ ] **Jalon 55 — commande CLI locale pour évaluer la garde budgétaire** (`PENDING` — 2026-12-13T03:18:07+01:00)
+  - Ajouter `remote-plan budget-guard --snapshot PATH` avec lecture JSON locale bornée, clés uniques, nombres décimaux conservés par Decimal, rapport allowlisté, option d’archive JSON no-clobber et code de sortie documenté selon la recommandation. Relier `evaluate_session_budget_guard` à l’opérateur sans réseau/provider/instance; mettre à jour README/runbook/schéma de résultat/grille statique. Le plafond de la mission média reste 5,00 USD tout compris; aucun snapshot réel ni média à lire pendant ce jalon. Ne pas lancer tests/build/import/runtime.
