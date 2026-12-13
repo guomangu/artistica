@@ -28,7 +28,7 @@
     "plan_id": { "$ref": "#/$defs/id" },
     "status": {
       "enum": ["draft", "preflight_ready", "blocked"],
-      "description": "draft may contain null quote/cost/resource values and must not launch. preflight_ready is still subject to semantic checks against the supplied host quote and computed totals. Local preflight only compares supplied values; it never queries a live provider offer."
+      "description": "draft may contain null quote/cost/resource values and must not launch. For preflight_ready, semantic preflight requires at least one artifact with role=deliverable and a valid producer stage that lists it in output_artifact_ids; the deliverable also needs a safe local archive path. This cross-reference and nonempty-output check is semantic and is not enforced by JSON Schema. preflight_ready is also subject to checks against the supplied host quote and computed totals. Local preflight only compares supplied values; it never queries a live provider offer."
     },
     "job_brief": { "type": "string", "minLength": 1 },
     "deliverable_acceptance_criteria": {
@@ -56,7 +56,7 @@
     "artifacts": {
       "type": "array",
       "items": { "$ref": "#/$defs/artifact" },
-      "description": "Media-agnostic inputs and deliverables. kind, media_type and format are open strings so the contract can describe arbitrary and future formats."
+      "description": "Media-agnostic inputs and deliverables. Drafts may leave this array empty, but semantic preflight requires at least one artifact with role=deliverable. Every such artifact must be produced by a valid stage whose output_artifact_ids includes it, and must have a safe local path under that stage's archive directory. These output and cross-reference checks are semantic, not JSON Schema checks. Other nonempty role strings remain unrestricted; kind, media_type and format are open strings for arbitrary and future formats."
     },
     "stages": {
       "type": "array",
@@ -465,7 +465,11 @@
       "required": ["artifact_id", "role", "kind", "media_type", "format", "local_path", "source_uri", "sha256", "size_bytes", "produced_by_stage"],
       "properties": {
         "artifact_id": { "$ref": "#/$defs/id" },
-        "role": { "type": "string", "minLength": 1 },
+        "role": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Open role label; custom nonempty values remain supported. The reserved label deliverable requires a valid producer stage and matching output_artifact_ids entry under semantic preflight."
+        },
         "kind": { "type": "string", "minLength": 1 },
         "media_type": { "type": "string", "minLength": 1 },
         "format": { "type": "string", "minLength": 1 },
@@ -473,7 +477,10 @@
         "source_uri": { "$ref": "#/$defs/nullableString" },
         "sha256": { "$ref": "#/$defs/nullableSha256" },
         "size_bytes": { "$ref": "#/$defs/nullableNonNegativeInteger" },
-        "produced_by_stage": { "$ref": "#/$defs/nullableString" }
+        "produced_by_stage": {
+          "$ref": "#/$defs/nullableString",
+          "description": "May be null in drafts. A deliverable must name a valid stage that lists this artifact_id in output_artifact_ids; semantic preflight resolves that relationship."
+        }
       }
     },
     "stage": {
@@ -494,7 +501,12 @@
           "description": "A remote stage must name the provider; a local stage may use null."
         },
         "input_artifact_ids": { "type": "array", "items": { "$ref": "#/$defs/id" }, "uniqueItems": true },
-        "output_artifact_ids": { "type": "array", "items": { "$ref": "#/$defs/id" }, "uniqueItems": true },
+        "output_artifact_ids": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/id" },
+          "uniqueItems": true,
+          "description": "Artifacts produced by this stage. Semantic preflight requires each deliverable artifact's produced_by_stage to resolve to a stage whose output_artifact_ids includes that artifact_id."
+        },
         "component_ids": { "type": "array", "items": { "$ref": "#/$defs/id" }, "uniqueItems": true },
         "parameters": { "type": "object", "description": "Stage-specific parameters; secret values and credentials must not be stored here.", "additionalProperties": true },
         "prompts": {
