@@ -161,6 +161,17 @@ et `estimate_basis`. `execution` fixe `deterministic`, `output_policy`
 `timeout_seconds`. Le noyau peut cataloguer ces champs sans importer le plugin
 ou ses dépendances.
 
+Les quatre estimations numériques vérifient leur type et leur minimum au
+parsing. `Requirements.minimum_memory_mb` doit être un entier Python exact
+supérieur ou égal à 128. `CostProfile.estimated_seconds` accepte un entier ou
+un flottant Python exact, sauf booléen, fini et supérieur ou égal à zéro;
+`peak_memory_mb` et `external_cost_minor_units` exigent chacun un entier exact
+supérieur ou égal à zéro. Un champ omis conserve `None`; un `null` explicite,
+un type incompatible ou une valeur sous le minimum échoue. En particulier, un
+coût externe négatif pourrait diminuer le coût cumulé d'un chemin et masquer un
+dépassement du plafond. Le schéma et la formule du planificateur ne changent
+pas; ce contrôle n'ajoute aucune conversion.
+
 ### Booléens exacts et défauts
 
 Les propriétés de type `boolean` sont des booléens JSON exacts : seules les

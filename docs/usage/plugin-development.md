@@ -36,6 +36,23 @@ opération est un contrat autonome qui décrit notamment :
   explicitement déclarée, le cas échéant;
 - les dépendances facultatives, les modes de lecture et les plafonds de bytes.
 
+### Nombres de ressources et de coût
+
+Le parsing applique des types et minima précis aux quatre estimations
+numériques. `Requirements.minimum_memory_mb` accepte uniquement un entier
+Python exact d'au moins 128. `CostProfile.estimated_seconds` accepte un entier
+ou un flottant Python exact, mais pas un booléen; la valeur doit être finie et
+au moins égale à zéro. `CostProfile.peak_memory_mb` et
+`external_cost_minor_units` acceptent uniquement des entiers exacts supérieurs
+ou égaux à zéro. Un champ omis conserve `None`; un `null` explicite, un type
+incompatible ou une valeur négative/sous le minimum est rejeté. Une valeur
+négative de `external_cost_minor_units` réduirait le coût annoncé d'un chemin
+et pourrait dissimuler un dépassement du plafond.
+
+Ces contrôles n'ajoutent pas de conversion et ne changent ni les schémas ni la
+formule du planificateur. Le futur essai média reste soumis au budget cumulatif
+strict de **5,00 USD** tout compris.
+
 ### Tableaux de chaînes dans les mappings
 
 Les désérialiseurs n'interprètent pas une valeur scalaire comme un tableau :
