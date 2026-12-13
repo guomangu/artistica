@@ -76,6 +76,13 @@ l'artefact. Dans le contrat actuel, aucune écriture en place sur une source
 humaine n'est permise. Une sortie dérivée est un nouvel objet lié à sa source
 par `provenance.source_artifact_ids`.
 
+`Artifact.owner` accepte exactement `human`, `framework`, `plugin` ou
+`external`; `overwrite_policy` accepte exactement `never`, `new_artifact` ou
+`new_version`. `Artifact.__post_init__` et `Artifact.from_dict` partagent ces
+validations et la règle croisée : `owner=human` exige `locked=true` et
+`overwrite_policy=never`. Une valeur invalide lève `ValueError`; aucune
+coercition ou normalisation de ces champs n'est appliquée.
+
 Les champs `sha256` et `size_bytes` sont facultatifs dans le schéma, mais
 recommandés pour l'intégrité, la comparaison et la reprise. Un hash correspond
 aux octets du contenu désigné par `uri`; il ne représente pas une similarité
@@ -215,8 +222,10 @@ même ses clés à `origin`, `source_artifact_ids`, `transform_run_id`,
 `source_uri`, `imported_at` et `content_hash_algorithm`. Un champ inconnu à
 l'un de ces deux niveaux fait échouer le parsing. Le contenu de
 `Artifact.metadata` reste libre selon son contrat `additionalProperties`;
-cette allowlist ne s'applique pas à ses clés internes. La construction directe
-des dataclasses n'est pas modifiée.
+cette allowlist ne s'applique pas à ses clés internes. L'allowlist de champs
+reste propre au parsing; J122 aligne séparément les enums `owner` et
+`overwrite_policy` et leur règle croisée sur la construction directe comme sur
+`from_dict`, sans étendre cette allowlist au constructeur.
 
 `PluginDescriptor.from_dict` ferme aussi son mapping de premier niveau aux
 champs sérialisés par `to_dict` : `plugin_id`, `version`, `capabilities`,
