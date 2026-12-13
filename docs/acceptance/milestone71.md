@@ -23,11 +23,15 @@ fournisseur, API, réseau ou média n’est consulté.
   comparaison de sous-phase. Le check `transfer_timing` n’est passé que si les
   deux directions ingress/egress passent aussi les planchers J70 et leurs
   autres préconditions.
-- [x] Une durée `model_download` absente ou sémantiquement invalide n’ajoute pas le blocker de
-  relation; elle garde son blocker existant et bloque le rapport global. Le
-  check des deux planchers directionnels J70 reste indépendant de cette valeur
-  modèle. Une durée ingress ou egress requise absente/invalide utilise ses
-  blockers existants et ne peut pas faire passer `transfer_timing`.
+- [x] Une durée `model_download` absente, `null` ou non exploitable conserve
+  ses blockers de durée/coût existants et n’ajoute pas le blocker de relation.
+  Si la forme et les valeurs ingress/egress passent leurs contrôles, le check
+  directionnel J70 reste indépendant et peut réussir, même si le rapport global
+  reste bloqué par le champ modèle. Si un type ou une valeur hors plage rend le
+  document invalide au schéma, `schema_validation_failed` arrête le prévol et
+  aucune réussite `transfer_timing` n’est revendiquée. Une durée ingress ou
+  egress requise absente/invalide utilise ses blockers existants et ne peut pas
+  faire passer `transfer_timing`.
 - [x] `transfer_subphase_exceeds_ingress` est allowlisté comme action code 1;
   l’ensemble erreurs/actions reste exhaustif et disjoint, et le check ID
   `transfer_timing` reste aligné entre prévol et CLI.
@@ -47,9 +51,11 @@ fournisseur, API, réseau ou média n’est consulté.
   `transfer_subphase_exceeds_ingress` et interdit le check `transfer_timing`.
 - [ ] **Différé :** durée modèle égale à ingress ne déclenche pas ce blocker;
   les deux planchers J70 doivent toujours passer pour réussir le check global.
-- [ ] **Différé :** durée modèle absente/invalide utilise le blocker de durée
-  existant, sans blocker de relation; le rapport complet reste bloqué même si
-  le check directionnel J70 est indépendant et ses planchers passent.
+- [ ] **Différé :** durée modèle absente, `null` ou non exploitable avec une
+  forme valide utilise ses blockers existants, sans blocker de relation; le
+  rapport reste bloqué même si le check directionnel J70 est indépendant et ses
+  planchers passent. Si le type/la plage échoue au schéma, le prévol s’arrête
+  avec `schema_validation_failed`, sans revendication sur le check timing.
 - [ ] **Différé :** ingress ou egress manquant/invalide utilise les blockers
   existants et ne produit pas un check `transfer_timing` réussi.
 - [ ] **Différé :** les secondes modèle ne sont pas ajoutées une seconde fois
