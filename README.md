@@ -651,6 +651,10 @@ valide; aucune erreur brute n'est exposée. `guard-snapshot` garde `0` pour la
 création du fichier et `2` pour une erreur; `budget-guard` conserve ses codes
 de recommandation. Les détails et le plafond du test média à 5,00 USD tout
 compris sont dans les guides opérateur et distant.
+Les cibles `--target-json` et `desired_outputs` sont validées strictement; les
+clés dupliquées, nulls explicites et constantes JSON non standard échouent sans
+valeur de repli. Voir [Cibles d'artefacts strictes](docs/usage/operator.md#cibles-dartefacts-strictes)
+pour les clés admises et leurs limites.
 La commande `remote-plan guard-snapshot` prévole une fois le plan avec
 `policy.max_quote_age_seconds`, puis assemble sans modifier les sources un
 snapshot J54 depuis le plan et deux fichiers JSON locaux d'observation et de

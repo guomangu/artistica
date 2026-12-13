@@ -71,6 +71,34 @@ et `2` en cas d'erreur; `remote-plan budget-guard` utilise `0` pour
 pour une erreur. Consulte aussi le [runbook média distant](remote-media-workflow.md)
 pour l'ordre des étapes et les limites financières.
 
+## Cibles d'artefacts strictes
+
+`preview` et `plan` lisent `--target-json` comme un objet `artifactTarget` du
+schéma du manifeste. Le même contrat s'applique aux entrées
+`desired_outputs` d'un manifeste et à la construction directe d'une cible :
+`kind` est obligatoire, les seules autres clés admises sont `media_type`,
+`format`, `role` et `required_capabilities`. Une clé inconnue, une valeur
+`null` explicite ou un type JSON incorrect est une erreur d'entrée; la commande
+ne remplace pas une cible invalide par une cible permissive.
+
+Les limites sont celles du schéma : `kind` est une chaîne de 1 à 160
+caractères; `media_type`, de 1 à 200; `format`, de 1 à 80; `role` est une
+chaîne de 0 à 160 caractères. Les quatre champs restent libres de valeurs :
+les formats et rôles inconnus sont acceptés s'ils respectent le type et les
+limites, car la cible ne prouve pas qu'un plugin sait produire ce format ou ce
+rôle. `required_capabilities`, lorsqu'il est fourni, est une liste de chaînes
+non vides de 1 à 160 caractères, sans doublons. Son omission équivaut à une
+liste vide; un `null`, une chaîne à la place de la liste, un membre de type
+incorrect ou une capacité répétée est refusé.
+
+Le parseur JSON partagé par `--target-json` et `--policy-json` rejette aussi
+les clés répétées dans un objet et les constantes non standard `NaN`,
+`Infinity` et `-Infinity`. L'erreur CLI reste concise et ne continue pas avec
+des valeurs de remplacement. Cette validation stricte suit à titre de principe
+le [mode strict de Pydantic](https://pydantic.dev/docs/validation/latest/concepts/strict_mode/)
+([licence MIT](https://github.com/pydantic/pydantic/blob/main/LICENSE)); OWOW
+n'en reprend aucun code et n'ajoute pas cette dépendance.
+
 ## Politique de ressources stricte
 
 `preview` et `plan` peuvent recevoir une politique JSON avec `--policy-json`;
