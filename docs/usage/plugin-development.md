@@ -36,6 +36,35 @@ opération est un contrat autonome qui décrit notamment :
   explicitement déclarée, le cas échéant;
 - les dépendances facultatives, les modes de lecture et les plafonds de bytes.
 
+### Résolution des versions par défaut
+
+Lorsque l'appelant omet `version`, les registres de plugins et de contrats
+choisissent la version ayant la plus haute précédence SemVer-like; l'ordre
+d'enregistrement n'influence pas le résultat. Le cœur `major.minor.patch` est
+comparé numériquement (`1.10.0` est donc après `1.9.0`). Une release est après
+ses préversions. Pour les préversions, les identifiants séparés par des points
+suivent l'ordre SemVer : numérique avant non numérique, comparaison numérique
+entre identifiants numériques, comparaison lexicale entre textes, puis
+préversion la plus courte en cas de préfixe égal. Une métadonnée de build
+commençant par `+` ne change pas la précédence. Si deux versions ont la même
+précédence, les chaînes complètes sont comparées lexicalement et la version
+lexicalement la plus grande est retenue, y compris si elles diffèrent par des
+métadonnées de build.
+
+Les schémas `transform-contract` et `adapter-manifest` acceptent les zéros en
+tête dans le cœur et dans les identifiants numériques de préversion. Ces
+composants sont comparés comme des nombres; si leur précédence est égale, le
+départage lexical ci-dessus s'applique. Leur motif accepte un seul suffixe
+optionnel commençant par `-` (préversion) ou `+` (build), pas la combinaison
+`-préversion+build`. Il accepte aussi des formes permissives comme
+`1.2.3-.`, `1.2.3-a..b` et `1.2.3+.`. Elles restent admises et sont classées
+de manière déterministe, sans être déclarées conformes au SemVer strict; le
+registre ne rejette pas une chaîne admise par le schéma.
+
+Un appel avec `version` explicite reste une recherche exacte de cette chaîne.
+`inverse_for` résout de la même façon le contrat d'inversion nommé lorsque
+plusieurs versions de ce contrat sont enregistrées.
+
 N'annonce pas une capacité parce que l'extension d'un fichier est connue. Un
 format sans opération active reste opaque. Un sondage de signature ou de
 structure n'est pas un décodeur; il ne doit pas revendiquer des pixels, du son,
