@@ -44,11 +44,11 @@ _UNSET = _UnsetValue()
 
 
 def _strings(value: Any) -> tuple[str, ...]:
-    if value is None:
-        return ()
-    if isinstance(value, str):
-        return (value,)
-    return tuple(str(item) for item in value)
+    if type(value) not in (list, tuple):
+        raise ValueError("La valeur doit être une liste ou un tuple de chaînes.")
+    if any(type(item) is not str for item in value):
+        raise ValueError("Chaque élément doit être une chaîne exacte.")
+    return tuple(value)
 
 
 def _mapping(value: Any) -> dict[str, Any]:
@@ -75,7 +75,7 @@ class Provenance:
         data = _mapping(value)
         return cls(
             origin=str(data.get("origin", "unknown")),
-            source_artifact_ids=_strings(data.get("source_artifact_ids")),
+            source_artifact_ids=_strings(data["source_artifact_ids"]),
             transform_run_id=data.get("transform_run_id"),
             source_uri=data.get("source_uri"),
             imported_at=data.get("imported_at"),
@@ -200,10 +200,10 @@ class ArtifactPort:
         maximum = value.get("max_artifacts")
         return cls(
             port_id=str(value["port_id"]),
-            kinds=_strings(value.get("kinds")),
+            kinds=_strings(value["kinds"]),
             role=value.get("role"),
-            media_types=_strings(value.get("media_types")),
-            formats=_strings(value.get("formats")),
+            media_types=_strings(value.get("media_types", [])),
+            formats=_strings(value.get("formats", [])),
             min_artifacts=int(value.get("min_artifacts", 1)),
             max_artifacts=int(maximum) if maximum is not None else None,
             optional=value.get("optional", False),
@@ -268,12 +268,12 @@ class Requirements:
     def from_dict(cls, value: Mapping[str, Any] | None) -> "Requirements":
         data = _mapping(value)
         return cls(
-            capabilities=_strings(data.get("capabilities")),
+            capabilities=_strings(data.get("capabilities", [])),
             packages=tuple(PluginRequirement.from_dict(item) for item in data.get("packages", ())),
             network=str(data.get("network", "not_required")),
             gpu=str(data.get("gpu", "not_required")),
             minimum_memory_mb=data.get("minimum_memory_mb"),
-            notes=_strings(data.get("notes")),
+            notes=_strings(data.get("notes", [])),
         )
 
     def to_dict(self) -> dict[str, Any]:
@@ -341,7 +341,7 @@ class Reversibility:
             reversible=value["reversible"],
             loss_profile=str(value["loss_profile"]),
             inverse_contract_id=value.get("inverse_contract_id"),
-            losses=_strings(value.get("losses")),
+            losses=_strings(value.get("losses", [])),
             notes=value.get("notes"),
         )
 
@@ -422,7 +422,7 @@ class TransformContract:
             direction=str(value["direction"]),
             inputs=tuple(ArtifactPort.from_dict(item) for item in value["inputs"]),
             outputs=tuple(ArtifactPort.from_dict(item) for item in value["outputs"]),
-            capabilities=_strings(value.get("capabilities")),
+            capabilities=_strings(value["capabilities"]),
             reversibility=Reversibility.from_dict(value["reversibility"]),
             execution=ExecutionProfile.from_dict(value["execution"]),
             description=value.get("description"),
@@ -481,7 +481,7 @@ class PluginDescriptor:
         return cls(
             plugin_id=str(value["plugin_id"]),
             version=str(value["version"]),
-            capabilities=_strings(value.get("capabilities")),
+            capabilities=_strings(value.get("capabilities", [])),
             entrypoint=value.get("entrypoint"),
             enabled=value.get("enabled", True),
             metadata=_mapping(value.get("metadata")),
