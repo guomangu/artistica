@@ -544,7 +544,7 @@ def _component_provenance_blockers(plan: Mapping[str, Any]) -> tuple[tuple[str, 
     blockers: set[str] = set()
     unresolved_reference = False
     uri_checker: Any | None = None
-    required_fields = ("version", "license", "source_uri", "sha256")
+    required_fields = ("name", "version", "license", "source_uri", "sha256")
     for component_id in sorted(remote_component_ids):
         matches = components_by_id.get(component_id, [])
         if len(matches) != 1:
