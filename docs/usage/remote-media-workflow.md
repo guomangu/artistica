@@ -224,9 +224,14 @@ cost_plan.storage.allocation_gb <= resources.selected_host.disk_gb
 Chaque valeur doit être renseignée avant que le prévol soit recevable.
 
 La durée stockage commence à la création de l'instance ou de son allocation et
-se termine seulement à sa destruction. Prévoir une réserve explicite pour
-aléas et variations. `cost_plan.estimated_total_usd` est le sous-total de la
-session plus la réserve. Le prévol ajoute la dépense confirmée antérieure
+se termine seulement à sa destruction. Pour un plan `preflight_ready`,
+`cost_plan.reserve_usd` doit être explicitement strictement positif et couvrir
+les incertitudes retenues pour ce job; aucun pourcentage ni minimum universel
+n'est imposé. Un brouillon peut conserver `reserve_usd=null`. Le prévol local
+vérifie la positivité et l'arithmétique, mais ne peut pas juger si la réserve
+est suffisante pour les incertitudes réelles : l'opérateur doit l'estimer.
+`cost_plan.estimated_total_usd` est le sous-total de la session plus la
+réserve. Le prévol ajoute la dépense confirmée antérieure
 (`prior_confirmed_spend_usd`) pour comparer le cumul à `hard_cap_usd`; le
 lancement est bloqué si ce cumul dépasse le plafond configuré pour ce travail.
 Ce plafond est obligatoire et propre à chaque job; le modèle universel ne fixe

@@ -324,6 +324,7 @@
       "launch_allowed": false,
       "blockers": [
         "Set the job-specific hard cap.",
+        "For preflight_ready, set cost_plan.reserve_usd to an explicitly positive amount chosen for this job's uncertainties; no universal percentage or minimum is prescribed. A draft may keep reserve_usd null. Local preflight checks positivity and arithmetic but cannot judge whether the reserve is sufficient.",
         "Record prior confirmed spend for this job.",
         "Select a host whose GPU count/model, VRAM, RAM, disk, directional network rates, reliability, and total cost meet the job requirements.",
         "An empty resources.selection_criteria.gpu_model_allowlist adds no model restriction; a non-empty list requires an exact match to resources.selected_host.gpu_model. RTX_3090 may be a search filter, but copy the selected offer's exact gpu_model string into the allowlist without substituting or normalizing the filter label; local comparison does not verify the live offer.",
