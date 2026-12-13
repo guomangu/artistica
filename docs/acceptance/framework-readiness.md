@@ -147,6 +147,19 @@ l'omission signifie aussi absence et `null` explicite est rejeté. `to_dict`
 préserve `estimate_basis=""`. Les champs numériques et leurs règles restent
 inchangés; les autres écarts imbriqués restent ouverts.
 
+J114 aligne statiquement uniquement `Requirements.capabilities` sur la
+contrainte du schéma : le tableau facultatif peut être vide; ses chaînes
+exactes ont de 1 à 160 caractères et sont uniques. En construction directe,
+une liste ou un tuple est normalisé en tuple sans changer l'ordre; passer
+`None` explicitement est invalide, et seul le défaut `()` de `Requirements()`
+représente une absence valide. L'omission est valide dans un mapping; un
+`null` explicite, un élément non textuel, une chaîne vide, une chaîne trop
+longue ou un doublon est rejeté. `to_dict` émet le tableau même lorsqu'il est
+vide. `TransformContract.capabilities` et les autres champs de `Requirements`
+(`notes`, `network`, `gpu`, `packages` et `minimum_memory_mb`) sont hors de ce
+jalon et restent inchangés. Cette revue statique ne lève aucun autre écart
+imbriqué.
+
 La comparaison conceptuelle avec [Pluggy](https://pluggy.readthedocs.io/en/stable/)
 porte uniquement sur la distinction entre spécification et implémentation :
 Pluggy valide la correspondance des implémentations de hooks avec les
@@ -159,11 +172,12 @@ J106 corrige les champs `PluginRequirement`; J107 aligne statiquement les
 blockers network/GPU; J108 aligne les champs d’en-tête; J109 aligne les
 bornes de `PluginRef`; J110 aligne les champs de port; J111 aligne les champs
 de réversibilité; J112 aligne `ExecutionProfile.output_policy`; J113 aligne
-les champs textuels de coût. Les autres écarts
+les champs textuels de coût; J114 aligne `Requirements.capabilities`. Les
+autres écarts
 requièrent
 un travail correctif distinct. Aucune validation de
 handler ou de comportement de plugin n’a été effectuée; aucun plugin n’a été
-chargé. J105–J113 sont des revues statiques seulement : la ligne
+chargé. J105–J114 sont des revues statiques seulement : la ligne
 « Contrats de plugins » reste **Non évalué**, le gate n’est pas coché et toute
 validation comportementale reste **`DEFERRED_USER`**.
 

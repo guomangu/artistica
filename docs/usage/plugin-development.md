@@ -140,6 +140,21 @@ explicite est invalide pour ces champs aussi. Les exigences de cardinalité,
 d'unicité et de contenu restent celles des schémas et validations métier déjà
 en place; ce contrôle n'ajoute pas de nouvelles limites.
 
+### Capacités de `Requirements`
+
+`Requirements.capabilities` est un tableau facultatif de chaînes exactes de 1
+à 160 caractères, sans doublon. Une liste ou un tuple Python est accepté en
+construction directe et normalisé en tuple; l'ordre fourni est conservé. Le
+défaut `()` de `Requirements()` et un tableau vide représentent l'absence de
+capacité requise; passer `None` explicitement au constructeur est invalide.
+Dans un mapping, l'omission est valide, mais `null` explicite reste invalide,
+de même que les éléments qui ne sont pas des chaînes, les chaînes vides,
+celles de plus de 160 caractères et les doublons. `Requirements.to_dict` émet
+`capabilities` même lorsque le tableau est vide. Ces règles concernent
+uniquement `Requirements.capabilities`; elles ne changent pas
+`TransformContract.capabilities`, `Requirements.notes`, `network`, `gpu`,
+`packages` ou `minimum_memory_mb`.
+
 ### Identifiant, listes et rôle d'`ArtifactPort`
 
 Le parsing et la construction directe appliquent les contraintes suivantes
