@@ -162,15 +162,20 @@ et `estimate_basis`. `execution` fixe `deterministic`, `output_policy`
 ou ses dépendances.
 
 Les quatre estimations numériques vérifient leur type et leur minimum au
-parsing. `Requirements.minimum_memory_mb` doit être un entier Python exact
-supérieur ou égal à 128. `CostProfile.estimated_seconds` accepte un entier ou
-un flottant Python exact, sauf booléen, fini et supérieur ou égal à zéro;
-`peak_memory_mb` et `external_cost_minor_units` exigent chacun un entier exact
-supérieur ou égal à zéro. Un champ omis conserve `None`; un `null` explicite,
-un type incompatible ou une valeur sous le minimum échoue. En particulier, un
-coût externe négatif pourrait diminuer le coût cumulé d'un chemin et masquer un
-dépassement du plafond. Le schéma et la formule du planificateur ne changent
-pas; ce contrôle n'ajoute aucune conversion.
+parsing. `Requirements.minimum_memory_mb` accepte un entier exact d'au moins
+128 ou un flottant fini dont la valeur est intégrale et au moins égale à 128.
+`CostProfile.estimated_seconds` accepte un entier ou un flottant fini, sauf
+booléen, supérieur ou égal à zéro. `peak_memory_mb` et
+`external_cost_minor_units` acceptent un entier exact non négatif ou un
+flottant fini de valeur intégrale non négative. Dans ces trois champs de type
+entier, les flottants intégraux sont normalisés en entiers après validation;
+les booléens et les fractions sont refusés. Un champ omis conserve `None`;
+un `null` explicite, un type incompatible ou une valeur sous le minimum échoue.
+Ainsi `128.0` convient pour `minimum_memory_mb` et `0.0` pour les champs
+entiers non négatifs; `128.5` et `true` sont refusés. En particulier, un coût
+externe négatif pourrait diminuer le coût cumulé d'un
+chemin et masquer un dépassement du plafond. Le schéma et la formule du
+planificateur ne changent pas.
 
 ### Booléens exacts et défauts
 
