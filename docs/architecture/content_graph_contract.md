@@ -171,6 +171,12 @@ clé supplémentaire, coercition ou valeur `null` explicite n'est admise.
 caractères; l'omission signifie une liste vide. Le parseur JSON de
 `--target-json` et `--policy-json` rejette également les clés dupliquées et
 `NaN`/`Infinity` non standard, avec une erreur d'entrée sans repli permissif.
+Le normaliseur du manifeste borne également la cardinalité des listes :
+`artifact_ids`, `checkpoint_ids` et `transform_run_ids` ont au plus 200
+éléments; `required_capabilities`, `excluded_plugins` et chaque
+`desired_outputs.required_capabilities` ont au plus 160. Les éléments vides ou
+dupliqués restent refusés. Une liste trop longue est rejetée sans troncature,
+conformément aux plafonds `maxItems` du schéma de manifeste.
 Dans le `cost_profile` d'un contrat, `external_cost_minor_units` peut être
 absent quand le coût n'est pas estimé; une valeur `0` explicite signifie que
 l'opération est évaluée comme gratuite.
