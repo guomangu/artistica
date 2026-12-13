@@ -662,7 +662,18 @@ J53 bloque et le snapshot restera `manual_intervention` chez J55. Pour le futur
 clip, passer `--max-total-usd 5.00` au prévol et au snapshot. Ce contrôle ne
 revalide pas un prix live ni la dépense réelle et ne crée pas de limite
 atomique fournisseur. Les frais, taxes et autres coûts non décrits dans le plan
-restent omis; l'override ne les découvre ni ne les ajoute. Un temporaire
+restent omis; l'override ne les découvre ni ne les ajoute. Depuis J61, les
+charges externes du plan v1.2.0 sont itemisées avec un identifiant, une
+catégorie contrôlée, un montant exact et une couverture explicite. Les charges
+déjà payées (`coverage=prior_confirmed_spend`) sont incluses une seule fois
+dans `prior_confirmed_spend_usd`; `coverage=subtotal` ajoute la ligne
+`external_charges`, et `coverage=reserve` alloue un montant fini dans la
+réserve sans le resommer. L'inventaire doit être attesté et les frais non bornés
+restants interdisent un prévol prêt; aucun champ absent ne vaut zéro. J54/J55
+confirme les frais planifiés par ID et montant cumulatif; une confirmation
+manquante ou inconnue requiert une intervention manuelle. Le ledger de frais
+est local, et ne vérifie ni les débits réels ni la facture. Les plans v1.1
+restent lisibles mais bloqués jusqu'à mise à jour et revue. Un temporaire
 synchronisé dans le répertoire
 parent existant est publié atomiquement au chemin final sans écrasement, puis
 le parent est synchronisé. Le chemin final n'est pas visible avec un contenu

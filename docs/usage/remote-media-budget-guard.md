@@ -142,6 +142,45 @@ créé et `2` pour une erreur, sans refléter le statut du prévol dans son code
 `2=erreur`. Voir [Utiliser OWOW](operator.md#codes-de-sortie-du-prévol-distant)
 pour la classification complète de J53.
 
+## Frais fixes itemisés — J61
+
+Le plan v1.2.0 projette dans le snapshot la revue des coûts externes et la
+liste allowlistée des charges supplémentaires. L'observation J54 v1.1 doit
+porter `external_charges_reviewed=true` et confirmer par `charge_id` chaque
+charge planifiée sous `coverage=subtotal` ou `coverage=reserve` dans
+`external_charge_confirmations[]`, avec son `confirmed_spend_usd` cumulatif.
+Une charge planifiée non encore payée doit être déclarée avec un montant
+confirmé explicite de zéro; une liste de confirmations vide n'est valide que
+si l'inventaire a été revu et qu'il n'y a aucune charge planifiée dans ces deux
+catégories. Les lignes `coverage=prior_confirmed_spend` sont déjà réglées,
+comptées une fois dans l'agrégat `prior_confirmed_spend_usd`, et ne doivent
+pas être confirmées à nouveau dans l'observation. Ne pas traiter un ID requis
+manquant, une charge inconnue ou une déclaration absente comme zéro.
+
+Les confirmations doivent correspondre exactement une fois à chaque ID de
+charge planifiée sous subtotal ou réserve du prévol. Elles décrivent un cumul
+courant par ID, pas un delta depuis le dernier poll; un snapshot ultérieur
+remplace le montant cumulatif précédent au lieu de le sommer à nouveau. Une
+charge non planifiée, manquante, dupliquée, inconnue, excessive ou non revue
+conduit à `manual_intervention`/code `1`. Le garde n'infère jamais que des
+frais inconnus sont nuls.
+
+Le rapport J55 contient un `external_charge_ledger[]` allowlisté par ID avec
+`category`, `coverage`, `planned_usd`, `confirmed_spend_usd` et
+`remaining_usd`. Une ligne `coverage=prior_confirmed_spend` reprend
+`amount_usd` en `planned_usd` et `confirmed_spend_usd`, avec
+`remaining_usd=0`; elle sert à la provenance seulement et n'est pas ajoutée
+au rapporté courant ni à la prévision, puisque l'agrégat antérieur la compte
+déjà. Pour `coverage=subtotal`, les montants confirmés réduisent
+le restant de la charge planifiée. Pour `coverage=reserve`, les charges
+confirmées consomment la réserve une seule fois; `remaining_usd` dans la
+ligne de ledger est informatif et n'est pas ajouté une deuxième fois au
+restant de réserve ou à la prévision. Toute incohérence ou incapacité à lier
+ce ledger au prévol et à l'observation impose `manual_intervention`; le garde
+ne doit jamais montrer plus de budget restant que le cumul déclaré permet.
+`actual_spend_verified` reste faux : ces déclarations et le ledger ne
+prouvent ni le débit réel ni la facture fournisseur.
+
 ## Commande CLI locale J55, validation runtime J56
 
 ```text

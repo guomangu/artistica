@@ -8,7 +8,7 @@ format déclaré par un adaptateur. Il reste un brouillon tant que le prévol
 n'a pas validé l'offre, les dépendances, les chemins et le budget. Il ne lance
 aucune instance.
 
-Le contrat versionné expose `schema_version` (1.1.0 dans le template),
+Le contrat versionné expose `schema_version` (1.2.0 dans le template),
 `plan_id` et `status` (`draft`,
 `preflight_ready` ou `blocked`), ainsi que `job_brief`,
 `deliverable_acceptance_criteria`, `provider_offer`, `session_policy`,
@@ -128,12 +128,41 @@ cost_plan.line_items_usd.ingress = provider_offer.rates.ingress_usd_per_tb
                                     × cost_plan.volumes.ingress_tb
 cost_plan.line_items_usd.egress = provider_offer.rates.egress_usd_per_tb
                                    × cost_plan.volumes.egress_tb
-cost_plan.subtotal_usd = somme(cost_plan.line_items_usd)
+cost_plan.line_items_usd.external_charges = somme(
+  cost_plan.additional_charges.amount_usd où coverage = "subtotal"
+)
+cost_plan.subtotal_usd = somme(compute_instance, storage, ingress, egress,
+                               external_charges)
 cost_plan.estimated_total_usd = cost_plan.subtotal_usd + cost_plan.reserve_usd
 cost_plan.launch_gate.launch_allowed = cost_plan.prior_confirmed_spend_usd
                                       + cost_plan.estimated_total_usd
                                       <= cost_plan.hard_cap_usd
 ```
+
+Le plan v1.2.0 itemise les charges fixes dans
+`cost_plan.additional_charges[]`, chacune avec un `charge_id` sûr, une
+`category` contrôlée par le schéma, un `amount_usd` exact et un `coverage`.
+Une charge `coverage="subtotal"` entre une seule fois dans
+`line_items_usd.external_charges`; une charge `coverage="reserve"` est une
+allocation finie à l'intérieur de `reserve_usd`, pas une ligne à additionner au
+sous-total. Une charge `coverage="prior_confirmed_spend"` a déjà été payée :
+son montant est compté une seule fois dans l'agrégat
+`prior_confirmed_spend_usd`, jamais dans le sous-total ni dans la réserve.
+Ne recomptez pas une ligne déjà payée parmi les charges planifiées.
+
+`cost_plan.external_cost_review.reviewed` atteste que l'inventaire des frais
+externes a été examiné. Pour qu'un plan soit `preflight_ready`, cet indicateur
+doit être vrai et `unbounded_costs_remain` doit être faux. Une liste vide n'est
+donc pas une preuve de coût nul : elle signifie « aucun frais connu après
+examen » seulement si ces deux déclarations sont conformes. Toute charge
+identifiée mais pas encore chiffrée doit rester explicitement non bornée et
+bloquer le prévol; une incertitude finie peut être allouée dans la réserve. Les
+charges couvertes par `reserve` doivent être financées dans la réserve sans
+être ajoutées une seconde fois au calcul. Les plans schema v1.1 restent
+structurellement lisibles, mais J53 les bloque avec
+`external_cost_review_required` tant qu'ils ne sont pas mis à jour et que
+leur inventaire n'a pas été revu. Aucune migration, attestation ou valeur zéro
+n'est appliquée automatiquement.
 
 `human_review.budget_usd` est un sous-plafond USD propre au job pour
 `human_review.total_hours`. Pour qu'un prévol soit recevable, la condition
@@ -226,10 +255,13 @@ Chaque valeur doit être renseignée avant que le prévol soit recevable.
 La durée stockage commence à la création de l'instance ou de son allocation et
 se termine seulement à sa destruction. Pour un plan `preflight_ready`,
 `cost_plan.reserve_usd` doit être explicitement strictement positif et couvrir
-les incertitudes retenues pour ce job; aucun pourcentage ni minimum universel
-n'est imposé. Un brouillon peut conserver `reserve_usd=null`. Le prévol local
-vérifie la positivité et l'arithmétique, mais ne peut pas juger si la réserve
-est suffisante pour les incertitudes réelles : l'opérateur doit l'estimer.
+les incertitudes retenues pour ce job, y compris les lignes
+`coverage="reserve"` et les risques finis non tarifés; aucun pourcentage ni
+minimum universel n'est imposé. Leur somme doit tenir dans `reserve_usd`; ne
+l'ajoutez pas encore à `subtotal_usd`. Un brouillon peut conserver
+`reserve_usd=null`. Le prévol local vérifie la positivité et l'arithmétique,
+mais ne peut pas juger si la réserve est suffisante pour les incertitudes
+réelles : l'opérateur doit l'estimer.
 `cost_plan.estimated_total_usd` est le sous-total de la session plus la
 réserve. Le prévol ajoute la dépense confirmée antérieure
 (`prior_confirmed_spend_usd`) pour comparer le cumul à `hard_cap_usd`; le
@@ -358,6 +390,18 @@ une erreur de lecture, schéma, validateur, projection ou destination renvoie
 `2`. L'évaluation indépendante J55 conserve sa convention `0=continue`,
 `1=intervention requise`, `2=erreur`; ne remplace jamais l'étape de garde par
 le statut de création du snapshot.
+
+J61 fait évoluer le snapshot J54 au schéma v1.1. Il conserve
+`preflight_report.external_cost_review` et les charges J53, puis exige dans
+`observation` l'attestation `external_charges_reviewed` et une confirmation
+cumulative par ID pour chaque charge planifiée sous `subtotal` ou `reserve`.
+Les lignes déjà payées sous `prior_confirmed_spend` sont déjà incluses dans
+l'agrégat antérieur du plan et ne sont ni re-observées ni ajoutées au forecast.
+Un manque, un ID supplémentaire/inconnu, une valeur non cumulative ou une
+revue incomplète mène à `manual_intervention`. Le rapport J55 présente le
+ledger J61 par charge; les lignes couvertes par réserve restent une allocation
+de réserve et ne sont jamais ajoutées une seconde fois à la prévision. Il
+reste local et n'atteste pas les débits réels ni une facture fournisseur.
 
 L'option `--max-total-usd` prend un montant USD décimal exact, positif et fini,
 et compare uniquement ce montant au
