@@ -127,6 +127,15 @@ _GUARD_REASON_CODES = frozenset({
 _PREFLIGHT_CHECK_IDS = frozenset({
     "json_schema", "identifiers", "references", "dag", "provider", "resources", "archive", "timestamps", "costing",
 })
+_PREFLIGHT_ERROR_BLOCKER_CODES = frozenset({
+    "plan_json_unreadable", "preflight_unavailable", "plan_not_object",
+    "max_quote_age_invalid", "max_total_usd_invalid",
+    "schema_validator_unavailable", "schema_unavailable", "schema_invalid",
+    "schema_external_reference", "schema_validation_failed",
+    "costing_validator_unavailable", "costing_validation_failed", "numeric_overflow",
+})
+
+
 class _SafeArgumentParser(argparse.ArgumentParser):
     def error(self, message: str) -> None:
         del message
@@ -274,6 +283,57 @@ def _safe_error(exc: Exception) -> dict[str, str]:
         "code": type(exc).__name__ if type(exc).__name__ in messages else "OperatorError",
         "message": messages.get(type(exc).__name__, "La commande a échoué; aucun contenu brut n'est affiché."),
     }
+
+
+def _preflight_exit_code(report: Any, safe_report: Any) -> int:
+    """Classify only the complete allowlisted J53 report; malformed is an error."""
+
+    required_keys = {
+        "status", "checks_passed", "blocker_codes", "recalculated_costs_usd",
+        "launch_performed", "provider_quote_fetched",
+    }
+    if not isinstance(report, Mapping) or not isinstance(safe_report, Mapping):
+        return 2
+    if set(report) != required_keys or set(safe_report) != required_keys:
+        return 2
+
+    # A sanitizer omission means the original report contained an unknown or
+    # malformed value. Do not let a dropped blocker turn into a green status.
+    for key in required_keys:
+        try:
+            if report[key] != safe_report[key]:
+                return 2
+        except Exception:
+            return 2
+
+    if report["launch_performed"] is not False or report["provider_quote_fetched"] is not False:
+        return 2
+    checks = report["checks_passed"]
+    blockers = report["blocker_codes"]
+    costs = report["recalculated_costs_usd"]
+    if (
+        not isinstance(checks, list)
+        or any(not isinstance(item, str) or item not in _PREFLIGHT_CHECK_IDS for item in checks)
+        or len(checks) != len(set(checks))
+        or not isinstance(blockers, list)
+        or any(not isinstance(item, str) or item not in _PREFLIGHT_BLOCKER_CODES for item in blockers)
+        or blockers != sorted(set(blockers))
+        or not isinstance(costs, Mapping)
+    ):
+        return 2
+
+    status = report["status"]
+    if status == "ready_for_operator_review":
+        if blockers or set(checks) != _PREFLIGHT_CHECK_IDS:
+            return 2
+        return 0
+    if status != "blocked" or not blockers:
+        return 2
+    if any(code in _PREFLIGHT_ERROR_BLOCKER_CODES for code in blockers):
+        return 2
+    if "json_schema" not in checks:
+        return 2
+    return 1
 
 
 def _json_object(raw: str, label: str) -> dict[str, Any]:
@@ -527,6 +587,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         args = _parser().parse_args(argv)
         report = _dispatch(args)
         safe_report = _safe_report_value(report)
+        is_remote_preflight = args.command == "remote-plan" and args.remote_plan_command == "preflight"
         is_budget_guard = args.command == "remote-plan" and args.remote_plan_command == "budget-guard"
         if is_budget_guard:
             # Validate the final allowlisted object before either publishing it
@@ -542,6 +603,11 @@ def main(argv: Sequence[str] | None = None) -> int:
             if recommendation in {"checkpoint_and_destroy", "manual_intervention"}:
                 return 1
             return 2
+        if is_remote_preflight:
+            try:
+                return _preflight_exit_code(report, safe_report)
+            except Exception:
+                return 2
         return 0
     except Exception as exc:
         error = _safe_error(exc)
