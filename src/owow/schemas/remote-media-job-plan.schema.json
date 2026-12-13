@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://owow.local/schemas/remote-media-job-plan.schema.json",
   "title": "OWOW Remote Media Job Plan",
-  "description": "Versioned, provider-aware plan for preparing and executing an extensible media job locally and/or remotely. Schema 1.1.0 remains readable for migration, but local semantic preflight blocks it until external costs are reviewed under 1.2.0. JSON Schema validates shape only: duplicate IDs, unresolved artifact/component/stage references, dependency cycles, quote freshness against the launch time, and all cost arithmetic require semantic preflight validation. A preflight-ready plan must have a fresh host quote, complete rates, an explicit bounded external-cost inventory, and a finite job-specific hard cap; launch is forbidden when any rate is missing/stale, unbounded charges remain, or cumulative estimated spend exceeds that cap.",
+  "description": "Versioned, provider-aware plan for preparing and executing an extensible media job locally and/or remotely. Schema 1.1.0 and 1.2.0 remain readable for migration, but local semantic preflight blocks them until migrated to 1.3.0, which links each acceptance criterion to generated deliverable artifacts. JSON Schema validates shape only: duplicate IDs, unresolved artifact/component/stage references, acceptance-criterion coverage, dependency cycles, quote freshness against launch time, and all cost arithmetic require semantic preflight validation. A preflight-ready plan must have a fresh host quote, complete rates, an explicit bounded external-cost inventory, and a finite job-specific hard cap; launch is forbidden when any rate is missing/stale, unbounded charges remain, or cumulative estimated spend exceeds that cap.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -24,18 +24,22 @@
     "archive"
   ],
   "properties": {
-    "schema_version": { "enum": ["1.1.0", "1.2.0"] },
+    "schema_version": { "enum": ["1.1.0", "1.2.0", "1.3.0"] },
     "plan_id": { "$ref": "#/$defs/id" },
     "status": {
       "enum": ["draft", "preflight_ready", "blocked"],
-      "description": "draft may contain null quote/cost/resource values and must not launch. For preflight_ready, semantic preflight requires at least one artifact with role=deliverable and a valid producer stage that lists it in output_artifact_ids; the deliverable also needs a safe local archive path. Each stage, local or remote, must also declare at least one checkpoint; otherwise semantic preflight reports stage_checkpoint_missing and does not pass stage_checkpoints. These cross-reference and checkpoint-count checks are semantic and are not enforced by JSON Schema, which intentionally permits empty checkpoint arrays in drafts. preflight_ready is also subject to checks against the supplied host quote and computed totals. Local preflight only compares supplied values; it never queries a live provider offer."
+      "description": "draft may contain null quote/cost/resource values and must not launch. For preflight_ready, semantic preflight requires at least one artifact with role=deliverable and a valid producer stage that lists it in output_artifact_ids; the deliverable also needs a safe local archive path. Schema 1.3.0 additionally requires every criterion to map to at least one generated deliverable, and every deliverable to map to at least one criterion; missing or ambiguous links block the existing deliverables check. Versions 1.1.0 and 1.2.0 remain readable but semantic preflight blocks them until migration to 1.3.0. Each stage, local or remote, must also declare at least one checkpoint; otherwise semantic preflight reports stage_checkpoint_missing and does not pass stage_checkpoints. These cross-reference and checkpoint-count checks are semantic and are not enforced by JSON Schema, which intentionally permits incomplete drafts. preflight_ready is also subject to checks against the supplied host quote and computed totals. Local preflight only compares supplied values; it never queries a live provider offer."
     },
     "job_brief": { "type": "string", "minLength": 1 },
     "deliverable_acceptance_criteria": {
       "type": "array",
-      "minItems": 1,
-      "uniqueItems": true,
-      "items": { "type": "string", "minLength": 1 }
+      "description": "In schema 1.1.0 and 1.2.0 these are legacy text strings, readable for migration only. In schema 1.3.0 each entry has a stable criterion_id and description. An empty 1.3.0 list remains schema-valid so semantic preflight can report deliverable_criteria_missing as an actionable blocker. A criterion not covered by any generated deliverable reports deliverable_criteria_uncovered; duplicate criterion IDs report deliverable_criterion_id_ambiguous.",
+      "items": {
+        "oneOf": [
+          { "type": "string", "minLength": 1 },
+          { "$ref": "#/$defs/deliverableCriterion" }
+        ]
+      }
     },
     "provider_offer": {
       "$ref": "#/$defs/providerOffer",
@@ -56,7 +60,7 @@
     "artifacts": {
       "type": "array",
       "items": { "$ref": "#/$defs/artifact" },
-      "description": "Media-agnostic inputs and deliverables. Drafts may leave this array empty, but semantic preflight requires at least one artifact with role=deliverable. Every such artifact must be produced by a valid stage whose output_artifact_ids includes it, and must have a safe local path under that stage's archive directory. These output and cross-reference checks are semantic, not JSON Schema checks. Other nonempty role strings remain unrestricted; kind, media_type and format are open strings for arbitrary and future formats. Semantic preflight also rejects an exact duplicate non-null local_path shared by distinct artifact_ids when at least one artifact has produced_by_stage set, reporting artifact_output_path_collision and withholding artifact_paths. Identical paths among artifacts with no producer are allowed as input aliases. This is a string equality check only: it performs no filesystem access or path normalization; safe-path and stage-archive containment checks remain separate."
+      "description": "Media-agnostic inputs and deliverables. Drafts may leave this array empty, but semantic preflight requires at least one artifact with role=deliverable. Every such artifact must be produced by a valid stage whose output_artifact_ids includes it, and must have a safe local path under that stage's archive directory. Schema 1.3.0 maps stable acceptance criterion IDs to artifacts using satisfies_criterion_ids; every criterion must be covered by at least one generated deliverable and every deliverable must be covered. Empty criteria report deliverable_criteria_missing, uncovered criteria report deliverable_criteria_uncovered, unmapped deliverables report deliverable_artifact_unmapped, duplicate criterion IDs report deliverable_criterion_id_ambiguous, and unknown or non-deliverable references report deliverable_criterion_reference_invalid. Legacy 1.1.0/1.2.0 plans are readable but blocked until migration. These output and cross-reference checks are semantic, not JSON Schema checks. Other nonempty role strings remain unrestricted; kind, media_type and format are open strings for arbitrary and future formats. Semantic preflight also rejects an exact duplicate non-null local_path shared by distinct artifact_ids when at least one artifact has produced_by_stage set, reporting artifact_output_path_collision and withholding artifact_paths. Identical paths among artifacts with no producer are allowed as input aliases. This is a string equality check only: it performs no filesystem access or path normalization; safe-path and stage-archive containment checks remain separate."
     },
     "stages": {
       "type": "array",
@@ -211,6 +215,11 @@
       "if": { "properties": { "schema_version": { "const": "1.1.0" } }, "required": ["schema_version"] },
       "then": {
         "properties": {
+          "deliverable_acceptance_criteria": {
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": { "type": "string", "minLength": 1 }
+          },
           "cost_plan": {
             "properties": {
               "formula": { "const": "estimated_total_usd = subtotal_usd + reserve_usd; prior_confirmed_spend_usd + estimated_total_usd <= hard_cap_usd" }
@@ -220,7 +229,7 @@
       }
     },
     {
-      "if": { "properties": { "schema_version": { "const": "1.2.0" } }, "required": ["schema_version"] },
+      "if": { "properties": { "schema_version": { "enum": ["1.2.0", "1.3.0"] } }, "required": ["schema_version"] },
       "then": {
         "properties": {
           "cost_plan": {
@@ -236,9 +245,31 @@
       }
     },
     {
+      "if": { "properties": { "schema_version": { "const": "1.2.0" } }, "required": ["schema_version"] },
+      "then": {
+        "properties": {
+          "deliverable_acceptance_criteria": {
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": { "type": "string", "minLength": 1 }
+          }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "schema_version": { "const": "1.3.0" } }, "required": ["schema_version"] },
+      "then": {
+        "properties": {
+          "deliverable_acceptance_criteria": {
+            "items": { "$ref": "#/$defs/deliverableCriterion" }
+          }
+        }
+      }
+    },
+    {
       "if": {
         "properties": {
-          "schema_version": { "const": "1.2.0" },
+          "schema_version": { "enum": ["1.2.0", "1.3.0"] },
           "status": { "const": "preflight_ready" }
         },
         "required": ["schema_version", "status"]
@@ -277,6 +308,15 @@
       "minLength": 1,
       "maxLength": 128,
       "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$"
+    },
+    "deliverableCriterion": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["criterion_id", "description"],
+      "properties": {
+        "criterion_id": { "$ref": "#/$defs/id" },
+        "description": { "type": "string", "minLength": 1 }
+      }
     },
     "nullableNumber": { "type": ["number", "null"], "minimum": 0 },
     "nullableNonNegativeInteger": { "type": ["integer", "null"], "minimum": 0 },
@@ -473,6 +513,12 @@
         "kind": { "type": "string", "minLength": 1 },
         "media_type": { "type": "string", "minLength": 1 },
         "format": { "type": "string", "minLength": 1 },
+        "satisfies_criterion_ids": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/id" },
+          "description": "Optional in all versions so drafts can omit mappings. In schema 1.3.0, semantic preflight requires this list on every generated deliverable and resolves each ID to exactly one criterion. Non-deliverable mappings, unknown IDs, missing artifact mappings, and uncovered criteria are actionable blockers. Duplicate criterion IDs are ambiguous; duplicate entries in this mapping list are rejected by uniqueItems. Versions 1.1.0/1.2.0 remain readable but require migration to 1.3.0 before preflight can be ready."
+        },
         "local_path": {
           "$ref": "#/$defs/nullableString",
           "description": "May be null in drafts. Safe relative-path and stage-archive checks are separate semantic checks. Semantic preflight rejects an exact non-null string shared with another artifact_id if either artifact has produced_by_stage set; unproduced input aliases may share a path. No filesystem access or path normalization is performed for this collision rule."
