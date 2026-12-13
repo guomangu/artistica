@@ -13,7 +13,7 @@ from typing import Any, Mapping
 _MAX_SCHEMA_BYTES = 1 * 1024 * 1024
 _ARCHIVE_DIRECTORY_RE = re.compile(r"^workspace/media/([0-9]{2})_([A-Za-z0-9][A-Za-z0-9_-]*)$")
 _CHECK_IDS = (
-    "json_schema", "identifiers", "references", "local_preparation", "component_downloads", "dag", "provider", "resources", "archive", "timestamps", "costing",
+    "json_schema", "identifiers", "references", "local_preparation", "component_downloads", "component_provenance", "dag", "provider", "resources", "archive", "timestamps", "costing",
 )
 _MANIFEST_FIELDS = frozenset({
     "plan_id", "schema_version", "artifact_ids", "stage_id", "relative_paths", "sizes", "sha256",
@@ -59,6 +59,7 @@ PREFLIGHT_BLOCKER_CODES = frozenset({
     "stage_reference_invalid", "stage_dependency_cycle", "producer_reference_invalid",
     "artifact_dependency_invalid", "provider_reference_invalid", "provider_quote_reference_mismatch",
     "component_download_size_missing", "component_download_volume_underreported",
+    "component_provenance_incomplete",
     "provider_offer_reference_mismatch", "resource_selection_invalid", "resource_requirement_unmet",
     "storage_allocation_invalid", "provider_quote_not_valid", "quote_timestamp_missing",
     "quote_timestamp_invalid", "quote_timestamp_order_invalid", "quote_timestamp_in_future",
@@ -330,6 +331,40 @@ def _component_download_blockers(plan: Mapping[str, Any]) -> tuple[tuple[str, ..
         )
         if declared_download_bytes is None or declared_download_bytes < required_download_bytes:
             blockers.add("component_download_volume_underreported")
+
+    stable_blockers = tuple(sorted(blockers))
+    return stable_blockers, not unresolved_reference and not stable_blockers
+
+
+def _component_provenance_blockers(plan: Mapping[str, Any]) -> tuple[tuple[str, ...], bool]:
+    """Require declarative provenance only for unique remote-referenced components."""
+
+    remote_component_ids = {
+        component_id
+        for stage in plan["stages"]
+        if stage["execution"]["mode"] == "remote"
+        for component_id in stage["component_ids"]
+    }
+    components_by_id: dict[str, list[Mapping[str, Any]]] = {}
+    for component in plan["components"]:
+        components_by_id.setdefault(component["component_id"], []).append(component)
+
+    blockers: set[str] = set()
+    unresolved_reference = False
+    required_fields = ("version", "license", "source_uri", "sha256")
+    for component_id in sorted(remote_component_ids):
+        matches = components_by_id.get(component_id, [])
+        if len(matches) != 1:
+            # Missing/ambiguous references are reported by reference/identifier
+            # validation. Do not claim provenance was checked for an unclear ID.
+            unresolved_reference = True
+            continue
+        component = matches[0]
+        if any(
+            not isinstance(component.get(field), str) or not component[field].strip()
+            for field in required_fields
+        ):
+            blockers.add("component_provenance_incomplete")
 
     stable_blockers = tuple(sorted(blockers))
     return stable_blockers, not unresolved_reference and not stable_blockers
@@ -698,6 +733,12 @@ def preflight_plan(
         blockers.extend(component_download_blockers)
     elif component_downloads_valid:
         checks_passed.append("component_downloads")
+
+    component_provenance_blockers, component_provenance_valid = _component_provenance_blockers(plan)
+    if component_provenance_blockers:
+        blockers.extend(component_provenance_blockers)
+    elif component_provenance_valid:
+        checks_passed.append("component_provenance")
 
     if _local_preparation_ready(plan):
         checks_passed.append("local_preparation")
