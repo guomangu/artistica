@@ -1,6 +1,6 @@
 # Roadmap Autonome — uniw
 
-_Dernière mise à jour : 2026-12-13T21:52:53+01:00_
+_Dernière mise à jour : 2026-12-13T21:54:48+01:00_
 
 - [x] **Jalon 1 — Architecture bidirectionnelle & contrats** (`DONE` — 2026-12-12T02:53:42+01:00)
   - Contrats du graphe bidirectionnel, exemples UX, grille d’acceptation statique et quatre schémas JSON intégrés. Revue statique propre; aucune exécution ni aucun test du projet.
@@ -444,3 +444,7 @@ _Dernière mise à jour : 2026-12-13T21:52:53+01:00_
   - J123 ferme le gap entre le schéma et Artifact direct/from_dict pour le const de version, les longueurs des identifiants/labels et uri non vide. JSON Schema officiel (2020-12) minLength/maxLength/const comparé; Marshmallow validate.Length comme benchmark de pratique, licence MIT vérifiée, Python >=3.11 dans son pyproject actuel, aucune dépendance/code repris. Score I=8,A=10,E=2,S=40.
 - [x] **Jalon 123 — aligner les champs obligatoires d’Artifact sur le schéma** (`DONE` — 2026-12-13T21:52:53+01:00)
   - Intégré sur main au merge ee90e21 (backend 39077b1, frontend 8f2f7e6, grille 746a883). Un validateur partagé direct/from_dict impose schema_version=SCHEMA_VERSION, artifact_id 1–200, kind 1–160, media_type 1–200, format 1–80 et uri non vide; erreurs ValueError sans coercition. uri-reference, date-time et champs Provenance imbriqués explicitement hors périmètre. Schéma/store/DB/migration/dépendances inchangés. Revue statique, git diff --check af2bb2f..HEAD et parsing artifact.schema.json propres; main et worktrees synchronisés. Aucun test/build/import/runtime/plugin/média/Vast/SSH/GPU exécuté. Readiness NON ÉVALUÉE, gate fermé, comportement DEFERRED_USER.
+- [ ] **Cycle d’amélioration continue — intégrité des liens de provenance** (`IN_PROGRESS` — 2026-12-13T21:54:48+01:00)
+  - Audit après J123 : Provenance.from_dict accepte des enums/longueurs invalides, source IDs dupliqués, et champs optionnels sans règles; le constructeur direct ne valide rien. Le schéma borne source IDs/transform_run_id à 1–200, limite source_uri/imported_at à une chaîne non vide, impose origin à quatre valeurs, uniqueItems et content_hash_algorithm=sha256. JSON Schema 2020-12 official enum/const/uniqueItems/minLength/maxLength étudié; benchmark conceptuel Marshmallow validate.OneOf/Length/Equal, MIT vérifiée, Python >=3.11, aucune dépendance/code repris. Score I=8,A=10,E=3,S=26.7.
+- [ ] **Jalon 124 — aligner Provenance sur son schéma** (`IN_PROGRESS` — 2026-12-13T21:54:48+01:00)
+  - Critères : validator partagé direct/from_dict, origin parmi imported/generated/derived/unknown; source_artifact_ids liste/tuple de chaînes exactes 1–200, unique (collection vide admise), canonicalisée en tuple; transform_run_id optionnel 1–200; source_uri/imported_at optionnels non vides; content_hash_algorithm absent ou sha256. Mapping omis garde les defaults actuels; null explicite sur un champ optionnel est rejeté; sérialisation inchangée. Pas d’assertion uri-reference/date-time, pas de validation du type Artifact.provenance, aucun schéma/store/DB/migration/dépendance modifié. Docs/grille statiques; aucun test/build/import/runtime/plugin; readiness non évaluée, gate fermé, DEFERRED_USER.
