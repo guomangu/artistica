@@ -159,6 +159,18 @@ uniquement `Requirements.capabilities`; elles ne changent pas
 `TransformContract.capabilities` ni les autres champs de `Requirements`.
 `Requirements.packages` est décrit séparément ci-dessous.
 
+### Notes de `Requirements`
+
+`Requirements.notes` est facultatif. En construction directe comme dans
+`Requirements.from_dict`, il accepte une liste ou un tuple de chaînes Python
+exactes d'au plus 1 000 caractères. La chaîne vide, le tableau vide, les
+doublons et l'ordre fourni sont permis; la valeur est normalisée en tuple.
+L'omission conserve le tuple vide. `None`, un autre type de conteneur, un
+membre non textuel ou une chaîne de plus de 1 000 caractères est rejeté.
+`Requirements.to_dict` continue d'omettre `notes` quand le tuple est vide.
+Cette règle ne modifie aucun autre champ de `Requirements`, ni
+`PluginRequirement.purpose`.
+
 ### Paquets de `Requirements`
 
 `Requirements.packages` est facultatif. En construction directe, seuls une
