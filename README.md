@@ -658,7 +658,15 @@ Cette attestation ne vérifie pas les fichiers ni l'environnement de l'hôte.
 Pour un plan `draft` ou `blocked` conforme au schéma, `planned` donne le code
 `1`; un document `preflight_ready` avec une telle tâche échoue à la validation
 du schéma et donne le code `2`.
-Les détails figurent dans le [runbook multimédia distant](docs/usage/remote-media-workflow.md#préparer-le-travail-localement).
+
+Le contrôle `component_downloads` compte une seule fois les composants acquis
+par les stages distants. `not_assumed`/`unknown` exigent une taille de transfert
+connue et couverte par `model_download_bytes`; `verified` reste une attestation
+opérateur sans vérification de cache ou de fichiers. Le contrôle ingress reste
+séparé et couvre aussi les entrées. Le [runbook multimédia distant](docs/usage/remote-media-workflow.md#composants-acquis-par-les-stages-distants)
+détaille les règles et les sources OCI/Vast.ai.
+Les autres détails de préparation locale figurent dans le
+[runbook multimédia distant](docs/usage/remote-media-workflow.md#préparer-le-travail-localement).
 Les cibles `--target-json` et `desired_outputs` sont validées strictement; les
 clés dupliquées, nulls explicites et constantes JSON non standard échouent sans
 valeur de repli. Voir [Cibles d'artefacts strictes](docs/usage/operator.md#cibles-dartefacts-strictes)
