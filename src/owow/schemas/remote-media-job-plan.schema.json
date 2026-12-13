@@ -157,7 +157,11 @@
               },
               "volumes": {
                 "properties": {
-                  "model_download_bytes": { "type": "integer", "minimum": 0 },
+                  "model_download_bytes": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "A lower bound in transferred bytes for every component that may be acquired remotely. Include models, tools, runtimes, and containers referenced by remote stages, once per unique component_id per session when download_once_per_session is true; exclude cache_status=verified only as an operator attestation. The local preflight compares this floor to the sizes of those unique components. Any excess may cover retries or transfer overhead. The existing ingress check remains separate and covers input_bytes plus model_download_bytes against ingress_tb."
+                  },
                   "input_bytes": { "type": "integer", "minimum": 0 },
                   "output_bytes": { "type": "integer", "minimum": 0 },
                   "ingress_tb": { "type": "number", "minimum": 0 },
@@ -432,9 +436,18 @@
         "license": { "$ref": "#/$defs/nullableString" },
         "source_uri": { "$ref": "#/$defs/nullableString" },
         "sha256": { "$ref": "#/$defs/nullableSha256" },
-        "download_size_bytes": { "$ref": "#/$defs/nullableNonNegativeInteger" },
-        "cache_status": { "enum": ["not_assumed", "unknown", "verified"] },
-        "download_once_per_session": { "const": true },
+        "download_size_bytes": {
+          "$ref": "#/$defs/nullableNonNegativeInteger",
+          "description": "Expected bytes transferred to acquire this component when referenced by a remote stage and its cache is not verified. This is transfer size, not installed footprint; when compression changes bytes sent, record the expected transferred bytes. The local preflight requires a known size when acquisition may be needed."
+        },
+        "cache_status": {
+          "enum": ["not_assumed", "unknown", "verified"],
+          "description": "not_assumed and unknown mean acquisition is possible. verified is only an operator attestation that the complete selected version is present on the selected offer for this session; no provider cache, live offer, or filesystem check is performed."
+        },
+        "download_once_per_session": {
+          "const": true,
+          "description": "A component_id referenced by multiple remote stages is counted once for the session's conservative download total."
+        },
         "keep_warm": { "const": true }
       }
     },
@@ -537,7 +550,10 @@
           "additionalProperties": false,
           "required": ["model_download_bytes", "input_bytes", "output_bytes", "ingress_tb", "egress_tb"],
           "properties": {
-            "model_download_bytes": { "$ref": "#/$defs/nullableNonNegativeInteger" },
+            "model_download_bytes": {
+              "$ref": "#/$defs/nullableNonNegativeInteger",
+              "description": "For preflight, this is a floor of expected transferred bytes for all potential acquisitions of components referenced by remote stages, counted once per unique component_id per session. Include model, tool, runtime, and container transfers; exclude only cache_status=verified by operator attestation. Extra bytes may cover retries or overhead. The separate ingress check also includes these bytes alongside inputs."
+            },
             "input_bytes": { "$ref": "#/$defs/nullableNonNegativeInteger" },
             "output_bytes": { "$ref": "#/$defs/nullableNonNegativeInteger" },
             "ingress_tb": { "$ref": "#/$defs/nullableNumber" },
