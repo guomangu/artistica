@@ -28,14 +28,20 @@ corrections inclus, reste limité à **5,00 USD tout compris**.
   latence, contention et ralentissements.
 - [x] Le schéma, le template et le runbook décrivent les formules directionnelles,
   l’inclusion des volumes et la non-addition de la sous-phase modèle.
-- [ ] Le code ajoute le blocker actionnable `transfer_duration_underestimated`
+- [x] Le code ajoute le blocker actionnable `transfer_duration_underestimated`
   si une direction autrement valide a une durée sous son plancher, ainsi que le
   check distinct `transfer_timing` seulement lorsque les deux directions sont
   valides, non ambiguës et au-dessus de leur plancher.
-- [ ] Les durées, vitesses ou volumes manquants/invalides réutilisent les
+- [x] Les durées, vitesses ou volumes manquants/invalides réutilisent les
   blockers existants; aucune donnée manquante ou direction invalide ne marque
   `transfer_timing` comme passé.
-- [ ] Le nouveau blocker est allowlisté comme action code 1, sans chevaucher
+- [x] Les valeurs JSON numériques sont lues en `Decimal` ou en entier borné,
+  puis comparées par multiplication croisée exacte, sans division arrondie ni
+  conversion flottante : `hours * Mbps * 10^6 * 3600 >= TB * 10^12 * 8`.
+- [x] Un lien stage/provider/offre invalide ou ambigu empêche le check
+  `transfer_timing`; les blockers de référence distincts restent responsables
+  du diagnostic. Le check n’est passé que si deux directions valides passent.
+- [x] Le nouveau blocker est allowlisté comme action code 1, sans chevaucher
   l’ensemble des erreurs code 2; les ensembles restent exhaustifs/disjoints et
   les check IDs CLI/préflight restent alignés.
 - [x] Les descriptions de schéma signalent que le prévol ne consulte aucune
@@ -47,9 +53,10 @@ corrections inclus, reste limité à **5,00 USD tout compris**.
   remote-only) restent présents et distincts du contrôle de durée J70.
 - [x] Le guide conserve le plafond du futur clip de **5,00 USD tout compris**;
   aucun lancement, fournisseur, média ou modèle n’est utilisé par J70.
-- [ ] La revue intégrée statique confirme formule, unités, blockers,
-  classification, check ID et cohérence préflight/CLI/schema/template/runbook;
-  aucun comportement à l’exécution n’est revendiqué.
+- [x] La revue intégrée statique confirme formule, unités, arithmétique exacte,
+  classification des blockers, check ID et cohérence
+  préflight/CLI/schema/template/runbook; aucun comportement à l’exécution
+  n’est revendiqué.
 
 ## Vérifications comportementales différées
 
