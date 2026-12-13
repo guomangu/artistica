@@ -5,7 +5,12 @@ amounts are USD. ``allocation_gb`` uses decimal gigabytes (1 GB = 10**9 bytes),
 and ``ingress_tb``/``egress_tb`` use decimal terabytes (1 TB = 10**12 bytes),
 matching provider rate units. ``gb_hours`` is decimal GB multiplied by hours.
 Byte volume fields are byte counts; declared TB values are the quantities used
-for transfer cost estimation.
+for transfer cost estimation. ``output_bytes`` must include every output,
+intermediate, and checkpoint copied back to the local archive; this pure
+checker verifies that the declared ingress/egress TB cover those declared byte
+totals, while semantic preflight is responsible for making the declarations
+match the plan's actual transfer set. If compression or deduplication changes
+the wire volume, the plan must declare the actual transferred-byte totals.
 
 ``local_preparation`` is excluded from billable remote time. ``instance_active``
 is the one complete Running duration used for compute cost; phase durations,
@@ -81,6 +86,8 @@ _BLOCKER_ORDER = (
     "rate_missing_or_invalid",
     "duration_missing_or_invalid",
     "volume_missing_or_invalid",
+    "ingress_volume_underreported",
+    "egress_volume_underreported",
     "storage_quantity_invalid",
     "numeric_overflow",
     "storage_gb_hours_mismatch",
@@ -182,7 +189,11 @@ def validate_cost_plan(plan: Mapping[str, Any]) -> CostValidationResult:
 
     The checker recomputes compute, storage, ingress, egress, subtotal, and
     estimated total with exact Decimal arithmetic from each value's string
-    representation. It verifies the cumulative hard-cap inequality and human
+    representation. It also checks that decimal-TB ingress/egress allowances
+    cover the declared byte totals (1 TB = 10**12 bytes). The caller must
+    ensure ``output_bytes`` includes all artifacts and checkpoints copied back
+    to the local archive; if compression or deduplication is used, declare the
+    actual transferred bytes. It verifies the cumulative hard-cap inequality and human
     review/correction bounds. ``human_review_max`` is compute rate multiplied by
     ``human_review.total_hours``; it is checked against the review sub-budget,
     but already included in ``compute_instance`` and is never added again to
@@ -339,6 +350,27 @@ def validate_cost_plan(plan: Mapping[str, Any]) -> CostValidationResult:
     try:
         with localcontext() as context:
             context.prec = _MAX_ARITHMETIC_PRECISION
+
+            input_bytes = volumes["input_bytes"]
+            model_download_bytes = volumes["model_download_bytes"]
+            ingress_tb = volumes["ingress_tb"]
+            if (
+                input_bytes is not None
+                and model_download_bytes is not None
+                and ingress_tb is not None
+            ):
+                required_ingress_bytes = input_bytes + model_download_bytes
+                budgeted_ingress_bytes = ingress_tb * Decimal(10**12)
+                if budgeted_ingress_bytes < required_ingress_bytes:
+                    add_blocker("ingress_volume_underreported")
+
+            output_bytes = volumes["output_bytes"]
+            egress_tb = volumes["egress_tb"]
+            if output_bytes is not None and egress_tb is not None:
+                budgeted_egress_bytes = egress_tb * Decimal(10**12)
+                if budgeted_egress_bytes < output_bytes:
+                    add_blocker("egress_volume_underreported")
+
             computed_costs: dict[str, Decimal | None] = {
                 key: None for key in _LINE_ITEM_KEYS
             }
