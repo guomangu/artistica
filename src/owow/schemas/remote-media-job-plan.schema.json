@@ -315,7 +315,12 @@
       "required": ["criterion_id", "description"],
       "properties": {
         "criterion_id": { "$ref": "#/$defs/id" },
-        "description": { "type": "string", "minLength": 1 }
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S",
+          "description": "Must contain at least one non-whitespace character. The original supplied text is preserved; no trimming or normalization is performed."
+        }
       }
     },
     "nullableNumber": { "type": ["number", "null"], "minimum": 0 },
