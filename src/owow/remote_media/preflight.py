@@ -61,6 +61,7 @@ PREFLIGHT_BLOCKER_CODES = frozenset({
     "component_download_size_missing", "component_download_volume_underreported",
     "component_provenance_incomplete", "component_source_uri_invalid",
     "transfer_duration_underestimated",
+    "transfer_subphase_exceeds_ingress",
     "provider_offer_reference_mismatch", "resource_selection_invalid", "resource_requirement_unmet",
     "storage_allocation_invalid", "provider_quote_not_valid", "quote_timestamp_missing",
     "quote_timestamp_invalid", "quote_timestamp_order_invalid", "quote_timestamp_in_future",
@@ -720,6 +721,21 @@ def _transfer_timing_blockers(plan: Mapping[str, Any]) -> tuple[tuple[str, ...],
     volumes = cost_plan["volumes"]
     selected_host = plan["resources"]["selected_host"]
     blockers: set[str] = set()
+    model_download_hours = _bounded_transfer_decimal(durations.get("model_download"))
+    ingress_phase_hours = _bounded_transfer_decimal(durations.get("ingress_transfer"))
+    model_subphase_known = (
+        model_download_hours is not None
+        and model_download_hours >= 0
+        and ingress_phase_hours is not None
+        and ingress_phase_hours >= 0
+    )
+    if model_subphase_known:
+        # Null/malformed values are handled by the existing duration blocker;
+        # only compare the sub-phase when both bounded values are available.
+        if model_download_hours is not None and ingress_phase_hours is not None:
+            if model_download_hours > ingress_phase_hours:
+                blockers.add("transfer_subphase_exceeds_ingress")
+
     provider_offer = plan["provider_offer"]
     selected_offer_id = selected_host.get("offer_id")
     offer_id = provider_offer.get("offer_id")
