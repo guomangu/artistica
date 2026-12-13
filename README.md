@@ -711,6 +711,20 @@ mais non suffisante, et les durées doivent garder une marge réaliste pour les
 ralentissements. Le [runbook multimédia
 distant](docs/usage/remote-media-workflow.md#borne-de-durée-des-transferts-directionnels)
 détaille les formules et limites.
+
+Le temps `model_download` doit aussi couvrir son propre volume au débit entrant
+déclaré :
+
+```text
+cost_plan.durations_hours.model_download × resources.selected_host.ingress_mbps × 10^6 × 3600
+    >= cost_plan.volumes.model_download_bytes × 8
+```
+
+Un sous-plancher ajoute le blocker actionnable
+`model_download_duration_underestimated`; des entrées absentes ou invalides
+gardent leurs blockers existants et n'ajoutent pas ce blocker. Ce contrôle est
+nécessaire mais ne mesure pas le débit réel.
+
 Le contrôle `component_provenance` exige des valeurs non vides `version`,
 `license`, `source_uri` et `sha256` pour ces composants distants, même lorsque
 `cache_status=verified`; les composants locaux et non référencés sont exclus.
