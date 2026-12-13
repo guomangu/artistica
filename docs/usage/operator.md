@@ -39,6 +39,7 @@ python -m owow --project PATH pause --plan-sha256 SHA256
 python -m owow --project PATH resume --plan PLAN.json [--approval-digest SHA256 ...] [--activate-manifest FILE --plugin-consent-digest SHA256]...
 python -m owow --project PATH export --artifact-id ID --output PATH
 python -m owow --project PATH export-run --run-id ID --output-dir PATH
+python -m owow --project PATH remote-plan guard-snapshot --plan PLAN --observation OBS --policy POLICY --output SNAPSHOT
 python -m owow --project PATH remote-plan budget-guard --snapshot PATH [--report PATH]
 ```
 
@@ -275,6 +276,39 @@ du projet et ne les copie pas.
     réseau, endpoint, API ou fournisseur, ne charge pas de plugin, ne lit aucun
     média et n'effectue ni checkpoint, ni transfert, ni arrêt, ni destruction.
     Elle ne modifie pas le snapshot.
+12. **`remote-plan guard-snapshot`** construit un snapshot J54 à partir d'un
+    plan de média distant, d'une observation et d'une politique, tous fournis
+    comme fichiers JSON locaux. Le plan est prévolé une fois par J53 avec le
+    `policy.max_quote_age_seconds` exact; ce n'est pas forcément un plan prêt.
+    Les clés et nombres sont lus strictement,
+    avec clés dupliquées et non-finis refusés et nombres décimaux conservés en
+    `Decimal`. Le builder lie automatiquement `plan_id` et `quote_id`, projette
+    uniquement les champs du devis, des ressources et du rapport de coûts
+    allowlistés, puis valide le snapshot assemblé contre le schéma J54.
+    `--observation` et `--policy` sont chacun un objet JSON correspondant au
+    sous-schéma J54 nommé; leurs valeurs sont conservées et contrôlées, sans
+    correction automatique. Le seuil de fraîcheur est uniquement
+    `policy.max_quote_age_seconds`, sans option de surcharge. Le fichier
+    `--output` est créé
+    localement sans écrasement; le plan, l'observation et la politique sources
+    ne sont pas modifiés. Les erreurs de lecture, de validateur, de projection
+    ou de schéma, ainsi qu'une destination existante, échouent avec le code `2`
+    sans créer de snapshot. Un prévol J53 sémantiquement bloqué est archivable
+    si son contrôle `json_schema` a réussi et si le snapshot complet passe le
+    schéma J54; J55 le rendra alors `manual_intervention`/code `1`. Une policy dont
+    `max_quote_age_seconds` vaut zéro produit après ce contrôle un blocage
+    `max_quote_age_invalid`, avec coûts recalculés vides; la commande ne
+    substitue jamais un seuil permissif. Le code `0` de `guard-snapshot`
+    signifie seulement que le fichier a été créé, pas que le plan est prêt ou
+    que J55 recommande `continue`. Aucun chemin ou contenu d'entrée n'est
+    renvoyé. Dans un prévol bloqué, le snapshot conserve seulement le statut
+    `blocked` et les montants allowlistés; il n'expose pas les codes de blocage
+    J53. J55 doit être évalué séparément.
+    Après création, appelle séparément `remote-plan budget-guard --snapshot`
+    pour obtenir une recommandation J54/J55; la construction ne recommande
+    pas `continue` et ne valide pas l'observation au-delà du schéma.
+    Elle ne contacte ni réseau, API, fournisseur ou service, n'active aucun
+    plugin, ne lit aucun média et n'effectue aucune action distante.
 
 ## Évaluer la garde budgétaire locale
 

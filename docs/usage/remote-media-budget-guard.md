@@ -1,13 +1,89 @@
 # Garde budgétaire d’une session distante
 
 Ce contrat décrit une évaluation locale ponctuelle à partir d’un rapport J53,
-d’une liaison déclarée par l’opérateur, d’un instantané de devis normalisé,
-d’une observation horodatée de consommation et d’une politique de session. Le
+d’une liaison plan/devis, d’un instantané de devis normalisé, d’une observation
+horodatée de consommation et d’une politique de session. J57 peut construire
+localement le snapshot et lier ces identifiants depuis le plan. Le
 modèle d’entrée est
 [`remote-media-session-budget-guard.json`](../templates/remote-media-session-budget-guard.json).
 Le brouillon contient des `null` intentionnels : tant que les données requises
 ne sont pas renseignées et cohérentes, la seule recommandation permise est
 `manual_intervention`.
+
+## Construire un snapshot local — J57
+
+```text
+owow --project PROJECT remote-plan guard-snapshot --plan PLAN --observation OBS --policy POLICY --output SNAPSHOT
+```
+
+Cette commande lit trois fichiers JSON locaux bornés et stricts : le plan J52,
+un objet `observation` et un objet `policy` conformes à leurs sous-schémas J54.
+`--output` est seulement une destination, pas un fichier d'entrée. Les clés
+dupliquées et constantes non finies sont refusées; les décimales gardent leur
+précision `Decimal`. Elle effectue un prévol J53 unique sur le plan, puis
+valide le snapshot assemblé contre le schéma J54 J56. Aucun fichier source
+n'est corrigé ou modifié.
+
+Le builder compose le snapshot de façon déterministe. Il projette du plan
+uniquement `plan_id`, l'ID/état/date/devise/taux du devis, l'offre et les
+ressources autorisées, et le rapport J53 limité à `status`,
+`launch_performed=false`, `provider_quote_fetched=false` et
+`recalculated_costs_usd`. Il lie `preflight_binding.plan_id` et
+`preflight_binding.quote_id` aux valeurs du plan. `observation` et `policy`
+sont copiées depuis leurs fichiers après validation de leur forme. Brief,
+prompts, URI et autres champs de plan ne sont pas projetés.
+
+Le seuil J53 est exactement `policy.max_quote_age_seconds`; la commande ne
+propose pas d'option de seuil séparée et ne modifie pas la policy conservée.
+Une valeur zéro est passée telle quelle au prévol: après réussite du contrôle
+`json_schema`, J53 retourne `blocked` avec `max_quote_age_invalid` et des coûts
+recalculés vides. Ce rapport sémantiquement bloqué peut être archivé si le
+contrôle `json_schema` a réussi et si le snapshot complet passe le schéma J54;
+J55 le classera alors `manual_intervention`. Les autres blocages sémantiques
+J53 sont également archivables si ces deux validations de forme réussissent.
+Une policy absente, mal typée ou hors schéma bloque la construction sans
+fichier. Le seuil ne réactualise pas le devis et ne consulte aucun fournisseur.
+
+En cas de plan illisible ou non conforme au schéma, observation/politique
+invalide, schéma absent ou invalide, validateur indisponible, projection
+impossible, snapshot non conforme ou destination déjà existante, la commande
+échoue génériquement avec le code `2`; aucun snapshot n'est créé et les sources
+restent intactes. Un rapport J53 bloqué pour une raison sémantique reste
+archivable si le contrôle `json_schema` figure dans `checks_passed` et si le
+snapshot composé passe J54. En cas de création, la commande rapporte
+`status=created`; son `preflight_status` peut être `blocked`. Le code `0`
+signifie uniquement que le fichier a été créé; il ne signifie pas que le plan
+est prêt. Le snapshot s'écrit dans un
+nouveau fichier local no-clobber, sans exposer de chemin ni de contenu
+d'entrée. Il ne valide pas l'état réel du fournisseur et n'effectue aucune
+action distante.
+
+Ordre conseillé : préparer les fichiers JSON d'observation et de policy,
+construire le snapshot (qui relance J53 lui-même), puis l'évaluer séparément
+avec J55 :
+
+```sh
+owow --project "$PROJECT" remote-plan guard-snapshot \
+  --plan "$PROJECT/remote-media-job-plan.json" \
+  --observation "$PROJECT/session-observation.json" \
+  --policy "$PROJECT/session-policy.json" \
+  --output "$PROJECT/remote-media-session-budget-guard.json"
+owow --project "$PROJECT" remote-plan budget-guard \
+  --snapshot "$PROJECT/remote-media-session-budget-guard.json"
+```
+
+`guard-snapshot` appelle une seule fois le prévol J53 sur le plan au moment de
+la construction; il n'utilise pas un rapport J53 indépendant fourni par
+l'opérateur. Pour un résultat bloqué, le snapshot conserve uniquement
+`preflight_report.status=blocked`, les indicateurs fixes et les montants
+allowlistés; les `blocker_codes` et `checks_passed` du rapport J53 ne sont pas
+projetés. Si un prévol diagnostic a été lancé séparément, son rapport n'est
+pas réutilisé. `budget-guard` reste l'étape qui donne `continue`, `checkpoint_and_destroy` ou
+`manual_intervention`; un snapshot qui passe son schéma peut toujours mener à
+`manual_intervention`. Ni la composition ni `continue` ne garantissent un
+plafond dur : les estimations locales ne prouvent pas la dépense réelle et
+aucun tarif live n'est vérifié. Le test futur du clip reste `BLOCKED` avec un
+plafond tout compris de **5,00 USD**.
 
 ## Commande CLI locale J55, validation runtime J56
 
@@ -119,12 +195,13 @@ jamais avec des flottants binaires. Les nombres JSON doivent être chargés avec
 ou `Decimal`; le guard refuse toute valeur `float` binaire et échoue fermé afin
 de préserver l’exactitude des montants, compteurs et durées.
 
-Le rapport J53 et sa projection n’exposent pas `plan_id`, `quote_id`,
-`provider_id` ou `offer_id`. L’opérateur renseigne donc
-`preflight_binding.plan_id` et `preflight_binding.quote_id` pour associer le
-rapport exact au plan et au devis utilisés. Cette association manuelle n’est
-ni une signature, ni une preuve cryptographique, ni une identité vérifiée par
-le guard. Exiger une égalité exacte entre
+Le rapport J53 indépendant n’expose pas `plan_id`, `quote_id`, `provider_id`
+ou `offer_id`. J57 les projette depuis le plan et lie automatiquement
+`preflight_binding.plan_id`, `preflight_binding.quote_id` et les identifiants
+du devis aux valeurs sources. Cette association par composition locale n’est
+ni une signature, ni une preuve cryptographique, ni une validation live par
+le guard. Pour un snapshot créé ou édité manuellement, renseigner ces valeurs
+explicitement. Dans les deux cas, exiger une égalité exacte entre
 `preflight_binding.quote_id` et `quote_snapshot.quote_id`; les valeurs
 `quote_snapshot.provider_id` et `offer_id` doivent être présentes, mais le
 guard ne peut pas les comparer au rapport J53. Une liaison absente ou

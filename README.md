@@ -641,6 +641,15 @@ leurs schémas embarqués Draft 2020-12. Elle requiert l'extra optionnel existan
 `remote-preflight` (`python -m pip install '.[remote-preflight]'` depuis le
 checkout), sans resolver réseau; elle ne contacte ni Vast.ai ni aucun service.
 Son `continue` n'autorise pas un lancement et ne garantit pas le plafond.
+La commande `remote-plan guard-snapshot` prévole une fois le plan avec
+`policy.max_quote_age_seconds`, puis assemble sans modifier les sources un
+snapshot J54 depuis le plan et deux fichiers JSON locaux d'observation et de
+policy. Elle lie les identifiants et projette les seuls champs budgétaires
+autorisés; un blocage sémantique du prévol peut être archivé si les schémas
+source et snapshot sont valides. Le snapshot s'écrit dans un nouveau fichier
+no-clobber et s'évalue séparément avec `budget-guard`; code `0` signifie
+uniquement « fichier créé ». Le test du clip de l'artiste reste `BLOCKED`; son
+plan devra garder un plafond total de **5,00 USD**.
 
 Pour créer un premier projet, utilise `python -m owow --project ./mon-projet init`
 depuis le checkout, ou `owow --project ./mon-projet init` après installation.
