@@ -294,7 +294,7 @@ rejette sans tronquer ni réécrire sa valeur. Les manifestes existants conforme
 de JSON Schema Draft 2020-12
 ([documentation](https://python-jsonschema.readthedocs.io/en/stable/validate/)).
 `jsonschema` sert ici de référence conceptuelle
-([licence MIT](https://github.com/python-jsonschema/jsonschema/blob/main/LICENSE));
+([licence MIT](https://github.com/python-jsonschema/jsonschema/blob/main/COPYING));
 il est aussi fourni comme dépendance optionnelle par l'extra
 `.[remote-preflight]`, sans devenir une dépendance obligatoire du noyau.
 OWOW ne copie pas son code.

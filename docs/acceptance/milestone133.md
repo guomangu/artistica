@@ -1,4 +1,4 @@
-# J133 — document the optional local JSON Schema validator
+# J133 — documenter le validateur JSON Schema local optionnel
 
 ## Grille d’acceptation statique
 
