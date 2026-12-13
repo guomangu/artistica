@@ -663,8 +663,16 @@ Le contrôle `component_downloads` compte une seule fois les composants acquis
 par les stages distants. `not_assumed`/`unknown` exigent une taille de transfert
 connue et couverte par `model_download_bytes`; `verified` reste une attestation
 opérateur sans vérification de cache ou de fichiers. Le contrôle ingress reste
-séparé et couvre aussi les entrées. Le [runbook multimédia distant](docs/usage/remote-media-workflow.md#composants-acquis-par-les-stages-distants)
-détaille les règles et les sources OCI/Vast.ai.
+une couverture totale : il inclut les entrées, les modèles/outils/runtimes
+téléchargés, les retries et reprises. `model_download` est une sous-phase de
+`ingress_transfer`; ne pas additionner ses secondes une deuxième fois. Le
+contrôle `transfer_timing` compare les durées entrante et sortante aux planchers
+théoriques calculés depuis les TB décimaux et les Mbps directionnels déclarés
+dans le plan. Ces vitesses ne sont ni une offre live ni une garantie de
+performance; la borne est nécessaire mais non suffisante, et les durées doivent
+garder une marge réaliste pour les ralentissements. Le [runbook multimédia
+distant](docs/usage/remote-media-workflow.md#borne-de-durée-des-transferts-directionnels)
+détaille les formules et limites.
 Le contrôle `component_provenance` exige des valeurs non vides `version`,
 `license`, `source_uri` et `sha256` pour ces composants distants, même lorsque
 `cache_status=verified`; les composants locaux et non référencés sont exclus.
