@@ -11,6 +11,7 @@ from .types import (
     TransformContract,
     _SEMVER_LIKE_VERSION_RE,
     _validate_execution_output_policy,
+    _validate_requirement_access,
     _validate_reversibility,
     _validate_transform_contract_header,
 )
@@ -219,10 +220,16 @@ class TransformRegistry:
             raise RegistryError(
                 f"Réversibilité invalide dans {contract.contract_id}: {exc}"
             ) from exc
-        if contract.requirements.network not in {"not_required", "optional", "required"}:
-            raise RegistryError(f"Valeur network inconnue dans {contract.contract_id}.")
-        if contract.requirements.gpu not in {"not_required", "optional", "required"}:
-            raise RegistryError(f"Valeur gpu inconnue dans {contract.contract_id}.")
+        for field_name in ("network", "gpu"):
+            try:
+                _validate_requirement_access(
+                    getattr(contract.requirements, field_name),
+                    f"Requirements.{field_name}",
+                )
+            except ValueError as exc:
+                raise RegistryError(
+                    f"Exigence {field_name} invalide dans {contract.contract_id}: {exc}"
+                ) from exc
         try:
             _validate_execution_output_policy(contract.execution.output_policy)
         except ValueError as exc:
