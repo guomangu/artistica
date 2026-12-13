@@ -10,6 +10,7 @@ from .types import (
     PluginDescriptor,
     TransformContract,
     _SEMVER_LIKE_VERSION_RE,
+    _validate_execution_output_policy,
     _validate_reversibility,
     _validate_transform_contract_header,
 )
@@ -222,8 +223,12 @@ class TransformRegistry:
             raise RegistryError(f"Valeur network inconnue dans {contract.contract_id}.")
         if contract.requirements.gpu not in {"not_required", "optional", "required"}:
             raise RegistryError(f"Valeur gpu inconnue dans {contract.contract_id}.")
-        if contract.execution.output_policy not in {"new_artifact", "new_version"}:
-            raise RegistryError(f"Politique de sortie invalide dans {contract.contract_id}.")
+        try:
+            _validate_execution_output_policy(contract.execution.output_policy)
+        except ValueError as exc:
+            raise RegistryError(
+                f"Politique de sortie invalide dans {contract.contract_id}: {exc}"
+            ) from exc
 
     def get(self, contract_id: str, version: str | None = None) -> TransformContract | None:
         if version is not None:
