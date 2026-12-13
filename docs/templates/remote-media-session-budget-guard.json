@@ -1,0 +1,49 @@
+{
+  "schema_version": "1.0.0",
+  "preflight_report": null,
+  "preflight_binding": {
+    "plan_id": null,
+    "quote_id": null
+  },
+  "quote_snapshot": {
+    "provider_id": null,
+    "offer_id": null,
+    "quote_id": null,
+    "quote_status": "pending",
+    "currency": "USD",
+    "quoted_at": null,
+    "revalidated_at": null,
+    "valid_until": null,
+    "rates": {
+      "compute_instance_usd_per_hour": null,
+      "storage_usd_per_gb_hour": null,
+      "ingress_usd_per_tb": null,
+      "egress_usd_per_tb": null
+    },
+    "resources": {
+      "storage_allocation_gb": null,
+      "ingress_mbps": null,
+      "egress_mbps": null
+    }
+  },
+  "observation": {
+    "observed_at": null,
+    "provider_state": "unknown",
+    "source_basis": "local_estimate",
+    "compute_seconds": null,
+    "storage_gb_hours": null,
+    "ingress_tb": null,
+    "egress_tb": null,
+    "provider_error_state": {
+      "occurred": false,
+      "code": "none"
+    }
+  },
+  "policy": {
+    "evaluated_at": null,
+    "max_quote_age_seconds": null,
+    "max_observation_age_seconds": null,
+    "monitor_interval_seconds": null,
+    "destroy_delay_bound_seconds": null
+  }
+}
