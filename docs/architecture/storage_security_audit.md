@@ -4,7 +4,7 @@
 
 Revue de code et de schémas sur le stockage local OWOW, les chemins d’artefacts,
 la provenance, les checkpoints et le cache. Aucun projet n’a été ouvert ni
-exécuté pendant cette revue. Les six schémas canoniques sont sous
+exécuté pendant cette revue. Les schémas canoniques sont sous
 `src/owow/schemas/` afin d’être distribués avec le paquet; il n’existe pas de
 copie parallèle à la racine. Le `$ref` relatif du manifeste d’adaptateur reste
 résolu dans ce même ensemble.
@@ -60,6 +60,30 @@ entre le contrôle et l’ouverture; le store n’utilise pas un confinement par
 descripteurs de répertoire. Les fichiers de registre héritent également des
 permissions du système et de l’umask; OWOW ne fixe pas une politique de partage
 multi-utilisateur.
+
+## Import local d'une étape distante (J129)
+
+`remote-plan archive-stage` traite un stage déjà reçu sur l'hôte local. Le
+contrat sépare les sources des destinations : l'inventaire versionné ne donne
+que les `source_path` relatifs et leurs IDs d'artefacts/checkpoints; le plan
+fournit les destinations et le répertoire d'archive. La validation de cet
+import contrôle la structure et les références du plan sans refaire le prévol
+de fraîcheur du devis ni appeler le fournisseur.
+
+La copie est plafonnée par le total en octets explicitement fourni; chaque
+fichier est vérifié par taille et SHA-256. La publication sans clobber est
+atomique par fichier, et le manifeste de stage vient après la vérification des
+sorties et checkpoints. Une cible existante n'est réutilisée que si ses octets
+sont identiques; les copies déjà vérifiées restent disponibles après un échec
+partiel pour permettre une nouvelle invocation. Les liens symboliques,
+fichiers spéciaux et chemins non confinés sont refusés. Cette organisation
+n'est pas une transaction tout-ou-rien couvrant toutes les sorties : elle
+préserve une reprise idempotente et ne publie pas un manifeste de succès
+incomplet.
+
+Ces garanties sont examinées en lecture statique pour J129. Elles ne démontrent
+pas le comportement contre des courses filesystem en exécution; la commande,
+les copies et la reprise restent à valider ultérieurement.
 
 ## Limites à garder visibles
 

@@ -332,6 +332,20 @@ dédié, changement DB, stockage ou dépendance n'est ajouté. Cette revue ne
 prouve aucun comportement à l'exécution : readiness reste **NON ÉVALUÉE**, le
 gate fermé et la validation comportementale **`DEFERRED_USER`**.
 
+J129 ajoute la commande locale `remote-plan archive-stage` pour copier les
+artefacts de sortie et checkpoints d'un stage reçu localement. Un inventaire
+strict fournit exactement les IDs déclarés et leurs `source_path` relatifs; le
+plan fixe les cibles sous son répertoire d'archive. La commande exige un
+workspace root explicite et un plafond positif d'octets, vérifie taille et
+SHA-256, publie sans écrasement et ne crée le manifeste qu'après la vérification
+complète. Elle ne refait pas le prévol du devis et n'appelle aucun fournisseur;
+elle est utilisable seulement pour une copie locale déjà reçue. Le contrat
+inclut le refus des liens symboliques, fichiers spéciaux et collisions, ainsi
+qu'une reprise idempotente pour les octets identiques. La lecture et revue du
+diff sont statiques : aucune commande n'a été exécutée et aucun parcours de
+copie n'a été validé. La readiness globale reste **NON ÉVALUÉE**, le gate fermé
+et les tests/runtime **`DEFERRED_USER`**.
+
 Le contrôle statique ne démontre ni l’exécution correcte des conversions, ni la
 qualité des livrables, ni la compatibilité effective avec une machine donnée.
 Le socle doit aussi rester conforme aux exigences transversales du cahier des

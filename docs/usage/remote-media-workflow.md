@@ -884,6 +884,62 @@ du dépôt projet. Toute commande à chemin relatif doit être lancée depuis ce
 racine; la reprise demande un nouveau devis et une nouvelle session, puis ne
 rejoue que les descendants impactés.
 
+## Importer un stage distant reçu localement
+
+Une fois un dossier de sortie reçu sur le PC, `remote-plan archive-stage`
+publie ses fichiers dans l'archive du stage, selon le plan. Cette commande
+locale lit le plan et valide sa structure, les références et le stage demandé;
+elle ne refait pas le prévol de fraîcheur du devis et n'appelle aucune API
+fournisseur. Elle reste donc utilisable après expiration du devis pour ranger
+une copie déjà reçue, mais ne lance, ne reprend et ne détruit aucune instance.
+Elle n'écrit pas dans le dossier source reçu ni dans le checkout du projet.
+
+Depuis la racine du checkout `<workspace-root>/workspace/<projet>`, indique le
+dossier source local, un inventaire JSON strict, la racine portable contenant
+`workspace/` et un plafond positif en octets pour le total des fichiers :
+
+```sh
+python -m owow --project . remote-plan archive-stage \
+  --plan PLAN.json \
+  --stage-id STAGE_ID \
+  --source-dir ./stage-received \
+  --inventory ./stage-inventory.json \
+  --workspace-root ../.. \
+  --max-total-bytes 10737418240
+```
+
+Le plan est l'autorité pour la destination. L'inventaire JSON versionné contient
+`plan_id`, `stage_id`, `artifacts` et `checkpoints`; il donne une entrée
+`artifact_id`/`source_path` pour chaque
+valeur de `output_artifact_ids`, et une entrée `checkpoint_id`/`source_path`
+pour chaque checkpoint du stage. Les deux collections sont exactes : entrée
+manquante, en surplus ou dupliquée bloque l'import. Un `source_path` est un
+chemin relatif à `--source-dir`; ni chemin absolu ni traversée de répertoire
+n'est admis. L'inventaire ne peut pas choisir ou remplacer un `local_path`.
+Les cibles sont dérivées des chemins planifiés et confinées dans
+`workspace/media/<archive_directory>` relatif à `<workspace-root>`. Cette forme
+canonique correspond à `../media/<archive_directory>` depuis le CWD du
+checkout.
+
+La somme des tailles prévue est comparée à `--max-total-bytes` avant les
+copies; la taille réelle et le SHA-256 sont vérifiés en lisant chaque fichier
+localement. Les liens symboliques à chaque composant, les fichiers spéciaux,
+les collisions entre sources et cibles et les changements de chemin pendant
+l'opération sont refusés.
+Les fichiers sont publiés un par un atomiquement et sans clobber. Un fichier
+déjà présent est accepté seulement si son contenu vérifié est identique; un
+contenu différent bloque au lieu d'écraser. Le manifeste ne paraît qu'après la
+vérification de toutes les sorties et de tous les checkpoints. Il associe le
+plan et le stage à chaque ID d'artefact ou checkpoint, sa cible, sa taille et
+son SHA-256. Un échec partiel ne retire que les fichiers temporaires ou les
+inodes créés par cet appel; les copies déjà vérifiées restent disponibles pour
+relancer le stage.
+
+Cette copie locale ne valide pas un devis, le compte fournisseur, la qualité
+des médias ou l'achèvement du rush. Pour J129, documentation et code ne sont
+pas encore validés par un parcours comportemental : la readiness reste
+**NON ÉVALUÉE**, le gate fermé et tests/runtime **`DEFERRED_USER`**.
+
 ## Sources officielles Vast.ai et OCI
 
 Consultées le **2026-12-13**; les tarifs restent dynamiques et doivent être
