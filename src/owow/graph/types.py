@@ -43,6 +43,35 @@ class _UnsetValue:
 
 _UNSET = _UnsetValue()
 _SHA256_RE = re.compile(r"[a-fA-F0-9]{64}\Z")
+_ARTIFACT_MAPPING_FIELDS = frozenset(
+    {
+        "schema_version",
+        "artifact_id",
+        "kind",
+        "media_type",
+        "format",
+        "uri",
+        "size_bytes",
+        "sha256",
+        "owner",
+        "locked",
+        "overwrite_policy",
+        "created_at",
+        "metadata",
+        "provenance",
+        "extensions",
+    }
+)
+_PROVENANCE_MAPPING_FIELDS = frozenset(
+    {
+        "origin",
+        "source_artifact_ids",
+        "transform_run_id",
+        "source_uri",
+        "imported_at",
+        "content_hash_algorithm",
+    }
+)
 
 
 def _strings(value: Any) -> tuple[str, ...]:
@@ -142,6 +171,8 @@ class Provenance:
     @classmethod
     def from_dict(cls, value: Mapping[str, Any]) -> "Provenance":
         data = _mapping(value)
+        if set(data).difference(_PROVENANCE_MAPPING_FIELDS):
+            raise ValueError("Artifact.provenance contient un champ inconnu.")
         return cls(
             origin=_require_string(data.get("origin", "unknown"), "Provenance.origin"),
             source_artifact_ids=_strings(data["source_artifact_ids"]),
@@ -196,30 +227,33 @@ class Artifact:
 
     @classmethod
     def from_dict(cls, value: Mapping[str, Any]) -> "Artifact":
+        data = _mapping(value)
+        if set(data).difference(_ARTIFACT_MAPPING_FIELDS):
+            raise ValueError("Artifact contient un champ inconnu.")
         return cls(
             schema_version=_require_string(
-                value["schema_version"], "Artifact.schema_version"
+                data["schema_version"], "Artifact.schema_version"
             ),
-            artifact_id=_require_string(value["artifact_id"], "Artifact.artifact_id"),
-            kind=_require_string(value["kind"], "Artifact.kind"),
-            media_type=_require_string(value["media_type"], "Artifact.media_type"),
-            format=_require_string(value["format"], "Artifact.format"),
-            uri=_require_string(value["uri"], "Artifact.uri"),
-            owner=_require_string(value["owner"], "Artifact.owner"),
-            locked=value["locked"],
+            artifact_id=_require_string(data["artifact_id"], "Artifact.artifact_id"),
+            kind=_require_string(data["kind"], "Artifact.kind"),
+            media_type=_require_string(data["media_type"], "Artifact.media_type"),
+            format=_require_string(data["format"], "Artifact.format"),
+            uri=_require_string(data["uri"], "Artifact.uri"),
+            owner=_require_string(data["owner"], "Artifact.owner"),
+            locked=data["locked"],
             overwrite_policy=_require_string(
-                value["overwrite_policy"], "Artifact.overwrite_policy"
+                data["overwrite_policy"], "Artifact.overwrite_policy"
             ),
-            created_at=_require_string(value["created_at"], "Artifact.created_at"),
-            provenance=Provenance.from_dict(value["provenance"]),
-            size_bytes=_optional_integer(value, "size_bytes", minimum=0),
+            created_at=_require_string(data["created_at"], "Artifact.created_at"),
+            provenance=Provenance.from_dict(data["provenance"]),
+            size_bytes=_optional_integer(data, "size_bytes", minimum=0),
             sha256=(
-                _require_sha256(value["sha256"], "Artifact.sha256")
-                if "sha256" in value
+                _require_sha256(data["sha256"], "Artifact.sha256")
+                if "sha256" in data
                 else None
             ),
-            metadata=_mapping(value.get("metadata", {})),
-            extensions=_mapping(value.get("extensions", {})),
+            metadata=_mapping(data.get("metadata", {})),
+            extensions=_mapping(data.get("extensions", {})),
         )
 
     def to_dict(self) -> dict[str, Any]:
