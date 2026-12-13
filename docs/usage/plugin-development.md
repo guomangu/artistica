@@ -65,6 +65,19 @@ qu'ils sont absents. Pour un mapping, seule l'omission signifie absence; un
 `null` explicite reste invalide. Les flottants finis à valeur entière gardent
 la normalisation en `int` sur les trois champs integer.
 
+### Timeout déclaré du profil d'exécution
+
+`ExecutionProfile.timeout_seconds` est facultatif : le mapping peut omettre le
+champ pour conserver `None`, mais un `null` explicite est invalide. La
+construction directe peut utiliser `None`; toute valeur renseignée doit être
+un entier JSON mathématique d'au moins 1. Sont acceptés un `int` Python exact
+ou un `float` exact fini à valeur intégrale, normalisé en `int`. Booléens,
+chaînes, fractions, nombres non finis et valeurs inférieures à 1 sont rejetés.
+
+Cette valeur est une déclaration reportée dans les diagnostics; elle ne
+garantit pas un timeout dur du runtime in-process. J95 ne modifie ni le schéma,
+ni le planner, ni la sémantique d'exécution.
+
 ### Tableaux de chaînes dans les mappings
 
 Les désérialiseurs n'interprètent pas une valeur scalaire comme un tableau :
