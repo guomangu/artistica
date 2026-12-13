@@ -13,7 +13,7 @@ from typing import Any, Mapping
 _MAX_SCHEMA_BYTES = 1 * 1024 * 1024
 _ARCHIVE_DIRECTORY_RE = re.compile(r"^workspace/media/([0-9]{2})_([A-Za-z0-9][A-Za-z0-9_-]*)$")
 _CHECK_IDS = (
-    "json_schema", "identifiers", "references", "deliverables", "stage_checkpoints", "local_preparation", "component_downloads", "component_provenance", "dag", "provider", "resources", "transfer_timing", "archive", "timestamps", "costing",
+    "json_schema", "identifiers", "references", "deliverables", "stage_checkpoints", "artifact_paths", "local_preparation", "component_downloads", "component_provenance", "dag", "provider", "resources", "transfer_timing", "archive", "timestamps", "costing",
 )
 _MANIFEST_FIELDS = frozenset({
     "plan_id", "schema_version", "artifact_ids", "stage_id", "relative_paths", "sizes", "sha256",
@@ -58,7 +58,7 @@ PREFLIGHT_BLOCKER_CODES = frozenset({
     "duplicate_identifiers", "artifact_reference_invalid", "component_reference_invalid",
     "stage_reference_invalid", "stage_dependency_cycle", "producer_reference_invalid",
     "deliverable_artifact_missing", "deliverable_artifact_not_generated",
-    "stage_checkpoint_missing",
+    "stage_checkpoint_missing", "artifact_output_path_collision",
     "artifact_dependency_invalid", "provider_reference_invalid", "provider_quote_reference_mismatch",
     "component_download_size_missing", "component_download_volume_underreported",
     "component_provenance_incomplete", "component_source_uri_invalid",
@@ -272,6 +272,29 @@ def _stage_checkpoints_valid(plan: Mapping[str, Any]) -> bool:
 
     stages = plan["stages"]
     return bool(stages) and all(stage["checkpoints"] for stage in stages)
+
+
+def _artifact_output_paths_valid(plan: Mapping[str, Any]) -> bool:
+    """Reject exact path aliases when at least one artifact is a stage output.
+
+    Input-only aliases are allowed. Paths are compared as declared strings;
+    archive safety and containment remain the responsibility of
+    ``_archive_valid``.
+    """
+
+    artifacts_by_path: dict[str, list[Mapping[str, Any]]] = {}
+    for artifact in plan["artifacts"]:
+        local_path = artifact["local_path"]
+        if local_path is not None:
+            artifacts_by_path.setdefault(local_path, []).append(artifact)
+
+    for artifacts in artifacts_by_path.values():
+        artifact_ids = {artifact["artifact_id"] for artifact in artifacts}
+        if len(artifact_ids) < 2:
+            continue
+        if any(artifact["produced_by_stage"] is not None for artifact in artifacts):
+            return False
+    return True
 
 
 def _deliverables_blockers(plan: Mapping[str, Any]) -> tuple[tuple[str, ...], bool]:
@@ -965,6 +988,11 @@ def preflight_plan(
         checks_passed.append("stage_checkpoints")
     else:
         blockers.append("stage_checkpoint_missing")
+
+    if _artifact_output_paths_valid(plan):
+        checks_passed.append("artifact_paths")
+    else:
+        blockers.append("artifact_output_path_collision")
 
     component_download_blockers, component_downloads_valid = _component_download_blockers(plan)
     if component_download_blockers:
