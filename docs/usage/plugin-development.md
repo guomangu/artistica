@@ -136,6 +136,22 @@ requis, les objets valides, le stockage et les schémas restent inchangés.
 Le prochain essai média garde un plafond cumulatif strict de **5,00 USD** tout
 compris, avec les dépenses antérieures, un devis de session et la réserve.
 
+### Taille et hash d'un `Artifact`
+
+`size_bytes` absent dans un mapping devient `None`; un `null` explicite est
+refusé. La valeur doit être un entier JSON mathématique non négatif : un `int`
+Python exact ou un `float` exact fini et intégral est accepté, puis un float
+intégral est normalisé en `int`. Les booléens, chaînes, fractions, nombres non
+finis et valeurs négatives sont refusés. La construction directe d'un
+`Artifact` peut utiliser `None`; toute valeur renseignée passe par la même
+validation.
+
+`sha256` absent devient aussi `None` et `null` explicite est rejeté dans un
+mapping. Toute valeur renseignée doit être un `str` Python exact conforme à
+`^[a-fA-F0-9]{64}$`. Les hash hexadécimaux majuscules sont valides et restent
+inchangés. Le constructeur direct d'`Artifact` accepte `None` et applique la
+même règle aux hashes présents. Le schéma et le stockage ne changent pas.
+
 ### Booléens stricts
 
 Les champs booléens des schémas acceptent uniquement les booléens JSON `true` et
