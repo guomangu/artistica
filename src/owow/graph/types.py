@@ -538,6 +538,16 @@ class ExecutionProfile:
         _require_boolean(self.deterministic, "ExecutionProfile.deterministic")
         _require_boolean(self.side_effects, "ExecutionProfile.side_effects")
         _require_boolean(self.cacheable, "ExecutionProfile.cacheable")
+        if self.timeout_seconds is not None:
+            object.__setattr__(
+                self,
+                "timeout_seconds",
+                _integer_value(
+                    self.timeout_seconds,
+                    "ExecutionProfile.timeout_seconds",
+                    minimum=1,
+                ),
+            )
 
     @classmethod
     def from_dict(cls, value: Mapping[str, Any]) -> "ExecutionProfile":
@@ -548,7 +558,9 @@ class ExecutionProfile:
             ),
             side_effects=value["side_effects"],
             cacheable=value.get("cacheable", False),
-            timeout_seconds=value.get("timeout_seconds"),
+            timeout_seconds=_optional_integer(
+                value, "timeout_seconds", minimum=1
+            ),
         )
 
     def to_dict(self) -> dict[str, Any]:
