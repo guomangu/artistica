@@ -58,9 +58,9 @@ owow --project PROJECT remote-plan budget-guard --snapshot PATH [--report PATH]
   réponses provider ni messages bruts de validation JSON Schema.
 - [x] La structure de rapport produite correspond au schéma versionné
   [`remote-media-session-budget-guard-report.schema.json`](../../src/owow/schemas/remote-media-session-budget-guard-report.schema.json),
-  Draft 2020-12, `schema_version=1.0.0`, par comparaison statique; le code ne
-  valide pas le rapport à l’exécution avec ce schéma. L’allowlist ne transmet
-  aucune propriété hors contrat.
+  Draft 2020-12, `schema_version=1.0.0`, par comparaison statique au J55.
+  L’allowlist ne transmet aucune propriété hors contrat. La validation à
+  l’exécution exigée par J56 est suivie dans la section ci-dessous.
 - [x] Les champs de résultat correspondent à J54 : recommandation et codes de
   raison, base de dépense, montants USD ventilés, durée de fenêtre, et
   indicateurs `actual_spend_verified`, `cap_guarantee`,
@@ -69,6 +69,48 @@ owow --project PROJECT remote-plan budget-guard --snapshot PATH [--report PATH]
 - [x] L’option de fichier utilise `O_EXCL` et `O_NOFOLLOW` pour créer le fichier
   final sans écraser un contenu préexistant; une destination déjà existante
   ou une erreur d’écriture est signalée par le code `2`.
+
+## Validation runtime des schémas — J56
+
+Ces critères sont à cocher seulement après intégration du code J56 et revue
+statique croisée. Ils décrivent les garanties de code attendues; ils ne
+remplacent pas les validations comportementales différées.
+
+- [ ] Le chemin `budget-guard` valide le snapshot local contre le schéma
+  d’entrée J54 embarqué
+  [`remote-media-session-budget-guard.schema.json`](../../src/owow/schemas/remote-media-session-budget-guard.schema.json)
+  et valide le rapport après allowlist/versionnage contre le schéma de sortie
+  J55. Le validateur est appelé au bord CLI/service avant toute publication.
+- [ ] Les deux schémas sont lus depuis les ressources locales paquetées avec
+  une limite de taille; les noms de schéma sont une liste blanche. Aucun
+  chemin fourni par l’opérateur ne sert à charger un schéma.
+- [ ] Le validateur `Draft202012Validator` vérifie chaque schéma avec
+  `check_schema` avant de valider l’instance. Les `$ref`, `$dynamicRef` et
+  `$recursiveRef` éventuels sont exclusivement des références-fragments
+  internes. Les URLs `$schema` et `$id` identifient le dialecte/la ressource
+  mais ne déclenchent aucun accès réseau; aucun resolver distant n’est installé.
+- [ ] Le type-checker accepte les `int` JSON exacts et les `Decimal` finis;
+  `integer` accepte un `Decimal` seulement s’il est mathématiquement entier.
+  Il rejette `bool`, les `float` binaires et les valeurs non finies au lieu de
+  les convertir silencieusement.
+- [ ] Le validateur reste dans l’extra optionnel existant
+  `remote-preflight` (`pip install '.[remote-preflight]'`); le noyau n’ajoute
+  pas de dépendance requise. L’extra absent ou un validateur indisponible
+  bloque la commande avec une erreur générique et le code `2`.
+- [ ] Un snapshot JSON lisible qui échoue au schéma d’entrée produit la
+  recommandation `manual_intervention` et le code `1`; il ne peut jamais
+  produire `continue` ni être confondu avec une erreur de syntaxe/lecture JSON.
+- [ ] Un schéma manquant/illisible/invalide, un `$ref` externe, une erreur du
+  validateur ou un rapport assaini non conforme produit une erreur générique
+  sans détails sensibles, sans JSON de rapport sur stdout et sans création du
+  fichier `--report`. La validation du rapport précède toute écriture et toute
+  publication.
+- [ ] Les erreurs de validation ne révèlent ni les données brutes du snapshot,
+  ni les prompts/briefs, chemins, URI, credentials, messages du validateur ou
+  contenu de l’instance.
+- [ ] Aucune validation ne contacte réseau, API, fournisseur ou service de
+  schémas; la garde sémantique J54 continue de s’exécuter après validation du
+  snapshot et conserve ses contrôles exacts.
 
 ## Interprétation sûre de la garde
 
@@ -102,9 +144,10 @@ owow --project PROJECT remote-plan budget-guard --snapshot PATH [--report PATH]
   `continue` ne prouve ni disponibilité de fonds ni maintien sous plafond.
 - [x] La cohérence entre CLI, service, schéma de rapport, guide opérateur et
   cette grille est relue après intégration.
-- [x] Les contrôles statiques autorisés — parsing du nouveau schéma JSON et
-  `git diff --check` — passent. Aucun test logiciel, build, import ou runtime
-  OWOW n’a été lancé.
+- [x] Les contrôles statiques J55 autorisés — parsing du schéma de rapport
+  JSON et `git diff --check` — passent. Aucun test logiciel, build, import ou
+  runtime OWOW n’a été lancé. Les contrôles statiques propres à J56 sont suivis
+  ci-dessous après intégration.
 - [ ] **Différé :** exécution réelle de la CLI et validation comportementale
   du snapshot, des codes de sortie et du no-clobber.
 - [ ] **Différé :** toute observation API/provider, confirmation de dépense,
