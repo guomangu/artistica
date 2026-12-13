@@ -16,8 +16,7 @@ Commande attendue :
 
 ```text
 owow --project PROJECT remote-plan guard-snapshot \
-  --plan PLAN --observation OBS --policy POLICY --output SNAPSHOT \
-  [--max-quote-age-seconds N]
+  --plan PLAN --observation OBS --policy POLICY --output SNAPSHOT
 ```
 
 - [ ] Le parser accepte cette forme et transmet les chemins à un service
@@ -30,7 +29,9 @@ owow --project PROJECT remote-plan guard-snapshot \
   passer un snapshot composé pour une décision `continue`.
 - [ ] La documentation décrit les codes de sortie et distingue une entrée
   illisible/une erreur d’infrastructure d’un prévol bloqué; aucun code de
-  succès ne peut masquer un prévol J53 non prêt ou une erreur de composition.
+  succès ne peut masquer une erreur de lecture, de validation structurelle ou
+  de composition. Un prévol sémantiquement bloqué reste explicitement visible
+  dans le snapshot si les conditions ci-dessous sont satisfaites.
 
 ## Lecture stricte et prévol J53
 
@@ -39,11 +40,15 @@ owow --project PROJECT remote-plan guard-snapshot \
   `Infinity` et `-Infinity` sont rejetés; les nombres décimaux sont conservés
   via `Decimal`, sans conversion silencieuse en `float`.
 - [ ] Les sources ne sont jamais corrigées, réécrites, renommées ou supprimées.
-- [ ] Le plan est validé et son prévol J53 est exécuté localement avant la
-  composition; tout résultat autre que `preflight_ready`/`ready` échoue fermé
-  sans produire le fichier destination.
-- [ ] Le contrôle d’âge optionnel de la quote s’applique uniquement au prévol
-  J53. Il ne modifie ni ne remplace les valeurs de politique transmises à J54.
+- [ ] Le plan est validé et le prévol J53 est exécuté localement avant la
+  composition. Un prévol sémantiquement bloqué peut être archivé si sa
+  validation `json_schema` a réussi et si le snapshot complet satisfait le
+  schéma J54; son état bloqué reste présent dans le rapport incorporé pour que
+  J55 puisse rendre sa décision fail-closed. Une erreur de lecture ou un échec
+  de validation structurelle ne produit aucun fichier destination.
+- [ ] L’âge maximal de quote est fourni par `policy` seulement. La commande
+  n’accepte pas de surcharge d’âge et ne modifie ni ne remplace la politique
+  transmise à J54.
 - [ ] La composition ne se fonde pas sur un chemin relu ou un rapport périmé
   susceptible de ne pas correspondre au plan fourni; le rapport de prévol
   correspond au même contenu de plan utilisé pour construire le snapshot.
@@ -80,9 +85,12 @@ owow --project PROJECT remote-plan guard-snapshot \
   l’ouverture de la destination. L’écriture crée uniquement un nouveau
   fichier local sans écraser un fichier préexistant; les liens symboliques et
   destinations ambiguës sont refusés conformément au contrat.
-- [ ] Une entrée invalide, un prévol bloqué, un défaut de schéma/validateur,
-  une erreur de sérialisation ou une collision de destination n’écrit aucun
-  snapshot final. Le nettoyage éventuel ne touche que l’objet créé par cette
+- [ ] Une entrée illisible/structurellement invalide, un défaut de
+  schéma/validateur, une erreur de sérialisation ou une collision de
+  destination n’écrit aucun snapshot final. Un prévol J53 sémantiquement
+  bloqué peut être archivé uniquement si la validation JSON Schema a réussi et
+  si le snapshot entier valide contre J54; le blocage reste visible pour
+  l’évaluation J55. Le nettoyage éventuel ne touche que l’objet créé par cette
   opération et vérifie son identité.
 - [ ] La sortie standard et les erreurs sont allowlistées et génériques : pas
   de contenu brut du plan, brief, prompts, URI, chemins source/destination,
@@ -114,7 +122,8 @@ owow --project PROJECT remote-plan guard-snapshot \
 ## Vérifications comportementales différées
 
 - [ ] **Différé :** exécution réelle de la commande, y compris cas nominal,
-  entrées invalides, contrôles d’âge et codes de sortie.
+  entrées invalides, validation de l’âge de quote issu de la policy et codes
+  de sortie.
 - [ ] **Différé :** preuve comportementale du no-clobber, de l’absence de
   sortie partielle en erreur, de l’intégrité des sources et de la résistance
   aux courses/interruption.
