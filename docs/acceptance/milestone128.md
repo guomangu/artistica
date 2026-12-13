@@ -14,6 +14,7 @@
 | `to_dict` n’est pas modifié : il omet déjà `entrypoint` falsy (dont `""`) et `metadata` vide. | Vérifié par revue statique | Le corps actuel de `PluginDescriptor.to_dict` n’est pas touché par le diff backend J128. |
 | Aucun schéma dédié, stockage, DB, migration ou dépendance n’est ajouté ou modifié. | Vérifié statiquement | Le diff intégré J128 ne touche que `src/owow/graph/types.py` et les trois fichiers de documentation; aucun schéma, stockage, DB, migration ou manifeste de dépendances n’est modifié. |
 | Documentation architecture/plugin/readiness cohérente avec les règles et leurs limites. | Vérifié statiquement | Les docs intégrées sur `main` décrivent les validations partagées, les défauts, `metadata` ouvert, l’allowlist inchangée et l’absence de schéma dédié. |
+| `git diff --check c3c01eb..HEAD` après intégration principale. | Propre | Vérification statique intégrée. |
 | `git diff --cached --check` sur la grille. | Propre | Vérification statique autorisée; aucun test automatisé ne fait partie de cette grille. |
 
 ## Statut de validation
