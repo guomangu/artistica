@@ -1,0 +1,60 @@
+# Grille d’acceptation statique — durée du sous-transfert modèle J71
+
+Cette grille fixe les critères de revue du sous-transfert modèle. Elle n’ajoute
+ni ne lance de tests logiciels. Les critères de code J71 restent décochés tant
+que l’intégration n’a pas été relue; les scénarios comportementaux sont
+différés.
+
+Le futur test média de l’artiste reste bloqué pendant le développement. Son
+budget total, modèles, licences, téléchargements, transferts, revue et
+corrections inclus, reste limité à **5,00 USD tout compris**. Aucun débit live,
+fournisseur, API, réseau ou média n’est consulté.
+
+## Critères statiques
+
+- [ ] Le prévol compare `cost_plan.durations_hours.model_download` à
+  `cost_plan.durations_hours.ingress_transfer`; le sous-transfert modèle ne
+  peut pas dépasser son transfert parent.
+- [ ] Le blocker de relation est évalué seulement si les deux durées sont
+  présentes, finies, bornées et non négatives. Si
+  `model_download > ingress_transfer`, le prévol retourne le blocker
+  actionnable `transfer_subphase_exceeds_ingress` et ne passe pas
+  `transfer_timing`.
+- [ ] L’égalité `model_download == ingress_transfer` est acceptée par la
+  comparaison de sous-phase. Le check `transfer_timing` n’est passé que si les
+  deux directions ingress/egress passent aussi les planchers J70 et leurs
+  autres préconditions.
+- [ ] Une durée `model_download` absente ou invalide n’ajoute pas le blocker de
+  relation; elle garde son blocker existant et bloque le rapport global. Le
+  check des deux planchers directionnels J70 reste indépendant de cette valeur
+  modèle. Une durée ingress ou egress requise absente/invalide utilise ses
+  blockers existants et ne peut pas faire passer `transfer_timing`.
+- [ ] `transfer_subphase_exceeds_ingress` est allowlisté comme action code 1;
+  l’ensemble erreurs/actions reste exhaustif et disjoint, et le check ID
+  `transfer_timing` reste aligné entre prévol et CLI.
+- [ ] Revue statique intégrée confirme les conditions numériques, l’absence du
+  check en cas de dépassement, les blockers réutilisés et l’alignement
+  préflight/CLI/docs. Aucune preuve d’exécution n’est revendiquée.
+- [x] J70 déjà intégré conserve les planchers directionnels exacts avec
+  `Decimal`/entiers bornés, la formule TB décimal/Mbps, le blocker
+  `transfer_duration_underestimated` et l’absence de double comptage du temps
+  modèle dans l’ingress ou `instance_active`.
+- [x] J67–J70 restent distincts et préservés; la documentation du clip conserve
+  le plafond de **5,00 USD tout compris**.
+
+## Vérifications comportementales différées
+
+- [ ] **Différé :** durée modèle strictement supérieure à ingress déclenche
+  `transfer_subphase_exceeds_ingress` et interdit le check `transfer_timing`.
+- [ ] **Différé :** durée modèle égale à ingress ne déclenche pas ce blocker;
+  les deux planchers J70 doivent toujours passer pour réussir le check global.
+- [ ] **Différé :** durée modèle absente/invalide utilise le blocker de durée
+  existant, sans blocker de relation; le rapport complet reste bloqué même si
+  le check directionnel J70 est indépendant et ses planchers passent.
+- [ ] **Différé :** ingress ou egress manquant/invalide utilise les blockers
+  existants et ne produit pas un check `transfer_timing` réussi.
+- [ ] **Différé :** les secondes modèle ne sont pas ajoutées une seconde fois
+  à ingress ou `instance_active`; aucun débit ou prix réel n’est attesté.
+- [ ] **Différé :** tests automatisés, build, import/runtime OWOW, API/Vast,
+  SSH, modèle, téléchargement, média, conversion ou instance; ces actions
+  restent hors du développement de J71.
