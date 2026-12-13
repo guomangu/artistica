@@ -63,6 +63,7 @@ PREFLIGHT_BLOCKER_CODES = frozenset({
     "component_download_size_missing", "component_download_volume_underreported",
     "component_provenance_incomplete", "component_source_uri_invalid",
     "transfer_duration_underestimated",
+    "model_download_duration_underestimated",
     "transfer_subphase_exceeds_ingress",
     "provider_offer_reference_mismatch", "resource_selection_invalid", "resource_requirement_unmet",
     "storage_allocation_invalid", "provider_quote_not_valid", "quote_timestamp_missing",
@@ -781,8 +782,9 @@ def _transfer_timing_blockers(plan: Mapping[str, Any]) -> tuple[tuple[str, ...],
 
     The comparison is an exact Decimal cross-multiplication of the hour floor:
     hours * Mbps * 10^6 * 3600 >= TB * 10^12 * 8. This avoids rounded division.
-    ``model_download`` is already included in aggregate ingress bytes and is not
-    added as a second duration here.
+    ``model_download`` is separately checked as an ingress sub-phase, but its
+    duration and bytes are not added a second time to aggregate ingress or
+    instance-active time.
     """
 
     # Existing checks report reference issues. Keep evaluating numeric
@@ -828,6 +830,39 @@ def _transfer_timing_blockers(plan: Mapping[str, Any]) -> tuple[tuple[str, ...],
         # _resource_blockers also reports this existing blocker.
         blockers.add("resource_selection_invalid")
         return tuple(sorted(blockers)), False
+
+    # ``model_download_bytes`` and its duration already have independent
+    # costing blockers. Only apply this lower bound when all three operands are
+    # present, exact, bounded, and valid; missing/malformed values keep their
+    # existing classifications. This uses the selected, referenced host's
+    # declared ingress rate, not a live performance guarantee.
+    model_download_bytes = _bounded_nonnegative_byte_count(
+        volumes.get("model_download_bytes")
+    )
+    model_ingress_mbps = _bounded_transfer_decimal(selected_host.get("ingress_mbps"))
+    if (
+        model_download_hours is not None
+        and model_download_hours >= 0
+        and model_download_bytes is not None
+        and model_ingress_mbps is not None
+        and model_ingress_mbps > 0
+    ):
+        try:
+            with localcontext() as context:
+                context.prec = 8_192
+                model_available_bits = (
+                    model_download_hours
+                    * model_ingress_mbps
+                    * Decimal(1_000_000)
+                    * Decimal(3_600)
+                )
+                model_required_bits = Decimal(model_download_bytes) * Decimal(8)
+                if not model_available_bits.is_finite() or not model_required_bits.is_finite():
+                    blockers.add("numeric_overflow")
+                elif model_available_bits < model_required_bits:
+                    blockers.add("model_download_duration_underestimated")
+        except DecimalException:
+            blockers.add("numeric_overflow")
 
     valid_directions = 0
     under_floor = False
