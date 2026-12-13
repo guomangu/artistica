@@ -670,6 +670,14 @@ automatiquement à un ID d'artefact. Un brouillon peut rester valide selon le
 schéma tout en étant bloqué au prévol; celui-ci ne vérifie pas l'existence des
 fichiers. Voir le [runbook multimédia distant](docs/usage/remote-media-workflow.md#déclarer-les-livrables-à-rapatrier).
 
+Le check `artifact_paths` bloque deux artefacts distincts qui ont exactement
+la même chaîne `local_path` non nulle si au moins l'un est une sortie déclarée
+(`produced_by_stage` non nul), avec le blocker actionnable
+`artifact_output_path_collision`. Les artefacts d'entrée seuls peuvent partager
+un chemin. Cette comparaison littérale ne normalise pas les chemins et
+n'inspecte pas le système de fichiers; les chemins dangereux ou hors de
+l'archive du stage restent refusés par le contrôle d'archive séparé.
+
 Chaque stage, local ou distant, doit aussi déclarer au moins un checkpoint :
 une liste `checkpoints` vide déclenche le blocker actionnable
 `stage_checkpoint_missing` et le check `stage_checkpoints` ne passe que si
