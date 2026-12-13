@@ -17,9 +17,10 @@ est déjà satisfaite.
   comportement réel restent réservés à la phase d’essai post-développement déjà
   prévue; ils ne sont pas évalués par cette grille.
 
-J84 ne conclut pas que le framework est mature ni que le gate est passé. Les
-états du développement doivent être relus dans la `ROADMAP.md` actuelle au
-moment de décider du passage.
+La mise à jour J103 ne conclut pas que le framework est mature ni que le gate
+est passé : maturité et readiness restent non évaluées jusqu’à l’examen des
+preuves. Les états du développement doivent être relus dans la `ROADMAP.md`
+actuelle au moment de décider du passage.
 
 ## Conditions de fin du cahier des charges
 
@@ -56,6 +57,25 @@ est vérifiée et consignée dans une révision ultérieure de cette grille :
 - [ ] La revue statique confirme que le plan et les garde-fous du test concret
   sont prêts à être utilisés; cette confirmation n’est pas une validation du
   comportement réel.
+- [ ] Pour chaque lancement, une fiche de prévol du compte datée est conservée
+  avec le job. Elle relève le solde de crédits et les charges observées, la
+  carte et l’auto-rechargement, toutes les instances/volumes actifs ou arrêtés,
+  les frais partagés et la portée du plafond fournisseur réellement imposé.
+- [ ] Le cumul des dépenses déjà engagées, de la prévision du job et de sa
+  réserve tient sous le plafond fournisseur vérifié et le montant absolu
+  approuvé par l’utilisateur. Tant que 5,00 USD reste le plafond approuvé,
+  l’absence d’un plafond fournisseur applicable et vérifiable ou de bornes sur
+  les ressources/charges partagées maintient le gate fermé. Accepter le risque
+  ou qualifier la prévision d’« estimation à risque » ne modifie pas le plafond
+  et n’autorise aucun dépassement. Seule une instruction budgétaire ultérieure
+  explicite de l’utilisateur, avec nouveau montant, date et contexte consignés,
+  peut modifier le montant approuvé; le plan doit alors être mis à jour et les
+  plafonds, dépenses antérieures et charges partagées recalculés avant tout
+  lancement.
+- [ ] Après le rush, les charges fournisseur sont rapprochées du journal local,
+  la destruction de l’instance via `Destroy` est confirmée dans le compte et
+  l’absence de stockage/volume facturable associé est vérifiée et consignée.
+  Une demande de `Destroy` seule n’est pas une preuve de fin de facturation.
 - [ ] Les validations comportementales restent identifiées comme
   `DEFERRED_USER` jusqu’à l’ouverture de la phase d’essai post-développement
   déjà prévue. Elles ne sont ni présumées réussies ni nécessaires pour déclarer
@@ -68,38 +88,62 @@ fermé. Cette grille ne marque actuellement aucune condition comme satisfaite.
 ## Plan de l’essai concret après le gate
 
 Ce qui suit décrit une préparation future; aucune offre, média, instance ou
-connexion n’est examinée ou utilisée pendant J84.
+connexion n’est examinée ou utilisée pendant cette revue statique.
 
 1. Avant toute création Vast, figer un plan complet, ses dépendances et ses
    livrables; préparer localement scripts, environnement, étapes CPU, tailles
    d’entrées/modèles/sorties, durées et créneaux de revue/corrections. Établir
    l’inventaire des frais fixes et variables, sans supposer qu’un frais omis
    vaut zéro.
-2. À l’instant du lancement seulement, obtenir un devis frais et vérifier sa
+2. Avant le rush, remplir et dater `docs/templates/remote-media-account-preflight.md`
+   dans le dossier du job. Vérifier le solde et les charges visibles, l’état de
+   la carte/auto-rechargement, chaque instance et volume actifs ou arrêtés, et
+   les dépenses partagées. L’estimation du job ≤ 5,00 USD ne garantit pas la
+   dépense totale du compte.
+3. À l’instant du lancement seulement, obtenir un devis frais et vérifier sa
    validité, les tarifs compute, stockage, ingress/egress, les coûts externes,
-   le téléchargement et la durée totale. Comparer les dépenses déjà engagées
-   pour ce job **plus** la prévision complète de cette session **plus sa réserve**
-   au plafond global : le cumul doit rester ≤ **5,00 USD tout compris**. Une
-   reprise ou une nouvelle session ne remet pas les dépenses antérieures à zéro.
-   Si un tarif ou un frais nécessaire manque, si le devis est périmé, ou si le
-   cumul dépasse 5,00 USD, ne créer aucune instance.
-3. Si le gate et le devis autorisent l’essai, réaliser un seul rush continu
+   le téléchargement et la durée totale. Vérifier un plafond fournisseur
+   applicable et réellement imposé, ainsi que les charges partagées, puis
+   comparer dépenses antérieures **plus** prévision complète **plus réserve**
+   au montant absolu approuvé : tant qu’il reste à 5,00 USD, le cumul doit être
+   ≤ **5,00 USD tout compris**. Sans plafond fournisseur vérifiable ou sans
+   exposition partagée bornée, ne pas créer d’instance. L’acceptation du risque
+   ne relève pas le plafond. Seule une instruction budgétaire ultérieure
+   explicite de l’utilisateur, avec le nouveau montant et sa date/contexte,
+   peut l’actualiser; mettre à jour le plan en gardant les dépenses antérieures
+   dans le calcul et refaire ces vérifications. Si un tarif manque, si le devis
+   est périmé ou si le cumul dépasse le montant approuvé, ne rien lancer.
+4. Si le gate et le devis autorisent l’essai, réaliser un seul rush continu
    on-demand : pas de pause ou d’arrêt entre étapes; installer le setup et
    télécharger les modèles une seule fois, puis les garder chauds pour les
    prévisualisations et corrections. Prévoir à l’avance un nombre borné de
    rondes de correction et une fenêtre de revue utilisateur, sans attente
    indéfinie.
-4. Dès chaque étape, copier les sorties et intermédiaires nécessaires sur le
-   PC sous `workspace/media/NN_<stage>`. Conserver pour chaque étape les
-   paramètres, prompts, versions, licences, hashes, tailles, logs utiles,
-   checkpoints et un manifeste. Vérifier localement les octets et hashes avant
-   de détruire la location. `Stop` ou `Pause` ne remplace pas `Destroy` pour
-   terminer les frais de stockage.
-5. Si une étape doit être corrigée après destruction, repartir des fichiers
+5. Dès chaque étape, copier les sorties et intermédiaires nécessaires sur le
+   PC sous le chemin canonique `workspace/media/NN_<stage>` relatif à
+   `<workspace-root>`, défini comme le dossier portable contenant `workspace/`.
+   La racine/CWD du dépôt projet est `<workspace-root>/workspace/<projet>`;
+   depuis ce répertoire, la forme shell `../media/NN_<stage>` désigne le même
+   emplacement physique. Les chemins relatifs, dont `--output-dir`, suivent le
+   CWD : lancer ces commandes depuis la racine du dépôt projet. Conserver pour
+   chaque étape les paramètres, prompts, versions, licences, hashes, tailles,
+   logs utiles, checkpoints et manifeste. Vérifier localement octets et hashes
+   avant la destruction. `Stop` ou `Pause` ne remplace pas `Destroy`.
+6. Après le rush, rapprocher la facturation affichée du journal du job,
+   confirmer dans le compte que l’instance a été détruite et qu’aucun volume
+   facturable associé ne subsiste; archiver cette vérification datée. Les
+   charges/solde peuvent être retardés et une demande de `Destroy` seule ne
+   prouve pas la suppression.
+7. Si une étape doit être corrigée après destruction, repartir des fichiers
    locaux et reprendre au nœud concerné avec seuls ses descendants dépendants;
-   tout nouvel usage distant exige un nouveau devis et le respect du même
-   plafond global de 5,00 USD.
+   tout nouvel usage distant exige un nouveau devis et le respect du plafond
+   absolu alors approuvé, dépenses antérieures incluses.
 
-Le plafond est une règle de décision pour ne pas lancer lorsque l’estimation le
-dépasse; cette grille ne prétend pas qu’un service fournisseur fournit un cap
-de facturation atomique ni qu’une destruction est garantie en cas de panne.
+Le plafond local et une estimation de job ne constituent pas un cap de
+facturation atomique et ne bornent pas à eux seuls les charges de tout le
+compte. Sans plafond fournisseur applicable vérifié et sans exposition partagée
+bornée, le gate strict reste fermé. Cette grille ne prétend pas qu’une
+destruction est garantie en cas de panne. Readiness et maturité restent non
+évaluées jusqu’à une revue ultérieure datée qui référence les preuves; tests et
+runtime demeurent `DEFERRED_USER` jusqu’à l’autorisation d’ouvrir la phase
+post-développement.
