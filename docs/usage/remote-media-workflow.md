@@ -260,6 +260,40 @@ estimation explicite des octets réellement transférés après transformation,
 retries compris, et refléter cette estimation dans `cost_plan.volumes`; ne pas
 supposer de réduction ou de partage implicite.
 
+### Composants acquis par les stages distants
+
+Le contrôle local `component_downloads` considère l'ensemble unique des
+`component_id` référencés par au moins un stage dont `execution.mode` vaut
+`remote`. Un même composant requis par plusieurs stages est compté une seule
+fois, conformément à `download_once_per_session=true`. Les composants utilisés
+seulement par des stages locaux, ou jamais référencés par un stage, ne sont pas
+comptés dans ce contrôle.
+
+Pour chaque composant distant dont `cache_status` vaut `not_assumed` ou
+`unknown`, l'acquisition reste possible. `download_size_bytes` doit alors
+contenir un nombre connu; sinon le prévol retourne le blocker actionnable
+`component_download_size_missing`. La somme des tailles attendues pour ces
+composants uniques doit être couverte par
+`cost_plan.volumes.model_download_bytes`; une valeur inférieure produit
+`component_download_volume_underreported`. Les bytes supplémentaires déclarés
+peuvent couvrir les retries et l'overhead estimé. Cette borne du téléchargement
+des composants reste distincte du contrôle ingress : le prévol exige aussi
+`ingress_tb × 10^12 >= input_bytes + model_download_bytes`.
+
+`download_size_bytes` décrit le nombre d'octets attendu pour transférer le
+contenu complet, pas sa taille une fois installé ou décompressé. Si la
+compression modifie la taille transférée, déclarer les bytes du contenu
+transféré attendu. Le descripteur OCI lie notamment le digest et la taille en
+octets du contenu; il sert ici d'inspiration de contrat, sans code ni
+dépendance repris (voir les [sources OCI et Vast.ai](#sources-officielles-vastai-et-oci)).
+
+`cache_status=verified` signifie que l'opérateur atteste que la version complète
+choisie est déjà présente sur l'offre sélectionnée pour cette session; elle est
+alors exclue du volume de téléchargement calculé. Ce statut ne déclenche aucune
+requête au fournisseur, inspection du cache ou vérification du système de
+fichiers. Le prévol ne peut pas confirmer cette présence; la responsabilité de
+l'attestation reste à l'opérateur.
+
 Le prévol bloque aussi l'offre si les trois bornes disque ne sont pas
 satisfaites :
 
@@ -524,7 +558,7 @@ Après destruction, une reprise conserve les étapes déjà vérifiées sous
 `workspace/media/`, demande un nouveau devis et une nouvelle session, puis ne
 rejoue que les descendants impactés.
 
-## Sources officielles Vast.ai
+## Sources officielles Vast.ai et OCI
 
 Consultées le **2026-12-13**; les tarifs restent dynamiques et doivent être
 relevés à nouveau au moment du lancement.
@@ -536,3 +570,4 @@ relevés à nouveau au moment du lancement.
 - [Managing Instances — états `Loading`, stop/destroy et FAQ sur le chargement Docker](https://github.com/vast-ai/docs/blob/main/guides/instances/manage-instances.mdx)
 - [Templates — images de base Vast.ai et cache fréquent, non garanti](https://github.com/vast-ai/docs/blob/main/guides/templates/introduction.mdx)
 - [Data Movement — copy, Cloud Sync, CLI, scp/sftp et tarifs de transfert](https://github.com/vast-ai/docs/blob/main/guides/instances/storage/data-movement.mdx)
+- [OCI Content Descriptor — type, digest et taille exacte en octets](https://github.com/opencontainers/image-spec/blob/main/descriptor.md) ([licence Apache-2.0](https://github.com/opencontainers/image-spec/blob/main/LICENSE))
