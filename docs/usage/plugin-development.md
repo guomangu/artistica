@@ -38,19 +38,20 @@ opération est un contrat autonome qui décrit notamment :
 
 ### Résolution des versions par défaut
 
-Lorsque l'appelant omet `version`, les registres de plugins et de contrats
-choisissent la version ayant la plus haute précédence SemVer-like; l'ordre
-d'enregistrement n'influence pas le résultat. Le cœur `major.minor.patch` est
-comparé numériquement (`1.10.0` est donc après `1.9.0`). Une release est après
-ses préversions. Pour les préversions, les identifiants séparés par des points
-suivent l'ordre SemVer : numérique avant non numérique, comparaison numérique
-entre identifiants numériques, comparaison lexicale entre textes, puis
-préversion la plus courte en cas de préfixe égal. Une métadonnée de build
-commençant par `+` ne change pas la précédence. Si deux versions ont la même
-précédence, les chaînes complètes sont comparées lexicalement et la version
-lexicalement la plus grande est retenue, y compris si elles diffèrent par des
-métadonnées de build. La précédence utilise les composants SemVer-like reconnus;
-le départage s'applique à la chaîne source exacte, sans normalisation.
+Lorsque l'appelant omet `version`, `PluginRegistry`, `TransformRegistry` et
+`AdapterRegistry` choisissent la version ayant la plus haute précédence
+SemVer-like; l'ordre d'enregistrement n'influence pas le résultat. Cette règle
+s'applique aussi à la résolution implicite d'un adaptateur. Le cœur
+`major.minor.patch` est comparé numériquement (`1.10.0` est après `1.9.0`).
+Une release est après ses préversions. Pour les préversions, les identifiants
+séparés par des points suivent l'ordre SemVer : numérique avant non numérique,
+comparaison numérique entre identifiants numériques, comparaison lexicale
+entre textes, puis préversion la plus courte en cas de préfixe égal. Une
+métadonnée de build commençant par `+` ne change pas la précédence. Si deux
+versions ont la même précédence, les chaînes complètes sont comparées
+lexicalement et la plus grande est retenue, y compris si elles diffèrent par
+des métadonnées de build. La précédence utilise les composants SemVer-like
+reconnus; le départage s'applique à la chaîne source exacte, sans normalisation.
 
 Les schémas `transform-contract` et `adapter-manifest` acceptent les zéros en
 tête dans le cœur et dans les identifiants numériques de préversion. Ces
@@ -62,9 +63,10 @@ optionnel commençant par `-` (préversion) ou `+` (build), pas la combinaison
 de manière déterministe, sans être déclarées conformes au SemVer strict; le
 registre ne rejette pas une chaîne admise par le schéma.
 
-Un appel avec `version` explicite reste une recherche exacte de cette chaîne.
-`inverse_for` résout de la même façon le contrat d'inversion nommé lorsque
-plusieurs versions de ce contrat sont enregistrées.
+Dans les trois registres, un appel avec `version` explicite reste une recherche
+exacte de cette chaîne; il ne sélectionne pas une version voisine. `inverse_for`
+résout de la même façon le contrat d'inversion nommé lorsque plusieurs versions
+de ce contrat sont enregistrées.
 
 N'annonce pas une capacité parce que l'extension d'un fichier est connue. Un
 format sans opération active reste opaque. Un sondage de signature ou de

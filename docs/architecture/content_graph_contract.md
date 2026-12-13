@@ -115,16 +115,17 @@ et `estimate_basis`. `execution` fixe `deterministic`, `output_policy`
 `timeout_seconds`. Le noyau peut cataloguer ces champs sans importer le plugin
 ou ses dépendances.
 
-Les registres résolvent le `version` omis par précédence SemVer-like numérique
-du cœur, règle SemVer pour les préversions, puis départage lexical croissant
-sur la chaîne complète (et sélection du plus grand). La métadonnée `+build`
-n'affecte pas la précédence, mais participe à ce départage. La précédence est
-calculée depuis les composants SemVer-like reconnus; la chaîne originale exacte,
-sans normalisation, reste utilisée au départage. Les motifs des
-schémas admettent les zéros en tête et un seul suffixe optionnel `-...` ou
-`+...`; ils ne valident donc pas tout le SemVer strict. Le registre conserve
-cette permissivité. Une version fournie explicitement reste une recherche
-exacte, et `inverse_for` utilise la résolution par défaut pour l'ID inverse.
+Les trois registres `PluginRegistry`, `TransformRegistry` et `AdapterRegistry`
+résolvent un `version` omis selon la précédence SemVer-like numérique du cœur,
+les règles SemVer de préversion, puis un départage lexical croissant sur la
+chaîne complète (la plus grande est retenue). La métadonnée `+build` n'affecte
+pas la précédence, mais participe au départage. La précédence vient des
+composants SemVer-like reconnus; la chaîne originale exacte, sans normalisation,
+sert au départage. Les motifs des schémas admettent les zéros en tête et un seul
+suffixe optionnel `-...` ou `+...`; ils ne valident donc pas tout le SemVer
+strict. Le registre conserve cette permissivité. Une version explicitement
+fournie reste une recherche exacte dans les trois registres, et `inverse_for`
+utilise la résolution par défaut de `TransformRegistry` pour l'ID inverse.
 
 ### `TransformRun`
 
