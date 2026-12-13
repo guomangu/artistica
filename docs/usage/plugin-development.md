@@ -85,6 +85,17 @@ qu'ils sont absents. Pour un mapping, seule l'omission signifie absence; un
 `null` explicite reste invalide. Les flottants finis à valeur entière gardent
 la normalisation en `int` sur les trois champs integer.
 
+### Champs textuels de `CostProfile`
+
+`CostProfile.currency` et `estimate_basis` sont facultatifs. `currency` doit
+être une chaîne Python exacte de trois lettres majuscules ASCII, conforme au
+motif `[A-Z]{3}`. `estimate_basis` doit être une chaîne Python exacte d'au plus
+1 000 caractères; la chaîne vide est permise. En construction directe,
+`currency=None` et `estimate_basis=None` signifient absence. Dans un mapping,
+l'omission de chaque champ signifie aussi absence, mais un `null` explicite
+est rejeté. `CostProfile.to_dict` préserve `estimate_basis=""`; aucune des
+validations numériques décrites plus haut n'est modifiée.
+
 ### Timeout déclaré du profil d'exécution
 
 `ExecutionProfile.timeout_seconds` est facultatif : le mapping peut omettre le
