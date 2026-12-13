@@ -210,6 +210,13 @@ l'un de ces deux niveaux fait échouer le parsing. Le contenu de
 cette allowlist ne s'applique pas à ses clés internes. La construction directe
 des dataclasses n'est pas modifiée.
 
+`PluginDescriptor.from_dict` ferme aussi son mapping de premier niveau aux
+champs sérialisés par `to_dict` : `plugin_id`, `version`, `capabilities`,
+`entrypoint`, `enabled` et `metadata`. Une propriété inconnue fait échouer le
+parsing; `metadata` reste un mapping extensible à clés texte, dont le contenu
+n'est pas validé par cette règle. Cette frontière est définie par le modèle, qui
+n'a pas de schéma JSON dédié, et ne change pas la construction directe.
+
 Le futur essai média est limité à un plafond cumulatif strict de **5,00 USD**
 tout compris, y compris les dépenses déjà confirmées, le nouveau devis et la
 réserve.
