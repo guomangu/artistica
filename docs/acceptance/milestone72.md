@@ -1,9 +1,8 @@
 # Grille d’acceptation statique — livrables générés J72
 
 Cette grille prépare la revue statique du contrat des livrables. Elle n’ajoute
-ni ne lance de tests logiciels. Les critères de code restent décochés jusqu’à
-la revue après intégration; tous les scénarios comportementaux restent
-différés.
+ni ne lance de tests logiciels. La revue statique intégrée J72 est terminée;
+seuls les scénarios comportementaux restent différés.
 
 Le futur test média de l’artiste reste bloqué pendant le développement. Son
 budget total, modèles, licences, téléchargements, transferts, revue et
