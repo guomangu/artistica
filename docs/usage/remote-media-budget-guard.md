@@ -43,14 +43,18 @@ Codes de sortie :
 - `1` : une intervention est requise (`checkpoint_and_destroy` ou
   `manual_intervention`). Ce code est volontairement distinct d'un succès et
   ne doit pas être ignoré par un script opérateur.
-- `2` : erreur de commande, snapshot invalide/illisible, ou rapport impossible
-  à écrire.
+- `2` : erreur de commande, échec de lecture du snapshot ou JSON syntaxiquement
+  invalide (dont clés dupliquées et valeurs non finies), ou rapport impossible
+  à écrire. Un JSON lisible dont la structure J54 manque de champs ou échoue
+  aux contrôles de cohérence est évalué par le guard : il produit
+  `manual_intervention` avec le code `1`, et non une erreur de lecture `2`.
 
 La commande n'effectue aucune action distante et ne modifie aucun registre,
-plan ou snapshot du projet; seul le nouveau fichier explicitement demandé par
-`--report` peut être créé. Elle n'accède pas au réseau, à une API, à Vast.ai,
-aux credentials, aux plugins ou aux médias; elle ne crée pas de checkpoint,
-ne transfère aucun fichier, et n'arrête ni ne détruit une instance. Un rapport
+plan ou snapshot du projet. `--report` peut créer le nouveau fichier demandé
+et les répertoires parents manquants; ces répertoires peuvent rester après un
+échec d'écriture. Elle n'accède pas au réseau, à une API, à Vast.ai, aux
+credentials, aux plugins ou aux médias; elle ne crée pas de checkpoint, ne
+transfère aucun fichier, et n'arrête ni ne détruit une instance. Un rapport
 `continue` est une recommandation calculée à partir des données locales, pas
 une autorisation pour lancer ni une preuve de consommation réelle.
 
