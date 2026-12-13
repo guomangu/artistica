@@ -15,7 +15,8 @@ non sensible et des états oui/non/inconnu.
 - Alias local du compte (aucun identifiant secret) :
 - Identifiant du job / plan et version :
 - Date et heure de vérification, avec fuseau :
-- Budget du job (USD) : `5.00`
+- Plafond absolu approuvé par l’utilisateur (USD) : `5.00`
+- Instruction/date/contexte si l’utilisateur a explicitement approuvé un autre plafond :
 - Dépenses confirmées déjà imputées à ce job (USD) :
 - Devis d'offre revalidé le :
 - Solde de crédits affiché (USD), relevé à :
@@ -40,9 +41,10 @@ non sensible et des états oui/non/inconnu.
 
 ## Décision de lancement
 
-- [ ] **BLOQUÉ — mode strict 5,00 USD** : compte, autres ressources, carte/auto-rechargement ou limite fournisseur inconnus; exposition totale non bornée.
-- [ ] **PRÊT sous plafond fournisseur vérifié** : la portée de la limite fournisseur et toutes les charges partagées sont documentées; la prévision et la réserve tiennent sous 5,00 USD.
-- [ ] **REQUALIFIÉ explicitement en estimation à risque** : le budget n'est pas garanti par le fournisseur; l'utilisateur a accepté cette limite avant lancement.
+- [ ] **BLOQUÉ** : avec le plafond absolu actuellement approuvé, un plafond fournisseur applicable n'est pas vérifiable ou les ressources/charges partagées ne sont pas bornées.
+- [ ] **PRÊT** : un plafond fournisseur applicable et toutes les charges partagées sont vérifiés; la prévision et la réserve tiennent sous le montant absolu approuvé consigné ci-dessus.
+
+Une acceptation de risque ou une case « estimation à risque » ne change pas le plafond approuvé et n'autorise jamais un dépassement. Seule une instruction budgétaire explicite ultérieure de l'utilisateur peut approuver un autre montant. Consigner ce montant, la date et le contexte de l'instruction, mettre à jour le plan et refaire les vérifications; un nouveau montant ne lève pas les exigences de plafond fournisseur et de bornage des charges.
 
 Décision, justification et date :
 
