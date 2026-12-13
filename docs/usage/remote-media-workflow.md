@@ -136,6 +136,33 @@ mêmes octets en dehors des lignes ingress/egress ou stockage. Les lignes
 `cost_plan.line_items_usd` donnent compute, storage, ingress et egress;
 `cost_plan.subtotal_usd` en est la somme.
 
+Les champs de transfert utilisent le TB décimal : `1 TB = 10^12 bytes`.
+Sans compression ni déduplication, le prévol exige les couvertures suivantes :
+
+```text
+cost_plan.volumes.ingress_tb × 10^12 >= cost_plan.volumes.input_bytes
+                                       + cost_plan.volumes.model_download_bytes
+cost_plan.volumes.egress_tb × 10^12 >= cost_plan.volumes.output_bytes
+```
+
+`cost_plan.volumes.output_bytes` comprend tous les fichiers copiés vers le PC,
+y compris les résultats intermédiaires et checkpoints. Si la compression ou
+la déduplication change les octets transmis, calculer les volumes ingress et
+egress depuis une estimation explicite des octets réellement transférés et
+refléter cette estimation dans `cost_plan.volumes`; ne pas supposer de
+réduction ou de partage implicite.
+
+Le prévol bloque aussi l'offre si les trois bornes disque ne sont pas
+satisfaites :
+
+```text
+resources.selected_host.disk_gb >= resources.selection_criteria.min_disk_gb
+cost_plan.storage.allocation_gb >= resources.selection_criteria.min_disk_gb
+cost_plan.storage.allocation_gb <= resources.selected_host.disk_gb
+```
+
+Chaque valeur doit être renseignée avant que le prévol soit recevable.
+
 La durée stockage commence à la création de l'instance ou de son allocation et
 se termine seulement à sa destruction. Prévoir une réserve explicite pour
 aléas et variations. `cost_plan.estimated_total_usd` est le sous-total de la
@@ -198,7 +225,9 @@ bloque au lieu de sauter la validation.
 Le prévol contrôle la forme JSON, les identifiants uniques et références
 d'artefacts/composants/étapes, l'absence de cycle du DAG, l'égalité de
 `cost_plan.provider_quote_id` et `provider_offer.quote_id`, la devise USD et
-les taux requis. Il valide sémantiquement les horodatages du plan : ils doivent
+les taux requis. Il valide aussi la couverture des volumes ingress/egress et
+les trois bornes du disque hôte/stockage avant le lancement. Il valide
+sémantiquement les horodatages du plan : ils doivent
 inclure un fuseau horaire et respecter
 `quoted_at <= revalidated_at <= now < valid_until`. La limite
 `--max-quote-age-seconds` porte sur l'âge de `revalidated_at` par rapport à
@@ -213,7 +242,9 @@ compute USD/heure × `instance_active` en heures, stockage USD/GB-heure ×
 vérifie chaque ligne, le sous-total, le sous-total plus réserve, puis la
 dépense antérieure plus ce total contre le plafond USD. Il vérifie les valeurs
 requises et la cohérence des durées sans compter deux fois revue/corrections.
-Il n'effectue pas de conversion implicite entre octets, TB, GB et GB-heures.
+Pour le trafic, il compare les TB décimaux déclarés aux octets ingress/egress
+estimés avec `1 TB = 10^12 bytes`; toute compression ou déduplication doit être
+représentée par les octets réellement transférés estimés explicitement.
 Le rapport expose aussi `recalculated_costs_usd.human_review_max`, calculé
 comme le taux compute × `human_review.total_hours`; il le compare séparément à
 `human_review.budget_usd`. Ce sous-plafond n'est jamais ajouté une deuxième

@@ -322,11 +322,13 @@
         "Set the job-specific hard cap.",
         "Record prior confirmed spend for this job.",
         "Select a host whose GPU VRAM, RAM, disk, network, and reliability meet the job requirements.",
+        "Check resources.selected_host.disk_gb >= resources.selection_criteria.min_disk_gb, cost_plan.storage.allocation_gb >= resources.selection_criteria.min_disk_gb, and cost_plan.storage.allocation_gb <= resources.selected_host.disk_gb; block launch when any disk value is missing or a bound fails.",
         "Record a current quote with all compute, storage, ingress, and egress rates, then revalidate it immediately before launch.",
         "Set cost_plan.provider_quote_id equal to provider_offer.quote_id and semantically validate that the referenced quote belongs to this provider offer.",
         "Estimate setup, model download, transfer, processing, bounded review and corrections, finalization, allocated storage, and storage duration.",
         "Check review <= human_review.max_wait_hours, corrections <= human_review.correction_hours, and review + corrections <= human_review.total_hours; count each duration once within instance_active.",
         "Set human_review.budget_usd as a job-specific USD sub-cap and enforce provider_offer.rates.compute_instance_usd_per_hour × human_review.total_hours <= human_review.budget_usd; keep it null in a draft and block launch when missing or insufficient. This maximum is included in compute_instance, not an additional subtotal or reserve item.",
+        "Check decimal-TB coverage: cost_plan.volumes.ingress_tb × 10^12 >= cost_plan.volumes.input_bytes + cost_plan.volumes.model_download_bytes; cost_plan.volumes.egress_tb × 10^12 >= all cost_plan.volumes.output_bytes copied locally, including intermediate and checkpoint outputs. When compression or deduplication changes bytes sent or received, require explicit estimates of actual transferred bytes and use those volumes; never assume savings.",
         "Record input, model, output, ingress, and egress volumes and calculate every cost line item, subtotal, reserve, and cumulative estimate.",
         "Block launch if the quote is missing or stale, any rate or required estimate is missing, prior confirmed spend is unknown, or prior confirmed spend plus estimated total exceeds the hard cap."
       ]
