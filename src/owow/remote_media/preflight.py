@@ -705,23 +705,35 @@ def _transfer_timing_blockers(plan: Mapping[str, Any]) -> tuple[tuple[str, ...],
     added as a second duration here.
     """
 
-    # Do not mark the timing check passed when the plan's stage/provider/offer
-    # relationships are ambiguous. Existing reference checks report the cause.
-    if _references_valid(plan):
-        return (), False
+    # Existing checks report reference issues. Keep evaluating numeric
+    # directions so a clear under-floor estimate is not hidden by an unrelated
+    # artifact/stage reference problem; references still gate the success ID.
+    references_ok = not _references_valid(plan)
     provider_reference_blockers = set(_provider_blockers(plan)) & {
         "provider_reference_invalid",
         "provider_quote_reference_mismatch",
         "provider_offer_reference_mismatch",
     }
-    if provider_reference_blockers:
-        return (), False
 
     cost_plan = plan["cost_plan"]
     durations = cost_plan["durations_hours"]
     volumes = cost_plan["volumes"]
     selected_host = plan["resources"]["selected_host"]
     blockers: set[str] = set()
+    provider_offer = plan["provider_offer"]
+    selected_offer_id = selected_host.get("offer_id")
+    offer_id = provider_offer.get("offer_id")
+    offer_reference_ok = (
+        _nonblank_string(selected_offer_id)
+        and _nonblank_string(offer_id)
+        and selected_offer_id == offer_id
+    )
+    if not offer_reference_ok:
+        # A speed from a different/unidentified offer cannot bound this plan.
+        # _resource_blockers also reports this existing blocker.
+        blockers.add("resource_selection_invalid")
+        return tuple(sorted(blockers)), False
+
     valid_directions = 0
     under_floor = False
     directions = (
@@ -762,7 +774,13 @@ def _transfer_timing_blockers(plan: Mapping[str, Any]) -> tuple[tuple[str, ...],
             blockers.add("numeric_overflow")
             valid_directions -= 1
 
-    passed = valid_directions == len(directions) and not under_floor and not blockers
+    passed = (
+        valid_directions == len(directions)
+        and not under_floor
+        and not blockers
+        and references_ok
+        and not provider_reference_blockers
+    )
     return tuple(sorted(blockers)), passed
 
 
