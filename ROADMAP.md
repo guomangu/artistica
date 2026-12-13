@@ -1,6 +1,6 @@
 # Roadmap Autonome — uniw
 
-_Dernière mise à jour : 2026-12-13T22:25:17+01:00_
+_Dernière mise à jour : 2026-12-13T22:27:13+01:00_
 
 - [x] **Jalon 1 — Architecture bidirectionnelle & contrats** (`DONE` — 2026-12-12T02:53:42+01:00)
   - Contrats du graphe bidirectionnel, exemples UX, grille d’acceptation statique et quatre schémas JSON intégrés. Revue statique propre; aucune exécution ni aucun test du projet.
@@ -460,3 +460,7 @@ _Dernière mise à jour : 2026-12-13T22:25:17+01:00_
   - J127 aligne le type chaîne de `Artifact.created_at` direct/from_dict sans affirmer son format. Draft 2020-12 a été vérifié : `format` est annotation par défaut, assertion optionnelle; benchmark conceptuel attrs.validators.instance_of, MIT/Python>=3.10 vérifiés, aucune dépendance/code repris. Score I=7,A=10,E=1,S=70.
 - [x] **Jalon 127 — valider le type chaîne de Artifact.created_at** (`DONE` — 2026-12-13T22:25:17+01:00)
   - Intégré sur main au merge bf226d9 (backend f967581, frontend f2e6fcc, grille f4c2974). `Artifact.__post_init__` et from_dict partagent `_require_string`; from_dict garde l’indexation requise et transmet la valeur brute. Str exact accepté, y compris vide; non-str -> ValueError sans coercition. Aucun assert date-time. Schéma/store/DB/migration/dépendances inchangés. Revue statique, git diff --check bc46d64..HEAD et parsing artifact.schema.json propres; aucun test/build/import/runtime/plugin/média/Vast/SSH/GPU exécuté. Readiness NON ÉVALUÉE, gate fermé, DEFERRED_USER.
+- [ ] **Cycle d’amélioration continue — descripteur de plugin** (`IN_PROGRESS` — 2026-12-13T22:27:13+01:00)
+  - Audit après J127 : PluginDescriptor.from_dict exige déjà plugin_id/version comme chaînes et capabilities comme liste/tuple de chaînes, mais le constructeur direct ne vérifie pas ces annotations; ni chemin ne type `entrypoint`, et metadata n’est contrôlé qu’au parsing. Le descripteur n’a pas de schéma JSON. Benchmark conceptuel attrs.validators.instance_of/deep_iterable/deep_mapping; API 26.1, MIT et Python >=3.10 vérifiés, aucune dépendance/code repris. Score I=8,A=10,E=2,S=40.
+- [ ] **Jalon 128 — aligner les types de PluginDescriptor** (`IN_PROGRESS` — 2026-12-13T22:27:13+01:00)
+  - Critères : constructeur partagé direct/from_dict vérifie plugin_id/version chaînes exactes, capabilities list/tuple de chaînes exactes canonicalisée en tuple, entrypoint absent/None ou chaîne exacte, enabled bool exact, metadata Mapping à clés str exactes copié/canonicalisé. Pas de nouvelle limite longueur/unicité; chaînes vides, ordre et doublons capabilities restent permis; contenu metadata ouvert. Defaults et omission existants préservés; null metadata rejeté; entrypoint None accepté. Aucun schéma JSON dédié créé; aucun store/DB/migration/dépendance modifié. Docs/grille statiques; readiness non évaluée/gate fermé/DEFERRED_USER; aucun test/build/import/runtime/plugin.
