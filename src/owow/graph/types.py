@@ -692,6 +692,15 @@ class Requirements:
     notes: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
+        if type(self.packages) not in (list, tuple):
+            raise ValueError(
+                "Requirements.packages doit être une liste ou un tuple de PluginRequirement."
+            )
+        if any(type(package) is not PluginRequirement for package in self.packages):
+            raise ValueError(
+                "Requirements.packages doit contenir uniquement des PluginRequirement exacts."
+            )
+        object.__setattr__(self, "packages", tuple(self.packages))
         object.__setattr__(
             self,
             "network",
@@ -738,9 +747,13 @@ class Requirements:
         if value is _UNSET:
             return cls()
         data = _closed_mapping(value, "Requirements", _REQUIREMENTS_MAPPING_FIELDS)
+        package_values = data.get("packages", [])
+        if type(package_values) is not list:
+            raise ValueError("Requirements.packages doit être un tableau.")
+        packages = tuple(PluginRequirement.from_dict(item) for item in package_values)
         return cls(
             capabilities=data.get("capabilities", []),
-            packages=tuple(PluginRequirement.from_dict(item) for item in data.get("packages", ())),
+            packages=packages,
             network=data.get("network", "not_required"),
             gpu=data.get("gpu", "not_required"),
             minimum_memory_mb=_optional_integer(
