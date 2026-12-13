@@ -1,6 +1,6 @@
 # Roadmap Autonome — uniw
 
-_Dernière mise à jour : 2026-12-13T16:58:27+01:00_
+_Dernière mise à jour : 2026-12-13T16:59:38+01:00_
 
 - [x] **Jalon 1 — Architecture bidirectionnelle & contrats** (`DONE` — 2026-12-12T02:53:42+01:00)
   - Contrats du graphe bidirectionnel, exemples UX, grille d’acceptation statique et quatre schémas JSON intégrés. Revue statique propre; aucune exécution ni aucun test du projet.
@@ -340,3 +340,7 @@ _Dernière mise à jour : 2026-12-13T16:58:27+01:00_
   - Audit post-J96 : huit parseurs de contrats imbriqués ignoraient les clés inconnues, contrairement à additionalProperties=false. Benchmark conceptuel JSON Schema additionalProperties; python-jsonschema MIT vérifiée sur source primaire, aucune copie de code ni dépendance. Score I=8,A=10,E=3,S≈26,7. J97 intégré après revue statique. Budget du futur essai média : 5,00 USD cumulatif.
 - [x] **Jalon 97 — rejeter les propriétés inconnues des contrats de transformation** (`DONE` — 2026-12-13T16:58:27+01:00)
   - Intégré sur main au commit 2f2a825 : types.py + docs/usage/plugin-development.md, docs/architecture/content_graph_contract.md et docs/acceptance/milestone97.md (4 fichiers dans 4 dossiers). `_closed_mapping` et huit allowlists synchronisées aux propriétés du schéma; les objets explicitement extensibles gardent leur mapping. Revue statique indépendante : git diff --check, AST, parsing JSON du schéma et comparaison exacte des huit allowlists — OK. Quatre worktrees propres; démon inactif. Aucun test/build/import/runtime OWOW, API/Vast, SSH, modèle, téléchargement ou média. Le parser d’extensions ne vérifie pas le motif/type objet imposé par le schéma; limite documentée et hors J97. Gate maturité non évalué. Budget média strict : 5,00 USD cumulatif.
+- [ ] **Cycle d’amélioration continue — mapping du descripteur de plugin** (`IN_PROGRESS` — 2026-12-13T16:59:38+01:00)
+  - Audit après J97 : les parseurs du graphe sont désormais stricts, sauf PluginDescriptor.from_dict, appelé aussi par TransformRegistry.register pour les mappings publics; les clés inconnues sont ignorées et peuvent laisser enabled à true par défaut. Benchmark conceptuel JSON Schema additionalProperties et python-jsonschema; licence MIT vérifiée sur source primaire, aucune copie de code ni dépendance. Score I=7,A=10,E=2,S=35. J98 ferme les six clés de premier niveau tout en gardant metadata ouverte. Tests comportementaux différés; aucun runtime OWOW. Budget média futur : 5,00 USD cumulatif.
+- [ ] **Jalon 98 — rejeter les propriétés inconnues de PluginDescriptor** (`IN_PROGRESS` — 2026-12-13T16:59:38+01:00)
+  - IN_PROGRESS — appliquer _closed_mapping à PluginDescriptor.from_dict avec les six champs connus (plugin_id, version, capabilities, entrypoint, enabled, metadata). Garder metadata extensible et ne pas changer les constructions directes, le registre ni les schémas inexistants. Documenter la frontière et ajouter une grille d’acceptation statique, sans test logiciel. Revue attendue : diff-check, AST et revue des clés. Aucun test/build/import/runtime OWOW, API/Vast, SSH, modèle ou média. Gate maturité non évalué; budget clip global 5,00 USD.
