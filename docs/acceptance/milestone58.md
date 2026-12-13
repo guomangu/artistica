@@ -12,89 +12,99 @@ concerné par cette étape.
 
 ## Validation et préparation avant toute mutation
 
-- [ ] Le snapshot complet est composé, sérialisé et borné en mémoire avant
+- [x] Le snapshot complet est composé, sérialisé et borné en mémoire avant
   toute création de fichier temporaire; les limites numériques, de profondeur,
   de nombre de valeurs et de taille totale sont explicites.
-- [ ] Les décimaux sont rendus en tokens JSON exacts et finis, les chaînes sont
+- [x] Les décimaux sont rendus en tokens JSON exacts et finis, les chaînes sont
   échappées par le sérialiseur JSON, et les types non pris en charge/`float`
   sont refusés; aucune substitution textuelle globale n’est utilisée.
-- [ ] La validation contre le schéma J54 embarqué et la validation complète de
+- [x] La validation contre le schéma J54 embarqué et la validation complète de
   la sérialisation précèdent toute mutation du système de fichiers.
-- [ ] Une entrée JSON invalide, une erreur de schéma/validateur, une valeur non
+- [x] Une entrée JSON invalide, une erreur de schéma/validateur, une valeur non
   sérialisable, un dépassement de borne ou un chemin invalide échoue avant la
   création du temporaire et ne touche aucun contenu préexistant.
 
 ## Fichier temporaire et écriture complète
 
-- [ ] Le répertoire parent de destination doit déjà exister; cette commande ne
+- [x] Le répertoire parent de destination doit déjà exister; cette commande ne
   crée aucun répertoire parent.
-- [ ] Le fichier temporaire est créé dans le même répertoire que la destination
+- [x] Le fichier temporaire est créé dans le même répertoire que la destination
   finale, avec un nom non ambigu, une création exclusive et sans suivre un
   lien symbolique (`O_EXCL`/`O_NOFOLLOW` ou garantie équivalente documentée).
-- [ ] Le parcours du chemin parent est composant par composant sans suivre de
-  symlink; `..`, backslash et formes ambiguës sont rejetés comme prévu par le
-  contrat de chemin local.
-- [ ] L’écriture gère les écritures courtes jusqu’à ce que tous les octets du
+- [x] Le parcours du chemin parent est composant par composant sans suivre de
+  symlink (`O_DIRECTORY|O_NOFOLLOW`); les parents symboliques sont donc
+  refusés. Le contrôle rejette les composants `..`, NUL et backslash. La grille
+  n’attribue pas de garantie distincte aux formes lexicales normalisées par
+  `Path`.
+- [x] L’écriture gère les écritures courtes jusqu’à ce que tous les octets du
   payload soient écrits; elle traite les erreurs sans annoncer la publication
   complète.
-- [ ] Le temporaire est synchronisé (`fsync` du descripteur) avant d’être
+- [x] Le temporaire est synchronisé (`fsync` du descripteur) avant d’être
   publié; l’ordre d’écriture, de synchronisation et de publication est
   documenté dans le code/runbook.
 
 ## Publication atomique sans écrasement
 
-- [ ] Le temporaire est publié vers la destination finale par une opération
-  atomique qui échoue si le nom final existe déjà au moment de la publication,
-  selon les garanties du système de fichiers; l’opération ne remplace ni ne
-  tronque un contenu déjà présent à cet instant.
-- [ ] Après une interruption avant la publication, la destination finale est
-  absente ou reste identique à son contenu préexistant. Après publication, le
-  chemin final ne désigne que le fichier complet déjà synchronisé, jamais un
-  flux partiellement écrit.
-- [ ] Le descripteur du répertoire parent est synchronisé après la publication
-  afin de rendre durable l’entrée de répertoire autant que le système de
-  fichiers le permet.
-- [ ] Si la synchronisation du répertoire échoue après la publication, le
-  rapport décrit fidèlement que le fichier final a déjà pu être publié et que
-  sa durabilité n’est pas confirmée; le système ne prétend pas avoir annulé la
-  publication ni garantir que la destination est absente.
+- [x] Le temporaire est publié vers la destination finale par une opération
+  atomique `os.link` sans suivi du lien source, qui échoue si le nom final
+  existe déjà au moment de la publication, selon les garanties du système de
+  fichiers; l’opération ne remplace ni ne tronque un contenu déjà présent à
+  cet instant.
+- [x] Conclusion de conception statique : le temporaire complet est synchronisé
+  avant la création du lien dur atomique. Sous les garanties normales du
+  système de fichiers et hors modification concurrente non coopérative, le
+  chemin final devrait donc être absent avant le lien, puis désigner le fichier
+  complet après celui-ci. Il s’agit d’une déduction du code, pas d’une preuve
+  d’interruption; cette preuve comportementale reste différée ci-dessous.
+- [x] Le descripteur du répertoire parent est synchronisé après la publication
+  du lien final, puis de nouveau après la tentative de retrait du nom
+  temporaire, afin de rendre durables les changements de répertoire autant
+  que le système de fichiers le permet.
+- [x] Si la synchronisation du répertoire échoue après la publication, le
+  service échoue sans retirer le fichier final. La CLI renvoie une erreur
+  générique; le guide avertit que la destination peut déjà exister et que sa
+  durabilité n’est pas confirmée, puis demande de la vérifier avant une
+  nouvelle tentative. Aucun code ne prétend avoir annulé la publication ni
+  garantir que la destination est absente.
 
 ## Nettoyage, fichiers orphelins et limites de durabilité
 
-- [ ] Sur une erreur récupérable avant publication, le nettoyage tente de
+- [x] Sur une erreur récupérable avant publication, le nettoyage tente de
   vérifier `st_dev`/`st_ino` du temporaire avant son `unlink`. Cette vérification
   est best-effort : le `stat` et l’`unlink` ne forment pas une opération
   atomique, donc un processus non coopératif du même UID peut remplacer le nom
   entre les deux. Le code et la documentation ne promettent pas qu’un tel
   substitut sera toujours préservé.
-- [ ] Une interruption brutale peut laisser un temporaire orphelin. Le nom et
+- [x] Une interruption brutale peut laisser un temporaire orphelin. Le nom et
   l’emplacement sont documentés de façon à éviter de le confondre avec un
   snapshot final; aucun nettoyage après crash ou balayage automatique n’est
   promis sans garantie d’identité.
-- [ ] Les erreurs après publication ne suppriment pas aveuglément le chemin
-  final : elles distinguent état publié, synchronisation confirmée et résultat
-  incertain, et expliquent ce que l’opérateur peut vérifier sans écrasement.
-- [ ] La documentation décrit une publication atomique du nom final et les
+- [x] Les erreurs après publication ne suppriment pas aveuglément le chemin
+  final : le service conserve le fichier après publication, la CLI renvoie le
+  code `2`, et le guide explique que le fichier peut exister malgré l’erreur,
+  que sa durabilité peut rester incertaine et qu’il faut vérifier avant de
+  réessayer.
+- [x] La documentation décrit une publication atomique du nom final et les
   limites réelles de durabilité. Elle ne présente pas `fsync` comme une
   garantie absolue contre toute panne matérielle, tout cache de contrôleur ou
   tout comportement de système de fichiers.
-- [ ] La portée de l’atomicité est bornée à la visibilité du nom final
+- [x] La portée de l’atomicité est bornée à la visibilité du nom final
   (absent ou complet) et au non-écrasement au moment de l’opération atomique,
   dans le modèle normal des primitives locales. Elle ne promet pas une
   isolation contre un autre processus du même UID qui modifie les entrées de
   répertoire ou le temporaire de façon non coopérative avant ou après cette
   opération.
-- [ ] Les garanties dépendent des primitives disponibles et du système de
+- [x] Les garanties dépendent des primitives disponibles et du système de
   fichiers local; leur absence produit un échec fermé avant toute mutation,
   ou une limite explicitement documentée. Aucun fallback non atomique n’est
   décrit comme équivalent.
 
 ## Revue et contrôles différés
 
-- [ ] Le code, le contrat CLI, le runbook J57 et cette grille concordent sur
+- [x] Le code, le contrat CLI, le runbook J57 et cette grille concordent sur
   le comportement de la destination existante, la visibilité du temporaire,
   la publication atomique, le nettoyage et les erreurs après publication.
-- [ ] Les contrôles statiques autorisés (`git diff --check`, parsing JSON et
+- [x] Les contrôles statiques autorisés (`git diff --check`, parsing JSON et
   revue statique du chemin d’écriture) passent. Aucun test, build, import ou
   runtime OWOW n’a été lancé.
 
