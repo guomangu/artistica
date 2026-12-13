@@ -159,6 +159,18 @@ uniquement `Requirements.capabilities`; elles ne changent pas
 `TransformContract.capabilities`, `Requirements.notes`, `network`, `gpu`,
 `packages` ou `minimum_memory_mb`.
 
+### Capacités du contrat de transformation
+
+`TransformContract.capabilities` est requis et doit contenir au moins une
+chaîne Python exacte de 1 à 160 caractères; les chaînes doivent être uniques.
+En construction directe, une liste ou un tuple est accepté, l'ordre fourni
+est conservé et la valeur est normalisée en tuple. `from_dict` applique les
+mêmes règles : l'omission, `null`, les autres types, une chaîne vide, une
+chaîne trop longue ou un doublon sont rejetés. `TransformContract.to_dict`
+émet ce champ comme liste non vide. Cette règle concerne le champ de premier
+niveau `TransformContract.capabilities`; `Requirements.capabilities` reste le
+champ facultatif distinct décrit ci-dessus et aligné en J114.
+
 ### Identifiant, listes et rôle d'`ArtifactPort`
 
 Le parsing et la construction directe appliquent les contraintes suivantes
