@@ -221,10 +221,13 @@ Comme `model_download` est une sous-phase de l'ingress, le prévol exige aussi
 `cost_plan.durations_hours.model_download <= cost_plan.durations_hours.ingress_transfer`.
 Si la sous-phase excède son parent, il ajoute le blocker actionnable
 `transfer_subphase_exceeds_ingress` (code CLI `1`) et ne marque pas
-`transfer_timing` comme passé. Une durée modèle absente ou invalide conserve le
-blocker de durée existant et ne fait pas passer `transfer_timing`. Cette
-relation ne rajoute pas les secondes de téléchargement à `instance_active` une
-seconde fois.
+`transfer_timing` comme passé. Cette relation est contrôlée seulement lorsque
+les deux durées sont présentes et valides. Si `model_download` est absent ou
+invalide, son blocker de durée existant demeure sans ajouter le blocker J71; le
+check J70 `transfer_timing` peut passer si ses deux directions satisfont leurs
+planchers, même si le prévol reste bloqué par la durée invalide. Cette relation
+ne rajoute pas les secondes de téléchargement à `instance_active` une seconde
+fois.
 Vast facture le compute à la seconde (source
 [Billing](https://github.com/vast-ai/docs/blob/main/guides/reference/billing.mdx)).
 Pour chiffrer `compute_instance`, arrondir la durée totale unique
@@ -288,12 +291,16 @@ egress_hours_floor  = egress_seconds_floor / 3600
 `egress_hours_floor`. Une durée inférieure produit le blocker actionnable
 `transfer_duration_underestimated`. Le check `transfer_timing` n'est réussi
 que si les deux volumes, vitesses et durées sont présents, valides et passent
-leurs bornes. Le check exige également que
+leurs bornes. Lorsque les deux valeurs de sous-phase/parent sont présentes et
+valides, le check exige également que
 `durations_hours.model_download <= durations_hours.ingress_transfer`; un
 dépassement produit le blocker actionnable `transfer_subphase_exceeds_ingress`
-(code `1`) et empêche le check de passer. Les durées manquantes ou invalides
-restent sous les blockers existants. Ces vérifications utilisent les débits
-déclarés du plan; elles ne consultent aucune offre live ni ne mesurent le réseau.
+(code `1`) et empêche le check de passer. Si une valeur manque ou est invalide,
+aucun blocker J71 n'est ajouté; les blockers de durée existants s'appliquent et
+le check J70 peut passer si ses propres entrées directionnelles sont valides et
+passent leurs planchers, alors que le rapport global demeure bloqué. Ces
+vérifications utilisent les débits déclarés du plan; elles ne consultent aucune
+offre live ni ne mesurent le réseau.
 
 `ingress_transfer` couvre tout le trafic entrant compté dans `ingress_tb`,
 notamment les modèles, outils, runtimes et conteneurs acquis à distance, les
