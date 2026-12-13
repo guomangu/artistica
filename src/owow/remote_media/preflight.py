@@ -13,7 +13,7 @@ from typing import Any, Mapping
 _MAX_SCHEMA_BYTES = 1 * 1024 * 1024
 _ARCHIVE_DIRECTORY_RE = re.compile(r"^workspace/media/([0-9]{2})_([A-Za-z0-9][A-Za-z0-9_-]*)$")
 _CHECK_IDS = (
-    "json_schema", "identifiers", "references", "local_preparation", "dag", "provider", "resources", "archive", "timestamps", "costing",
+    "json_schema", "identifiers", "references", "local_preparation", "component_downloads", "dag", "provider", "resources", "archive", "timestamps", "costing",
 )
 _MANIFEST_FIELDS = frozenset({
     "plan_id", "schema_version", "artifact_ids", "stage_id", "relative_paths", "sizes", "sha256",
@@ -58,6 +58,7 @@ PREFLIGHT_BLOCKER_CODES = frozenset({
     "duplicate_identifiers", "artifact_reference_invalid", "component_reference_invalid",
     "stage_reference_invalid", "stage_dependency_cycle", "producer_reference_invalid",
     "artifact_dependency_invalid", "provider_reference_invalid", "provider_quote_reference_mismatch",
+    "component_download_size_missing", "component_download_volume_underreported",
     "provider_offer_reference_mismatch", "resource_selection_invalid", "resource_requirement_unmet",
     "storage_allocation_invalid", "provider_quote_not_valid", "quote_timestamp_missing",
     "quote_timestamp_invalid", "quote_timestamp_order_invalid", "quote_timestamp_in_future",
@@ -254,6 +255,84 @@ def _references_valid(plan: Mapping[str, Any]) -> tuple[str, ...]:
             if artifact is None or artifact["produced_by_stage"] != stage["stage_id"]:
                 blockers.add("producer_reference_invalid")
     return tuple(sorted(blockers))
+
+
+def _bounded_nonnegative_byte_count(value: Any) -> int | None:
+    """Normalize an exact, bounded JSON integer without converting floats."""
+
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        if value < 0:
+            return None
+        try:
+            if len(str(value)) > _COSTING_MAX_COEFFICIENT_DIGITS:
+                return None
+        except ValueError:
+            return None
+        return value
+    if not isinstance(value, Decimal) or not value.is_finite() or value < 0:
+        return None
+    try:
+        if value != value.to_integral_value():
+            return None
+        parts = value.as_tuple()
+        if len(parts.digits) > _COSTING_MAX_COEFFICIENT_DIGITS:
+            return None
+        if abs(parts.exponent) > _COSTING_MAX_ABS_EXPONENT:
+            return None
+        if value != 0 and abs(value.adjusted()) > _COSTING_MAX_ABS_EXPONENT:
+            return None
+        return int(value)
+    except (ArithmeticError, ValueError, OverflowError):
+        return None
+
+
+def _component_download_blockers(plan: Mapping[str, Any]) -> tuple[tuple[str, ...], bool]:
+    """Compare remote-referenced, potentially acquired components to planned download bytes."""
+
+    components_by_id = {component["component_id"]: component for component in plan["components"]}
+    remote_component_ids = {
+        component_id
+        for stage in plan["stages"]
+        if stage["execution"]["mode"] == "remote"
+        for component_id in stage["component_ids"]
+    }
+    blockers: set[str] = set()
+    unresolved_reference = False
+    acquisition_possible = False
+    required_download_bytes = 0
+
+    # A set makes a component shared by multiple remote stages count once per
+    # session, matching the schema's download_once_per_session=true contract.
+    for component_id in sorted(remote_component_ids):
+        component = components_by_id.get(component_id)
+        if component is None:
+            # _references_valid reports this separately; do not claim that the
+            # component-download inventory was fully checked.
+            unresolved_reference = True
+            continue
+        if component["cache_status"] == "verified":
+            # This is only the operator's attestation; no provider or cache
+            # lookup is performed here.
+            continue
+
+        acquisition_possible = True
+        size_bytes = _bounded_nonnegative_byte_count(component["download_size_bytes"])
+        if size_bytes is None:
+            blockers.add("component_download_size_missing")
+            continue
+        required_download_bytes += size_bytes
+
+    if acquisition_possible:
+        declared_download_bytes = _bounded_nonnegative_byte_count(
+            plan["cost_plan"]["volumes"]["model_download_bytes"]
+        )
+        if declared_download_bytes is None or declared_download_bytes < required_download_bytes:
+            blockers.add("component_download_volume_underreported")
+
+    stable_blockers = tuple(sorted(blockers))
+    return stable_blockers, not unresolved_reference and not stable_blockers
 
 
 def _dag_is_acyclic(plan: Mapping[str, Any]) -> bool:
@@ -613,6 +692,12 @@ def preflight_plan(
         blockers.extend(reference_blockers)
     else:
         checks_passed.append("references")
+
+    component_download_blockers, component_downloads_valid = _component_download_blockers(plan)
+    if component_download_blockers:
+        blockers.extend(component_download_blockers)
+    elif component_downloads_valid:
+        checks_passed.append("component_downloads")
 
     if _local_preparation_ready(plan):
         checks_passed.append("local_preparation")
