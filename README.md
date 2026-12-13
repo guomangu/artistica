@@ -659,16 +659,35 @@ Pour un plan `draft` ou `blocked` conforme au schéma, `planned` donne le code
 `1`; un document `preflight_ready` avec une telle tâche échoue à la validation
 du schéma et donne le code `2`.
 
-Le prévol exige aussi au moins un artefact `role="deliverable"` et un stage
+Le prévol exige au moins un artefact `role="deliverable"` et un stage
 producteur pour chacun; le stage doit le nommer dans `output_artifact_ids`.
 Sinon les blockers actionnables sont `deliverable_artifact_missing` ou
-`deliverable_artifact_not_generated`, et le check `deliverables` ne passe pas.
-Les contrôles existants de producteur, référence et archive restent distincts;
-les chemins locaux sûrs sous l'archive du stage restent vérifiés séparément.
-Les rôles personnalisés restent permis, et aucun critère textuel n'est relié
-automatiquement à un ID d'artefact. Un brouillon peut rester valide selon le
-schéma tout en étant bloqué au prévol; celui-ci ne vérifie pas l'existence des
-fichiers. Voir le [runbook multimédia distant](docs/usage/remote-media-workflow.md#déclarer-les-livrables-à-rapatrier).
+`deliverable_artifact_not_generated`.
+
+Avec `schema_version=1.3.0`, chaque objet de
+`deliverable_acceptance_criteria` porte un `criterion_id` stable et une
+`description`; chaque artefact livrable indique les critères qu'il satisfait
+via `satisfies_criterion_ids`. Le lien est plusieurs-à-plusieurs : chaque
+critère doit être lié à au moins un artefact `deliverable` unique et généré, et
+chaque artefact `deliverable` doit être lié à au moins un critère. Le contrôle
+est inclus dans le check `deliverables`, sans nouveau check ID. La liste de
+critères vide donne `deliverable_criteria_missing`; un critère sans artefact
+donne `deliverable_criteria_uncovered`; un livrable non lié donne
+`deliverable_artifact_unmapped`; une référence inconnue ou portée par un
+artefact qui n'est pas `deliverable` donne
+`deliverable_criterion_reference_invalid`; des `criterion_id` dupliqués donnent
+`deliverable_criterion_id_ambiguous`. Ces blockers sont actionnables (code
+shell `1`). Les références de producteur, d'artefact et d'archive restent des
+contrôles distincts.
+
+Les plans `1.1.0` et `1.2.0` restent lisibles avec leurs critères textuels
+historiques, mais le prévol les bloque avec
+`deliverable_criteria_migration_required` (code `1`) jusqu'à leur migration
+manuelle en `1.3.0`; ils ne peuvent donc pas contourner le lien critère-livrable.
+Les drafts `1.3.0` incomplets peuvent rester valides selon le schéma mais sont
+bloqués au prévol. Ces liens sont des déclarations : le prévol ne lit pas les
+fichiers et ne juge pas si leur contenu satisfait réellement la description.
+Voir le [runbook multimédia distant](docs/usage/remote-media-workflow.md#relier-les-critères-aux-livrables).
 
 Le check `artifact_paths` bloque deux artefacts distincts qui ont exactement
 la même chaîne `local_path` non nulle si au moins l'un est une sortie déclarée

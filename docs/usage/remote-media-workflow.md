@@ -8,25 +8,31 @@ format déclaré par un adaptateur. Il reste un brouillon tant que le prévol
 n'a pas validé l'offre, les dépendances, les chemins et le budget. Il ne lance
 aucune instance.
 
-Le contrat versionné expose `schema_version` (1.2.0 dans le template),
-`plan_id` et `status` (`draft`,
-`preflight_ready` ou `blocked`), ainsi que `job_brief`,
-`deliverable_acceptance_criteria`, `provider_offer`, `session_policy`,
-`local_preparation`, `resources`, `components`, `artifacts`, `stages`,
-`cost_plan`, `human_review`, `recovery` et `archive`. `extensions` est
-facultatif et réservé aux ajouts nommés par espace de noms. Le statut
-`preflight_ready` n'est recevable qu'après les validations sémantiques décrites
-ci-dessous; il ne constitue pas à lui seul un ordre de lancement.
+Le contrat versionné expose `schema_version` (1.3.0 dans le template),
+`plan_id` et `status` (`draft`, `preflight_ready` ou `blocked`), ainsi que
+`job_brief`, `deliverable_acceptance_criteria`, `provider_offer`,
+`session_policy`, `local_preparation`, `resources`, `components`, `artifacts`,
+`stages`, `cost_plan`, `human_review`, `recovery` et `archive`. `extensions` est
+facultatif et réservé aux ajouts nommés par espace de noms. Les versions 1.1.0
+et 1.2.0 gardent leur forme historique lisible pour la migration; le prévol les
+bloque avec `deliverable_criteria_migration_required` jusqu'à une conversion
+manuelle en 1.3.0. Le statut `preflight_ready` n'est recevable qu'après les
+validations sémantiques décrites ci-dessous; il ne constitue pas à lui seul un
+ordre de lancement.
 
 ## Préparer le travail localement
 
-Inscrire dans le plan un `job_brief` concis et des critères d'acceptation pour
-chaque livrable obligatoire. Ils doivent décrire des résultats observables,
-pas une marque de modèle : artefact attendu, type/format, exigences de qualité
-et méthode de vérification. Selon le domaine, un critère peut porter sur la
-durée, les dimensions, le rythme, la synchronisation, la langue ou une mesure
-de fidélité. Le schéma reste ouvert aux critères propres à chaque adaptateur.
-Le prévol bloque un livrable obligatoire sans critère vérifiable.
+Inscrire dans le plan un `job_brief` concis et des critères d'acceptation
+identifiés pour les livrables obligatoires. En version 1.3.0, chaque entrée de
+`deliverable_acceptance_criteria` contient un `criterion_id` stable et une
+`description`. La description doit exprimer un résultat observable, pas une
+marque de modèle : artefact attendu, type/format, exigence de qualité et méthode
+de vérification. Selon le domaine, un critère peut porter sur la durée, les
+dimensions, le rythme, la synchronisation, la langue ou une mesure de fidélité.
+Le schéma reste ouvert aux critères propres à chaque adaptateur. Chaque
+artefact `role="deliverable"` associe ses critères par
+`satisfies_criterion_ids`; la relation est plusieurs-à-plusieurs, avec au moins
+un lien dans chaque sens.
 
 Avant toute location, figer le plan et préparer localement tout ce qui peut
 l'être : inventaire et empreintes des sources, scripts, environnement et
@@ -85,12 +91,52 @@ ne résout ni ne normalise les chemins et n'inspecte pas le système de fichiers
 Les contrôles de chemin sûr et de confinement sous l'archive du stage restent
 séparés.
 
-Le rôle exact `deliverable` est reconnu; les autres valeurs de rôle restent
-extensibles. Un brouillon peut rester valide selon JSON Schema tout en étant
-bloqué par ce contrôle sémantique. Les critères de
-`deliverable_acceptance_criteria` restent du texte libre : le contrat ne relie
-pas chaque critère à un ID d'artefact, et le prévol ne vérifie pas que les
-fichiers ont réellement été créés.
+### Relier les critères aux livrables
+
+En `schema_version=1.3.0`, `deliverable_acceptance_criteria` est une liste
+d'objets `{criterion_id, description}`. Chaque `criterion_id` est unique dans
+le plan. Un artefact indique les critères qu'il couvre dans
+`satisfies_criterion_ids`; un critère peut être couvert par plusieurs livrables
+et un livrable peut couvrir plusieurs critères. Pour passer le check existant
+`deliverables`, chaque critère doit référencer au moins un artefact unique,
+généré et de rôle `deliverable`, et chaque artefact `deliverable` doit porter
+au moins une référence. Cet extrait illustre une relation plusieurs-à-plusieurs
+(le vrai plan doit aussi remplir les autres champs d'artefact et de stage
+requis par le schéma) :
+
+```json
+{
+  "deliverable_acceptance_criteria": [
+    {"criterion_id": "output-validity", "description": "The output opens and passes the agreed validation."},
+    {"criterion_id": "quality-target", "description": "The output meets the agreed quality target."}
+  ],
+  "artifacts": [
+    {"artifact_id": "primary-output", "role": "deliverable", "produced_by_stage": "finalize", "satisfies_criterion_ids": ["output-validity", "quality-target"]},
+    {"artifact_id": "preview-output", "role": "deliverable", "produced_by_stage": "preview", "satisfies_criterion_ids": ["output-validity"]}
+  ]
+}
+```
+
+Les liens absents ou superflus sont actionnables (code CLI `1`) : liste de
+critères vide, `deliverable_criteria_missing`; critère sans livrable,
+`deliverable_criteria_uncovered`; livrable sans critère,
+`deliverable_artifact_unmapped`; ID de critère inconnu ou référence associée à
+un rôle différent de `deliverable`, `deliverable_criterion_reference_invalid`;
+IDs de critère dupliqués et donc ambigus,
+`deliverable_criterion_id_ambiguous`. Ces erreurs ne remplacent pas les
+contrôles existants de producteur, de référence ni d'archive. Aucun nouveau
+check ID n'est ajouté, afin de garder stable la forme des rapports de prévol et
+des snapshots de garde budgétaire.
+
+Les versions 1.1.0 et 1.2.0 restent lisibles sous leur ancienne forme de
+critères textuels, mais ne peuvent pas obtenir un prévol prêt : le code `1` et
+`deliverable_criteria_migration_required` exigent une migration manuelle vers
+1.3.0 avec des identifiants et des liens explicites. Le schéma de 1.3.0 permet
+des drafts incomplets, dont les critères ou correspondances peuvent être
+absents; le prévol les bloque actionnablement au lieu de déclarer une réussite.
+Le contrôle valide la cohérence des références déclarées, pas la qualité du
+texte ni le contenu des fichiers : aucun média ou système de fichiers n'est
+inspecté.
 
 Résoudre les stages CPU locaux en premier. Choisir ensuite une offre qui
 satisfait `resources.selection_criteria.min_gpu_count`, VRAM, RAM, disque,

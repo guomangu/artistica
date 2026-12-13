@@ -71,6 +71,14 @@ et `2` en cas d'erreur; `remote-plan budget-guard` utilise `0` pour
 pour une erreur. Consulte aussi le [runbook média distant](remote-media-workflow.md)
 pour l'ordre des étapes et les limites financières.
 
+Les plans multimédias `schema_version=1.1.0` et `1.2.0` restent lisibles, mais
+`remote-plan preflight` retourne le code actionnable `1` avec
+`deliverable_criteria_migration_required` tant que le plan n'a pas été migré en
+1.3.0. Ce n'est pas une erreur de lecture JSON/schema : une conversion manuelle
+ajoute un identifiant à chaque critère et ses liens `satisfies_criterion_ids`
+aux artefacts livrables. En 1.3.0, les liens absents ou ambigus bloquent aussi
+le check `deliverables`; le guide média décrit les blockers précis.
+
 ## Cibles d'artefacts strictes
 
 `preview` et `plan` lisent `--target-json` comme un objet `artifactTarget` du
