@@ -574,6 +574,11 @@ class Artifact:
     def __post_init__(self) -> None:
         if not isinstance(self.provenance, Provenance):
             raise ValueError("Artifact.provenance doit être une instance de Provenance.")
+        object.__setattr__(
+            self,
+            "created_at",
+            _require_string(self.created_at, "Artifact.created_at"),
+        )
         object.__setattr__(self, "metadata", _mapping(self.metadata))
         object.__setattr__(
             self,
@@ -617,7 +622,7 @@ class Artifact:
             owner=data["owner"],
             locked=data["locked"],
             overwrite_policy=data["overwrite_policy"],
-            created_at=_require_string(data["created_at"], "Artifact.created_at"),
+            created_at=data["created_at"],
             provenance=Provenance.from_dict(data["provenance"]),
             size_bytes=_optional_integer(data, "size_bytes", minimum=0),
             sha256=(
