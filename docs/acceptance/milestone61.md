@@ -46,6 +46,14 @@ frais omis ou non borné ne peut être découvert par le validateur local.
 - [ ] Les sommes, comparaisons et blockers restent Decimal exacts; une valeur
   absente, non finie, hors limites, incohérente ou un dépassement produit un
   prévol bloqué, jamais un montant nul implicite ni un état prêt.
+- [ ] La partition J60 des codes blockers de prévol reste exhaustive et
+  disjointe après ajout J61 : `external_cost_review_required`,
+  `external_cost_review_invalid`, `additional_charge_invalid`,
+  `external_charges_cost_mismatch` et `external_charges_reserve_exceeded` sont
+  explicitement classés. Selon la classification du backend, ces blockers de
+  plan sont actionnables/code `1`; les erreurs d’infrastructure et
+  `numeric_overflow` restent code `2`. Aucun code inconnu ou non classé ne
+  peut être ramené à une décision métier ou à un état prêt.
 
 ## Observations de dépense et garde J54
 
@@ -55,12 +63,15 @@ frais omis ou non borné ne peut être découvert par le validateur local.
 - [ ] L’observation confirme explicitement que l’inventaire des frais
   supplémentaires a été revu et fournit les dépenses cumulées par ID pour
   chaque frais planifié de couverture `subtotal` ou `reserve`.
-- [ ] Chaque frais planifié dispose d’une confirmation cumulative avec sa
-  source; une dépense encore nulle est représentée explicitement par `0`, et
-  une liste vide n’est valide que s’il n’y a aucun frais planifié à confirmer.
-- [ ] Confirmation manquante, source absente, ID inconnu ou dupliqué, inventaire
-  non revu, valeur invalide ou dépense cumulée supérieure au montant planifié
-  mène à `manual_intervention`/code `1`, jamais à `continue`.
+- [ ] Chaque frais planifié dispose d’une confirmation cumulative; sa
+  provenance est portée par le champ global `observation.source_basis`, sans
+  champ de source libre par ligne. `local_estimate` est refusé par la garde.
+  Une dépense encore nulle est représentée explicitement par `0`, et une liste
+  vide n’est valide que s’il n’y a aucun frais planifié à confirmer.
+- [ ] Confirmation manquante, provenance globale absente/invalide ou locale,
+  ID inconnu ou dupliqué, inventaire non revu, valeur invalide ou dépense
+  cumulée supérieure au montant planifié mène à
+  `manual_intervention`/code `1`, jamais à `continue`.
 - [ ] Les frais déjà payés (`prior_confirmed_spend`) sont inclus une seule fois
   dans la dépense antérieure agrégée; la garde ne les demande pas de nouveau
   dans l’observation et ne les additionne pas à une seconde baseline.
@@ -75,9 +86,12 @@ frais omis ou non borné ne peut être découvert par le validateur local.
 
 ## Rapport J55, documentation et compatibilité
 
-- [ ] Le rapport J55 versionné fournit un ledger allowlisté par ID, avec
-  couverture, montant planifié, montant confirmé et reliquat, sans exposer de
-  champs libres du plan ou de l’observation.
+- [ ] Le rapport J55 versionné `1.1.0` requiert `external_charge_ledger` dans
+  son schéma de sortie. Chaque ligne respecte `externalChargeLedgerRow` avec
+  uniquement `charge_id`, `category`, `coverage`, `planned_usd`,
+  `confirmed_spend_usd` et `remaining_usd`; les montants sont des chaînes USD
+  décimales bornées et aucun champ libre du plan ou de l’observation n’est
+  exposé.
 - [ ] L’algèbre du rapport garde distincts le subtotal, la réserve allouée,
   les frais déjà payés et les dépenses cumulées observées; aucun frais n’est
   inclus deux fois dans la dépense, le forecast ou le budget restant.
