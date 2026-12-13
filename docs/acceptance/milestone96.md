@@ -19,7 +19,10 @@ instance et ne lit aucun média.
 
 `Provenance.from_dict` n’accepte que `origin`, `source_artifact_ids`,
 `transform_run_id`, `source_uri`, `imported_at` et
-`content_hash_algorithm`. Les deux premières restent requises.
+`content_hash_algorithm`. Le schéma déclare `origin` et
+`source_artifact_ids` requis. Le parseur conserve toutefois la compatibilité
+existante : l’omission de `origin` donne `unknown`, tandis que
+`source_artifact_ids` reste requis dans le mapping.
 
 Les deux parseurs exigent un `Mapping` avec des clés de type `str` exact. Une
 valeur non mapping, une clé non textuelle ou une propriété inconnue provoque
@@ -34,8 +37,9 @@ dataclasses restent inchangées.
   de 15 propriétés du schéma.
 - [x] `Provenance.from_dict` passe son entrée par `_mapping` et rejette toute
   clé inconnue selon l’allowlist exacte de 6 propriétés.
-- [x] Les champs requis de Provenance restent `origin` et
-  `source_artifact_ids`; tous les champs valides restent acceptés.
+- [x] Le schéma déclare `origin` et `source_artifact_ids` requis; le parseur
+  garde le défaut `unknown` si `origin` est omis et exige toujours
+  `source_artifact_ids`.
 - [x] `Artifact.metadata` conserve son contenu extensible; aucune allowlist
   n’est appliquée aux clés internes de cet objet.
 - [x] La restriction des mappings ne modifie pas les constructions directes,

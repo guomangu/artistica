@@ -93,9 +93,31 @@ la validation de `schema_version`, `artifact_id`, `kind`, `media_type`,
 
 Cette validation ne contrôle pas les annotations de format JSON Schema
 `uri-reference` pour `uri` ni `date-time` pour `created_at`. Elle ne réévalue
-pas non plus les champs imbriqués de `Provenance`; ces points sont hors de ce
-jalon et ne sont pas implicitement validés par cette correction. Le schéma et
-le stockage restent inchangés.
+pas non plus les champs imbriqués de `Provenance` dans le périmètre de J123;
+J124 ajoute ci-dessous des validations ciblées pour ces champs sans évaluer
+`uri-reference` ou `date-time` et sans ajouter de contrôle du type
+`Artifact.provenance`. Le schéma et le stockage restent inchangés.
+
+`Provenance.__post_init__` et `Provenance.from_dict` partagent les mêmes
+validations. Le schéma déclare `origin` et `source_artifact_ids` requis.
+`origin` est limité à `imported`, `generated`, `derived` ou `unknown`; son
+défaut direct et son omission dans `from_dict` gardent `unknown` par
+compatibilité. Cette omission est donc tolérée par le parseur, même si le
+schéma marque le champ requis. `source_artifact_ids` reste requis dans un
+mapping et accepte directement une liste ou un tuple de chaînes Python exactes
+de 1 à 200 caractères, sans doublon; une collection vide est valide et l'ordre
+est conservé dans le tuple canonique.
+
+Les champs facultatifs `transform_run_id`, `source_uri` et `imported_at`, s'ils
+sont renseignés, sont des chaînes exactes : le premier a de 1 à 200 caractères,
+les deux autres sont non vides. Aucun format `uri-reference` ou `date-time`
+n'est vérifié. `content_hash_algorithm` accepte l'absence ou `None` dans la
+construction directe; toute valeur fournie doit être exactement `sha256`.
+Dans un mapping, l'omission garde `None`, tandis qu'un `null` explicite est
+refusé pour `content_hash_algorithm`, `transform_run_id`, `source_uri` et
+`imported_at`. Les valeurs invalides lèvent `ValueError`, sans coercition.
+Aucun contrôle du type de `Artifact.provenance` n'est ajouté; le schéma et le
+stockage restent inchangés.
 
 Les champs `sha256` et `size_bytes` sont facultatifs dans le schéma, mais
 recommandés pour l'intégrité, la comparaison et la reprise. Un hash correspond

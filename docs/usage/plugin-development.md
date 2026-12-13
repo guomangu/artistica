@@ -410,9 +410,31 @@ et `uri` non vide. Les valeurs invalides lèvent `ValueError`; aucune
 coercition ou normalisation n'est effectuée.
 
 La validation n'affirme pas le format `uri-reference` de `uri` ni le format
-`date-time` de `created_at`; elle ne valide pas non plus les champs imbriqués
-de `Provenance`. Ces vérifications sont hors scope et ne sont pas implicites.
-Le schéma et le stockage restent inchangés.
+`date-time` de `created_at`. J123 ne validait pas non plus les champs imbriqués
+de `Provenance`; J124 les aligne maintenant selon les règles ciblées ci-dessous,
+sans ajouter ces contrôles de format ni de vérification du type
+`Artifact.provenance`. Le schéma et le stockage restent inchangés.
+
+### Champs de `Provenance`
+
+`Provenance.__post_init__` et `Provenance.from_dict` partagent les mêmes
+validations. Le schéma déclare `origin` et `source_artifact_ids` requis.
+`origin` accepte exactement `imported`, `generated`, `derived` ou `unknown`;
+son défaut direct et son omission dans `from_dict` gardent `unknown` par
+compatibilité, même si le schéma le marque requis. `source_artifact_ids` reste
+requis dans le mapping et accepte une liste ou un tuple de chaînes Python
+exactes de 1 à 200 caractères, sans doublon. Une liste vide reste valide,
+l'ordre fourni est conservé et la valeur est normalisée en tuple.
+
+Les champs `transform_run_id`, `source_uri` et `imported_at` sont facultatifs.
+Lorsqu'ils sont fournis, ils doivent être des chaînes exactes; le premier a de
+1 à 200 caractères et les deux autres sont non vides. Aucun format
+`uri-reference` ou `date-time` n'est évalué. `content_hash_algorithm` peut être
+absent ou `None` dans la construction directe; toute valeur fournie doit être
+exactement `sha256`. Dans un mapping, son omission donne `None`; un `null`
+explicite est rejeté pour les quatre champs facultatifs de `Provenance`.
+Les valeurs invalides lèvent `ValueError` sans coercition. Aucun contrôle du
+type `Artifact.provenance` n'est ajouté; le schéma et le stockage restent inchangés.
 
 Les objets du contrat de transformation suivent la même frontière fermée,
 conformément à `src/owow/schemas/transform-contract.schema.json`. La racine
