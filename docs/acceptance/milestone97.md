@@ -33,15 +33,21 @@ applicables séparément.
 
 ## Frontière d’extensibilité
 
-- `TransformContract.extensions` accepte les clés d’extension qualifiées
-  conformes au motif du schéma et des valeurs objet. Ce n’est pas une propriété
-  inconnue du contrat.
+- Le schéma impose à `TransformContract.extensions` des noms de clés
+  namespacés et des valeurs objet. Le parseur Python appelle seulement
+  `_mapping` : il exige un mapping externe aux clés `str` et conserve leurs
+  valeurs, sans vérifier le motif des noms ni le type de ces valeurs.
 - `Artifact.metadata` est extensible selon `artifact.schema.json` et ne fait
-  pas partie de cette hiérarchie.
-- `PluginDescriptor.metadata` est également hors de cette hiérarchie; son
-  contenu reste soumis à son contrat propre.
-- Les allowlists s’appliquent aux noms des propriétés de chaque objet fermé,
-  pas aux clés contenues dans une valeur explicitement extensible.
+  pas partie de cette hiérarchie. Son parseur exige seulement un mapping aux
+  clés `str`; il ne valide pas les contraintes internes d’un schéma.
+- `PluginDescriptor.metadata` est également hors de cette hiérarchie. Son
+  parseur exige seulement un mapping aux clés `str`, sans validation interne.
+- Les allowlists J97 ferment les noms des propriétés des objets du contrat;
+  elles ne s’appliquent pas au contenu des valeurs extensibles.
+- L’absence de vérification par le parseur Python du motif et du type des
+  valeurs de `extensions` est un écart préexistant entre validation de schéma
+  et parsing modèle, hors du périmètre J97. J97 ne prétend pas effectuer une
+  validation JSON Schema complète.
 
 ## Revue statique à effectuer après intégration
 
@@ -54,8 +60,8 @@ applicables séparément.
 - [ ] Les mappings conformes au schéma gardent leur chemin de parsing valide;
   les erreurs de propriétés inconnues ne désactivent pas les validations
   existantes de type, bornes ou champs requis.
-- [ ] Les valeurs d’extension autorisées restent conservées; les constructors
-  directs, le planner et le stockage ne changent pas.
+- [ ] Le parser continue de conserver les valeurs d’extension acceptées comme
+  mapping. Les constructors directs, le planner et le stockage ne changent pas.
 - [ ] `git diff --check`, parsing JSON du schéma et AST Python ont été revus
   après fusion. Aucun résultat n’est coché avant cette revue.
 - [ ] Aucun test logiciel n’est ajouté ou exécuté pendant J97.
@@ -67,8 +73,16 @@ applicables séparément.
 - [ ] **Différé :** répéter ces cas en ajoutant une propriété inconnue à chacun
   des huit niveaux, d’abord isolément puis dans les sous-objets imbriqués; le
   parseur doit signaler une erreur.
-- [ ] **Différé :** confirmer la conservation d’une extension valide et le
-  rejet de ses formes hors contrat, sans fermer son espace de noms légal.
+- [ ] **Différé :** confirmer la conservation des valeurs d’extension via le
+  parseur Python; ne pas en déduire qu’il valide leurs noms ou types selon le
+  schéma.
+- [ ] **Différé :** lors d’une phase utilisant un validateur JSON Schema,
+  vérifier séparément que les clés d’extension respectent le motif et que
+  leurs valeurs sont des objets, comme l’exige le schéma. Ce contrôle n’est
+  pas réalisé par `TransformContract.from_dict`.
+- [ ] **Différé :** confirmer que `Artifact.metadata` et
+  `PluginDescriptor.metadata` conservent leur contenu sans attribuer au
+  parseur une validation interne de schéma.
 - [ ] **Différé :** confirmer que les constructions directes, le planner et le
   stockage conservent leur sémantique actuelle.
 - [ ] **Différé :** lancer la suite de tests et les essais d’intégration
