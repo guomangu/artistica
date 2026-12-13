@@ -27,24 +27,24 @@ champs requis restent requis.
 
 ## Critères statiques à l’intégration
 
-- [ ] Chaque champ n’accepte que les booléens Python exacts `True` et `False`;
+- [x] Chaque champ n’accepte que les booléens Python exacts `True` et `False`;
   aucun `bool(value)` ne convertit une entrée dans ces désérialiseurs.
-- [ ] Les chaînes `"false"` et `"true"`, les entiers `0` et `1`, `null` et tout autre
+- [x] Les chaînes `"false"` et `"true"`, les entiers `0` et `1`, `null` et tout autre
   type non booléen sont refusés, sans normalisation.
-- [ ] L’omission conserve uniquement les défauts existants du tableau; un champ
+- [x] L’omission conserve uniquement les défauts existants du tableau; un champ
   requis omis n’obtient pas de nouveau défaut.
-- [ ] La construction directe des dataclasses concernées applique la même
+- [x] La construction directe des dataclasses concernées applique la même
   règle stricte et ne permet pas de contourner le désérialiseur.
-- [ ] Les chemins de mapping via `TransformContract.from_dict`,
+- [x] Les chemins de mapping via `TransformContract.from_dict`,
   `PluginRegistry.register` et les adapters atteignent les contrôles stricts
   sans dépendre d’une validation JSON Schema préalable.
-- [ ] Les booléens valides gardent leur sens : verrouillage d’artefact,
+- [x] Les booléens valides gardent leur sens : verrouillage d’artefact,
   optionnalité des ports/dépendances, réversibilité, déclarations d’exécution,
   cacheabilité et activation de plugin.
-- [ ] Aucune coercition sans rapport avec ces huit champs, modification de
+- [x] Aucune coercition sans rapport avec ces huit champs, modification de
   schéma, stockage, migration ni changement de sémantique métier valide n’est
   introduit.
-- [ ] La revue intégrée vérifie les huit champs, leurs chemins de construction,
+- [x] La revue intégrée vérifie les huit champs, leurs chemins de construction,
   les défauts, `git diff --check` et l’AST du module; aucun test logiciel n’est
   ajouté ou exécuté pour J88.
 
