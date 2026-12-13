@@ -53,7 +53,7 @@ font foi pour une invocation par script :
 | --- | --- |
 | `0` | Le rapport a `status=ready_for_operator_review`; tous les contrôles locaux sont passés. |
 | `1` | Le plan lisible et conforme au schéma est bloqué par un contrôle sémantique; une correction ou intervention est requise. |
-| `2` | Erreur d’argument, de lecture/JSON, plan non objet ou non conforme au schéma, schéma/validateur absent ou invalide, ou contrôleur de coût indisponible, corrompu ou incohérent. |
+| `2` | Erreur d’argument, de lecture/JSON, plan non objet ou non conforme au schéma, schéma/validateur absent ou invalide, contrôleur de coût indisponible/corrompu/incohérent, rapport J53 incomplet ou incohérent, ou blocker non reconnu. |
 
 Pour un appel dont les arguments sont valides et qui retourne un rapport J53,
 le rapport filtré est écrit sur stdout aussi bien en code `0`, `1` que `2`;
