@@ -13,6 +13,16 @@ from typing import Any, Mapping
 
 SCHEMA_VERSION = "1.0.0"
 
+ROUTE_PRIORITY_METRICS = (
+    "blockers",
+    "preservation",
+    "external_cost",
+    "duration",
+    "peak_memory",
+    "steps",
+)
+DEFAULT_ROUTE_PRIORITIES = ("blockers", "external_cost", "duration")
+
 
 def _strings(value: Any) -> tuple[str, ...]:
     if value is None:
@@ -454,10 +464,23 @@ class ResourcePolicy:
     allow_gpu: bool = False
     max_external_cost_minor_units: int = 0
     currency: str | None = None
+    route_priorities: tuple[str, ...] = DEFAULT_ROUTE_PRIORITIES
 
     @classmethod
     def from_dict(cls, value: Mapping[str, Any] | None) -> "ResourcePolicy":
         data = _mapping(value)
+        priorities_value = data.get("route_priorities")
+        if "route_priorities" not in data:
+            priorities = DEFAULT_ROUTE_PRIORITIES
+        elif (
+            not isinstance(priorities_value, (list, tuple))
+            or not priorities_value
+            or any(not isinstance(item, str) or item not in ROUTE_PRIORITY_METRICS for item in priorities_value)
+            or len(set(priorities_value)) != len(priorities_value)
+        ):
+            raise ValueError("La liste des priorités de route est invalide.")
+        else:
+            priorities = tuple(priorities_value)
         return cls(
             max_memory_mb=int(data.get("max_memory_mb", 8192)),
             max_cpu_threads=data.get("max_cpu_threads"),
@@ -465,7 +488,18 @@ class ResourcePolicy:
             allow_gpu=bool(data.get("allow_gpu", False)),
             max_external_cost_minor_units=int(data.get("max_external_cost_minor_units", 0)),
             currency=data.get("currency"),
+            route_priorities=priorities,
         )
+
+    def __post_init__(self) -> None:
+        priorities = self.route_priorities
+        if (
+            not isinstance(priorities, tuple)
+            or not priorities
+            or any(not isinstance(item, str) or item not in ROUTE_PRIORITY_METRICS for item in priorities)
+            or len(set(priorities)) != len(priorities)
+        ):
+            raise ValueError("La liste des priorités de route est invalide.")
 
     @classmethod
     def from_manifest(cls, manifest: Mapping[str, Any]) -> "ResourcePolicy":
@@ -482,6 +516,8 @@ class ResourcePolicy:
             result["max_cpu_threads"] = self.max_cpu_threads
         if self.currency is not None:
             result["currency"] = self.currency
+        if self.route_priorities != DEFAULT_ROUTE_PRIORITIES:
+            result["route_priorities"] = list(self.route_priorities)
         return result
 
 
@@ -615,6 +651,7 @@ class PlanResult:
     blockers: tuple[PlanBlocker, ...] = ()
     warnings: tuple[str, ...] = ()
     source_artifact_ids: tuple[str, ...] = ()
+    selection_priorities: tuple[str, ...] = DEFAULT_ROUTE_PRIORITIES
 
     @property
     def ready(self) -> bool:
@@ -628,4 +665,5 @@ class PlanResult:
             "blockers": [blocker.to_dict() for blocker in self.blockers],
             "warnings": list(self.warnings),
             "source_artifact_ids": list(self.source_artifact_ids),
+            "selection_priorities": list(self.selection_priorities),
         }
