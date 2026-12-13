@@ -79,6 +79,15 @@ ajoute un identifiant à chaque critère et ses liens `satisfies_criterion_ids`
 aux artefacts livrables. En 1.3.0, les liens absents ou ambigus bloquent aussi
 le check `deliverables`; le guide média décrit les blockers précis.
 
+En 1.3.0, la `description` de chaque critère doit contenir au moins un caractère
+non blanc. Une description vide ou composée uniquement d'espaces échoue à la
+validation du schéma et donne le code d'entrée `2`; elle n'est pas transformée
+et aucun blocker sémantique supplémentaire n'est créé. Les espaces présents au
+début ou à la fin d'un texte valide sont conservés. Une liste
+`deliverable_acceptance_criteria` vide reste valide selon le schéma et déclenche
+le blocker existant `deliverable_criteria_missing` (code `1`). La forme texte
+historique 1.1.0/1.2.0 reste lisible et conserve son blocker de migration.
+
 Le prévol conserve le check `stage_checkpoints` et le blocker actionnable
 `checkpoint_path_collision` (code `1`). Il bloque deux checkpoints distincts
 au même chemin exact, ainsi qu'un checkpoint qui partagerait son chemin avec un

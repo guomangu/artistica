@@ -29,7 +29,11 @@ identifiés pour les livrables obligatoires. En version 1.3.0, chaque entrée de
 marque de modèle : artefact attendu, type/format, exigence de qualité et méthode
 de vérification. Selon le domaine, un critère peut porter sur la durée, les
 dimensions, le rythme, la synchronisation, la langue ou une mesure de fidélité.
-Le schéma reste ouvert aux critères propres à chaque adaptateur. Chaque
+En 1.3.0, elle doit contenir au moins un caractère non blanc (`\S` dans le
+schéma) : une chaîne vide ou uniquement blanche est une erreur de schéma/code
+`2`, pas un blocker actionnable. Le texte n'est pas rogné ni autrement modifié;
+les espaces périphériques d'une description valide restent tels quels. Le
+schéma reste ouvert aux critères propres à chaque adaptateur. Chaque
 artefact `role="deliverable"` associe ses critères par
 `satisfies_criterion_ids`; la relation est plusieurs-à-plusieurs, avec au moins
 un lien dans chaque sens.
@@ -134,6 +138,12 @@ critères textuels, mais ne peuvent pas obtenir un prévol prêt : le code `1` e
 1.3.0 avec des identifiants et des liens explicites. Le schéma de 1.3.0 permet
 des drafts incomplets, dont les critères ou correspondances peuvent être
 absents; le prévol les bloque actionnablement au lieu de déclarer une réussite.
+Une liste `deliverable_acceptance_criteria` vide reste valide pour un draft et
+déclenche le blocker existant `deliverable_criteria_missing` (code `1`); une
+entrée dont la description est vide ou uniquement blanche échoue plutôt à la
+validation du schéma (code `2`). Les chaînes historiques de critères des
+versions 1.1.0 et 1.2.0 restent lisibles sans cette conversion de forme, mais
+le prévol leur impose toujours la migration explicite décrite ci-dessus.
 Le contrôle valide la cohérence des références déclarées, pas la qualité du
 texte ni le contenu des fichiers : aucun média ou système de fichiers n'est
 inspecté.
