@@ -1174,6 +1174,7 @@
           "enforcement_notes": "Le handler doit contrôler les plafonds agrégés pendant la production, valider les 120 PNG et leur complétude, puis seulement retourner AdapterOutputBatch. Toute sortie incomplète ou hors limite échoue avant publication d'une sortie finale. Les estimations ne sont pas une sandbox CPU/RSS; une I/O locale bloquée peut ne pas être interrompue."
         }
       }
+    }
     },
     {
       "operation_id": "video.synthesize.webvtt-to-burned-mp4",
