@@ -224,6 +224,38 @@ omis.
 pas la compatibilité avec une version de paquet installée. Sa présence ne
 résout ni n'installe une dépendance.
 
+### Champs et cohérence de `Reversibility`
+
+Le parsing de `Reversibility`, sa construction directe et la validation du
+registre appliquent les types, bornes et relations entre champs du schéma :
+
+| Champ | Contrainte | Omission dans un mapping | `null` explicite dans un mapping |
+| --- | --- | --- | --- |
+| `reversible` | Booléen exact requis. | Invalide. | Invalide. |
+| `loss_profile` | Chaîne exacte requise parmi `none`, `known_loss`, `lossy`, `unknown`. | Invalide. | Invalide. |
+| `inverse_contract_id` | Chaîne exacte facultative de 1 à 200 caractères. | `None`. | Invalide. |
+| `losses` | Tableau facultatif de chaînes exactes de 1 à 300 caractères; les répétitions sont permises. | Tableau vide. | Invalide. |
+| `notes` | Chaîne exacte facultative de 0 à 2 000 caractères; la chaîne vide est permise. | `None`. | Invalide. |
+
+En construction directe, `inverse_contract_id=None` et `notes=None`
+représentent l'absence; `losses` accepte une liste ou un tuple et est
+normalisé en tuple. Dans un mapping, les champs omis gardent les valeurs
+absentes ou vides indiquées ci-dessus, tandis que leurs `null` explicites sont
+refusés. Quatre règles relient les champs :
+
+1. Si `reversible=true`, `inverse_contract_id` doit être présent et
+   `loss_profile` doit valoir `none`.
+2. Si `reversible=false`, `loss_profile` doit être `known_loss`, `lossy` ou
+   `unknown`. Un `inverse_contract_id` peut aussi être fourni dans ce cas.
+3. Si `loss_profile` vaut `known_loss` ou `lossy`, `losses` doit contenir au
+   moins un élément.
+4. Si `loss_profile=none`, `losses` doit être vide.
+
+Le schéma ne déclare pas `uniqueItems` pour `losses`, et les doublons restent
+donc permis. `Reversibility.to_dict` omet `losses` lorsqu'il est vide sans
+changer son sens vide, mais conserve `notes=""` lorsqu'une chaîne vide a été
+fournie.
+
 ### Objets dans les mappings
 
 Quand un parseur lit une propriété objet, il exige un `Mapping` dont toutes les

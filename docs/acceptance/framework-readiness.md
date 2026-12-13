@@ -116,6 +116,20 @@ Les sémantiques de cardinalité `min_artifacts`/`max_artifacts` et du booléen
 `optional` restent distinctes et inchangées. Les autres écarts imbriqués
 demeurent ouverts; la condition n'est pas satisfaite.
 
+J111 aligne statiquement le parsing et la construction directe de
+`Reversibility`, ainsi que sa validation par le registre, sur les types,
+bornes et quatre règles croisées du schéma. `reversible` est un booléen exact
+requis; `loss_profile` est requis et appartient à l'enum déclaré;
+`inverse_contract_id` est une chaîne facultative de 1 à 200 caractères;
+`losses` est un tableau facultatif de chaînes de 1 à 300 caractères, et
+`notes` une chaîne facultative d'au plus 2 000 caractères. La chaîne vide de
+`notes` est permise et conservée par `to_dict`; `losses` vide est omis à la
+sérialisation tout en restant vide sémantiquement. Les doublons de `losses`
+restent permis, car le schéma n'impose pas `uniqueItems`. Les mappings
+rejettent les `null` explicites des champs optionnels; les constructeurs
+directs appliquent aussi leurs contraintes. Ces corrections ciblées ne
+ferment pas les autres écarts imbriqués et ne satisfont pas la condition.
+
 La comparaison conceptuelle avec [Pluggy](https://pluggy.readthedocs.io/en/stable/)
 porte uniquement sur la distinction entre spécification et implémentation :
 Pluggy valide la correspondance des implémentations de hooks avec les
@@ -126,11 +140,12 @@ a été vérifiée; aucun code ni dépendance n’est repris.
 
 J106 corrige les champs `PluginRequirement`; J107 aligne statiquement les
 blockers network/GPU; J108 aligne les champs d’en-tête; J109 aligne les
-bornes de `PluginRef`; J110 aligne les champs de port. Les autres écarts
+bornes de `PluginRef`; J110 aligne les champs de port; J111 aligne les champs
+de réversibilité. Les autres écarts
 requièrent
 un travail correctif distinct. Aucune validation de
 handler ou de comportement de plugin n’a été effectuée; aucun plugin n’a été
-chargé. J105–J110 sont des revues statiques seulement : la ligne
+chargé. J105–J111 sont des revues statiques seulement : la ligne
 « Contrats de plugins » reste **Non évalué**, le gate n’est pas coché et toute
 validation comportementale reste **`DEFERRED_USER`**.
 
