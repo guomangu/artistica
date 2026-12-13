@@ -715,6 +715,20 @@ préservés sans trim ni normalisation. Les schémas 1.1.0 et 1.2.0 gardent leur
 règles historiques. `artifacts: []` reste valide dans un draft selon le schéma,
 même si les contrôles métier existants peuvent ensuite bloquer le prévol.
 
+En `schema_version=1.3.0`, les descriptions de `local_preparation[]` et les
+raisons de `stages[].checkpoints[]` doivent elles aussi contenir un caractère
+non blanc (`pattern: "\\S"`). Le texte de
+`stages[].prompts[].text` doit être non vide (`minLength: 1`) et non blanc.
+Une valeur vide de prompt ou composée uniquement d'espaces dans l'un de ces
+champs échoue à la validation du schéma avec le code `2`. Les valeurs sont
+conservées telles quelles, sans trim : les espaces périphériques restent
+présents lorsque le texte contient aussi un caractère non blanc. Les listes
+`local_preparation`, `checkpoints` et `prompts` peuvent rester vides selon le
+schéma; les règles métier existantes de préparation et de checkpoint restent
+distinctes. Ces contraintes ne modifient pas la validation des plans
+`1.1.0`/`1.2.0`. Les précisions sont dans le
+[runbook de workflow distant](docs/usage/remote-media-workflow.md#préparer-le-travail-localement).
+
 Le check `artifact_paths` bloque deux artefacts distincts qui ont exactement
 la même chaîne `local_path` non nulle si au moins l'un est une sortie déclarée
 (`produced_by_stage` non nul), avec le blocker actionnable
