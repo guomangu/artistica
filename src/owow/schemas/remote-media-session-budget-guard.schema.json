@@ -257,8 +257,8 @@
     "dateTimeWithOffset": {
       "type": "string",
       "format": "date-time",
-      "pattern": "(?:Z|[+-][0-9]{2}:[0-9]{2})$",
-      "description": "RFC 3339 date-time with an explicit UTC designator or numeric offset."
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,6})?(?:Z|[+-][0-9]{2}:[0-9]{2})$",
+      "description": "RFC 3339 date-time with an explicit UTC designator or numeric offset and at most six fractional-second digits, matching Python datetime precision."
     },
     "nonNegativeNumber": {
       "type": "number",
