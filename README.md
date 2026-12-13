@@ -659,6 +659,17 @@ Pour un plan `draft` ou `blocked` conforme au schéma, `planned` donne le code
 `1`; un document `preflight_ready` avec une telle tâche échoue à la validation
 du schéma et donne le code `2`.
 
+Le prévol exige aussi au moins un artefact `role="deliverable"` et un stage
+producteur pour chacun; le stage doit le nommer dans `output_artifact_ids`.
+Sinon les blockers actionnables sont `deliverable_artifact_missing` ou
+`deliverable_artifact_not_generated`, et le check `deliverables` ne passe pas.
+Les contrôles existants de producteur, référence et archive restent distincts;
+les chemins locaux sûrs sous l'archive du stage restent vérifiés séparément.
+Les rôles personnalisés restent permis, et aucun critère textuel n'est relié
+automatiquement à un ID d'artefact. Un brouillon peut rester valide selon le
+schéma tout en étant bloqué au prévol; celui-ci ne vérifie pas l'existence des
+fichiers. Voir le [runbook multimédia distant](docs/usage/remote-media-workflow.md#déclarer-les-livrables-à-rapatrier).
+
 Le contrôle `component_downloads` compte une seule fois les composants acquis
 par les stages distants. `not_assumed`/`unknown` exigent une taille de transfert
 connue et couverte par `model_download_bytes`; `verified` reste une attestation
