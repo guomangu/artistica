@@ -229,6 +229,14 @@ chaînes trop longues sont rejetés. `to_dict` continue d'omettre `notes` quand
 il est vide. Aucun autre champ de `Requirements`, `PluginRequirement.purpose`
 ou schéma n'est modifié.
 
+J122 aligne statiquement la construction directe d'`Artifact` et son parsing
+pour `owner` (`human`, `framework`, `plugin`, `external`) et
+`overwrite_policy` (`never`, `new_artifact`, `new_version`). Ces enums exacts
+et la contrainte croisée `owner=human` => `locked=true` et
+`overwrite_policy=never` sont vérifiés par un validateur partagé; les valeurs
+invalides lèvent `ValueError` sans coercition ni normalisation. Les garde-fous
+du stockage restent inchangés; aucun schéma, stockage ou dépendance n'a changé.
+
 La comparaison conceptuelle avec [Pluggy](https://pluggy.readthedocs.io/en/stable/)
 porte uniquement sur la distinction entre spécification et implémentation :
 Pluggy valide la correspondance des implémentations de hooks avec les
@@ -248,7 +256,7 @@ les collections d'entrées et sorties; J119 aligne la validation directe des
 extensions de `TransformContract`. Les autres écarts
 requièrent un travail correctif distinct. Aucune validation de handler ou de
 comportement de plugin n’a été effectuée; aucun plugin n’a été chargé.
-J105–J121 sont des revues statiques seulement : la ligne
+J105–J122 sont des revues statiques seulement : la ligne
 « Contrats de plugins » reste **Non évalué**, le gate n’est pas coché et toute
 validation comportementale reste **`DEFERRED_USER`**.
 

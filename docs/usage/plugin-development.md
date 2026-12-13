@@ -388,8 +388,16 @@ déclarées par leur schéma : racine `Artifact` (`schema_version`, `artifact_id
 `transform_run_id`, `source_uri`, `imported_at`,
 `content_hash_algorithm`). Toute clé supplémentaire à ces niveaux est rejetée.
 Le contenu interne de `Artifact.metadata` demeure libre et peut contenir des
-clés spécifiques au format. Cette vérification ne change ni les schémas ou le
-stockage, ni la construction directe des dataclasses.
+clés spécifiques au format. La fermeture des noms de clés reste une règle de
+parsing; elle n'ajoute pas d'allowlist au constructeur direct.
+
+`Artifact.owner` accepte exactement `human`, `framework`, `plugin` ou
+`external`; `overwrite_policy` accepte exactement `never`, `new_artifact` ou
+`new_version`. `Artifact.__post_init__` et `Artifact.from_dict` partagent ces
+validations ainsi que la contrainte croisée : `owner=human` exige le booléen
+`locked=true` et `overwrite_policy=never`. Les valeurs invalides lèvent
+`ValueError`; ces champs ne sont ni convertis ni normalisés. Les garde-fous
+propres au stockage restent inchangés.
 
 Les objets du contrat de transformation suivent la même frontière fermée,
 conformément à `src/owow/schemas/transform-contract.schema.json`. La racine
