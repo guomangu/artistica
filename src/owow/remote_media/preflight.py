@@ -497,12 +497,16 @@ def preflight_plan(plan: Any, max_quote_age_seconds: int) -> dict[str, Any]:
 
     if not isinstance(plan, Mapping):
         return _report(("plan_not_object",))
-    if type(max_quote_age_seconds) is not int or max_quote_age_seconds <= 0:
-        return _report(("max_quote_age_invalid",))
 
     schema_problem = _schema_blocker(plan)
     if schema_problem is not None:
         return _report((schema_problem,))
+
+    # Validate the local plan shape before reporting an invalid age policy.
+    # This lets callers archive a blocked, schema-valid snapshot without
+    # treating malformed input as an ordinary freshness decision.
+    if type(max_quote_age_seconds) is not int or max_quote_age_seconds <= 0:
+        return _report(("max_quote_age_invalid",), ("json_schema",))
 
     checks_passed = ["json_schema"]
     blockers: list[str] = []

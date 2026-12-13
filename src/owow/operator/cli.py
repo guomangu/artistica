@@ -52,6 +52,7 @@ _SAFE_REPORT_KEYS = frozenset(
         "recalculated_costs_usd",
         "recommendation", "reason_codes", "spend_basis", "prior_spend_basis",
         "preflight_binding_basis", "component_amounts_usd", "amounts_usd", "window_seconds",
+        "preflight_status",
         "actual_spend_verified", "cap_guarantee", "checkpoint_performed", "destroy_performed",
         "reported_usage", "planned_totals", "remaining_baseline", "overruns", "risk_window",
         "reported_usage_total", "remaining_baseline_total", "reserve_consumed", "reserve_remaining",
@@ -87,6 +88,7 @@ _ENUM_KEYS = frozenset(
         "output_policy", "decision", "code", "version", "contract_version", "plugin_version",
         "runtime_version", "basis", "schema_version",
         "recommendation", "spend_basis", "prior_spend_basis", "preflight_binding_basis", "cap_guarantee",
+        "preflight_status",
     }
 )
 _ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$")
@@ -243,6 +245,8 @@ def _safe_string(key: str | None, value: Any) -> str | None:
         return value if value in _PREFLIGHT_BLOCKER_CODES and _PREFLIGHT_CODE_RE.fullmatch(value) else None
     if key == "recommendation":
         return value if value in {"continue", "checkpoint_and_destroy", "manual_intervention"} else None
+    if key == "preflight_status":
+        return value if value in {"ready_for_operator_review", "blocked"} else None
     if key == "reason_codes":
         return value if value in _GUARD_REASON_CODES and _PREFLIGHT_CODE_RE.fullmatch(value) else None
     if key in _ID_KEYS or key in {
@@ -398,6 +402,18 @@ def _parser() -> argparse.ArgumentParser:
         "--report", type=Path,
         help="Écrire le même rapport JSON dans un nouveau fichier local; une destination existante est refusée.",
     )
+    remote_guard_snapshot = remote_plan_commands.add_parser(
+        "guard-snapshot",
+        help="Composer un snapshot local de garde depuis un plan, une observation et une politique JSON.",
+    )
+    remote_guard_snapshot.add_argument("--plan", required=True, type=Path, help="Plan JSON local borné.")
+    remote_guard_snapshot.add_argument(
+        "--observation", required=True, type=Path, help="Observation JSON locale bornée.",
+    )
+    remote_guard_snapshot.add_argument("--policy", required=True, type=Path, help="Politique JSON locale bornée.")
+    remote_guard_snapshot.add_argument(
+        "--output", required=True, type=Path, help="Nouveau snapshot JSON local; un fichier existant est refusé.",
+    )
     return parser
 
 
@@ -427,6 +443,10 @@ def _add_run_arguments(parser: argparse.ArgumentParser) -> None:
 def _dispatch(args: argparse.Namespace) -> dict[str, Any]:
     if args.command == "remote-plan" and args.remote_plan_command == "budget-guard":
         return OperatorService.evaluate_remote_budget_guard(args.snapshot)
+    if args.command == "remote-plan" and args.remote_plan_command == "guard-snapshot":
+        return OperatorService.create_remote_budget_guard_snapshot(
+            args.plan, args.observation, args.policy, args.output
+        )
     if args.command == "remote-plan" and args.remote_plan_command == "preflight":
         try:
             return OperatorService(args.project).preflight_remote_plan(args.plan, args.max_quote_age_seconds)

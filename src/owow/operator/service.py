@@ -43,6 +43,11 @@ _EXPORT_SUFFIXES = frozenset({
     "aac", "csv", "flac", "glb", "gltf", "jpeg", "jpg", "json", "mp3",
     "mp4", "obj", "png", "stl", "svg", "txt", "wav", "webm",
 })
+_REMOTE_PREFLIGHT_COST_KEYS = frozenset({
+    "compute_instance", "storage", "ingress", "egress", "subtotal", "reserve",
+    "estimated_total", "prior_confirmed_spend", "cumulative_estimate", "hard_cap",
+    "human_review_max",
+})
 _CLOEXEC = getattr(os, "O_CLOEXEC", 0)
 _PROJECT_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 _PROJECT_ID_FALLBACK = "owow-project"
@@ -129,6 +134,141 @@ def _write_json_no_clobber(path: str | Path, value: Any) -> None:
         raise
     finally:
         os.close(fd)
+
+
+def _bounded_decimal_json_token(value: Decimal) -> str:
+    if not value.is_finite():
+        raise ValueError("Le snapshot contient un nombre JSON invalide.")
+    _, digits, exponent = value.as_tuple()
+    if len(digits) > 96 or not -96 <= exponent <= 96:
+        raise ValueError("Le snapshot dépasse les bornes numériques autorisées.")
+    if not value.is_zero() and not -64 <= value.adjusted() <= 64:
+        raise ValueError("Le snapshot dépasse les bornes numériques autorisées.")
+    token = "0" if value.is_zero() else format(value, "f")
+    if len(token) > 512:
+        raise ValueError("Le snapshot dépasse les bornes numériques autorisées.")
+    return token
+
+
+def _bounded_snapshot_json_bytes(value: Any) -> bytes:
+    """Serialize strict JSON with exact Decimal number tokens and hard bounds."""
+
+    item_count = 0
+
+    def encode(item: Any, depth: int) -> str:
+        nonlocal item_count
+        item_count += 1
+        if item_count > 100_000 or depth > 32:
+            raise ValueError("Le snapshot dépasse les bornes de sérialisation autorisées.")
+        if item is None:
+            return "null"
+        if item is True:
+            return "true"
+        if item is False:
+            return "false"
+        if type(item) is int:
+            if item.bit_length() > 320:
+                raise ValueError("Le snapshot dépasse les bornes numériques autorisées.")
+            return str(item)
+        if isinstance(item, Decimal):
+            return _bounded_decimal_json_token(item)
+        if isinstance(item, str):
+            return json.dumps(item, ensure_ascii=True, separators=(",", ":"))
+        if isinstance(item, Mapping):
+            if any(not isinstance(key, str) for key in item):
+                raise ValueError("Le snapshot contient une clé JSON invalide.")
+            pairs = (
+                f"{json.dumps(key, ensure_ascii=True)}:{encode(item[key], depth + 1)}"
+                for key in sorted(item)
+            )
+            return "{" + ",".join(pairs) + "}"
+        if isinstance(item, (list, tuple)):
+            return "[" + ",".join(encode(child, depth + 1) for child in item) + "]"
+        # In particular, binary floats and unknown objects are not accepted.
+        raise ValueError("Le snapshot contient une valeur JSON non prise en charge.")
+
+    try:
+        payload = (encode(value, 0) + "\n").encode("utf-8", errors="strict")
+    except (RecursionError, UnicodeError, ArithmeticError) as exc:
+        raise ValueError("Le snapshot ne peut pas être sérialisé de façon sûre.") from exc
+    if len(payload) > _MAX_JSON_BYTES:
+        raise ValueError("Le snapshot dépasse la taille maximale autorisée.")
+    return payload
+
+
+def _write_snapshot_no_clobber(path: str | Path, payload: bytes) -> None:
+    """Create a local JSON file exclusively, without following parent links."""
+
+    if not hasattr(os, "O_NOFOLLOW") or not hasattr(os, "O_DIRECTORY"):
+        raise RuntimeError("La création sécurisée du snapshot est indisponible.")
+    if os.open not in os.supports_dir_fd or os.stat not in os.supports_dir_fd or os.unlink not in os.supports_dir_fd:
+        raise RuntimeError("La création sécurisée du snapshot est indisponible.")
+    try:
+        candidate = Path(path).expanduser()
+        raw_path = os.fspath(candidate)
+        if not raw_path or "\x00" in raw_path or "\\" in raw_path or "//" in raw_path:
+            raise ValueError("Le chemin du snapshot est invalide.")
+        absolute = candidate.is_absolute()
+        parts = candidate.parts[1:] if absolute else candidate.parts
+        if not parts or any(part in {"", ".", ".."} for part in parts):
+            raise ValueError("Le chemin du snapshot est invalide.")
+        parent_parts, filename = parts[:-1], parts[-1]
+        if filename in {"", ".", ".."}:
+            raise ValueError("Le chemin du snapshot est invalide.")
+    except (OSError, RuntimeError, TypeError) as exc:
+        raise ValueError("Le chemin du snapshot est invalide.") from exc
+
+    directory_flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | _CLOEXEC
+    parent_fd = -1
+    output_fd = -1
+    created_identity: tuple[int, int] | None = None
+    created = False
+    try:
+        parent_fd = os.open(candidate.anchor if absolute else ".", directory_flags)
+        for component in parent_parts:
+            next_fd = os.open(component, directory_flags, dir_fd=parent_fd)
+            if not stat.S_ISDIR(os.fstat(next_fd).st_mode):
+                os.close(next_fd)
+                raise ValueError("Le chemin du snapshot contient un parent invalide.")
+            os.close(parent_fd)
+            parent_fd = next_fd
+        flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | _CLOEXEC
+        output_fd = os.open(filename, flags, 0o600, dir_fd=parent_fd)
+        opened_stat = os.fstat(output_fd)
+        created_identity = (opened_stat.st_dev, opened_stat.st_ino)
+        created = True
+        if not stat.S_ISREG(opened_stat.st_mode):
+            raise ValueError("Le fichier du snapshot n’est pas régulier.")
+        view = memoryview(payload)
+        offset = 0
+        while offset < len(view):
+            written = os.write(output_fd, view[offset:])
+            if written <= 0:
+                raise OSError("Écriture locale incomplète.")
+            offset += written
+        os.fsync(output_fd)
+        os.fsync(parent_fd)
+    except Exception as exc:
+        if created and parent_fd >= 0 and created_identity is not None:
+            try:
+                current = os.stat(filename, dir_fd=parent_fd, follow_symlinks=False)
+                if (
+                    stat.S_ISREG(current.st_mode)
+                    and (current.st_dev, current.st_ino) == created_identity
+                ):
+                    os.unlink(filename, dir_fd=parent_fd)
+            except OSError:
+                pass
+        if isinstance(exc, (ValueError, RuntimeError)):
+            raise
+        if isinstance(exc, FileExistsError):
+            raise
+        raise ValueError("Impossible de créer le snapshot local sans écrasement.") from None
+    finally:
+        if output_fd >= 0:
+            os.close(output_fd)
+        if parent_fd >= 0:
+            os.close(parent_fd)
 
 
 def _create_export_directory(output_dir: str | Path) -> tuple[int, int, str, tuple[int, int]]:
@@ -548,6 +688,128 @@ class OperatorService:
             return preflight_plan(plan, max_quote_age_seconds)
         except Exception:
             return blocked("preflight_unavailable")
+
+    @staticmethod
+    def create_remote_budget_guard_snapshot(
+        plan_path: str | Path,
+        observation_path: str | Path,
+        policy_path: str | Path,
+        output_path: str | Path,
+    ) -> dict[str, Any]:
+        """Compose and archive one local J54 snapshot without provider effects."""
+
+        plan = _read_json(plan_path, maximum=_MAX_PLAN_BYTES, reject_nonfinite=True)
+        observation = _read_json(observation_path, maximum=_MAX_JSON_BYTES, reject_nonfinite=True)
+        policy = _read_json(policy_path, maximum=_MAX_JSON_BYTES, reject_nonfinite=True)
+        if not isinstance(plan, Mapping) or not isinstance(observation, Mapping) or not isinstance(policy, Mapping):
+            raise ValueError("Les entrées locales du snapshot sont invalides.")
+
+        max_quote_age_seconds = policy.get("max_quote_age_seconds")
+        try:
+            from ..remote_media.preflight import preflight_plan
+
+            preflight_report = preflight_plan(plan, max_quote_age_seconds)
+        except Exception:
+            raise RuntimeError("Le prévol local est indisponible.") from None
+
+        if (
+            not isinstance(preflight_report, Mapping)
+            or not isinstance(preflight_report.get("checks_passed"), (list, tuple))
+            or "json_schema" not in preflight_report["checks_passed"]
+            or preflight_report.get("status") not in {"ready_for_operator_review", "blocked"}
+            or preflight_report.get("launch_performed") is not False
+            or preflight_report.get("provider_quote_fetched") is not False
+        ):
+            # Missing json_schema means malformed input or unavailable/invalid
+            # local validation infrastructure, never an archivable decision.
+            raise RuntimeError("Le prévol local ne permet pas de créer un snapshot.")
+
+        recalculated_costs = preflight_report.get("recalculated_costs_usd")
+        if not isinstance(recalculated_costs, Mapping):
+            raise RuntimeError("Le rapport local de prévol est invalide.")
+        projected_costs: dict[str, str] = {}
+        for key, amount in recalculated_costs.items():
+            if (
+                not isinstance(key, str)
+                or key not in _REMOTE_PREFLIGHT_COST_KEYS
+                or not isinstance(amount, str)
+                or len(amount) > 128
+                or not re.fullmatch(r"(?:0|[1-9][0-9]{0,63})(?:\.[0-9]{1,64})?", amount)
+            ):
+                raise RuntimeError("Le rapport local de prévol est invalide.")
+            projected_costs[key] = amount
+
+        try:
+            offer = plan["provider_offer"]
+            resources = plan["resources"]
+            selected_host = resources["selected_host"]
+            storage = plan["cost_plan"]["storage"]
+            quote_snapshot = {
+                "provider_id": offer["provider_id"],
+                "offer_id": offer["offer_id"],
+                "quote_id": offer["quote_id"],
+                "quote_status": offer["quote_status"],
+                "currency": offer["currency"],
+                "quoted_at": offer["quoted_at"],
+                "revalidated_at": offer["revalidated_at"],
+                "valid_until": offer["valid_until"],
+                "rates": {
+                    key: offer["rates"][key]
+                    for key in (
+                        "compute_instance_usd_per_hour", "storage_usd_per_gb_hour",
+                        "ingress_usd_per_tb", "egress_usd_per_tb",
+                    )
+                },
+                "resources": {
+                    "storage_allocation_gb": storage["allocation_gb"],
+                    "ingress_mbps": selected_host["ingress_mbps"],
+                    "egress_mbps": selected_host["egress_mbps"],
+                },
+            }
+            snapshot = {
+                "schema_version": "1.0.0",
+                "preflight_report": {
+                    "status": preflight_report["status"],
+                    "launch_performed": False,
+                    "provider_quote_fetched": False,
+                    "recalculated_costs_usd": projected_costs,
+                },
+                "preflight_binding": {
+                    "plan_id": plan["plan_id"],
+                    "quote_id": offer["quote_id"],
+                },
+                "quote_snapshot": quote_snapshot,
+                "observation": observation,
+                "policy": policy,
+            }
+        except Exception:
+            raise ValueError("Les champs locaux requis pour le snapshot sont invalides.") from None
+
+        from ..remote_media.schema_validation import (
+            SchemaValidationUnavailable,
+            validate_local_schema_instance,
+        )
+
+        try:
+            valid_snapshot = validate_local_schema_instance(
+                "remote-media-session-budget-guard.schema.json", snapshot
+            )
+        except SchemaValidationUnavailable:
+            raise RuntimeError("La validation locale du snapshot est indisponible.") from None
+        except Exception:
+            raise RuntimeError("La validation locale du snapshot est indisponible.") from None
+        if not valid_snapshot:
+            raise ValueError("Les entrées ne permettent pas de créer un snapshot valide.")
+
+        payload = _bounded_snapshot_json_bytes(snapshot)
+        _write_snapshot_no_clobber(output_path, payload)
+        return {
+            "status": "created",
+            "preflight_status": preflight_report["status"],
+            "schema_version": "1.0.0",
+            "sha256": hashlib.sha256(payload).hexdigest(),
+            "output_written": True,
+        }
 
     @staticmethod
     def evaluate_remote_budget_guard(snapshot_path: str | Path) -> dict[str, Any]:
