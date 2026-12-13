@@ -1,0 +1,315 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://owow.local/schemas/remote-media-session-budget-guard-report.schema.json",
+  "title": "OWOW remote media session budget guard report",
+  "description": "Allowlisted local recommendation from one budget guard evaluation. Values are recommendations only; amounts are not provider-verified spend and no action is performed.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "recommendation",
+    "reason_codes",
+    "spend_basis",
+    "prior_spend_basis",
+    "preflight_binding_basis",
+    "component_amounts_usd",
+    "amounts_usd",
+    "window_seconds",
+    "actual_spend_verified",
+    "cap_guarantee",
+    "provider_quote_fetched",
+    "launch_performed",
+    "checkpoint_performed",
+    "destroy_performed"
+  ],
+  "properties": {
+    "schema_version": { "const": "1.0.0" },
+    "recommendation": {
+      "enum": ["continue", "checkpoint_and_destroy", "manual_intervention"]
+    },
+    "reason_codes": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "enum": [
+          "snapshot_invalid",
+          "policy_invalid",
+          "preflight_not_ready",
+          "preflight_report_inconsistent",
+          "preflight_amounts_invalid",
+          "preflight_amounts_inconsistent",
+          "numeric_overflow",
+          "quote_snapshot_invalid",
+          "preflight_binding_invalid",
+          "quote_binding_mismatch",
+          "quote_not_valid",
+          "quote_timestamp_invalid",
+          "quote_timestamp_order_invalid",
+          "quote_stale",
+          "quote_rates_invalid",
+          "resource_capacity_invalid",
+          "observation_invalid",
+          "local_observation_not_provider_reported",
+          "provider_not_running",
+          "provider_error_present",
+          "observation_from_future",
+          "observation_stale",
+          "usage_counter_invalid",
+          "quote_expires_within_risk_window",
+          "reserve_below_window_bound",
+          "forecast_at_or_above_hard_cap",
+          "within_budget"
+        ]
+      }
+    },
+    "spend_basis": {
+      "enum": ["local_estimate", "provider_reported_estimate", "unavailable"]
+    },
+    "prior_spend_basis": { "const": "preflight_operator_supplied" },
+    "preflight_binding_basis": {
+      "const": "operator_supplied_local_non_cryptographic"
+    },
+    "component_amounts_usd": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "reported_usage",
+        "planned_totals",
+        "remaining_baseline",
+        "overruns",
+        "risk_window"
+      ],
+      "properties": {
+        "reported_usage": { "$ref": "#/$defs/componentAmountMap" },
+        "planned_totals": { "$ref": "#/$defs/componentAmountMap" },
+        "remaining_baseline": { "$ref": "#/$defs/componentAmountMap" },
+        "overruns": { "$ref": "#/$defs/componentAmountMap" },
+        "risk_window": { "$ref": "#/$defs/componentAmountMap" }
+      }
+    },
+    "amounts_usd": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "reported_usage_total",
+        "remaining_baseline_total",
+        "reserve_consumed",
+        "reserve_remaining",
+        "risk_window_total",
+        "prior_confirmed_spend",
+        "forecast_cumulative",
+        "hard_cap"
+      ],
+      "properties": {
+        "reported_usage_total": { "$ref": "#/$defs/nullableAmount" },
+        "remaining_baseline_total": { "$ref": "#/$defs/nullableAmount" },
+        "reserve_consumed": { "$ref": "#/$defs/nullableAmount" },
+        "reserve_remaining": { "$ref": "#/$defs/nullableAmount" },
+        "risk_window_total": { "$ref": "#/$defs/nullableAmount" },
+        "prior_confirmed_spend": { "$ref": "#/$defs/nullableAmount" },
+        "forecast_cumulative": { "$ref": "#/$defs/nullableAmount" },
+        "hard_cap": { "$ref": "#/$defs/nullableAmount" }
+      }
+    },
+    "window_seconds": {
+      "type": ["integer", "null"],
+      "minimum": 0
+    },
+    "actual_spend_verified": { "const": false },
+    "cap_guarantee": { "const": "not_guaranteed" },
+    "provider_quote_fetched": { "const": false },
+    "launch_performed": { "const": false },
+    "checkpoint_performed": { "const": false },
+    "destroy_performed": { "const": false }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "recommendation": { "const": "continue" } } },
+      "then": {
+        "properties": {
+          "reason_codes": { "const": ["within_budget"] },
+          "component_amounts_usd": { "$ref": "#/$defs/completeComponentAmounts" },
+          "amounts_usd": { "$ref": "#/$defs/completeAmounts" },
+          "window_seconds": { "type": "integer", "minimum": 2, "maximum": 7200 }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "recommendation": { "const": "checkpoint_and_destroy" } } },
+      "then": {
+        "properties": {
+          "reason_codes": {
+            "minItems": 1,
+            "items": {
+              "enum": ["reserve_below_window_bound", "forecast_at_or_above_hard_cap"]
+            }
+          },
+          "component_amounts_usd": { "$ref": "#/$defs/completeComponentAmounts" },
+          "amounts_usd": { "$ref": "#/$defs/completeAmounts" },
+          "window_seconds": { "type": "integer", "minimum": 2, "maximum": 7200 }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "recommendation": { "const": "manual_intervention" } } },
+      "then": {
+        "properties": {
+          "reason_codes": {
+            "items": {
+              "enum": [
+                "snapshot_invalid",
+                "policy_invalid",
+                "preflight_not_ready",
+                "preflight_report_inconsistent",
+                "preflight_amounts_invalid",
+                "preflight_amounts_inconsistent",
+                "numeric_overflow",
+                "quote_snapshot_invalid",
+                "preflight_binding_invalid",
+                "quote_binding_mismatch",
+                "quote_not_valid",
+                "quote_timestamp_invalid",
+                "quote_timestamp_order_invalid",
+                "quote_stale",
+                "quote_rates_invalid",
+                "resource_capacity_invalid",
+                "observation_invalid",
+                "local_observation_not_provider_reported",
+                "provider_not_running",
+                "provider_error_present",
+                "observation_from_future",
+                "observation_stale",
+                "usage_counter_invalid",
+                "quote_expires_within_risk_window"
+              ]
+            }
+          },
+          "component_amounts_usd": { "$ref": "#/$defs/emptyComponentAmounts" },
+          "amounts_usd": { "$ref": "#/$defs/emptyAmounts" },
+          "window_seconds": { "type": "null" }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "amountString": {
+      "type": "string",
+      "maxLength": 512,
+      "pattern": "^(?:0|[1-9][0-9]{0,64})(?:\\.[0-9]{1,96})?$"
+    },
+    "nullableAmount": {
+      "oneOf": [
+        { "$ref": "#/$defs/amountString" },
+        { "type": "null" }
+      ]
+    },
+    "componentAmountMap": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "compute_instance": { "$ref": "#/$defs/amountString" },
+        "storage": { "$ref": "#/$defs/amountString" },
+        "ingress": { "$ref": "#/$defs/amountString" },
+        "egress": { "$ref": "#/$defs/amountString" }
+      }
+    },
+    "completeComponentMap": {
+      "allOf": [
+        { "$ref": "#/$defs/componentAmountMap" },
+        {
+          "required": ["compute_instance", "storage", "ingress", "egress"]
+        }
+      ]
+    },
+    "completeComponentAmounts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "reported_usage",
+        "planned_totals",
+        "remaining_baseline",
+        "overruns",
+        "risk_window"
+      ],
+      "properties": {
+        "reported_usage": { "$ref": "#/$defs/completeComponentMap" },
+        "planned_totals": { "$ref": "#/$defs/completeComponentMap" },
+        "remaining_baseline": { "$ref": "#/$defs/completeComponentMap" },
+        "overruns": { "$ref": "#/$defs/completeComponentMap" },
+        "risk_window": { "$ref": "#/$defs/completeComponentMap" }
+      }
+    },
+    "completeAmounts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "reported_usage_total",
+        "remaining_baseline_total",
+        "reserve_consumed",
+        "reserve_remaining",
+        "risk_window_total",
+        "prior_confirmed_spend",
+        "forecast_cumulative",
+        "hard_cap"
+      ],
+      "properties": {
+        "reported_usage_total": { "$ref": "#/$defs/amountString" },
+        "remaining_baseline_total": { "$ref": "#/$defs/amountString" },
+        "reserve_consumed": { "$ref": "#/$defs/amountString" },
+        "reserve_remaining": { "$ref": "#/$defs/amountString" },
+        "risk_window_total": { "$ref": "#/$defs/amountString" },
+        "prior_confirmed_spend": { "$ref": "#/$defs/amountString" },
+        "forecast_cumulative": { "$ref": "#/$defs/amountString" },
+        "hard_cap": { "$ref": "#/$defs/amountString" }
+      }
+    },
+    "emptyComponentMap": {
+      "type": "object",
+      "maxProperties": 0,
+      "additionalProperties": false
+    },
+    "emptyComponentAmounts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "reported_usage",
+        "planned_totals",
+        "remaining_baseline",
+        "overruns",
+        "risk_window"
+      ],
+      "properties": {
+        "reported_usage": { "$ref": "#/$defs/emptyComponentMap" },
+        "planned_totals": { "$ref": "#/$defs/emptyComponentMap" },
+        "remaining_baseline": { "$ref": "#/$defs/emptyComponentMap" },
+        "overruns": { "$ref": "#/$defs/emptyComponentMap" },
+        "risk_window": { "$ref": "#/$defs/emptyComponentMap" }
+      }
+    },
+    "emptyAmounts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "reported_usage_total",
+        "remaining_baseline_total",
+        "reserve_consumed",
+        "reserve_remaining",
+        "risk_window_total",
+        "prior_confirmed_spend",
+        "forecast_cumulative",
+        "hard_cap"
+      ],
+      "properties": {
+        "reported_usage_total": { "type": "null" },
+        "remaining_baseline_total": { "type": "null" },
+        "reserve_consumed": { "type": "null" },
+        "reserve_remaining": { "type": "null" },
+        "risk_window_total": { "type": "null" },
+        "prior_confirmed_spend": { "type": "null" },
+        "forecast_cumulative": { "type": "null" },
+        "hard_cap": { "type": "null" }
+      }
+    }
+  }
+}
