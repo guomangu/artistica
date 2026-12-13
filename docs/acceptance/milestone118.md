@@ -17,3 +17,4 @@ Revue statique seulement; cette grille n’atteste aucun comportement exécuté.
 - [x] Readiness **NON ÉVALUÉE**; gate fermé; les autres écarts restent ouverts.
 - [ ] **`DEFERRED_USER`** : validation comportementale reportée; aucun test n’est exécuté dans ce jalon.
 - [x] Aucun test, build, import ou runtime OWOW/plugin lancé.
+- [x] `git diff --check` après intégration au dépôt principal passe.
