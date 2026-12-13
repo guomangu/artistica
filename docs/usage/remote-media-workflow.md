@@ -321,8 +321,32 @@ egress_hours_floor  = egress_seconds_floor / 3600
 `egress_hours_floor`. Une durée inférieure produit le blocker actionnable
 `transfer_duration_underestimated`. Le check `transfer_timing` n'est réussi
 que si les deux volumes, vitesses et durées sont présents, valides et passent
-leurs bornes. Lorsque les deux valeurs de sous-phase/parent sont présentes et
-valides, le check exige également que
+leurs bornes. Pour le sous-temps de téléchargement modèle, le prévol calcule
+aussi le plancher au même débit entrant déclaré :
+
+```text
+model_download_seconds_floor = model_download_bytes × 8 bits/byte
+                              / (ingress_mbps × 10^6 bits/second)
+model_download_hours_floor = model_download_seconds_floor / 3600
+```
+
+La borne équivalente, évaluée en Decimal sans float, est :
+
+```text
+durations_hours.model_download × selected_host.ingress_mbps × 10^6 × 3600
+    >= cost_plan.volumes.model_download_bytes × 8
+```
+
+Quand la durée, le volume en octets et le débit entrant sont valides et
+non-négatifs, avec un débit strictement positif, une durée sous ce plancher
+produit le blocker actionnable `model_download_duration_underestimated` (code
+CLI `1`) et empêche `transfer_timing` de passer. Si une de ces valeurs manque
+ou est invalide, les blockers existants de durée, volume ou ressource restent
+applicables sans ajouter ce blocker J75; le check peut passer pour les contrôles
+de transfert valides, alors que le rapport global demeure bloqué.
+
+Lorsque les deux valeurs de sous-phase/parent sont présentes et valides, le
+check exige également que
 `durations_hours.model_download <= durations_hours.ingress_transfer`; un
 dépassement produit le blocker actionnable `transfer_subphase_exceeds_ingress`
 (code `1`) et empêche le check de passer. Si une valeur manque ou est invalide,
@@ -334,9 +358,11 @@ offre live ni ne mesurent le réseau.
 
 `ingress_transfer` couvre tout le trafic entrant compté dans `ingress_tb`,
 notamment les modèles, outils, runtimes et conteneurs acquis à distance, les
-entrées utilisateur, ainsi que retries et reprises. `model_download` est une
-sous-phase de cet ingress; son temps peut chevaucher d'autres activités et ne
-doit pas être ajouté une seconde fois au temps d'ingress ou à
+entrées utilisateur, ainsi que retries et reprises. `model_download_bytes` est
+déjà inclus dans `ingress_tb`; ne pas ajouter les mêmes octets une seconde fois.
+`model_download` est une sous-phase de cet ingress; son temps peut chevaucher
+d'autres activités et ne doit pas être ajouté une seconde fois au temps
+d'ingress ou à
 `instance_active`. De même, ne pas sommer les durées directionnelles pour
 reconstituer la durée active lorsque les transferts se chevauchent.
 
