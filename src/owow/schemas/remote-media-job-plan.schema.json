@@ -120,7 +120,6 @@
                   "gpu_vram_gb": { "type": "number", "exclusiveMinimum": 0 },
                   "ram_gb": { "type": "number", "exclusiveMinimum": 0 },
                   "disk_gb": { "type": "number", "exclusiveMinimum": 0 },
-                  "network_mbps": { "type": "number", "exclusiveMinimum": 0 },
                   "ingress_mbps": { "type": "number", "exclusiveMinimum": 0 },
                   "egress_mbps": { "type": "number", "exclusiveMinimum": 0 },
                   "reliability_score": { "type": "number", "minimum": 0, "maximum": 1 }
@@ -279,7 +278,7 @@
         "selection_criteria": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["gpu_model_allowlist", "min_gpu_count", "min_gpu_vram_gb", "min_ram_gb", "min_disk_gb", "min_network_mbps", "min_ingress_mbps", "min_egress_mbps", "min_reliability_score"],
+          "required": ["gpu_model_allowlist", "min_gpu_count", "min_gpu_vram_gb", "min_ram_gb", "min_disk_gb", "min_ingress_mbps", "min_egress_mbps", "min_reliability_score"],
           "properties": {
             "gpu_model_allowlist": {
               "type": "array",
@@ -295,7 +294,6 @@
             "min_gpu_vram_gb": { "$ref": "#/$defs/nullableNumber" },
             "min_ram_gb": { "$ref": "#/$defs/nullableNumber" },
             "min_disk_gb": { "$ref": "#/$defs/nullableNumber" },
-            "min_network_mbps": { "$ref": "#/$defs/nullableNumber" },
             "min_ingress_mbps": {
               "type": ["number", "null"],
               "exclusiveMinimum": 0,
@@ -312,7 +310,7 @@
         "selected_host": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["offer_id", "gpu_model", "gpu_count", "gpu_vram_gb", "ram_gb", "disk_gb", "network_mbps", "ingress_mbps", "egress_mbps", "reliability_score"],
+          "required": ["offer_id", "gpu_model", "gpu_count", "gpu_vram_gb", "ram_gb", "disk_gb", "ingress_mbps", "egress_mbps", "reliability_score"],
           "properties": {
             "offer_id": { "$ref": "#/$defs/nullableString" },
             "gpu_model": { "$ref": "#/$defs/nullableString" },
@@ -320,7 +318,6 @@
             "gpu_vram_gb": { "$ref": "#/$defs/nullableNumber" },
             "ram_gb": { "$ref": "#/$defs/nullableNumber" },
             "disk_gb": { "$ref": "#/$defs/nullableNumber" },
-            "network_mbps": { "$ref": "#/$defs/nullableNumber" },
             "ingress_mbps": {
               "type": ["number", "null"],
               "exclusiveMinimum": 0,
@@ -344,7 +341,7 @@
             "include_storage_bandwidth": { "const": true },
             "include_reliability_network": { "const": true }
           },
-          "description": "Selection must include total estimated cost, storage/bandwidth rates, and reliability/network; do not select by GPU hourly rate alone."
+          "description": "Selection must include total estimated cost, storage rates/allocation, both provider-declared directional ingress and egress rates in Mbps, and reliability; directional ingress/egress are the only bandwidth thresholds. Do not select by GPU hourly rate alone."
         }
       }
     },
