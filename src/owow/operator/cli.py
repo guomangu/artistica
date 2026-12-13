@@ -130,7 +130,7 @@ _GUARD_REASON_CODES = frozenset({
     "external_charge_confirmation_exceeds_plan",
 })
 _PREFLIGHT_CHECK_IDS = frozenset({
-    "json_schema", "identifiers", "references", "local_preparation", "dag", "provider", "resources", "archive", "timestamps", "costing",
+    "json_schema", "identifiers", "references", "local_preparation", "component_downloads", "dag", "provider", "resources", "archive", "timestamps", "costing",
 })
 _PREFLIGHT_ERROR_BLOCKER_CODES = frozenset({
     "plan_json_unreadable", "preflight_unavailable", "plan_not_object",
@@ -144,6 +144,7 @@ _PREFLIGHT_ACTIONABLE_BLOCKER_CODES = frozenset({
     "component_reference_invalid", "stage_reference_invalid", "stage_dependency_cycle",
     "producer_reference_invalid", "artifact_dependency_invalid", "provider_reference_invalid",
     "local_preparation_incomplete",
+    "component_download_size_missing", "component_download_volume_underreported",
     "provider_quote_reference_mismatch", "provider_offer_reference_mismatch",
     "resource_selection_invalid", "resource_requirement_unmet", "storage_allocation_invalid",
     "provider_quote_not_valid", "quote_timestamp_missing", "quote_timestamp_invalid",
