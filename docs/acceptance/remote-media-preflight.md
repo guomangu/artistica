@@ -66,6 +66,12 @@ validation comportementale différée.
 - [x] Le calcul documente des lignes séparées compute, stockage, ingress et
   egress, leur somme, une réserve, et le plafond USD par job incluant la dépense
   confirmée antérieure pour une reprise.
+- [ ] L'estimation `instance_active` couvre prudemment la précision de
+  facturation compute à la seconde entière et la réserve absorbe cet arrondi;
+  aucune économie sub-seconde n'est présumée. La page officielle Billing dit
+  que le compute actif est facturé pour chaque seconde d'activité, mais cette
+  marge doit encore être rendue explicite dans un plan concret
+  ([Billing](https://github.com/vast-ai/docs/blob/main/guides/reference/billing.mdx)).
 - [ ] Le prévol réel refuse le lancement si un taux/volume/durée manque, si le
   devis manque, est périmé ou non revalidé, si l’estimation est incomplète ou
   si dépense antérieure + estimation + réserve dépasse le plafond.
@@ -162,6 +168,10 @@ validation comportementale différée.
   `egress_tb × 10^12 >= output_bytes` avec `Decimal`. La doc du validateur exige
   que `output_bytes` représente tous les outputs, intermédiaires et checkpoints
   copiés au retour.
+- [ ] Les octets ingress/egress déclarés incluent aussi les transferts répétés
+  dus aux retries ou redémarrages, en plus de tous les octets utiles prévus.
+  Le prévol ne vérifie que les totaux soumis et ne peut pas établir le volume
+  réellement transféré ni les répétitions qui auront lieu pendant l'exécution.
 - [ ] L’exhaustivité réelle de `output_bytes` par rapport aux fichiers qui
   seront effectivement copiés reste à vérifier par l’opérateur; le prévol ne lit
   aucun média/fichier de transfert et ne valide pas un transfert réel.
@@ -188,7 +198,9 @@ validation comportementale différée.
 Les cases cochées attestent une revue documentaire et de source seulement; elles
 ne prouvent pas par exécution le comportement du prévol, la disponibilité ou le
 prix d’une offre, la fraîcheur live d’un devis, l’arithmétique finale, un
-transfert, une destruction distante ou la qualité d’un résultat multimédia.
+transfert (y compris les retransmissions dues aux retries/redémarrages), une
+facturation réelle à la seconde, une destruction distante ou la qualité d’un
+résultat multimédia.
 Aucune commande OWOW, aucun test, build, import, traitement de média,
 téléchargement de modèle, appel API Vast.ai ou lancement/connexion SSH ne fait
 partie de cette revue.
