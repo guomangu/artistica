@@ -12,45 +12,45 @@ média, plugin ou étape distante.
 
 ## Contrat de classement
 
-- [ ] Quand `duration` figure dans `route_priorities`, comparer d’abord le
+- [x] Quand `duration` figure dans `route_priorities`, comparer d’abord le
   nombre d’étapes dont `estimated_seconds` est absent; une route complètement
   estimée précède une route incomplète.
-- [ ] Entre routes ayant le même nombre de durées inconnues, comparer la somme
+- [x] Entre routes ayant le même nombre de durées inconnues, comparer la somme
   des seules durées déclarées. Une valeur absente n’est pas remplacée par zéro.
-- [ ] Quand `peak_memory` figure dans `route_priorities`, une étape sans
+- [x] Quand `peak_memory` figure dans `route_priorities`, une étape sans
   `cost_profile.peak_memory_mb` est inconnue même si
   `requirements.minimum_memory_mb` est déclaré.
-- [ ] Pour la mémoire, comparer d’abord le nombre d’étapes avec un pic inconnu,
+- [x] Pour la mémoire, comparer d’abord le nombre d’étapes avec un pic inconnu,
   puis le maximum connu des valeurs `max(minimum_memory_mb, peak_memory_mb)`;
   les étapes inconnues ne sont pas interprétées comme des pics nuls.
-- [ ] Les critères ci-dessus ne sont ajoutés que si leur métrique est choisie;
+- [x] Les critères ci-dessus ne sont ajoutés que si leur métrique est choisie;
   l’omission de `duration` ou `peak_memory` n’influence pas le classement.
-- [ ] Le même comparateur lexicographique s’applique à la recherche normale,
+- [x] Le même comparateur lexicographique s’applique à la recherche normale,
   à la recherche de candidats bloqués et au choix du candidat bloqué final.
-- [ ] Les autres métriques, leur ordre, les blockers et les IDs de métriques
+- [x] Les autres métriques, leur ordre, les blockers et les IDs de métriques
   restent inchangés. Aucun score pondéré ou coût synthétique n’est introduit.
-- [ ] Les contrats sans estimation gardent leurs champs `None` dans les objets
+- [x] Les contrats sans estimation gardent leurs champs `None` dans les objets
   de plan. La sérialisation actuelle omet les champs `None` du profil de coût;
   une clé `estimated_seconds` ou `peak_memory_mb` absente signifie « inconnu »
   et ne doit pas être présentée comme zéro.
-- [ ] Si toutes les routes candidates ont des estimations inconnues pour une
+- [x] Si toutes les routes candidates ont des estimations inconnues pour une
   priorité donnée, la route choisie reste explicitement incertaine; le
   départage par les valeurs connues et la clé structurelle ne transforme pas
   l’absence de données en garantie de meilleure durée ou mémoire.
 
 ## Revue statique à l’intégration
 
-- [ ] Lire le helper de priorité et confirmer qu’il calcule les deux métriques
+- [x] Lire le helper de priorité et confirmer qu’il calcule les deux métriques
   à partir des étapes et distingue le compte d’inconnues des agrégats connus.
-- [ ] Confirmer que les parcours normal et bloqué appellent le même helper et
+- [x] Confirmer que les parcours normal et bloqué appellent le même helper et
   que la clé de déduplication d’état ne supprime pas une route ayant un meilleur
   classement applicable.
-- [ ] Confirmer que les plans conservent les estimations manquantes comme
+- [x] Confirmer que les plans conservent les estimations manquantes comme
   inconnues et que les autres priorités et blockers ne changent pas.
-- [ ] Relire les guides et vérifier qu’ils ne disent plus que l’absence compte
+- [x] Relire les guides et vérifier qu’ils ne disent plus que l’absence compte
   pour zéro; toute incertitude lorsque toutes les routes sont incomplètes est
   clairement documentée.
-- [ ] Vérifier uniquement les diffs, l’AST du module concerné et les documents.
+- [x] Vérifier uniquement les diffs, l’AST du module concerné et les documents.
   Aucun test logiciel n’est ajouté ou lancé pour J85.
 
 ## Vérifications comportementales différées
