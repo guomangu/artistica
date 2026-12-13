@@ -149,6 +149,7 @@ _PREFLIGHT_ACTIONABLE_BLOCKER_CODES = frozenset({
     "component_download_size_missing", "component_download_volume_underreported",
     "component_provenance_incomplete", "component_source_uri_invalid",
     "transfer_duration_underestimated",
+    "model_download_duration_underestimated",
     "transfer_subphase_exceeds_ingress",
     "provider_quote_reference_mismatch", "provider_offer_reference_mismatch",
     "resource_selection_invalid", "resource_requirement_unmet", "storage_allocation_invalid",
