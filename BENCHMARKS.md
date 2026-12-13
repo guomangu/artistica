@@ -60,7 +60,7 @@ format de manifeste média OWOW et n’est pas une certification de la provenanc
 des médias traités par le framework. OWOW ne déclare aucune conformité SLSA et
 ne reprend ni outil, ni schéma, ni code SLSA.
 
-Sources primaires : [spécification SLSA Build Provenance](https://slsa.dev/spec/v1.1/build-provenance), [licence du contenu de spécification](https://github.com/slsa-framework/slsa/blob/main/LICENSE.md) et [README du projet SLSA](https://github.com/slsa-framework/slsa/blob/main/README.md). La **Community Specification License 1.0** couvre le contenu de spécification qu’elle gouverne, et non le code source; le README précise que certaines parties préexistantes restent sous Apache-2.0.
+Sources primaires : [spécification SLSA Build Provenance v1.2](https://slsa.dev/spec/v1.2/build-provenance), [licence du contenu de spécification](https://github.com/slsa-framework/slsa/blob/main/LICENSE.md) et [README du projet SLSA](https://github.com/slsa-framework/slsa/blob/main/README.md). La **Community Specification License 1.0** couvre le contenu de spécification qu’elle gouverne, et non le code source; le README précise que certaines parties préexistantes restent sous Apache-2.0.
 
 ## Réutilisation
 
