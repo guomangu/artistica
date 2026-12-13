@@ -42,6 +42,7 @@ class _UnsetValue:
 
 
 _UNSET = _UnsetValue()
+_SHA256_RE = re.compile(r"[a-fA-F0-9]{64}\Z")
 
 
 def _strings(value: Any) -> tuple[str, ...]:
@@ -70,6 +71,13 @@ def _require_string(value: Any, field_name: str) -> str:
     """Reject non-string values instead of coercing them during decoding."""
     if type(value) is not str:
         raise ValueError(f"{field_name} doit être une chaîne exacte.")
+    return value
+
+
+def _require_sha256(value: Any, field_name: str) -> str:
+    value = _require_string(value, field_name)
+    if _SHA256_RE.fullmatch(value) is None:
+        raise ValueError(f"{field_name} doit être une empreinte SHA-256 hexadécimale.")
     return value
 
 
@@ -175,6 +183,16 @@ class Artifact:
 
     def __post_init__(self) -> None:
         _require_boolean(self.locked, "Artifact.locked")
+        if self.size_bytes is not None:
+            object.__setattr__(
+                self,
+                "size_bytes",
+                _integer_value(self.size_bytes, "Artifact.size_bytes", minimum=0),
+            )
+        if self.sha256 is not None:
+            object.__setattr__(
+                self, "sha256", _require_sha256(self.sha256, "Artifact.sha256")
+            )
 
     @classmethod
     def from_dict(cls, value: Mapping[str, Any]) -> "Artifact":
@@ -194,8 +212,12 @@ class Artifact:
             ),
             created_at=_require_string(value["created_at"], "Artifact.created_at"),
             provenance=Provenance.from_dict(value["provenance"]),
-            size_bytes=value.get("size_bytes"),
-            sha256=value.get("sha256"),
+            size_bytes=_optional_integer(value, "size_bytes", minimum=0),
+            sha256=(
+                _require_sha256(value["sha256"], "Artifact.sha256")
+                if "sha256" in value
+                else None
+            ),
             metadata=_mapping(value.get("metadata", {})),
             extensions=_mapping(value.get("extensions", {})),
         )
