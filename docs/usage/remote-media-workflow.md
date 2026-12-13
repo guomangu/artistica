@@ -1008,17 +1008,18 @@ fichiers, artefacts, checkpoints, logs, informations de composants et snapshot
 du devis. Les `parameters` restent un objet de données de plan avec contenu
 ouvert; les prompts conservent leurs objets déclarés par le plan.
 
-Le schéma vérifie la forme JSON, les types, les valeurs simples et les clés
-admises. Il ne peut pas prouver les relations entre plan et manifeste. Le code
-de l'importateur continue donc de vérifier, entre autres, que `files` et
-`copy_verification` représentent les mêmes fichiers; que les IDs d'artefacts et
-checkpoints appartiennent au stage déclaré et sont couverts exactement une
-fois; que chemins, tailles, SHA-256, types et formats correspondent aux
-artefacts/checkpoints du plan; et que le fingerprint de stage correspond aux
-données du stage. La vérification du contenu réel reste une opération locale de
-copie et de hash, pas une validation JSON. J130 publie le contrat, sans ajouter
-un appel runtime du validateur JSON Schema dans la commande; les garde-fous
-exécutables J129 restent ceux de l'importateur local.
+Le schéma est dans l'allowlist de `schema_validation.py`; un appel explicite au
+validateur JSON Schema local peut contrôler la forme JSON, les types, les
+valeurs simples et les clés admises. Cette vérification structurelle ne prouve
+pas les relations entre plan et manifeste. Le code de l'importateur continue
+donc de vérifier, entre autres, que `files` et `copy_verification` représentent
+les mêmes fichiers; que les IDs d'artefacts et checkpoints appartiennent au
+stage déclaré et sont couverts exactement une fois; que chemins, tailles,
+SHA-256, types et formats correspondent aux artefacts/checkpoints du plan; et
+que le fingerprint de stage correspond aux données du stage. La vérification du
+contenu réel reste une opération locale de copie et de hash, pas une validation
+JSON. La commande `archive-stage` n'appelle pas ce validateur : ses garde-fous
+exécutables J129 restent ceux de `archive.py`.
 
 Le `maxItems: 10000` du JSON Schema borne chaque tableau individuellement; ce
 n'est pas un budget cumulatif du manifeste. En plus de ces bornes par tableau,
@@ -1033,7 +1034,7 @@ fois les fichiers locaux et le manifeste peut remplacer ces assertions; ne le
 présente pas comme une attestation cryptographique ou une preuve fournisseur.
 Le format a été comparé conceptuellement au [Statement in-toto](https://github.com/in-toto/attestation/blob/main/spec/v1/statement.md)
 (sujet, digest, prédicat versionné) et à la
-[provenance de build SLSA](https://slsa.dev/spec/v1.1/provenance)
+[provenance de build SLSA v1.2](https://slsa.dev/spec/v1.2/build-provenance)
 (entrées, exécution et sorties). Les liens suivants sont les sources primaires
 utilisées pour vérifier les licences : [Apache-2.0 in-toto](https://github.com/in-toto/attestation/blob/main/LICENSE)
 et [Community Specification License 1.0 SLSA](https://github.com/slsa-framework/slsa/blob/main/LICENSE.md).

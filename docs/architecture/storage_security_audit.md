@@ -163,15 +163,17 @@ artefact, sa cible, taille, hash, média et format; liens entre checkpoint,
 `local_path` et fichiers copiés; recalcul du fingerprint; ni hash des octets
 présents sur le disque. Les quote fields consignent les valeurs de plan lors de
 l'archive, sans validation de fraîcheur de devis. Un schéma valide est donc une
-validation de structure seulement. J130 publie cette description sans brancher
-un appel JSON Schema dans le runtime de `archive-stage`; l'importeur conserve
-ses vérifications locales J129.
+validation de structure seulement. J132 ajoute le schéma versionné à l'allowlist
+de `schema_validation.py`, afin qu'un appel explicite au validateur local puisse
+contrôler cette structure. Cela ne branche pas JSON Schema dans la commande
+`archive-stage` : ses contrôles sémantiques et filesystem restent dans
+`archive.py` et ne sont pas remplacés par la validation structurelle.
 
 Le manifeste local n'est pas signé et ne démontre pas l'authenticité ou
 l'origine des fichiers : les hashes prouvent uniquement l'égalité d'octets
 constatée par l'importeur local au moment du contrôle. La comparaison avec
 [in-toto Statement](https://github.com/in-toto/attestation/blob/main/spec/v1/statement.md)
-(sujet/digest/prédicat versionné) et [SLSA Build Provenance](https://slsa.dev/spec/v1.1/provenance)
+(sujet/digest/prédicat versionné) et [SLSA Build Provenance v1.2](https://slsa.dev/spec/v1.2/build-provenance)
 (entrées, exécution, sorties) est conceptuelle. Les licences ont été vérifiées
 dans les sources primaires : [Apache-2.0 in-toto](https://github.com/in-toto/attestation/blob/main/LICENSE)
 et [Community Specification License 1.0 SLSA](https://github.com/slsa-framework/slsa/blob/main/LICENSE.md).
