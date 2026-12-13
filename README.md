@@ -634,7 +634,10 @@ capacités natives et plugins sont inventoriés dans
 [Inspecter les adaptateurs](docs/usage/adapters.md). Le prévol et l'archivage
 d'un travail multimédia distant sont décrits dans le
 [runbook multimédia distant](docs/usage/remote-media-workflow.md); ce plan
-n'autorise pas de lancement à lui seul.
+n'autorise pas de lancement à lui seul. La commande locale
+[`remote-plan budget-guard`](docs/usage/operator.md#évaluer-la-garde-budgétaire-locale)
+évalue un snapshot J54 et ne contacte ni Vast.ai ni aucun service; son
+`continue` n'autorise pas un lancement et ne garantit pas le plafond.
 
 Pour créer un premier projet, utilise `python -m owow --project ./mon-projet init`
 depuis le checkout, ou `owow --project ./mon-projet init` après installation.
