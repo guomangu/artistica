@@ -56,6 +56,7 @@ _REVERSIBILITY_LOSS_PROFILES = frozenset(
     {"none", "known_loss", "lossy", "unknown"}
 )
 _EXECUTION_OUTPUT_POLICIES = frozenset({"new_artifact", "new_version"})
+_REQUIREMENT_ACCESS_LEVELS = frozenset({"not_required", "optional", "required"})
 _ARTIFACT_MAPPING_FIELDS = frozenset(
     {
         "schema_version",
@@ -279,6 +280,14 @@ def _validate_execution_output_policy(value: Any) -> str:
     if policy not in _EXECUTION_OUTPUT_POLICIES:
         raise ValueError("ExecutionProfile.output_policy est invalide.")
     return policy
+
+
+def _validate_requirement_access(value: Any, field_name: str) -> str:
+    """Validate a network/GPU requirement against the schema enum."""
+    requirement = _require_string(value, field_name)
+    if requirement not in _REQUIREMENT_ACCESS_LEVELS:
+        raise ValueError(f"{field_name} doit être not_required, optional ou required.")
+    return requirement
 
 
 def _require_sha256(value: Any, field_name: str) -> str:
@@ -661,6 +670,16 @@ class Requirements:
     notes: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
+        object.__setattr__(
+            self,
+            "network",
+            _validate_requirement_access(self.network, "Requirements.network"),
+        )
+        object.__setattr__(
+            self,
+            "gpu",
+            _validate_requirement_access(self.gpu, "Requirements.gpu"),
+        )
         if type(self.capabilities) not in (list, tuple):
             raise ValueError(
                 "Requirements.capabilities doit être une liste ou un tuple de chaînes."
@@ -700,10 +719,8 @@ class Requirements:
         return cls(
             capabilities=data.get("capabilities", []),
             packages=tuple(PluginRequirement.from_dict(item) for item in data.get("packages", ())),
-            network=_require_string(
-                data.get("network", "not_required"), "Requirements.network"
-            ),
-            gpu=_require_string(data.get("gpu", "not_required"), "Requirements.gpu"),
+            network=data.get("network", "not_required"),
+            gpu=data.get("gpu", "not_required"),
             minimum_memory_mb=_optional_integer(
                 data, "minimum_memory_mb", minimum=128
             ),
