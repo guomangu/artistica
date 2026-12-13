@@ -1,6 +1,6 @@
 # Roadmap Autonome — uniw
 
-_Dernière mise à jour : 2026-12-13T13:05:38+01:00_
+_Dernière mise à jour : 2026-12-13T13:07:13+01:00_
 
 - [x] **Jalon 1 — Architecture bidirectionnelle & contrats** (`DONE` — 2026-12-12T02:53:42+01:00)
   - Contrats du graphe bidirectionnel, exemples UX, grille d’acceptation statique et quatre schémas JSON intégrés. Revue statique propre; aucune exécution ni aucun test du projet.
@@ -314,3 +314,5 @@ _Dernière mise à jour : 2026-12-13T13:05:38+01:00_
   - Audit post-J90 : `_mapping` transformait toute valeur non-Mapping en `{}` et ne vérifiait pas les clés; cela pouvait effacer des exigences GPU/réseau ou des estimations. Benchmark conceptuel JSON Schema object/null; spécification sous BSD-3-Clause OR AFL-3.0 vérifié; aucun code copié ni dépendance. Score I=9,A=10,E=3,S=30. J91 intégré et revue statique achevée. Budget média strict : 5,00 USD cumulatif tout compris.
 - [x] **Jalon 91 — rejeter les mappings invalides au lieu de les vider** (`DONE` — 2026-12-13T13:05:38+01:00)
   - Intégré sur main au commit 0f565db : backend 7ddba76/merge ea49314; documentation 1c9bcd7/merge f5c3652; grille statique e440875/merge 0f565db. Quatre fichiers dans quatre répertoires. `_mapping` exige un Mapping à clés str exactes; seuls les champs omis gardent les defaults, `null`/types invalides échouent; `_UNSET` différencie Requirements/CostProfile. Schémas et stockage inchangés. Revue statique : `git diff --check 3561866..HEAD`, AST de types.py et parsing de tous les schémas JSON. Worktrees propres/synchronisés; daemon inactif. Aucune exécution/test/build/import OWOW, API/Vast, SSH, modèle, téléchargement ou média. Les vérifications comportementales restent différées; gate de maturité non évalué/non passé. Budget média cumulatif strict : 5,00 USD.
+- [-] **Pause temporaire du développement — reprise sur demande utilisateur** (`BLOCKED` — 2026-12-13T13:07:13+01:00)
+  - Cause : demande explicite de l’utilisateur du 2026-12-13 après clôture de la phase J91. Condition de reprise : nouvelle instruction explicite de l’utilisateur pour reprendre le développement. Aucun nouveau jalon produit n’est lancé pendant la pause. La grille de maturité reste non évaluée/non passée; les tests et l’essai média restent différés. Budget média futur strict : 5,00 USD cumulés tout compris.
