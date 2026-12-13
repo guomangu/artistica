@@ -55,15 +55,20 @@ applicables séparément.
   définitions imbriquées du tableau ferment les propriétés inconnues.
 - [x] Comparaison documentaire des champs ci-dessus avec `properties` dans le
   schéma; aucun schéma n’est à modifier pour J97.
-- [ ] `from_dict` refuse une propriété non admise à chacun des huit niveaux,
-  y compris lorsqu’elle se trouve dans un enfant imbriqué.
+- [x] Revue statique après fusion : les huit `from_dict` de la hiérarchie
+  appellent `_closed_mapping` avec leur allowlist dédiée. Cela confirme la
+  présence du contrôle dans le code, pas son comportement à l’exécution.
 - [ ] Les mappings conformes au schéma gardent leur chemin de parsing valide;
   les erreurs de propriétés inconnues ne désactivent pas les validations
   existantes de type, bornes ou champs requis.
-- [ ] Le parser continue de conserver les valeurs d’extension acceptées comme
-  mapping. Les constructors directs, le planner et le stockage ne changent pas.
-- [ ] `git diff --check`, parsing JSON du schéma et AST Python ont été revus
-  après fusion. Aucun résultat n’est coché avant cette revue.
+- [x] Revue statique : `TransformContract.from_dict` transmet `extensions` à
+  `_mapping`, hors de l’allowlist fermée; les valeurs du mapping sont
+  conservées sans validation de leur motif ou type.
+- [ ] Le comportement des constructors directs, du planner et du stockage est
+  confirmé inchangé à l’exécution.
+- [x] `git diff --check 21c3a96..HEAD`, parsing JSON du schéma, AST Python et
+  comparaison AST des huit allowlists avec les huit listes `properties` ont
+  été vérifiés après fusion. Ces contrôles sont statiques.
 - [ ] Aucun test logiciel n’est ajouté ou exécuté pendant J97.
 
 ## Vérifications comportementales différées
