@@ -49,7 +49,8 @@ Pour un plan 1.2.0, les montants recalculés comprennent
 `recalculated_costs_usd.external_charges`, et les frais sont projetés avec
 leurs seuls champs contrôlés `charge_id`, `category`, `amount_usd` et
 `coverage`. Un rapport bloqué issu d'un plan ancien peut porter
-`external_cost_review=null`, `additional_charges=[]` ou un montant de frais
+`external_cost_review=null`, `additional_charges=[]`, omettre
+`recalculated_costs_usd.external_charges` ou contenir un montant de frais
 `null`; ces valeurs signalent une information absente et ne signifient jamais
 zéro. Un rapport prêt exige un inventaire explicite et des montants numériques.
 Il lie `preflight_binding.plan_id` et
