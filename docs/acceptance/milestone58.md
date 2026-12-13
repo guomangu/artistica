@@ -44,8 +44,9 @@ concerné par cette étape.
 ## Publication atomique sans écrasement
 
 - [ ] Le temporaire est publié vers la destination finale par une opération
-  atomique qui échoue si le nom final existe déjà; il ne peut pas remplacer,
-  tronquer ou modifier un fichier/dossier préexistant, même en cas de course.
+  atomique qui échoue si le nom final existe déjà au moment de la publication,
+  selon les garanties du système de fichiers; l’opération ne remplace ni ne
+  tronque un contenu déjà présent à cet instant.
 - [ ] Après une interruption avant la publication, la destination finale est
   absente ou reste identique à son contenu préexistant. Après publication, le
   chemin final ne désigne que le fichier complet déjà synchronisé, jamais un
@@ -60,10 +61,12 @@ concerné par cette étape.
 
 ## Nettoyage, fichiers orphelins et limites de durabilité
 
-- [ ] Sur une erreur récupérable avant publication, le nettoyage ne supprime
-  que le temporaire créé par cette opération, après vérification de son
-  identité inode; il ne suit pas le nom pour supprimer un objet substitué et
-  ne touche aucun fichier préexistant.
+- [ ] Sur une erreur récupérable avant publication, le nettoyage tente de
+  vérifier `st_dev`/`st_ino` du temporaire avant son `unlink`. Cette vérification
+  est best-effort : le `stat` et l’`unlink` ne forment pas une opération
+  atomique, donc un processus non coopératif du même UID peut remplacer le nom
+  entre les deux. Le code et la documentation ne promettent pas qu’un tel
+  substitut sera toujours préservé.
 - [ ] Une interruption brutale peut laisser un temporaire orphelin. Le nom et
   l’emplacement sont documentés de façon à éviter de le confondre avec un
   snapshot final; aucun nettoyage après crash ou balayage automatique n’est
@@ -75,6 +78,12 @@ concerné par cette étape.
   limites réelles de durabilité. Elle ne présente pas `fsync` comme une
   garantie absolue contre toute panne matérielle, tout cache de contrôleur ou
   tout comportement de système de fichiers.
+- [ ] La portée de l’atomicité est bornée à la visibilité du nom final
+  (absent ou complet) et au non-écrasement au moment de l’opération atomique,
+  dans le modèle normal des primitives locales. Elle ne promet pas une
+  isolation contre un autre processus du même UID qui modifie les entrées de
+  répertoire ou le temporaire de façon non coopérative avant ou après cette
+  opération.
 - [ ] Les garanties dépendent des primitives disponibles et du système de
   fichiers local; leur absence produit un échec fermé avant toute mutation,
   ou une limite explicitement documentée. Aucun fallback non atomique n’est
