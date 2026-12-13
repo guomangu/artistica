@@ -1,6 +1,6 @@
 # Roadmap Autonome — uniw
 
-_Dernière mise à jour : 2026-12-14T00:09:40+01:00_
+_Dernière mise à jour : 2026-12-14T00:30:50+01:00_
 
 - [x] **Jalon 1 — Architecture bidirectionnelle & contrats** (`DONE` — 2026-12-12T02:53:42+01:00)
   - Contrats du graphe bidirectionnel, exemples UX, grille d’acceptation statique et quatre schémas JSON intégrés. Revue statique propre; aucune exécution ni aucun test du projet.
@@ -468,7 +468,7 @@ _Dernière mise à jour : 2026-12-14T00:09:40+01:00_
   - J129 intégré sur main : import local par plan/stage, manifeste complet et reprise idempotente. Benchmark conceptuel DVC (Apache-2.0), aucune dépendance/code repris. Revue statique et validations JSON/diff-check seulement; exécution différée.
 - [x] **Jalon 129 — importer, vérifier et archiver les sorties d’une étape média** (`DONE` — 2026-12-14T00:06:13+01:00)
   - Intégré jusqu’au SHA c0b2c67. Commande archive-stage locale bornée, chemins no-follow/dirfd, SHA-256, copie atomique sans écrasement, manifeste des 22 champs, reprise après copie partielle et code indeterminate=2. 10 fichiers/6 dossiers; worktrees propres. git diff --check et parsing JSON propres; aucun test/build/import/runtime/média/Vast/SSH/GPU. Readiness NON ÉVALUÉE, gate fermé, DEFERRED_USER.
-- [ ] **Cycle d’amélioration continue — schéma public du manifeste d’archive** (`IN_PROGRESS` — 2026-12-14T00:09:40+01:00)
-  - Audit : J129 fournit un inventaire d’entrée versionné et un manifeste de sortie strict au runtime, mais aucun schéma consommable du manifeste produit. `CULTURE.md` et `BENCHMARKS.md` sont absents; CAHIER_DES_CHARGES.md reste la source ADN. Benchmark conceptuel in-toto Statement (sujet lié au digest, predicate versionné, Apache-2.0) et SLSA Build Provenance (entrées, exécution, sorties; Community Specification License 1.0); aucun code ni dépendance repris. I=9, A=10, E=3, S=30. Objectif J130 : publier un schéma JSON versionné aligné avec l’écrivain/validateur et ses limites sémantiques.
-- [ ] **Jalon 130 — publier le schéma versionné du manifeste d’archive média** (`IN_PROGRESS` — 2026-12-14T00:09:40+01:00)
-  - Créer le schéma JSON Schema 2020-12 du manifeste écrit par `remote-plan archive-stage`, avec version, tous les champs top-level et stage-level, copies, artefacts, checkpoints, logs, composants et snapshots de devis. Documenter les contrôles inter-champs qui restent sémantiques et relier le contrat aux guides/readiness. Revue statique et JSON parsing seulement; aucun test/build/import/runtime/média/Vast/SSH/GPU.
+- [x] **Cycle d’amélioration continue — schéma public du manifeste d’archive** (`DONE` — 2026-12-14T00:30:50+01:00)
+  - J130 publie le contrat 1.0.0 du manifeste local et distingue la validation de forme des invariants filesystem/plan. Benchmark conceptuel in-toto (Apache-2.0) et SLSA (Community Specification License 1.0), aucune dépendance/code repris. `CULTURE.md` et `BENCHMARKS.md` absents; CAHIER_DES_CHARGES.md utilisé comme ADN. I=9,A=10,E=3,S=30. Revue statique, parsing JSON et diff-check; exécution différée.
+- [x] **Jalon 130 — publier le schéma versionné du manifeste d’archive média** (`DONE` — 2026-12-14T00:30:50+01:00)
+  - Intégré jusqu’au SHA a285d1b. Nouveau JSON Schema Draft 2020-12 strict pour le manifeste J129 version 1.0.0; couvre top-level, 22 champs, objets imbriqués et limites, documente les invariants inter-champs, le plafond global runtime et l’absence de signature/authenticité. 6 fichiers/6 dossiers; worktrees propres. git diff --check et parsing JSON propres; aucun test/build/import/runtime/média/Vast/API/SSH/GPU. Readiness NON ÉVALUÉE, gate fermé, DEFERRED_USER.
