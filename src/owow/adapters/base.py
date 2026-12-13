@@ -20,7 +20,12 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Iterable, Mapping, Protocol, Sequence
 
-from ..graph.registry import PluginRegistry, RegistryError, TransformRegistry
+from ..graph.registry import (
+    PluginRegistry,
+    RegistryError,
+    TransformRegistry,
+    _version_sort_key,
+)
 from ..graph.types import PluginDescriptor, PluginRequirement, TransformContract
 from ..storage.hashing import sha256_json
 
@@ -693,7 +698,11 @@ class AdapterRegistry:
         if version is not None:
             return self._manifests.get((adapter_id, version))
         matches = [manifest for (name, _), manifest in self._manifests.items() if name == adapter_id]
-        return sorted(matches, key=lambda manifest: manifest.version)[-1] if matches else None
+        return (
+            max(matches, key=lambda manifest: _version_sort_key(manifest.version))
+            if matches
+            else None
+        )
 
     def all(self) -> tuple[AdapterManifest, ...]:
         return tuple(self._manifests[key] for key in sorted(self._manifests))
