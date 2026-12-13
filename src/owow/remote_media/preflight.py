@@ -32,13 +32,18 @@ _COSTING_BLOCKER_CODES = frozenset({
     "hard_cap_exceeded", "review_wait_exceeded", "correction_hours_exceeded",
     "review_total_exceeded", "review_budget_missing_or_invalid",
     "review_compute_budget_exceeded",
+    "external_cost_review_required", "external_cost_review_invalid",
+    "additional_charge_invalid", "external_charges_cost_mismatch",
+    "external_charges_reserve_exceeded",
 })
 _COST_AMOUNT_KEYS = frozenset({
     "compute_instance", "storage", "ingress", "egress", "subtotal", "reserve", "estimated_total",
-    "prior_confirmed_spend", "cumulative_estimate", "hard_cap", "human_review_max",
+    "external_charges", "prior_confirmed_spend",
+    "cumulative_estimate", "hard_cap", "human_review_max",
 })
 _REQUIRED_COST_AMOUNT_KEYS = frozenset({
-    "compute_instance", "storage", "ingress", "egress", "subtotal", "reserve", "estimated_total",
+    "compute_instance", "storage", "ingress", "egress", "external_charges",
+    "subtotal", "reserve", "estimated_total",
     "prior_confirmed_spend", "cumulative_estimate", "hard_cap",
 })
 _DECIMAL_TEXT_RE = re.compile(r"^(?:0|[1-9][0-9]{0,63})(?:\.[0-9]{1,64})?$")
@@ -66,6 +71,9 @@ PREFLIGHT_BLOCKER_CODES = frozenset({
     "hard_cap_missing_or_invalid", "hard_cap_exceeded", "review_wait_exceeded",
     "correction_hours_exceeded", "review_total_exceeded", "review_budget_missing_or_invalid",
     "review_compute_budget_exceeded", "numeric_overflow",
+    "external_cost_review_required", "external_cost_review_invalid",
+    "additional_charge_invalid", "external_charges_cost_mismatch",
+    "external_charges_reserve_exceeded",
 })
 
 
