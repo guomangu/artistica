@@ -9,7 +9,7 @@ Le brouillon contient des `null` intentionnels : tant que les données requises
 ne sont pas renseignées et cohérentes, la seule recommandation permise est
 `manual_intervention`.
 
-## Commande CLI locale J55
+## Commande CLI locale J55, validation runtime J56
 
 ```text
 owow --project PROJECT remote-plan budget-guard --snapshot PATH [--report PATH]
@@ -23,10 +23,38 @@ refusées, et les fractions numériques sont conservées exactement en
 prompt, URI, chemin fourni, credential ni message brut du validateur de schéma
 n'est renvoyé.
 
-Le rapport JSON est émis sur stdout. L'option `--report` écrit le même rapport
-dans un nouveau fichier local; une destination existante est refusée sans
-écrasement. Une collision ou une erreur d'écriture renvoie le code `2` et ne
-doit pas être interprétée comme une recommandation favorable. Le document suit
+J56 valide d'abord le snapshot contre
+[`remote-media-session-budget-guard.schema.json`](../../src/owow/schemas/remote-media-session-budget-guard.schema.json),
+puis le rapport assaini contre le schéma de sortie ci-dessous; les deux sont
+embarqués dans le paquet et suivent Draft 2020-12. Cette validation requiert
+l'extra optionnel déjà utilisé par le prévol J53. Depuis le checkout du projet,
+installe-le avec :
+
+```sh
+python -m pip install '.[remote-preflight]'
+```
+
+Le validateur et les schémas restent locaux. Seules les références JSON Schema
+internes sont permises; aucun resolver réseau n'est configuré. Les nombres
+JSON décimaux sont analysés comme `Decimal`, et le type-checker reconnaît un
+`integer` seulement si la valeur `Decimal` est mathématiquement entière; les
+flottants binaires ne sont pas acceptés.
+
+Un JSON syntaxiquement lisible qui échoue au schéma d'entrée reste une
+recommandation générique `manual_intervention` (code `1`), jamais `continue`;
+son rapport assaini doit encore passer le schéma de sortie avant publication.
+Un JSON illisible ou syntaxiquement invalide renvoie le code `2`. Si l'extra
+manque, si un schéma local est absent ou invalide, si une référence externe
+apparaît, ou si le rapport généré ne passe pas son schéma, la commande échoue
+génériquement avec le code `2` : aucun rapport n'est publié sur stdout et
+aucun fichier `--report` n'est créé. Le rapport n'est écrit qu'après
+validation complète de sa forme.
+
+Après validation du schéma de sortie, le rapport JSON est émis sur stdout.
+L'option `--report` écrit le même rapport dans un nouveau fichier local; une destination
+existante est refusée sans écrasement. Une collision ou une erreur d'écriture
+renvoie le code `2` et ne doit pas être interprétée comme une recommandation
+favorable. Le document suit
 le schéma Draft 2020-12 version `1.0.0`,
 [`remote-media-session-budget-guard-report.schema.json`](../../src/owow/schemas/remote-media-session-budget-guard-report.schema.json).
 Il contient `schema_version` et les champs J54 allowlistés: `recommendation`,
