@@ -279,8 +279,10 @@ validation JSON Schema.
 Le code de sortie rend la recommandation visible à l'automatisation : `0`
 signifie uniquement `continue` pour la prochaine fenêtre de surveillance;
 `1` signifie qu'un opérateur doit traiter `checkpoint_and_destroy` ou
-`manual_intervention`; `2` signale une erreur de commande, d'entrée ou
-d'écriture. Un code `1` n'est pas une réussite silencieuse. Même `0` n'est
+`manual_intervention`; un snapshot JSON lisible mais bloqué par les contrôles
+du guard produit `manual_intervention` et le code `1`. `2` signale une erreur
+de commande, de lecture/syntaxe JSON ou d'écriture du rapport. Un code `1`
+n'est pas une réussite silencieuse. Même `0` n'est
 jamais une permission de lancer ou une garantie de rester sous le plafond.
 Le contrôleur fournit une recommandation locale, pas une action ni une mesure
 de dépense vérifiée. Le [contrat de garde budgétaire](remote-media-budget-guard.md)

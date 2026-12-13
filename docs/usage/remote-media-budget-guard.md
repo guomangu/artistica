@@ -43,8 +43,11 @@ Codes de sortie :
 - `1` : une intervention est requise (`checkpoint_and_destroy` ou
   `manual_intervention`). Ce code est volontairement distinct d'un succès et
   ne doit pas être ignoré par un script opérateur.
-- `2` : erreur de commande, snapshot invalide/illisible, ou rapport impossible
-  à écrire.
+- `2` : erreur de commande, échec de lecture du snapshot ou JSON syntaxiquement
+  invalide (dont clés dupliquées et valeurs non finies), ou rapport impossible
+  à écrire. Un JSON lisible dont la structure J54 manque de champs ou échoue
+  aux contrôles de cohérence est évalué par le guard : il produit
+  `manual_intervention` avec le code `1`, et non une erreur de lecture `2`.
 
 La commande n'effectue aucune action distante et ne modifie aucun registre,
 plan ou snapshot du projet; seul le nouveau fichier explicitement demandé par
