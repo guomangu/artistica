@@ -96,6 +96,15 @@ sémantique supplémentaire. Le texte valide est conservé sans trim ni
 normalisation. Les plans `1.1.0` et `1.2.0` gardent leur validation historique;
 le template `1.3.0` contient déjà un brief valide.
 
+Le contrôle `component_provenance` ne porte que sur les composants référencés
+par des stages distants. Leur `name` doit être non blanc : le champ est requis
+par le schéma, donc son absence est une erreur de schéma/code `2`; un nom formé
+uniquement d'espaces passe la forme minimale puis déclenche le blocker existant
+`component_provenance_incomplete` (code `1`). Les composants locaux ou non
+référencés ne reçoivent pas cette règle; aucune nouvelle catégorie de blocker
+ou de check n'est ajoutée. Les champs de provenance J68 et les contrôles de
+téléchargement J67 restent distincts; voir le [runbook média distant](remote-media-workflow.md#provenance-des-composants-distants).
+
 Le prévol conserve le check `stage_checkpoints` et le blocker actionnable
 `checkpoint_path_collision` (code `1`). Il bloque deux checkpoints distincts
 au même chemin exact, ainsi qu'un checkpoint qui partagerait son chemin avec un

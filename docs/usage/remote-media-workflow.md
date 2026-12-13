@@ -473,12 +473,17 @@ l'attestation reste à l'opérateur.
 ### Provenance des composants distants
 
 Le contrôle `component_provenance` examine le même ensemble unique de composants
-référencés par au moins un stage distant. Chaque composant doit déclarer des
-valeurs non vides pour `version`, `license`, `source_uri` et `sha256`; une valeur
-absente, `null` ou blanche produit le blocker actionnable
-`component_provenance_incomplete`. Les composants utilisés seulement par les
-stages locaux, ou jamais référencés, restent hors de ce contrôle. La provenance
-reste obligatoire même si `cache_status=verified` exclut le téléchargement.
+référencés par au moins un stage distant. Chaque composant doit déclarer un
+`name` non blanc ainsi que des valeurs non vides pour `version`, `license`,
+`source_uri` et `sha256`; une valeur absente, `null` ou blanche dans ces
+métadonnées déclenche le blocker actionnable `component_provenance_incomplete`.
+Le champ `name` est obligatoire dans le schéma : s'il est absent ou nul, le plan
+échoue à la validation de schéma/code `2`; un nom présent mais composé seulement
+d'espaces passe la forme (`minLength: 1`) et est bloqué sémantiquement/code `1`.
+Cette distinction n'ajoute aucun blocker ni check ID. Les composants utilisés
+seulement par les stages locaux, ou jamais référencés, restent hors de ce
+contrôle. La provenance reste obligatoire même si `cache_status=verified`
+exclut le téléchargement.
 
 Ces champs sont des déclarations opérateur, pas des résultats de vérification.
 Le prévol ne résout pas `source_uri`, n'inspecte aucun fichier ou cache, ne

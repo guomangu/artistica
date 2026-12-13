@@ -768,9 +768,14 @@ Un sous-plancher ajoute le blocker actionnable
 gardent leurs blockers existants et n'ajoutent pas ce blocker. Ce contrôle est
 nécessaire mais ne mesure pas le débit réel.
 
-Le contrôle `component_provenance` exige des valeurs non vides `version`,
-`license`, `source_uri` et `sha256` pour ces composants distants, même lorsque
-`cache_status=verified`; les composants locaux et non référencés sont exclus.
+Le contrôle `component_provenance` exige des valeurs non blanches `name`,
+`version`, `license`, `source_uri` et `sha256` pour les composants référencés
+par un stage distant, même lorsque `cache_status=verified`; les composants
+locaux et non référencés sont exclus. `name` est requis par le schéma : s'il
+manque, l'entrée est invalide au code `2`; un nom présent mais composé
+uniquement d'espaces produit le blocker actionnable existant
+`component_provenance_incomplete` (code `1`). Les autres champs absents, nuls
+ou blancs restent bloqués par le contrôle J68 `component_provenance_incomplete`.
 Les valeurs restent déclaratives : aucun URI, fichier, hash ou droit de licence
 n'est vérifié. `NOASSERTION` consigne l'incertitude de licence, pas une
 validation. Pour les composants distants, `source_uri` non vide doit être une
