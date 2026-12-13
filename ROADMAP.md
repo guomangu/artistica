@@ -1,6 +1,6 @@
 # Roadmap Autonome — uniw
 
-_Dernière mise à jour : 2026-12-14T00:39:40+01:00_
+_Dernière mise à jour : 2026-12-14T00:41:33+01:00_
 
 - [x] **Jalon 1 — Architecture bidirectionnelle & contrats** (`DONE` — 2026-12-12T02:53:42+01:00)
   - Contrats du graphe bidirectionnel, exemples UX, grille d’acceptation statique et quatre schémas JSON intégrés. Revue statique propre; aucune exécution ni aucun test du projet.
@@ -476,3 +476,7 @@ _Dernière mise à jour : 2026-12-14T00:39:40+01:00_
   - J131 clôturé après revue statique des principes, des benchmarks et de leurs licences. CULTURE.md dérive le cahier des charges et distingue l’ambition universelle des capacités dépendantes d’adaptateurs. BENCHMARKS.md compare les concepts DVC, in-toto Statement et SLSA Build Provenance v1.2, leurs limites et licences; aucune dépendance ni code repris. README et grille statique alignés. Sources primaires revues le 2026-12-14. Score I=8,A=10,E=2,S=40. Aucun test/build/import/runtime/média/API/Vast/SSH/GPU exécuté.
 - [x] **Jalon 131 — documenter la culture et les benchmarks OWOW** (`DONE` — 2026-12-14T00:39:40+01:00)
   - Intégré jusqu’au SHA b213d62. CULTURE.md, BENCHMARKS.md, liens README et grille d’acceptation statique; cahier des charges conservé comme source autoritaire. Concepts DVC/in-toto/SLSA documentés sans adoption; la référence SLSA v1.2 vérifiée sur la source officielle. 4 fichiers suivis dans 3 dossiers (racine, docs, docs/acceptance); worktrees propres et synchronisés. git diff --check passe. Aucun test/build/import/runtime OWOW, API/provider, média, Vast/SSH, modèle ou GPU. Readiness NON ÉVALUÉE, gate fermé, DEFERRED_USER.
+- [ ] **Cycle d’amélioration continue — rendre utilisable le schéma d’archive publié** (`IN_PROGRESS` — 2026-12-14T00:41:33+01:00)
+  - Audit statique : J130 publie `remote-media-archive-manifest.schema.json`, mais `schema_validation._PACKAGED_SCHEMAS` ne l’autorise pas; le validateur local existant renvoie donc indisponible pour ce schéma. Deux références documentaires SLSA pointent encore vers v1.1 alors que la source officielle consultée est v1.2. Objectif J132 : ajouter le schéma à l’allowlist locale sans l’imposer au chemin runtime d’archivage, garder les invariants de plan/filesystem dans `archive.py`, clarifier la portée et corriger les liens de référence. Benchmark : JSON Schema Draft 2020-12 officiel et API officielle `Draft202012Validator`; aucune dépendance/code repris. I=9,A=10,E=2,S=45. Aucun test/build/import/runtime/média/API/Vast/SSH/GPU.
+- [ ] **Jalon 132 — exposer le schéma du manifeste au validateur local** (`IN_PROGRESS` — 2026-12-14T00:41:33+01:00)
+  - Allowlist du schéma de manifeste dans le validateur JSON Schema local; conserver les contrôles métier/filesystem d’archive existants et l’absence de dépendance obligatoire; harmoniser les deux références SLSA v1.1 restantes vers la source v1.2. Ajouter une grille d’acceptation statique couvrant l’allowlist, la séparation structure/sémantique, les références et la validation différée. Revue statique et git diff --check seulement; pas de test/build/import/runtime ni de média/provider/Vast/SSH/GPU.
