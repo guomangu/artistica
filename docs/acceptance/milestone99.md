@@ -12,19 +12,18 @@ plugins et ne valide pas leur comportement.
   colonne 5, avec `Expecting property name enclosed in double quotes`.
 - [x] La structure de l’opération `video.analyze.mp4-to-png-sequence`, commencée
   autour de la ligne 1016, restait ouverte avant l’opération suivante.
-- [ ] Ajouter uniquement l’accolade fermante nécessaire. Aucun champ,
+- [x] Ajouter uniquement l’accolade fermante nécessaire. Aucun champ,
   sémantique d’opération, schéma ou autre manifeste ne doit changer.
 
 ## Revue statique après intégration
 
-- [ ] Relire le diff et `git diff --check`.
-- [ ] Décoder chaque fichier `examples/plugins/*/adapter.json` avec la
+- [x] Relire le diff et `git diff --check`.
+- [x] Décoder chaque fichier `examples/plugins/*/adapter.json` avec la
   bibliothèque standard `json.loads`; attendu : 14 succès, zéro erreur.
-- [ ] Décoder `src/owow/schemas/adapter-manifest.schema.json` avec
+- [x] Décoder `src/owow/schemas/adapter-manifest.schema.json` avec
   `json.loads`; attendu : succès.
-- [ ] Confirmer que le diff de production ne change que la syntaxe du manifeste
+- [x] Confirmer que le diff de production ne change que la syntaxe du manifeste
   FFmpeg et qu’aucun schéma n’a été modifié.
-- [ ] Ne pas cocher avant l’exécution et la revue effective de chaque contrôle.
 
 ## Vérifications comportementales différées
 
