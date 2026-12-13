@@ -80,6 +80,17 @@ d'ID et l'absence de cycle dans le DAG sont des contrôles sémantiques du
 prévol : JSON Schema valide la forme du document, mais ne peut pas prouver que
 les références existent ou que le graphe est acyclique.
 
+Dans `schema_version=1.3.0`, les quatre champs d'artefact requis `role`, `kind`,
+`media_type` et `format` doivent contenir au moins un caractère non blanc
+(`pattern: "\\S"`). Une chaîne vide reste interdite par `minLength`; les
+valeurs uniquement blanches échouent à la validation du schéma et donnent le
+code `2`, sans nouveau blocker ni check ID. Leurs valeurs restent des chaînes
+ouvertes : rôles, types et formats personnalisés sont acceptés, sans trim ni
+normalisation. Tout caractère non blanc, y compris Unicode, convient; les
+espaces périphériques d'une valeur valide sont conservés. Les règles historiques
+de schéma `1.1.0`/`1.2.0` ne changent pas. `artifacts: []` est toujours permis
+par le schéma d'un draft; le prévol garde ses contrôles métier existants.
+
 ### Déclarer les livrables à rapatrier
 
 Le prévol exige au moins un artefact de sortie avec `role="deliverable"`;

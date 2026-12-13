@@ -96,6 +96,16 @@ sémantique supplémentaire. Le texte valide est conservé sans trim ni
 normalisation. Les plans `1.1.0` et `1.2.0` gardent leur validation historique;
 le template `1.3.0` contient déjà un brief valide.
 
+Dans les artefacts d'un plan `1.3.0`, `role`, `kind`, `media_type` et `format`
+sont chacun requis et doivent contenir un caractère non blanc. Les chaînes vides
+sont déjà refusées par `minLength`; une valeur uniquement blanche échoue à la
+validation du schéma avec le code d'entrée `2`, sans blocker ni check ID ajouté.
+Le contrôle conserve des chaînes ouvertes : les rôles, types média et formats
+personnalisés restent possibles, et aucune valeur n'est rognée ou normalisée.
+Les plans `1.1.0`/`1.2.0` gardent leur validation historique. `artifacts: []`
+reste permis dans un draft selon le schéma, sans lever les contrôles métier du
+prévol.
+
 Le contrôle `component_provenance` ne porte que sur les composants référencés
 par des stages distants. Leur `name` doit être non blanc : le champ est requis
 par le schéma, donc son absence est une erreur de schéma/code `2`; un nom formé
