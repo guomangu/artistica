@@ -10,6 +10,7 @@ import hashlib
 import json
 import os
 import re
+import secrets
 import stat
 import sys
 import unicodedata
@@ -197,11 +198,24 @@ def _bounded_snapshot_json_bytes(value: Any) -> bytes:
 
 
 def _write_snapshot_no_clobber(path: str | Path, payload: bytes) -> None:
-    """Create a local JSON file exclusively, without following parent links."""
+    """Atomically publish a complete local JSON file without replacing a name.
 
-    if not hasattr(os, "O_NOFOLLOW") or not hasattr(os, "O_DIRECTORY"):
+    A same-directory temporary is fully written and synced before an atomic
+    hard-link publishes the final name. Failures before publication remove
+    only the temporary inode created here. Failures after publication preserve
+    the complete destination; an orphan temporary may remain if cleanup was
+    interrupted or could not be synced.
+    """
+
+    if not hasattr(os, "O_NOFOLLOW") or not hasattr(os, "O_DIRECTORY") or not hasattr(os, "link"):
         raise RuntimeError("La création sécurisée du snapshot est indisponible.")
-    if os.open not in os.supports_dir_fd or os.stat not in os.supports_dir_fd or os.unlink not in os.supports_dir_fd:
+    if (
+        os.open not in os.supports_dir_fd
+        or os.stat not in os.supports_dir_fd
+        or os.unlink not in os.supports_dir_fd
+        or os.link not in os.supports_dir_fd
+        or os.link not in os.supports_follow_symlinks
+    ):
         raise RuntimeError("La création sécurisée du snapshot est indisponible.")
     try:
         candidate = Path(path).expanduser()
@@ -220,9 +234,33 @@ def _write_snapshot_no_clobber(path: str | Path, payload: bytes) -> None:
 
     directory_flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | _CLOEXEC
     parent_fd = -1
-    output_fd = -1
-    created_identity: tuple[int, int] | None = None
-    created = False
+    temporary_fd = -1
+    temporary_name: str | None = None
+    temporary_identity: tuple[int, int] | None = None
+    temporary_created = False
+    published = False
+
+    def same_inode(name: str, expected: tuple[int, int]) -> bool:
+        try:
+            current = os.stat(name, dir_fd=parent_fd, follow_symlinks=False)
+            return stat.S_ISREG(current.st_mode) and (current.st_dev, current.st_ino) == expected
+        except OSError:
+            return False
+
+    def remove_owned_temporary() -> None:
+        if (
+            parent_fd < 0
+            or temporary_name is None
+            or temporary_identity is None
+            or not same_inode(temporary_name, temporary_identity)
+        ):
+            return
+        os.unlink(temporary_name, dir_fd=parent_fd)
+        try:
+            os.fsync(parent_fd)
+        except OSError:
+            pass
+
     try:
         parent_fd = os.open(candidate.anchor if absolute else ".", directory_flags)
         for component in parent_parts:
@@ -233,30 +271,71 @@ def _write_snapshot_no_clobber(path: str | Path, payload: bytes) -> None:
             os.close(parent_fd)
             parent_fd = next_fd
         flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | _CLOEXEC
-        output_fd = os.open(filename, flags, 0o600, dir_fd=parent_fd)
-        opened_stat = os.fstat(output_fd)
-        created_identity = (opened_stat.st_dev, opened_stat.st_ino)
-        created = True
+        for _ in range(8):
+            candidate_name = f".owow-snapshot-{secrets.token_hex(16)}.tmp"
+            try:
+                temporary_fd = os.open(candidate_name, flags, 0o600, dir_fd=parent_fd)
+            except FileExistsError:
+                continue
+            temporary_name = candidate_name
+            temporary_created = True
+            break
+        if temporary_fd < 0 or temporary_name is None:
+            raise RuntimeError("Impossible de réserver un temporaire local sûr.")
+
+        opened_stat = os.fstat(temporary_fd)
+        temporary_identity = (opened_stat.st_dev, opened_stat.st_ino)
         if not stat.S_ISREG(opened_stat.st_mode):
-            raise ValueError("Le fichier du snapshot n’est pas régulier.")
+            raise ValueError("Le temporaire du snapshot n’est pas régulier.")
         view = memoryview(payload)
         offset = 0
         while offset < len(view):
-            written = os.write(output_fd, view[offset:])
+            written = os.write(temporary_fd, view[offset:])
             if written <= 0:
                 raise OSError("Écriture locale incomplète.")
             offset += written
-        os.fsync(output_fd)
+        os.fsync(temporary_fd)
+
+        if temporary_identity is None or not same_inode(temporary_name, temporary_identity):
+            raise RuntimeError("Le temporaire du snapshot a changé pendant sa préparation.")
+        try:
+            os.link(
+                temporary_name,
+                filename,
+                src_dir_fd=parent_fd,
+                dst_dir_fd=parent_fd,
+                follow_symlinks=False,
+            )
+            published = True
+        except OSError:
+            # Account for an unusual error reported after the filesystem has
+            # already installed the link; never clean up its complete target.
+            if temporary_identity is not None and same_inode(filename, temporary_identity):
+                published = True
+            raise
+
+        final_stat = os.stat(filename, dir_fd=parent_fd, follow_symlinks=False)
+        temporary_stat = os.stat(temporary_name, dir_fd=parent_fd, follow_symlinks=False)
+        if (
+            temporary_identity is None
+            or not stat.S_ISREG(final_stat.st_mode)
+            or not stat.S_ISREG(temporary_stat.st_mode)
+            or (final_stat.st_dev, final_stat.st_ino) != temporary_identity
+            or (temporary_stat.st_dev, temporary_stat.st_ino) != temporary_identity
+        ):
+            raise RuntimeError("La publication du snapshot n’a pas conservé son identité.")
+
+        # Persist the final directory entry before removing the temporary name.
+        os.fsync(parent_fd)
+        remove_owned_temporary()
+        temporary_created = False
         os.fsync(parent_fd)
     except Exception as exc:
-        if created and parent_fd >= 0 and created_identity is not None:
+        # After publication, keep the complete target and any remaining temp:
+        # a failed directory sync means a crash may still need either entry.
+        if temporary_created and not published:
             try:
-                current = os.stat(filename, dir_fd=parent_fd, follow_symlinks=False)
-                if (
-                    stat.S_ISREG(current.st_mode)
-                    and (current.st_dev, current.st_ino) == created_identity
-                ):
-                    os.unlink(filename, dir_fd=parent_fd)
+                remove_owned_temporary()
             except OSError:
                 pass
         if isinstance(exc, (ValueError, RuntimeError)):
@@ -265,8 +344,8 @@ def _write_snapshot_no_clobber(path: str | Path, payload: bytes) -> None:
             raise
         raise ValueError("Impossible de créer le snapshot local sans écrasement.") from None
     finally:
-        if output_fd >= 0:
-            os.close(output_fd)
+        if temporary_fd >= 0:
+            os.close(temporary_fd)
         if parent_fd >= 0:
             os.close(parent_fd)
 
