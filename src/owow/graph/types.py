@@ -409,18 +409,32 @@ class PluginRef:
     version: str
     entrypoint: str | None = None
 
+    def __post_init__(self) -> None:
+        plugin_id = _require_string(self.plugin_id, "PluginRef.plugin_id")
+        if not 1 <= len(plugin_id) <= 160:
+            raise ValueError("PluginRef.plugin_id doit contenir de 1 à 160 caractères.")
+        version = _require_string(self.version, "PluginRef.version")
+        if not 1 <= len(version) <= 80:
+            raise ValueError("PluginRef.version doit contenir de 1 à 80 caractères.")
+        if self.entrypoint is not None:
+            entrypoint = _require_string(self.entrypoint, "PluginRef.entrypoint")
+            if not 1 <= len(entrypoint) <= 300:
+                raise ValueError("PluginRef.entrypoint doit contenir de 1 à 300 caractères.")
+
     @classmethod
     def from_dict(cls, value: Mapping[str, Any]) -> "PluginRef":
         data = _closed_mapping(value, "PluginRef", _PLUGIN_REF_MAPPING_FIELDS)
+        if "entrypoint" in data and data["entrypoint"] is None:
+            raise ValueError("PluginRef.entrypoint ne peut pas être null.")
         return cls(
-            plugin_id=_require_string(data["plugin_id"], "PluginRef.plugin_id"),
-            version=_require_string(data["version"], "PluginRef.version"),
+            plugin_id=data["plugin_id"],
+            version=data["version"],
             entrypoint=data.get("entrypoint"),
         )
 
     def to_dict(self) -> dict[str, Any]:
         result = {"plugin_id": self.plugin_id, "version": self.version}
-        if self.entrypoint:
+        if self.entrypoint is not None:
             result["entrypoint"] = self.entrypoint
         return result
 
