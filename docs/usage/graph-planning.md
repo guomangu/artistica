@@ -63,11 +63,19 @@ des contrats et ne changent pas leur sens ni leur fiabilité.
 `external_cost` compare les coûts externes déclarés seulement s'ils sont
 comparables selon la devise de la politique; un coût absent ou incomparable
 est classé après les coûts comparables. Aucun coût n'est inventé. `duration`
-additionne les durées `estimated_seconds`; une durée absente compte actuellement
-pour zéro, ce qui peut favoriser un contrat incomplet. `peak_memory` est le
-maximum par étape de la plus grande valeur entre mémoire minimale requise et
-mémoire de pointe déclarée; une valeur absente compte pour zéro et on ne somme
-pas la mémoire séquentielle. `steps` minimise le nombre d'étapes.
+classe d'abord les routes entièrement estimées avant celles dont certaines
+étapes n'ont pas de `estimated_seconds`; parmi les routes ayant autant de
+durées manquantes, il compare la somme des seules durées connues. Une estimation
+`None` dans un `CostProfile` est omise du JSON et l'absence du champ signifie
+« inconnue », jamais zéro. Pour `peak_memory`, une étape sans
+`peak_memory_mb` déclaré est inconnue, même si sa mémoire minimale est connue.
+Le classement compare d'abord le nombre d'étapes inconnues, puis le maximum
+connu par étape de la plus grande valeur entre mémoire minimale requise et
+mémoire de pointe déclarée. Une route entièrement documentée précède une route
+incomplète. Les valeurs inconnues restent absentes dans le plan; si toutes les
+routes sont inconnues, le choix demeure incertain. La mémoire séquentielle
+n'est pas additionnée. Ces règles s'appliquent aussi aux candidats bloqués,
+sans modifier leurs blockers. `steps` minimise le nombre d'étapes.
 
 Par exemple, placer `preservation` avant `external_cost` fait préférer une
 route déclarée plus réversible même si elle coûte davantage; le coût départage
