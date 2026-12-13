@@ -1,6 +1,6 @@
 # Roadmap Autonome — uniw
 
-_Dernière mise à jour : 2026-12-14T00:30:50+01:00_
+_Dernière mise à jour : 2026-12-14T00:32:23+01:00_
 
 - [x] **Jalon 1 — Architecture bidirectionnelle & contrats** (`DONE` — 2026-12-12T02:53:42+01:00)
   - Contrats du graphe bidirectionnel, exemples UX, grille d’acceptation statique et quatre schémas JSON intégrés. Revue statique propre; aucune exécution ni aucun test du projet.
@@ -472,3 +472,7 @@ _Dernière mise à jour : 2026-12-14T00:30:50+01:00_
   - J130 publie le contrat 1.0.0 du manifeste local et distingue la validation de forme des invariants filesystem/plan. Benchmark conceptuel in-toto (Apache-2.0) et SLSA (Community Specification License 1.0), aucune dépendance/code repris. `CULTURE.md` et `BENCHMARKS.md` absents; CAHIER_DES_CHARGES.md utilisé comme ADN. I=9,A=10,E=3,S=30. Revue statique, parsing JSON et diff-check; exécution différée.
 - [x] **Jalon 130 — publier le schéma versionné du manifeste d’archive média** (`DONE` — 2026-12-14T00:30:50+01:00)
   - Intégré jusqu’au SHA a285d1b. Nouveau JSON Schema Draft 2020-12 strict pour le manifeste J129 version 1.0.0; couvre top-level, 22 champs, objets imbriqués et limites, documente les invariants inter-champs, le plafond global runtime et l’absence de signature/authenticité. 6 fichiers/6 dossiers; worktrees propres. git diff --check et parsing JSON propres; aucun test/build/import/runtime/média/Vast/API/SSH/GPU. Readiness NON ÉVALUÉE, gate fermé, DEFERRED_USER.
+- [ ] **Cycle d’amélioration continue — principes de projet et références** (`IN_PROGRESS` — 2026-12-14T00:32:23+01:00)
+  - Audit : `CULTURE.md` et `BENCHMARKS.md` manquent alors que les cycles autonomes doivent s’appuyer sur ces repères; `CAHIER_DES_CHARGES.md` est la source ADN. Benchmark conceptuel des DAG/sorties/reprises DVC (Apache-2.0), provenance séparée sujet/predicate in-toto (Apache-2.0) et définition/exécution/sorties SLSA (Community Specification License 1.0). Objectif : enregistrer les principes OWOW et les références vérifiées pour guider les futurs choix, sans code ni dépendance repris. I=8,A=10,E=2,S=40.
+- [ ] **Jalon 131 — documenter la culture et les benchmarks OWOW** (`IN_PROGRESS` — 2026-12-14T00:32:23+01:00)
+  - Créer `CULTURE.md` concis dérivé du cahier des charges, un `BENCHMARKS.md` avec les sources primaires/licences/concepts retenus ou rejetés, relier les deux depuis README et ajouter une grille d’acceptation statique. Aucun code/runtime, test/build/import OWOW, média, API, Vast, SSH ou GPU; `git diff --check` seulement.
