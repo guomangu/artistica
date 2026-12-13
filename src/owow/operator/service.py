@@ -753,7 +753,11 @@ class OperatorService:
                 raise ValueError(f"Artefact source inconnu : {artifact_id}.")
             sources.append(artifact)
         manifest = self.store.load_manifest()
-        policy = ResourcePolicy.from_dict(resource_policy) if resource_policy else ResourcePolicy.from_manifest(manifest)
+        policy = (
+            ResourcePolicy.from_dict(resource_policy)
+            if resource_policy is not None
+            else ResourcePolicy.from_manifest(manifest)
+        )
         result = TransformationPlanner(transforms).plan(
             sources,
             ArtifactTarget.from_dict(target_value),

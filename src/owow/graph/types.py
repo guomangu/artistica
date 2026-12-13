@@ -8,6 +8,7 @@ them.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from typing import Any, Mapping
 
@@ -22,6 +23,24 @@ ROUTE_PRIORITY_METRICS = (
     "steps",
 )
 DEFAULT_ROUTE_PRIORITIES = ("blockers", "external_cost", "duration")
+_RESOURCE_POLICY_KEYS = frozenset(
+    {
+        "max_memory_mb",
+        "max_cpu_threads",
+        "allow_network",
+        "allow_gpu",
+        "max_external_cost_minor_units",
+        "currency",
+        "route_priorities",
+    }
+)
+
+
+class _UnsetValue:
+    __slots__ = ()
+
+
+_UNSET = _UnsetValue()
 
 
 def _strings(value: Any) -> tuple[str, ...]:
@@ -459,39 +478,86 @@ class PluginDescriptor:
 @dataclass(frozen=True, slots=True)
 class ResourcePolicy:
     max_memory_mb: int = 8192
-    max_cpu_threads: int | None = None
+    max_cpu_threads: int | None | _UnsetValue = field(default=_UNSET, repr=False)
     allow_network: bool = False
     allow_gpu: bool = False
     max_external_cost_minor_units: int = 0
-    currency: str | None = None
+    currency: str | None | _UnsetValue = field(default=_UNSET, repr=False)
     route_priorities: tuple[str, ...] = DEFAULT_ROUTE_PRIORITIES
 
     @classmethod
     def from_dict(cls, value: Mapping[str, Any] | None) -> "ResourcePolicy":
-        data = _mapping(value)
-        priorities_value = data.get("route_priorities")
-        if "route_priorities" not in data:
-            priorities = DEFAULT_ROUTE_PRIORITIES
-        elif (
-            not isinstance(priorities_value, (list, tuple))
-            or not priorities_value
-            or any(not isinstance(item, str) or item not in ROUTE_PRIORITY_METRICS for item in priorities_value)
-            or len(set(priorities_value)) != len(priorities_value)
-        ):
-            raise ValueError("La liste des priorités de route est invalide.")
-        else:
-            priorities = tuple(priorities_value)
-        return cls(
-            max_memory_mb=int(data.get("max_memory_mb", 8192)),
-            max_cpu_threads=data.get("max_cpu_threads"),
-            allow_network=bool(data.get("allow_network", False)),
-            allow_gpu=bool(data.get("allow_gpu", False)),
-            max_external_cost_minor_units=int(data.get("max_external_cost_minor_units", 0)),
-            currency=data.get("currency"),
-            route_priorities=priorities,
-        )
+        if value is None:
+            # A missing policy is the planner's historical default. Manifest
+            # parsing distinguishes an absent key from an explicit JSON null.
+            return cls()
+        if not isinstance(value, Mapping):
+            raise ValueError("La politique de ressources doit être un objet.")
+        data = dict(value)
+        if set(data) - _RESOURCE_POLICY_KEYS:
+            raise ValueError("La politique de ressources contient un champ inconnu.")
+
+        def exact_integer(name: str, default: int, minimum: int, maximum: int | None = None) -> int:
+            if name not in data:
+                return default
+            item = data[name]
+            if type(item) is not int or item < minimum or (maximum is not None and item > maximum):
+                raise ValueError("La politique de ressources contient un entier invalide.")
+            return item
+
+        def exact_boolean(name: str, default: bool) -> bool:
+            if name not in data:
+                return default
+            item = data[name]
+            if type(item) is not bool:
+                raise ValueError("La politique de ressources contient un booléen invalide.")
+            return item
+
+        kwargs: dict[str, Any] = {
+            "max_memory_mb": exact_integer("max_memory_mb", 8192, 128),
+            "allow_network": exact_boolean("allow_network", False),
+            "allow_gpu": exact_boolean("allow_gpu", False),
+            "max_external_cost_minor_units": exact_integer(
+                "max_external_cost_minor_units", 0, 0
+            ),
+        }
+        if "max_cpu_threads" in data:
+            kwargs["max_cpu_threads"] = exact_integer("max_cpu_threads", 1, 1, 128)
+        if "currency" in data:
+            kwargs["currency"] = data["currency"]
+        if "route_priorities" in data:
+            priorities_value = data["route_priorities"]
+            if (
+                not isinstance(priorities_value, list)
+                or not priorities_value
+                or len(priorities_value) > len(ROUTE_PRIORITY_METRICS)
+                or any(not isinstance(item, str) or item not in ROUTE_PRIORITY_METRICS for item in priorities_value)
+                or len(set(priorities_value)) != len(priorities_value)
+            ):
+                raise ValueError("La liste des priorités de route est invalide.")
+            kwargs["route_priorities"] = tuple(priorities_value)
+        return cls(**kwargs)
 
     def __post_init__(self) -> None:
+        if type(self.max_memory_mb) is not int or self.max_memory_mb < 128:
+            raise ValueError("max_memory_mb doit être un entier supérieur ou égal à 128.")
+        if self.max_cpu_threads is _UNSET:
+            object.__setattr__(self, "max_cpu_threads", None)
+        elif type(self.max_cpu_threads) is not int or not 1 <= self.max_cpu_threads <= 128:
+            raise ValueError("max_cpu_threads doit être un entier entre 1 et 128.")
+        if type(self.allow_network) is not bool:
+            raise ValueError("allow_network doit être un booléen.")
+        if type(self.allow_gpu) is not bool:
+            raise ValueError("allow_gpu doit être un booléen.")
+        if (
+            type(self.max_external_cost_minor_units) is not int
+            or self.max_external_cost_minor_units < 0
+        ):
+            raise ValueError("max_external_cost_minor_units doit être un entier positif ou nul.")
+        if self.currency is _UNSET:
+            object.__setattr__(self, "currency", None)
+        elif not isinstance(self.currency, str) or re.fullmatch(r"[A-Z]{3}", self.currency) is None:
+            raise ValueError("currency doit être un code de trois lettres majuscules.")
         priorities = self.route_priorities
         if (
             not isinstance(priorities, tuple)
@@ -503,7 +569,12 @@ class ResourcePolicy:
 
     @classmethod
     def from_manifest(cls, manifest: Mapping[str, Any]) -> "ResourcePolicy":
-        return cls.from_dict(manifest.get("resource_policy"))
+        if "resource_policy" not in manifest:
+            return cls()
+        value = manifest["resource_policy"]
+        if not isinstance(value, Mapping):
+            raise ValueError("resource_policy doit être un objet lorsqu'il est présent.")
+        return cls.from_dict(value)
 
     def to_dict(self) -> dict[str, Any]:
         result: dict[str, Any] = {
