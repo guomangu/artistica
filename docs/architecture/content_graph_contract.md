@@ -115,6 +115,24 @@ et `estimate_basis`. `execution` fixe `deterministic`, `output_policy`
 `timeout_seconds`. Le noyau peut cataloguer ces champs sans importer le plugin
 ou ses dépendances.
 
+### Booléens exacts et défauts
+
+Les propriétés de type `boolean` sont des booléens JSON exacts : seules les
+valeurs `true` et `false` conviennent. Les chemins de désérialisation n'acceptent
+pas une chaîne (`"false"` ou `"true"`), un nombre (`0` ou `1`) ou `null` à leur
+place. La construction directe des objets typés applique la même règle; aucune
+conversion ou normalisation n'est effectuée. Les valeurs par défaut ne sont
+utilisées que si une propriété facultative est absente.
+
+Dans les modèles concernés, `Artifact.locked`, `Reversibility.reversible`,
+`ExecutionProfile.deterministic` et `ExecutionProfile.side_effects` sont
+obligatoires. L'omission de `ArtifactPort.optional`,
+`PluginRequirement.optional` ou `ExecutionProfile.cacheable` garde leur défaut
+`false`; celle de `PluginDescriptor.enabled` garde son défaut `true`. La
+propriété obligatoire absente n'est pas remplacée par un défaut. Les booléens
+valides conservent leurs effets existants sur les ports, la réversibilité,
+l'exécution, le cache et l'activation d'un plugin.
+
 Les trois registres `PluginRegistry`, `TransformRegistry` et `AdapterRegistry`
 résolvent un `version` omis selon la précédence SemVer-like numérique du cœur,
 les règles SemVer de préversion, puis un départage lexical croissant sur la
