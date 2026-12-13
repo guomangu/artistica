@@ -329,6 +329,7 @@
     "launch_gate": {
       "launch_allowed": false,
       "blockers": [
+        "Complete every local_preparation task before setting status=preflight_ready. Keep unfinished tasks planned; set ready only as an operator attestation that local preparation is complete. This status does not mean the preflight inspected local files or the filesystem. An empty local_preparation list is valid.",
         "Set the job-specific hard cap.",
         "For preflight_ready, set cost_plan.reserve_usd to an explicitly positive amount chosen for this job's uncertainties; no universal percentage or minimum is prescribed. A draft may keep reserve_usd null. Local preflight checks positivity and arithmetic but cannot judge whether the reserve is sufficient.",
         "Record prior confirmed spend for this job.",
