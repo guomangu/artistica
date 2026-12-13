@@ -162,6 +162,15 @@ omis prend sa valeur par défaut; notamment, les anciens manifestes sans
 `route_priorities` conservent le classement historique. Une policy invalide
 est rejetée avant planification et ne peut pas activer réseau ou GPU par
 conversion implicite.
+Le parseur de cible du manifeste, `--target-json` et la construction directe
+d'`ArtifactTarget` suivent strictement le sous-schéma `artifactTarget` : aucune
+clé supplémentaire, coercition ou valeur `null` explicite n'est admise.
+`kind` est une chaîne de 1–160 caractères, `media_type` de 1–200, `format` de
+1–80, `role` de 0–160; formats et rôles ne sont pas limités à une enum.
+`required_capabilities` est omis ou une liste de chaînes distinctes de 1–160
+caractères; l'omission signifie une liste vide. Le parseur JSON de
+`--target-json` et `--policy-json` rejette également les clés dupliquées et
+`NaN`/`Infinity` non standard, avec une erreur d'entrée sans repli permissif.
 Dans le `cost_profile` d'un contrat, `external_cost_minor_units` peut être
 absent quand le coût n'est pas estimé; une valeur `0` explicite signifie que
 l'opération est évaluée comme gratuite.
