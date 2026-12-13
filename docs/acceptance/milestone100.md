@@ -41,18 +41,18 @@ pour le mapping, comme pour les autres maps JSON reçues par les parseurs.
 
 ## Revue statique après intégration
 
-- [ ] Les deux schémas ont le même motif `propertyNames` et exigent une valeur
+- [x] Les deux schémas ont le même motif `propertyNames` et exigent une valeur
   `object` pour chaque entrée `extensions`.
-- [ ] Le helper applique le motif de namespace et exige une valeur Mapping
+- [x] Le helper applique le motif de namespace et exige une valeur Mapping
   dont les clés sont des chaînes exactes, sans valider le contenu interne.
-- [ ] `Artifact.from_dict` et `TransformContract.from_dict` utilisent ce
+- [x] `Artifact.from_dict` et `TransformContract.from_dict` utilisent ce
   contrôle pour `extensions`; leurs champs `metadata` restent distincts.
-- [ ] Les constructors directs n’appellent pas le nouveau contrôle.
-- [ ] `git diff --check`, revue AST du helper/appels et comparaison statique du
+- [x] Les constructors directs n’appellent pas le nouveau contrôle.
+- [x] `git diff --check`, revue AST du helper/appels et comparaison statique du
   motif/code avec les deux schémas sont effectués après fusion.
-- [ ] Le parsing statique des 14 manifestes d’exemple et des schémas JSON
+- [x] Le parsing statique des 14 manifestes d’exemple et des schémas JSON
   concernés réussit; aucune donnée d’exemple n’a changé.
-- [ ] Aucun test logiciel n’est créé ou exécuté pendant J100.
+- [x] Aucun test logiciel n’est créé ou exécuté pendant J100.
 
 ## Vérifications comportementales différées
 
