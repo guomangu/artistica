@@ -55,6 +55,12 @@ def _mapping(value: Any) -> dict[str, Any]:
     return dict(value) if isinstance(value, Mapping) else {}
 
 
+def _require_boolean(value: Any, field_name: str) -> None:
+    """Reject non-JSON booleans instead of interpreting their truthiness."""
+    if type(value) is not bool:
+        raise ValueError(f"{field_name} doit être un booléen exact.")
+
+
 @dataclass(frozen=True, slots=True)
 class Provenance:
     origin: str = "unknown"
@@ -106,6 +112,9 @@ class Artifact:
     metadata: Mapping[str, Any] = field(default_factory=dict)
     extensions: Mapping[str, Any] = field(default_factory=dict)
 
+    def __post_init__(self) -> None:
+        _require_boolean(self.locked, "Artifact.locked")
+
     @classmethod
     def from_dict(cls, value: Mapping[str, Any]) -> "Artifact":
         return cls(
@@ -116,7 +125,7 @@ class Artifact:
             format=str(value["format"]),
             uri=str(value["uri"]),
             owner=str(value["owner"]),
-            locked=bool(value["locked"]),
+            locked=value["locked"],
             overwrite_policy=str(value["overwrite_policy"]),
             created_at=str(value["created_at"]),
             provenance=Provenance.from_dict(value["provenance"]),
@@ -183,6 +192,9 @@ class ArtifactPort:
     max_artifacts: int | None = None
     optional: bool = False
 
+    def __post_init__(self) -> None:
+        _require_boolean(self.optional, "ArtifactPort.optional")
+
     @classmethod
     def from_dict(cls, value: Mapping[str, Any]) -> "ArtifactPort":
         maximum = value.get("max_artifacts")
@@ -194,7 +206,7 @@ class ArtifactPort:
             formats=_strings(value.get("formats")),
             min_artifacts=int(value.get("min_artifacts", 1)),
             max_artifacts=int(maximum) if maximum is not None else None,
-            optional=bool(value.get("optional", False)),
+            optional=value.get("optional", False),
         )
 
     def to_dict(self) -> dict[str, Any]:
@@ -222,12 +234,15 @@ class PluginRequirement:
     optional: bool = False
     purpose: str | None = None
 
+    def __post_init__(self) -> None:
+        _require_boolean(self.optional, "PluginRequirement.optional")
+
     @classmethod
     def from_dict(cls, value: Mapping[str, Any]) -> "PluginRequirement":
         return cls(
             name=str(value["name"]),
             version_constraint=value.get("version_constraint"),
-            optional=bool(value.get("optional", False)),
+            optional=value.get("optional", False),
             purpose=value.get("purpose"),
         )
 
@@ -317,10 +332,13 @@ class Reversibility:
     losses: tuple[str, ...] = ()
     notes: str | None = None
 
+    def __post_init__(self) -> None:
+        _require_boolean(self.reversible, "Reversibility.reversible")
+
     @classmethod
     def from_dict(cls, value: Mapping[str, Any]) -> "Reversibility":
         return cls(
-            reversible=bool(value["reversible"]),
+            reversible=value["reversible"],
             loss_profile=str(value["loss_profile"]),
             inverse_contract_id=value.get("inverse_contract_id"),
             losses=_strings(value.get("losses")),
@@ -349,13 +367,18 @@ class ExecutionProfile:
     cacheable: bool = False
     timeout_seconds: int | None = None
 
+    def __post_init__(self) -> None:
+        _require_boolean(self.deterministic, "ExecutionProfile.deterministic")
+        _require_boolean(self.side_effects, "ExecutionProfile.side_effects")
+        _require_boolean(self.cacheable, "ExecutionProfile.cacheable")
+
     @classmethod
     def from_dict(cls, value: Mapping[str, Any]) -> "ExecutionProfile":
         return cls(
-            deterministic=bool(value["deterministic"]),
+            deterministic=value["deterministic"],
             output_policy=str(value["output_policy"]),
-            side_effects=bool(value["side_effects"]),
-            cacheable=bool(value.get("cacheable", False)),
+            side_effects=value["side_effects"],
+            cacheable=value.get("cacheable", False),
             timeout_seconds=value.get("timeout_seconds"),
         )
 
@@ -450,6 +473,9 @@ class PluginDescriptor:
     enabled: bool = True
     metadata: Mapping[str, Any] = field(default_factory=dict)
 
+    def __post_init__(self) -> None:
+        _require_boolean(self.enabled, "PluginDescriptor.enabled")
+
     @classmethod
     def from_dict(cls, value: Mapping[str, Any]) -> "PluginDescriptor":
         return cls(
@@ -457,7 +483,7 @@ class PluginDescriptor:
             version=str(value["version"]),
             capabilities=_strings(value.get("capabilities")),
             entrypoint=value.get("entrypoint"),
-            enabled=bool(value.get("enabled", True)),
+            enabled=value.get("enabled", True),
             metadata=_mapping(value.get("metadata")),
         )
 
