@@ -117,7 +117,7 @@ _PREFLIGHT_BLOCKER_CODES = frozenset({
     "egress_cost_mismatch", "subtotal_mismatch", "reserve_invalid", "estimated_total_mismatch",
     "prior_spend_invalid", "hard_cap_missing_or_invalid", "hard_cap_exceeded",
     "review_wait_exceeded", "correction_hours_exceeded", "review_total_exceeded",
-    "review_exceeds_instance_active", "review_budget_missing_or_invalid", "review_compute_budget_exceeded",
+    "review_budget_missing_or_invalid", "review_compute_budget_exceeded",
     "numeric_overflow",
 })
 
