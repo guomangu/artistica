@@ -100,6 +100,17 @@ cardinalités. Un port optionnel peut améliorer la sortie sans bloquer le plan.
 Les ports de sortie déclarent ce que l'opération peut produire; une sortie ne
 peut être omise que si le contrat permet de demander séparément ce sous-ensemble.
 
+`min_artifacts` est un entier mathématique d'au moins 1. Son omission dans un
+mapping garde la valeur par défaut `1`, tandis qu'un `null` explicite est
+refusé. `max_artifacts` est facultatif : son omission ou `null` donne `None`;
+une valeur fournie doit être un entier mathématique d'au moins 1 et ne peut pas
+être inférieure à `min_artifacts`. Comme pour les autres champs `integer`, les
+parseurs Python acceptent un `int` exact ou un `float` exact, fini et intégral,
+normalisent ce dernier en `int` et refusent les booléens et fractions. Les
+constructions directes d'`ArtifactPort` appliquent les mêmes règles; `None`
+est invalide pour `min_artifacts` et permis pour `max_artifacts`. Le schéma et
+le calcul du planificateur ne changent pas.
+
 Les directions ont des rôles distincts : `analyze` extrait des faits ou des
 artefacts d'un contenu; `synthesize` compose un contenu depuis des entrées
 structurées ou des médias; `convert` change une représentation ou un encodage;

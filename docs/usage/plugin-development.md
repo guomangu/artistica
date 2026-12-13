@@ -86,6 +86,21 @@ explicite est invalide pour ces champs aussi. Les exigences de cardinalité,
 d'unicité et de contenu restent celles des schémas et validations métier déjà
 en place; ce contrôle n'ajoute pas de nouvelles limites.
 
+### Cardinalités des ports
+
+`ArtifactPort.min_artifacts` est un entier mathématique d'au moins 1. Dans un
+mapping, son omission conserve le défaut `1`, mais un `null` explicite est
+refusé. `max_artifacts` est facultatif : une clé absente ou `null` donne
+`None`; une valeur fournie doit être un entier mathématique d'au moins 1 et
+être supérieure ou égale à `min_artifacts`.
+
+Les parseurs acceptent pour les deux champs un `int` Python exact ou un `float`
+exact fini dont la valeur est entière; booléens et fractions sont refusés, et
+les flottants intégraux sont normalisés en `int`. Les constructions directes
+d'`ArtifactPort` appliquent les mêmes bornes : `min_artifacts=None` est
+invalide, `max_artifacts=None` est permis. Aucun changement de schéma ni de
+calcul du planificateur n'est introduit.
+
 ### Chaînes scalaires dans les mappings
 
 Les champs scalaires convertis auparavant en texte exigent maintenant une
