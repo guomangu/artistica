@@ -1020,6 +1020,12 @@ copie et de hash, pas une validation JSON. J130 publie le contrat, sans ajouter
 un appel runtime du validateur JSON Schema dans la commande; les garde-fous
 exécutables J129 restent ceux de l'importateur local.
 
+Le `maxItems: 10000` du JSON Schema borne chaque tableau individuellement; ce
+n'est pas un budget cumulatif du manifeste. En plus de ces bornes par tableau,
+`archive.py::_MAX_ENTRIES = 10_000` limite au total les entrées de `files` de
+toutes les étapes lors de la relecture du manifeste. Ce plafond global est une
+règle runtime de l'importateur, non exprimable par ces `maxItems` seuls.
+
 Le manifeste est un enregistrement local **non signé** : sa structure valide et
 ses hashes ne prouvent ni l'origine distante des fichiers, ni l'identité de
 l'opérateur, ni l'authenticité du plan. Toute personne pouvant modifier à la

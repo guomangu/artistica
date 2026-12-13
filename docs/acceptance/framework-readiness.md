@@ -391,7 +391,10 @@ reste responsable des invariants inter-champs : `files` égale
 `copy_verification`, IDs liés au stage du plan et couverts exactement, chemins,
 tailles et hashes liés aux sorties/checkpoints, et fingerprint recalculé. Le
 hash des fichiers réels est vérifié lors de l'import local. J130 ne branche pas
-un appel runtime du validateur JSON Schema dans `archive-stage`.
+un appel runtime du validateur JSON Schema dans `archive-stage`. Les
+`maxItems: 10000` du schéma s'appliquent par tableau; la limite cumulative de
+10 000 `files` sur tous les stages est contrôlée par `_MAX_ENTRIES` au runtime
+dans `archive.py` et ne peut pas être exprimée par ces bornes locales seules.
 
 Ce manifeste n'est ni signé ni une preuve d'authenticité ou d'origine : il ne
 fait qu'enregistrer des métadonnées et les vérifications locales de J129. La

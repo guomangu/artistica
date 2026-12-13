@@ -150,6 +150,12 @@ facultatif ou nul). Les champs de quote `offer_id`, `quote_id`, `quoted_at`,
 est une date-heure UTC d'écriture du stage record. Les objets `parameters`
 restent ouverts comme les données de paramètres du plan.
 
+Les `maxItems: 10000` du JSON Schema s'appliquent séparément à chaque tableau
+et stage; ils ne plafonnent pas la somme des entrées dans le manifeste entier.
+Le lecteur J129 applique en plus `_MAX_ENTRIES = 10_000` au total des entrées
+`files` de toutes les étapes. Cette limite globale cumulative est une règle
+runtime qu'un `maxItems` local ne peut exprimer.
+
 Le JSON Schema ne peut pas exprimer seul les relations que le lecteur local
 contrôle : égalité de `files` et `copy_verification`; appartenance des IDs au
 plan/stage et couverture exacte des sorties/checkpoints; relation entre chaque
