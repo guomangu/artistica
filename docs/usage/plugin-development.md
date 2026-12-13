@@ -409,12 +409,18 @@ caractères, `kind` de 1 à 160, `media_type` de 1 à 200, `format` de 1 à 80,
 et `uri` non vide. Les valeurs invalides lèvent `ValueError`; aucune
 coercition ou normalisation n'est effectuée.
 
-La validation n'affirme pas le format `uri-reference` de `uri` ni le format
-`date-time` de `created_at`. J123 ne validait pas non plus les champs imbriqués
-de `Provenance`; J124 les aligne maintenant selon les règles ciblées ci-dessous,
-sans ajouter ces contrôles de format. À l'issue de J124, le type de
-`Artifact.provenance` n'était pas encore vérifié; J125 ajoute la règle directe
-décrite ci-dessous. Le schéma et le stockage restent inchangés.
+J127 aligne aussi le type de `created_at` entre construction directe et
+`from_dict` : les deux chemins partagent `_require_string`, et le parseur
+transmet la valeur brute depuis la clé requise. Toute chaîne, y compris
+`""`, est acceptée; un type différent lève `ValueError`, et une clé absente
+conserve l'erreur d'indexation existante. Cela n'affirme pas le format
+`date-time`. En JSON Schema 2020-12, `format` est par défaut une annotation,
+sauf configuration explicite du vocabulaire d'assertion de format. Le format
+`uri-reference` de `uri` n'est pas non plus affirmé. J123 ne validait pas les
+champs imbriqués de `Provenance`; J124 les aligne maintenant selon les règles
+ciblées ci-dessous, sans ajouter ces contrôles de format. À l'issue de J124,
+le type de `Artifact.provenance` n'était pas encore vérifié; J125 ajoute la
+règle directe décrite ci-dessous. Le schéma et le stockage restent inchangés.
 
 ### Champs de `Provenance`
 

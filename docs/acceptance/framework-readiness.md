@@ -247,8 +247,14 @@ identifiants/labels, tandis que `uri` doit être non vide. Les invalides lèvent
 `uri-reference`, celui de `date-time` pour `created_at` et les champs imbriqués
 de `Provenance` étaient hors périmètre de J123. J124 couvre les validations
 ciblées de `Provenance` décrites ci-dessous, mais n'ajoute pas ces assertions
-de format ni de contrôle du type `Artifact.provenance`. Schéma, stockage et
-dépendances restent inchangés.
+de format ni de contrôle du type `Artifact.provenance`. J127 aligne aussi le
+type de `created_at` : constructeur et parseur partagent `_require_string`,
+le parseur conserve l'indexation requise et transmet la valeur brute; les
+chaînes exactes, y compris la chaîne vide, sont acceptées et les autres types
+lèvent `ValueError`. Le format `date-time` n'est pas asserté : en JSON Schema
+2020-12, `format` est une annotation par défaut, sauf configuration explicite
+du vocabulaire d'assertion. Schéma, stockage, DB, migration et dépendances
+restent inchangés.
 
 J124 aligne statiquement `Provenance.__post_init__` et `from_dict`. Le schéma
 déclare `origin` et `source_artifact_ids` requis. `origin` est limité à
@@ -306,7 +312,7 @@ les collections d'entrées et sorties; J119 aligne la validation directe des
 extensions de `TransformContract`. Les autres écarts
 requièrent un travail correctif distinct. Aucune validation de handler ou de
 comportement de plugin n’a été effectuée; aucun plugin n’a été chargé.
-J105–J126 sont des revues statiques seulement : la ligne
+J105–J127 sont des revues statiques seulement : la ligne
 « Contrats de plugins » reste **Non évalué**, le gate n’est pas coché et toute
 validation comportementale reste **`DEFERRED_USER`**.
 
