@@ -79,7 +79,8 @@ archive-stage` les copie dans l'archive déclarée par le plan. Cette commande
 vérifie la structure et les références du plan et du stage, mais ne refait pas
 le prévol de fraîcheur du devis et ne consulte aucun fournisseur. Un devis
 expiré ne bloque donc pas une copie locale; cette commande ne permet pas de
-lancer ou reprendre une instance.
+lancer ou reprendre une instance. Elle n'écrit pas dans le dossier source reçu
+ni dans le checkout du projet.
 
 Depuis la racine du checkout `<workspace-root>/workspace/<projet>`, indique
 explicitement la racine portable contenant `workspace/`, le dossier local reçu
@@ -98,22 +99,39 @@ python -m owow --project . remote-plan archive-stage \
 L'inventaire JSON versionné est strict : il nomme le `plan_id` et le
 `stage_id`, puis donne exactement chaque `artifact_id` de
 `stages[].output_artifact_ids` et chaque `checkpoint_id` du stage, chacun avec
-un `source_path` relatif au dossier source. Ses tableaux `artifacts` et
-`checkpoints` ne définissent aucune destination. Les chemins cibles viennent
-uniquement des `local_path` d'artefacts/checkpoints et de
-`stages[].archive_directory`; ils doivent rester dans l'archive planifiée sous
-`workspace/media/`.
+un `source_path` relatif au dossier source. Les artefacts de sortie doivent
+pointer vers un fichier régulier; une source de checkpoint peut être un fichier
+régulier ou un dossier. Les tableaux `artifacts` et `checkpoints` ne définissent
+aucune destination. Les artefacts vont à leurs `local_path` du plan. Un fichier
+de checkpoint va sous son `local_path` au nom déterministe
+`checkpoint-<sha256(checkpoint_id)>.bin`; un dossier de checkpoint est copié
+récursivement en conservant le chemin relatif des fichiers réguliers. Les
+destinations restent confinées dans `stage.archive_directory`, qui est déjà le
+chemin canonique complet du plan, par exemple `workspace/media/02_analysis`
+depuis `<workspace-root>`, soit `../media/02_analysis` depuis le CWD checkout.
+Ne préfixe pas une seconde fois `workspace/media/`.
 
 Les chemins absolus, traversants, symboliques, spéciaux ou ambigus sont
-refusés. Le plafond positif `--max-total-bytes` est vérifié sur le total avant
-la copie; chaque fichier est ensuite copié localement avec vérification de sa
-taille et de son SHA-256. Chaque publication est atomique et sans écrasement.
+refusés, ainsi que toute collision entre un chemin source et une destination.
+Le plafond positif `--max-total-bytes` est vérifié sur le total avant la copie;
+l'opération
+précompte aussi les entrées régulières des dossiers de checkpoint. Chaque
+fichier est ensuite copié localement avec vérification de sa taille et de son
+SHA-256. Chaque publication est atomique et sans écrasement.
 Une cible déjà présente ne peut être réutilisée que si ses octets vérifiés
 correspondent exactement; ce cas permet de relancer une même importation. Une
-cible différente bloque l'opération. Le manifeste de stage est publié sans
-clobber seulement après vérification de toutes les sorties et checkpoints.
-En cas d'échec partiel, seuls les temporaires et fichiers créés par l'appel
-peuvent être retirés; les copies déjà vérifiées sont gardées pour une reprise.
+cible différente bloque l'opération. Une collision entre cible d'artefact et
+cible de checkpoint n'est admise que si le chemin relatif source est aussi
+identique; les références sont alors fusionnées dans le manifeste.
+
+Le manifeste partagé est `workspace/media/<archive.manifest_file>` relatif à
+la racine portable. Il comporte une entrée par stage. Il n'est créé que lorsque
+toutes les sorties et tous les checkpoints de l'import ont été vérifiés. Si le
+fichier existe déjà, il doit être un manifeste d'import valide du même plan;
+sinon l'opération bloque. Une entrée de stage valide peut être mise à jour
+atomiquement et idempotemment. En cas d'échec partiel, seuls les temporaires et
+fichiers créés par l'appel peuvent être retirés; les copies déjà vérifiées sont
+gardées pour une reprise.
 
 Ces garanties sont documentées et relues statiquement pour J129; aucune
 invocation de la commande ni validation comportementale n'a été effectuée.

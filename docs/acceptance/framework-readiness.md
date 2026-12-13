@@ -335,16 +335,31 @@ gate fermé et la validation comportementale **`DEFERRED_USER`**.
 J129 ajoute la commande locale `remote-plan archive-stage` pour copier les
 artefacts de sortie et checkpoints d'un stage reçu localement. Un inventaire
 strict fournit exactement les IDs déclarés et leurs `source_path` relatifs; le
-plan fixe les cibles sous son répertoire d'archive. La commande exige un
-workspace root explicite et un plafond positif d'octets, vérifie taille et
-SHA-256, publie sans écrasement et ne crée le manifeste qu'après la vérification
-complète. Elle ne refait pas le prévol du devis et n'appelle aucun fournisseur;
-elle est utilisable seulement pour une copie locale déjà reçue. Le contrat
-inclut le refus des liens symboliques, fichiers spéciaux et collisions, ainsi
-qu'une reprise idempotente pour les octets identiques. La lecture et revue du
-diff sont statiques : aucune commande n'a été exécutée et aucun parcours de
-copie n'a été validé. La readiness globale reste **NON ÉVALUÉE**, le gate fermé
-et les tests/runtime **`DEFERRED_USER`**.
+plan fixe les cibles sous `stage.archive_directory`, déjà chemin canonique
+complet tel que `workspace/media/02_analysis` depuis `<workspace-root>`, soit
+`../media/02_analysis` depuis le CWD checkout (ne pas préfixer `workspace/media/`
+une seconde fois). Les artefacts sont des
+fichiers réguliers; un checkpoint peut être un fichier, copié sous
+`checkpoint-<sha256(checkpoint_id)>.bin`, ou un dossier copié récursivement en
+conservant les chemins relatifs. L'import précompte les entrées régulières et
+octets avant copie. Il exige un workspace root explicite et un plafond positif
+d'octets, vérifie taille et SHA-256, et publie chaque fichier atomiquement sans
+écrasement. Une collision artefact/checkpoint n'est admise que si le chemin
+relatif source exact coïncide; les références sont alors fusionnées.
+
+Le manifeste partagé se trouve à
+`workspace/media/<archive.manifest_file>` et porte une entrée par stage. Il
+n'est créé ou mis à jour atomiquement qu'après vérification complète. Un
+manifeste existant doit être valide pour l'importateur et le même plan; sinon
+l'import bloque. Une relance à octets identiques est idempotente. La commande
+ne refait pas le prévol du devis et n'appelle aucun fournisseur; elle sert
+uniquement à ranger une copie locale déjà reçue. Le contrat refuse les liens
+symboliques, fichiers spéciaux, traversées, toute collision entre source locale
+et destination, et les changements de chemin pendant l'opération. La lecture
+et revue du diff sont
+statiques : aucune commande n'a été exécutée et aucun parcours de copie n'a été
+validé. La readiness globale reste **NON ÉVALUÉE**, le gate fermé et les
+tests/runtime **`DEFERRED_USER`**.
 
 Le contrôle statique ne démontre ni l’exécution correcte des conversions, ni la
 qualité des livrables, ni la compatibilité effective avec une machine donnée.

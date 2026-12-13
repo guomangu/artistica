@@ -66,20 +66,36 @@ multi-utilisateur.
 `remote-plan archive-stage` traite un stage déjà reçu sur l'hôte local. Le
 contrat sépare les sources des destinations : l'inventaire versionné ne donne
 que les `source_path` relatifs et leurs IDs d'artefacts/checkpoints; le plan
-fournit les destinations et le répertoire d'archive. La validation de cet
-import contrôle la structure et les références du plan sans refaire le prévol
-de fraîcheur du devis ni appeler le fournisseur.
+fournit les destinations et le répertoire d'archive. `stage.archive_directory`
+est déjà un chemin canonique complet comme `workspace/media/02_analysis`
+depuis `<workspace-root>`, soit `../media/02_analysis` depuis le CWD checkout;
+il ne faut pas le préfixer une seconde fois avec `workspace/media/`. La
+validation de cet import contrôle la structure et les
+références du plan sans refaire le prévol de fraîcheur du devis ni appeler le
+fournisseur.
 
-La copie est plafonnée par le total en octets explicitement fourni; chaque
-fichier est vérifié par taille et SHA-256. La publication sans clobber est
-atomique par fichier, et le manifeste de stage vient après la vérification des
-sorties et checkpoints. Une cible existante n'est réutilisée que si ses octets
-sont identiques; les copies déjà vérifiées restent disponibles après un échec
+La copie est plafonnée par le total en octets explicitement fourni; les
+entrées régulières des dossiers de checkpoints sont précomptées avant copie.
+Les artefacts source sont des fichiers réguliers. Un checkpoint peut venir
+d'un fichier, placé sous son `local_path` au nom déterministe
+`checkpoint-<sha256(checkpoint_id)>.bin`, ou d'un dossier dont les fichiers
+réguliers sont copiés récursivement en conservant leurs chemins relatifs.
+Chaque fichier est vérifié par taille et SHA-256. La publication sans clobber
+est atomique par fichier. Les collisions de destination artefact/checkpoint
+ne sont admises que si le chemin relatif source exact est identique; les
+références sont alors fusionnées.
+
+Le manifeste est partagé à `workspace/media/<archive.manifest_file>` et porte
+une entrée par stage. Il est publié après la vérification de toutes les sorties
+et checkpoints, puis mis à jour atomiquement pour un stage idempotent. Un
+manifeste existant doit être valide pour l'importateur et le même plan, sinon
+l'import bloque. Une cible existante n'est réutilisée que si ses octets sont
+identiques; les copies déjà vérifiées restent disponibles après un échec
 partiel pour permettre une nouvelle invocation. Les liens symboliques,
-fichiers spéciaux et chemins non confinés sont refusés. Cette organisation
-n'est pas une transaction tout-ou-rien couvrant toutes les sorties : elle
-préserve une reprise idempotente et ne publie pas un manifeste de succès
-incomplet.
+fichiers spéciaux, traversées, collisions entre chemin source local et
+destination et chemins non confinés sont refusés. Cette organisation n'est
+pas une transaction tout-ou-rien couvrant toutes les sorties : elle préserve
+une reprise idempotente et ne publie pas un manifeste de succès incomplet.
 
 Ces garanties sont examinées en lecture statique pour J129. Elles ne démontrent
 pas le comportement contre des courses filesystem en exécution; la commande,
