@@ -228,6 +228,20 @@ d'`ArtifactPort` appliquent les mêmes bornes : `min_artifacts=None` est
 invalide, `max_artifacts=None` est permis. Aucun changement de schéma ni de
 calcul du planificateur n'est introduit.
 
+### Listes de ports du contrat
+
+`TransformContract.inputs` et `outputs` sont tous deux requis et non vides.
+En construction directe, chacun accepte une liste ou un tuple d'instances
+exactes d'`ArtifactPort`; l'ordre fourni est conservé et la valeur est
+normalisée en tuple. Pour `from_dict`, chacun accepte une liste ou un tuple
+non vide de mappings, chaque élément étant décodé par
+`ArtifactPort.from_dict`. L'omission ou `null`, une collection vide, un autre
+type de conteneur ou un membre qui n'est pas une `ArtifactPort` exacte (ou un
+mapping en parsing) est rejeté. Les mêmes règles valent pour `inputs` et
+`outputs`. Aucun contrôle d'unicité des ports n'est ajouté; les contraintes
+propres aux champs d'`ArtifactPort` restent inchangées. Le registre conserve
+son refus existant des contrats sans entrée ou sortie.
+
 ### Chaînes scalaires dans les mappings
 
 Les champs scalaires convertis auparavant en texte exigent maintenant une

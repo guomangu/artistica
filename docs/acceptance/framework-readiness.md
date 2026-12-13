@@ -190,6 +190,16 @@ n'impose ni `minItems` ni
 ne modifie ni les contraintes des éléments `PluginRequirement`, ni le schéma,
 le stockage ou les dépendances.
 
+J118 aligne statiquement `TransformContract.inputs` et `outputs`, tous deux
+requis et non vides : construction directe accepte une liste ou un tuple
+d'instances exactes d'`ArtifactPort`; `from_dict` accepte une liste ou un
+tuple non vide de mappings, chaque élément passant par
+`ArtifactPort.from_dict`. Omission, `null`, liste vide, mauvais conteneur ou
+membre invalide sont rejetés; l'ordre est conservé et les champs sont
+normalisés en tuples. Aucune unicité n'est ajoutée, les règles de port ne
+changent pas et le refus non-vide existant du registre reste cohérent. Aucun
+schéma ou stockage n'a été modifié.
+
 La comparaison conceptuelle avec [Pluggy](https://pluggy.readthedocs.io/en/stable/)
 porte uniquement sur la distinction entre spécification et implémentation :
 Pluggy valide la correspondance des implémentations de hooks avec les
@@ -204,10 +214,11 @@ bornes de `PluginRef`; J110 aligne les champs de port; J111 aligne les champs
 de réversibilité; J112 aligne `ExecutionProfile.output_policy`; J113 aligne
 les champs textuels de coût; J114 aligne `Requirements.capabilities`; J115
 aligne `Requirements.network` et `Requirements.gpu`; J116 aligne les
-capacités racine du contrat; J117 aligne le conteneur de paquets. Les autres écarts
+capacités racine du contrat; J117 aligne le conteneur de paquets; J118 aligne
+les collections d'entrées et sorties. Les autres écarts
 requièrent un travail correctif distinct. Aucune validation de handler ou de
 comportement de plugin n’a été effectuée; aucun plugin n’a été chargé.
-J105–J117 sont des revues statiques seulement : la ligne
+J105–J118 sont des revues statiques seulement : la ligne
 « Contrats de plugins » reste **Non évalué**, le gate n’est pas coché et toute
 validation comportementale reste **`DEFERRED_USER`**.
 
