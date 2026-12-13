@@ -62,6 +62,26 @@ d'ID et l'absence de cycle dans le DAG sont des contrôles sémantiques du
 prévol : JSON Schema valide la forme du document, mais ne peut pas prouver que
 les références existent ou que le graphe est acyclique.
 
+### Déclarer les livrables à rapatrier
+
+Le prévol exige au moins un artefact de sortie avec `role="deliverable"`;
+sinon il retourne le blocker actionnable `deliverable_artifact_missing`. Chaque
+artefact portant ce rôle doit nommer dans `produced_by_stage` un stage existant
+et ce stage doit inclure son `artifact_id` dans `output_artifact_ids`; une
+sortie sans producteur ainsi déclaré donne
+`deliverable_artifact_not_generated`. Le check `deliverables` ne passe que
+lorsqu'il existe au moins un livrable et que tous ces liens producteur-sortie
+sont valides. Ces blockers s'ajoutent aux contrôles existants de références,
+producteurs et d'archive, sans les remplacer. Le contrôle d'archive vérifie
+séparément les chemins locaux sûrs sous le répertoire du stage.
+
+Le rôle exact `deliverable` est reconnu; les autres valeurs de rôle restent
+extensibles. Un brouillon peut rester valide selon JSON Schema tout en étant
+bloqué par ce contrôle sémantique. Les critères de
+`deliverable_acceptance_criteria` restent du texte libre : le contrat ne relie
+pas chaque critère à un ID d'artefact, et le prévol ne vérifie pas que les
+fichiers ont réellement été créés.
+
 Résoudre les stages CPU locaux en premier. Choisir ensuite une offre qui
 satisfait `resources.selection_criteria.min_gpu_count`, VRAM, RAM, disque,
 débits ingress/egress et fiabilité. `resources.selection_criteria.gpu_model_allowlist`
@@ -478,7 +498,8 @@ renvoie `schema_validator_unavailable` (erreur CLI code `2`) au lieu de sauter
 la validation.
 
 Le prévol contrôle la forme JSON, les identifiants uniques et références
-d'artefacts/composants/étapes, l'absence de cycle du DAG, l'égalité de
+d'artefacts/composants/étapes, l'absence de cycle du DAG, la présence d'au
+moins un `role="deliverable"` et sa production déclarée par un stage, l'égalité de
 `cost_plan.provider_quote_id` et `provider_offer.quote_id`, la devise USD et
 les taux requis. Il valide aussi la couverture des volumes ingress/egress et
 les trois bornes du disque hôte/stockage avant le lancement. Il valide
