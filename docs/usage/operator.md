@@ -164,6 +164,21 @@ Ces garanties sont documentées et relues statiquement pour J129; aucune
 invocation de la commande ni validation comportementale n'a été effectuée.
 Les tests et l'exécution restent `DEFERRED_USER`.
 
+Le format de l'objet racine du manifeste est publié en JSON Schema 2020-12 à
+`src/owow/schemas/remote-media-archive-manifest.schema.json`, version de
+manifeste `1.0.0` distincte de `plan_schema_version`. Il décrit strictement les
+clés du manifeste et les champs imbriqués des stages, fichiers, artefacts,
+checkpoints, logs, composants, prompts/paramètres et snapshots de devis.
+
+Cette validation de forme ne peut pas prouver les références croisées : le
+validateur local de J129 vérifie aussi la couverture des IDs du stage et la
+cohérence des cibles, tailles, hashes et empreintes avec le plan et les copies.
+Le manifeste n'est pas signé; un `copy_verified=true` ou un SHA-256 inscrit
+n'est pas une attestation d'origine ni une preuve d'authenticité. Le schéma
+décrit le format mais n'est pas branché comme validation JSON Schema runtime
+dans `archive-stage`; il ne remplace pas les contrôles locaux. Readiness demeure
+**NON ÉVALUÉE**, gate fermé et validation comportementale **`DEFERRED_USER`**.
+
 Les plans multimédias `schema_version=1.1.0` et `1.2.0` restent lisibles, mais
 `remote-plan preflight` retourne le code actionnable `1` avec
 `deliverable_criteria_migration_required` tant que le plan n'a pas été migré en

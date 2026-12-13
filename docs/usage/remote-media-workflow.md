@@ -996,6 +996,53 @@ des médias ou l'achèvement du rush. Pour J129, documentation et code ne sont
 pas encore validés par un parcours comportemental : la readiness reste
 **NON ÉVALUÉE**, le gate fermé et tests/runtime **`DEFERRED_USER`**.
 
+## Format du manifeste d'archive (J130)
+
+Le format local de manifeste est décrit dans
+`src/owow/schemas/remote-media-archive-manifest.schema.json`, un JSON Schema
+Draft 2020-12 dont `schema_version` vaut `1.0.0`. Il s'agit de la version du
+format du manifeste; `plan_schema_version` conserve séparément la version du
+plan source. Les objets fermés et leurs champs imbriqués suivent la structure
+écrite par J129 : objet racine du manifeste, entrées de stage, vérifications de
+fichiers, artefacts, checkpoints, logs, informations de composants et snapshot
+du devis. Les `parameters` restent un objet de données de plan avec contenu
+ouvert; les prompts conservent leurs objets déclarés par le plan.
+
+Le schéma vérifie la forme JSON, les types, les valeurs simples et les clés
+admises. Il ne peut pas prouver les relations entre plan et manifeste. Le code
+de l'importateur continue donc de vérifier, entre autres, que `files` et
+`copy_verification` représentent les mêmes fichiers; que les IDs d'artefacts et
+checkpoints appartiennent au stage déclaré et sont couverts exactement une
+fois; que chemins, tailles, SHA-256, types et formats correspondent aux
+artefacts/checkpoints du plan; et que le fingerprint de stage correspond aux
+données du stage. La vérification du contenu réel reste une opération locale de
+copie et de hash, pas une validation JSON. J130 publie le contrat, sans ajouter
+un appel runtime du validateur JSON Schema dans la commande; les garde-fous
+exécutables J129 restent ceux de l'importateur local.
+
+Le `maxItems: 10000` du JSON Schema borne chaque tableau individuellement; ce
+n'est pas un budget cumulatif du manifeste. En plus de ces bornes par tableau,
+`archive.py::_MAX_ENTRIES = 10_000` limite au total les entrées de `files` de
+toutes les étapes lors de la relecture du manifeste. Ce plafond global est une
+règle runtime de l'importateur, non exprimable par ces `maxItems` seuls.
+
+Le manifeste est un enregistrement local **non signé** : sa structure valide et
+ses hashes ne prouvent ni l'origine distante des fichiers, ni l'identité de
+l'opérateur, ni l'authenticité du plan. Toute personne pouvant modifier à la
+fois les fichiers locaux et le manifeste peut remplacer ces assertions; ne le
+présente pas comme une attestation cryptographique ou une preuve fournisseur.
+Le format a été comparé conceptuellement au [Statement in-toto](https://github.com/in-toto/attestation/blob/main/spec/v1/statement.md)
+(sujet, digest, prédicat versionné) et à la
+[provenance de build SLSA](https://slsa.dev/spec/v1.1/provenance)
+(entrées, exécution et sorties). Les liens suivants sont les sources primaires
+utilisées pour vérifier les licences : [Apache-2.0 in-toto](https://github.com/in-toto/attestation/blob/main/LICENSE)
+et [Community Specification License 1.0 SLSA](https://github.com/slsa-framework/slsa/blob/main/LICENSE.md).
+Aucun code ni dépendance de ces projets n'est repris.
+
+Cette correspondance schema/code est revue statiquement pour J130; aucun
+parcours comportemental n'a été exécuté. La readiness reste **NON ÉVALUÉE**,
+le gate fermé et validation/test/runtime **`DEFERRED_USER`**.
+
 ## Sources officielles Vast.ai et OCI
 
 Consultées le **2026-12-13**; les tarifs restent dynamiques et doivent être
