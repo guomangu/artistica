@@ -670,7 +670,12 @@ Le contrôle `component_provenance` exige des valeurs non vides `version`,
 `cache_status=verified`; les composants locaux et non référencés sont exclus.
 Les valeurs restent déclaratives : aucun URI, fichier, hash ou droit de licence
 n'est vérifié. `NOASSERTION` consigne l'incertitude de licence, pas une
-validation. Voir le [détail de provenance](docs/usage/remote-media-workflow.md#provenance-des-composants-distants).
+validation. Pour les composants distants, `source_uri` non vide doit être une
+URI absolue syntaxiquement valide, avec tout schéma URI; aucune résolution
+réseau n'est faite. Les placeholders null/vide/espaces restent bloqués par J68
+(`component_provenance_incomplete`, code `1`); une URI non vide relative ou
+malformée donne `component_source_uri_invalid` (code `1`).
+Voir le [détail et les références RFC 3986/CycloneDX](docs/usage/remote-media-workflow.md#provenance-des-composants-distants).
 Les autres détails de préparation locale figurent dans le
 [runbook multimédia distant](docs/usage/remote-media-workflow.md#préparer-le-travail-localement).
 Les cibles `--target-json` et `desired_outputs` sont validées strictement; les
