@@ -53,10 +53,15 @@ archivable si le contrôle `json_schema` figure dans `checks_passed` et si le
 snapshot composé passe J54. En cas de création, la commande rapporte
 `status=created`; son `preflight_status` peut être `blocked`. Le code `0`
 signifie uniquement que le fichier a été créé; il ne signifie pas que le plan
-est prêt. Le snapshot s'écrit dans un
-nouveau fichier local no-clobber, sans exposer de chemin ni de contenu
-d'entrée. Il ne valide pas l'état réel du fournisseur et n'effectue aucune
-action distante.
+est prêt. Le snapshot s'écrit dans un nouveau fichier local no-clobber avec
+création exclusive et sans suivre de lien symbolique; les répertoires parents
+doivent déjà exister et ne sont pas créés. Le fichier peut être visible pendant
+l'écriture. En cas d'erreur d'écriture, la commande tente de supprimer le seul
+fichier qu'elle a créé après vérification de son identité; une interruption
+brutale peut toutefois laisser un snapshot partiel. L'écriture n'est donc pas
+atomique et ne garantit pas de nettoyage après crash. La commande n'expose pas
+de chemin ni de contenu d'entrée. Elle ne valide pas l'état réel du fournisseur
+et n'effectue aucune action distante.
 
 Ordre conseillé : préparer les fichiers JSON d'observation et de policy,
 construire le snapshot (qui relance J53 lui-même), puis l'évaluer séparément

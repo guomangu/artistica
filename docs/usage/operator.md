@@ -289,11 +289,13 @@ du projet et ne les copie pas.
     sous-schéma J54 nommé; leurs valeurs sont conservées et contrôlées, sans
     correction automatique. Le seuil de fraîcheur est uniquement
     `policy.max_quote_age_seconds`, sans option de surcharge. Le fichier
-    `--output` est créé
-    localement sans écrasement; le plan, l'observation et la politique sources
-    ne sont pas modifiés. Les erreurs de lecture, de validateur, de projection
-    ou de schéma, ainsi qu'une destination existante, échouent avec le code `2`
-    sans créer de snapshot. Un prévol J53 sémantiquement bloqué est archivable
+    `--output` est créé localement avec création exclusive, sans écrasement ni
+    suivi de symlink; ses répertoires parents doivent déjà exister et ne sont
+    pas créés. Le plan,
+    l'observation et la politique sources ne sont pas modifiés. Les erreurs de
+    lecture, de validateur, de projection ou de schéma, ainsi qu'une
+    destination existante, échouent avec le code `2` sans créer de snapshot.
+    Un prévol J53 sémantiquement bloqué est archivable
     si son contrôle `json_schema` a réussi et si le snapshot complet passe le
     schéma J54; J55 le rendra alors `manual_intervention`/code `1`. Une policy dont
     `max_quote_age_seconds` vaut zéro produit après ce contrôle un blocage
@@ -301,7 +303,12 @@ du projet et ne les copie pas.
     substitue jamais un seuil permissif. Le code `0` de `guard-snapshot`
     signifie seulement que le fichier a été créé, pas que le plan est prêt ou
     que J55 recommande `continue`. Aucun chemin ou contenu d'entrée n'est
-    renvoyé. Dans un prévol bloqué, le snapshot conserve seulement le statut
+    renvoyé. Le fichier peut être visible pendant son écriture; après une
+    erreur, la commande tente de retirer le fichier créé si son identité
+    correspond toujours; l'erreur d'écriture renvoie le code `2`. Une
+    interruption brutale peut laisser un snapshot partiel : l'écriture n'est
+    pas atomique et le nettoyage après crash n'est pas garanti. Dans un prévol
+    bloqué, le snapshot conserve seulement le statut
     `blocked` et les montants allowlistés; il n'expose pas les codes de blocage
     J53. J55 doit être évalué séparément.
     Après création, appelle séparément `remote-plan budget-guard --snapshot`
