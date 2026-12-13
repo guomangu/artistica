@@ -18,3 +18,4 @@ comportement n’a été exécuté.
 - [ ] **`DEFERRED_USER`** : validation comportementale des valeurs admises et
   refusées; aucun test n’est exécuté dans ce jalon.
 - [x] Aucun test, build, import ou runtime OWOW/plugin lancé.
+- [x] `git diff --check` après intégration au dépôt principal passe.
