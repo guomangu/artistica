@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.1.0",
+  "schema_version": "1.2.0",
   "plan_id": "remote-media-draft-001",
   "status": "draft",
   "job_brief": "Replace this with the requested transformation or analysis, its intended audience, and the quality target. The workflow accepts arbitrary media, document, and data artifacts; provider or host uptime is not guaranteed.",
@@ -309,23 +309,33 @@
       "gb_hours": null
     },
     "prior_confirmed_spend_usd": null,
+    "external_cost_review": {
+      "reviewed": null,
+      "unbounded_costs_remain": null
+    },
+    "additional_charges": [],
     "line_items_usd": {
       "compute_instance": null,
       "storage": null,
       "ingress": null,
-      "egress": null
+      "egress": null,
+      "external_charges": null
     },
     "subtotal_usd": null,
     "reserve_usd": null,
     "estimated_total_usd": null,
     "hard_cap_usd": null,
-    "formula": "estimated_total_usd = subtotal_usd + reserve_usd; prior_confirmed_spend_usd + estimated_total_usd <= hard_cap_usd",
+    "formula": "line_items_usd.external_charges = sum(amount_usd where coverage=subtotal); subtotal_usd = compute_instance + storage + ingress + egress + line_items_usd.external_charges; sum(amount_usd where coverage=reserve) <= reserve_usd; estimated_total_usd = subtotal_usd + reserve_usd; prior_confirmed_spend_usd + estimated_total_usd <= hard_cap_usd",
     "launch_gate": {
       "launch_allowed": false,
       "blockers": [
         "Set the job-specific hard cap.",
         "For preflight_ready, set cost_plan.reserve_usd to an explicitly positive amount chosen for this job's uncertainties; no universal percentage or minimum is prescribed. A draft may keep reserve_usd null. Local preflight checks positivity and arithmetic but cannot judge whether the reserve is sufficient.",
         "Record prior confirmed spend for this job.",
+        "Review every possible fixed external fee (model/tool licenses, platform charges, taxes, and other job-specific charges). Set external_cost_review.reviewed=true only after checking the inventory; set unbounded_costs_remain=false only when no unbounded costs remain. If the inventory is incomplete or a charge cannot be bounded, keep the plan blocked.",
+        "Itemize every fixed charge in additional_charges with a unique safe charge_id, category, exact amount_usd, and coverage. coverage=prior_confirmed_spend is already included once in prior_confirmed_spend_usd and excluded from subtotal/reserve; coverage=subtotal is included exactly once in line_items_usd.external_charges; coverage=reserve is covered inside reserve_usd and is not added to subtotal. Confirmed subtotal charges and reserve allocations are counted exactly once.",
+        "Check that prior_confirmed_spend_usd is at least the sum of all prior_confirmed_spend charge rows. The aggregate also includes any other previously confirmed spend; do not subtract a prior-paid charge again from this session's subtotal or reserve.",
+        "For schema 1.2.0 preflight_ready, require external_cost_review.reviewed=true, unbounded_costs_remain=false, numeric amounts for all charges and line_items_usd.external_charges, and reconcile exact Decimal sums. Do not treat an omitted inventory review or unknown fee as zero.",
         "Select a host whose GPU count/model, VRAM, RAM, disk, directional network rates, reliability, and total cost meet the job requirements.",
         "An empty resources.selection_criteria.gpu_model_allowlist adds no model restriction; a non-empty list requires an exact match to resources.selected_host.gpu_model. RTX_3090 may be a search filter, but copy the selected offer's exact gpu_model string into the allowlist without substituting or normalizing the filter label; local comparison does not verify the live offer.",
         "Check resources.selected_host.gpu_count >= resources.selection_criteria.min_gpu_count, resources.selected_host.ingress_mbps >= resources.selection_criteria.min_ingress_mbps, and resources.selected_host.egress_mbps >= resources.selection_criteria.min_egress_mbps. Plan rates are Mbps: Vast Search Offers OpenAPI inet_down/inet_up values are MB/s and convert by multiplying by 8 (down=ingress, up=egress); use another endpoint's declared Mbps directly. Confirm direction and units from the specific endpoint and selected offer, block ambiguity, and treat all host values as unverified offer declarations rather than live-validated facts.",
@@ -339,7 +349,7 @@
         "Check review <= human_review.max_wait_hours, corrections <= human_review.correction_hours, and review + corrections <= human_review.total_hours; count each duration once within instance_active.",
         "Set human_review.budget_usd as a job-specific USD sub-cap and enforce provider_offer.rates.compute_instance_usd_per_hour × human_review.total_hours <= human_review.budget_usd; keep it null in a draft and block launch when missing or insufficient. This maximum is included in compute_instance, not an additional subtotal or reserve item.",
         "Check decimal-TB coverage: cost_plan.volumes.ingress_tb × 10^12 >= cost_plan.volumes.input_bytes + cost_plan.volumes.model_download_bytes; cost_plan.volumes.egress_tb × 10^12 >= all cost_plan.volumes.output_bytes copied locally, including intermediate and checkpoint outputs. Count retries, resumptions, and repeated transfers in total bytes sent/received. When compression or deduplication changes bytes sent or received, require explicit estimates of actual transferred bytes and use those volumes; never assume savings. Local preflight checks submitted totals only and cannot verify runtime transfer attempts.",
-        "Record input, model, output, ingress, and egress volumes and calculate every cost line item, subtotal, reserve, and cumulative estimate.",
+        "Record input, model, output, ingress, and egress volumes and calculate every provider and external-charge line item, subtotal, reserve, and cumulative estimate.",
         "Block launch if the quote is missing or stale, any rate or required estimate is missing, prior confirmed spend is unknown, or prior confirmed spend plus estimated total exceeds the hard cap."
       ]
     }

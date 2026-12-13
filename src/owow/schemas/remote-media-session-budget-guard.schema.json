@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://owow.local/schemas/remote-media-session-budget-guard.schema.json",
   "title": "OWOW Remote Media Session Budget Guard Input",
-  "description": "Strict provider-neutral local input projection for a session budget guard. All quote and usage observations are supplied locally and are not independently verified; the controller does not fetch a live offer, launch, or perform provider actions. Any action is a recommendation only, not authorization. The controller derives remaining reserve from the J53 reserve and observed cost overrun; this contract does not accept a separate reserve_remaining value. Estimates can omit future charges or billing differences, so no absolute hard-cap guarantee is provided. Do not include raw plans, prompts, media, paths, credentials, or raw provider error text.",
+  "description": "Strict provider-neutral local input projection for a session budget guard, schema 1.1.0. This version requires an explicit external-charge inventory projection and cumulative confirmations for planned charge IDs; older snapshots are not accepted by the current evaluator. All quote and usage observations are supplied locally and are not independently verified; the controller does not fetch a live offer, launch, or perform provider actions. Any action is a recommendation only, not authorization. The controller derives remaining reserve from the J53 reserve and observed cost overrun; this contract does not accept a separate reserve_remaining value. Estimates can omit future charges or billing differences, so no absolute hard-cap guarantee is provided. Do not include raw plans, prompts, media, paths, credentials, or raw provider error text.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -14,7 +14,7 @@
     "policy"
   ],
   "properties": {
-    "schema_version": { "const": "1.0.0" },
+    "schema_version": { "const": "1.1.0" },
     "preflight_report": { "$ref": "#/$defs/preflightReport" },
     "preflight_binding": {
       "type": "object",
@@ -125,6 +125,16 @@
         "storage_gb_hours": { "$ref": "#/$defs/nonNegativeNumber" },
         "ingress_tb": { "$ref": "#/$defs/nonNegativeNumber" },
         "egress_tb": { "$ref": "#/$defs/nonNegativeNumber" },
+        "external_charges_reviewed": {
+          "type": "boolean",
+          "description": "Explicit confirmation that every planned fixed external charge has been considered for this observation; required by schema 1.1.0."
+        },
+        "external_charge_confirmations": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/externalChargeConfirmation" },
+          "description": "Cumulative amounts for exactly planned subtotal/reserve charge IDs. Include zero for unpaid items; prior_confirmed_spend charges are already settled and omitted."
+        },
         "provider_error_state": {
           "type": "object",
           "additionalProperties": false,
@@ -244,6 +254,51 @@
           }
         }
       }
+    },
+    {
+      "if": { "properties": { "schema_version": { "const": "1.1.0" } }, "required": ["schema_version"] },
+      "then": {
+        "properties": {
+          "preflight_report": {
+            "required": ["external_cost_review", "additional_charges"],
+            "properties": {
+              "additional_charges": { "items": { "$ref": "#/$defs/preflightExternalCharge" } }
+            }
+          },
+          "observation": { "required": ["external_charges_reviewed", "external_charge_confirmations"] }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "schema_version": { "const": "1.1.0" },
+          "preflight_report": {
+            "properties": { "status": { "const": "ready_for_operator_review" } },
+            "required": ["status"]
+          }
+        },
+        "required": ["schema_version", "preflight_report"]
+      },
+      "then": {
+        "properties": {
+          "preflight_report": {
+            "properties": {
+              "external_cost_review": {
+                "type": "object",
+                "properties": {
+                  "reviewed": { "const": true },
+                  "unbounded_costs_remain": { "const": false }
+                }
+              },
+              "additional_charges": {
+                "items": { "properties": { "amount_usd": { "$ref": "#/$defs/nonNegativeDecimalText" } } }
+              },
+              "recalculated_costs_usd": { "required": ["external_charges"] }
+            }
+          }
+        }
+      }
     }
   ],
   "$defs": {
@@ -270,6 +325,33 @@
       "pattern": "^(?:0|[1-9][0-9]{0,63})(?:\\.[0-9]{1,64})?$",
       "description": "Nonnegative decimal text in the exact J53 preflight-report representation; strings preserve decimal amounts without binary-float conversion."
     },
+    "nullableNonNegativeDecimalText": {
+      "oneOf": [
+        { "$ref": "#/$defs/nonNegativeDecimalText" },
+        { "type": "null" }
+      ],
+      "description": "Null preserves an explicitly unknown charge amount in a blocked snapshot; it is never interpreted as zero."
+    },
+    "preflightExternalCharge": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["charge_id", "category", "amount_usd", "coverage"],
+      "properties": {
+        "charge_id": { "$ref": "#/$defs/identifier" },
+        "category": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-z][a-z0-9_-]{0,63}$" },
+        "amount_usd": { "$ref": "#/$defs/nullableNonNegativeDecimalText" },
+        "coverage": { "enum": ["prior_confirmed_spend", "subtotal", "reserve"] }
+      }
+    },
+    "externalChargeConfirmation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["charge_id", "confirmed_spend_usd"],
+      "properties": {
+        "charge_id": { "$ref": "#/$defs/identifier" },
+        "confirmed_spend_usd": { "$ref": "#/$defs/nonNegativeNumber" }
+      }
+    },
     "preflightReport": {
       "type": "object",
       "additionalProperties": false,
@@ -283,6 +365,18 @@
         "status": { "enum": ["ready_for_operator_review", "blocked"] },
         "launch_performed": { "const": false },
         "provider_quote_fetched": { "const": false },
+        "external_cost_review": {
+          "oneOf": [
+            { "$ref": "#/$defs/externalCostReview" },
+            { "type": "null" }
+          ],
+          "description": "Null only for legacy preflight projections without explicit external cost inventory review."
+        },
+        "additional_charges": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/preflightExternalCharge" },
+          "description": "Projected external charges; legacy reports use an empty array while external_cost_review is null."
+        },
         "recalculated_costs_usd": {
           "type": "object",
           "additionalProperties": false,
@@ -291,6 +385,7 @@
             "storage": { "$ref": "#/$defs/nonNegativeDecimalText" },
             "ingress": { "$ref": "#/$defs/nonNegativeDecimalText" },
             "egress": { "$ref": "#/$defs/nonNegativeDecimalText" },
+            "external_charges": { "$ref": "#/$defs/nonNegativeDecimalText" },
             "subtotal": { "$ref": "#/$defs/nonNegativeDecimalText" },
             "reserve": { "$ref": "#/$defs/nonNegativeDecimalText" },
             "estimated_total": { "$ref": "#/$defs/nonNegativeDecimalText" },
@@ -299,10 +394,19 @@
             "hard_cap": { "$ref": "#/$defs/nonNegativeDecimalText" },
             "human_review_max": { "$ref": "#/$defs/nonNegativeDecimalText" }
           },
-          "description": "Allowlisted projection of J53 recalculated USD values. A blocked report can be partial; a ready report must include every component, subtotal, reserve, estimate, prior spend, cumulative estimate, and hard cap. No unprojected J53 fields are accepted."
+          "description": "Allowlisted projection of J53 recalculated USD values. A blocked report can be partial; a ready report must include every component, subtotal, reserve, estimate, prior spend, cumulative estimate, and hard cap. A J53 schema 1.2 report also includes external_charges. No unprojected J53 fields are accepted."
         }
       },
       "description": "Minimal J53 report projection; it contains no prompts, paths, provider errors, or raw plan fields. A ready report is still only a local estimate, not live verification or launch authorization."
+    },
+    "externalCostReview": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["reviewed", "unbounded_costs_remain"],
+      "properties": {
+        "reviewed": { "type": ["boolean", "null"] },
+        "unbounded_costs_remain": { "type": ["boolean", "null"] }
+      }
     }
   }
 }

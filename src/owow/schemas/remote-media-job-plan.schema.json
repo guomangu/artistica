@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://owow.local/schemas/remote-media-job-plan.schema.json",
   "title": "OWOW Remote Media Job Plan",
-  "description": "Versioned, provider-aware plan for preparing and executing an extensible media job locally and/or remotely. JSON Schema validates shape only: duplicate IDs, unresolved artifact/component/stage references, dependency cycles, quote freshness against the launch time, and all cost arithmetic require semantic preflight validation. A preflight-ready plan must have a fresh host quote, complete rates and a finite job-specific hard cap; launch is forbidden when any rate is missing/stale or cumulative estimated spend exceeds that cap.",
+  "description": "Versioned, provider-aware plan for preparing and executing an extensible media job locally and/or remotely. Schema 1.1.0 remains readable for migration, but local semantic preflight blocks it until external costs are reviewed under 1.2.0. JSON Schema validates shape only: duplicate IDs, unresolved artifact/component/stage references, dependency cycles, quote freshness against the launch time, and all cost arithmetic require semantic preflight validation. A preflight-ready plan must have a fresh host quote, complete rates, an explicit bounded external-cost inventory, and a finite job-specific hard cap; launch is forbidden when any rate is missing/stale, unbounded charges remain, or cumulative estimated spend exceeds that cap.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -24,7 +24,7 @@
     "archive"
   ],
   "properties": {
-    "schema_version": { "const": "1.1.0" },
+    "schema_version": { "enum": ["1.1.0", "1.2.0"] },
     "plan_id": { "$ref": "#/$defs/id" },
     "status": {
       "enum": ["draft", "preflight_ready", "blocked"],
@@ -189,6 +189,69 @@
               "total_hours": { "type": "number", "minimum": 0 },
               "correction_hours": { "type": "number", "minimum": 0 },
               "budget_usd": { "type": "number", "minimum": 0 }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "schema_version": { "const": "1.1.0" } }, "required": ["schema_version"] },
+      "then": {
+        "properties": {
+          "cost_plan": {
+            "properties": {
+              "formula": { "const": "estimated_total_usd = subtotal_usd + reserve_usd; prior_confirmed_spend_usd + estimated_total_usd <= hard_cap_usd" }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "schema_version": { "const": "1.2.0" } }, "required": ["schema_version"] },
+      "then": {
+        "properties": {
+          "cost_plan": {
+            "required": ["external_cost_review", "additional_charges"],
+            "properties": {
+              "formula": { "const": "line_items_usd.external_charges = sum(amount_usd where coverage=subtotal); subtotal_usd = compute_instance + storage + ingress + egress + line_items_usd.external_charges; sum(amount_usd where coverage=reserve) <= reserve_usd; estimated_total_usd = subtotal_usd + reserve_usd; prior_confirmed_spend_usd + estimated_total_usd <= hard_cap_usd" },
+              "line_items_usd": {
+                "required": ["external_charges"]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "schema_version": { "const": "1.2.0" },
+          "status": { "const": "preflight_ready" }
+        },
+        "required": ["schema_version", "status"]
+      },
+      "then": {
+        "properties": {
+          "cost_plan": {
+            "properties": {
+              "external_cost_review": {
+                "properties": {
+                  "reviewed": { "const": true },
+                  "unbounded_costs_remain": { "const": false }
+                }
+              },
+              "additional_charges": {
+                "items": {
+                  "properties": {
+                    "amount_usd": { "type": "number", "minimum": 0 }
+                  }
+                }
+              },
+              "line_items_usd": {
+                "properties": {
+                  "external_charges": { "type": "number", "minimum": 0 }
+                }
+              }
             }
           }
         }
@@ -433,7 +496,7 @@
     "costPlan": {
       "type": "object",
       "additionalProperties": false,
-      "description": "provider_quote_id must equal provider_offer.quote_id. A preflight-ready plan needs reserve_usd > 0. Schema and local preflight check reserve positivity and cost arithmetic only; they do not prove the reserve is sufficient for real-world risk, and no universal percentage is implied. JSON Schema cannot validate quote freshness, phase-duration bounds, or storage duration coverage; semantic preflight must check them before launch.",
+      "description": "provider_quote_id must equal provider_offer.quote_id. Under schema 1.2.0, external_cost_review must explicitly confirm that the inventory was reviewed and no unbounded costs remain. additional_charges.coverage=subtotal is included exactly once in line_items_usd.external_charges; coverage=reserve is a finite estimate allocated inside reserve_usd and is not added to subtotal; coverage=prior_confirmed_spend is already included in prior_confirmed_spend_usd and excluded from subtotal/reserve. Semantic preflight requires prior_confirmed_spend_usd to cover the sum of prior_confirmed_spend rows. A preflight-ready plan needs reserve_usd > 0. Local preflight checks bounded arithmetic only; it cannot prove the reserve is sufficient for real-world risk or that all real-world charges were disclosed.",
       "required": ["provider_quote_id", "durations_hours", "volumes", "storage", "prior_confirmed_spend_usd", "line_items_usd", "subtotal_usd", "reserve_usd", "estimated_total_usd", "hard_cap_usd", "formula", "launch_gate"],
       "properties": {
         "provider_quote_id": { "$ref": "#/$defs/nullableString" },
@@ -481,6 +544,16 @@
           "description": "Storage charges accrue from instance/storage creation until destruction; stopping an instance does not end storage billing. Both storage.duration_hours_create_to_destroy and durations_hours.storage_create_to_destroy must match and be >= durations_hours.instance_active."
         },
         "prior_confirmed_spend_usd": { "$ref": "#/$defs/nullableNumber" },
+        "external_cost_review": {
+          "$ref": "#/$defs/externalCostReview",
+          "description": "A null or false reviewed value is not evidence that no external charges exist. Ready plans require reviewed=true and unbounded_costs_remain=false. If any cost has no finite estimate, set unbounded_costs_remain=true and block launch."
+        },
+        "additional_charges": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/additionalCharge" },
+          "description": "Itemized fixed external charges with safe stable IDs and categories. Empty is meaningful only with external_cost_review.reviewed=true. IDs must be unique; semantic preflight checks them and reconciles each coverage treatment."
+        },
         "line_items_usd": {
           "type": "object",
           "additionalProperties": false,
@@ -489,7 +562,11 @@
             "compute_instance": { "$ref": "#/$defs/nullableNumber" },
             "storage": { "$ref": "#/$defs/nullableNumber" },
             "ingress": { "$ref": "#/$defs/nullableNumber" },
-            "egress": { "$ref": "#/$defs/nullableNumber" }
+            "egress": { "$ref": "#/$defs/nullableNumber" },
+            "external_charges": {
+              "$ref": "#/$defs/nullableNumber",
+              "description": "For schema 1.2.0, exact sum of additional_charges amounts whose coverage is subtotal; reserve-covered and prior-paid charges are excluded."
+            }
           }
         },
         "subtotal_usd": { "$ref": "#/$defs/nullableNumber" },
@@ -500,7 +577,10 @@
         "estimated_total_usd": { "$ref": "#/$defs/nullableNumber" },
         "hard_cap_usd": { "oneOf": [{ "type": "null" }, { "type": "number", "exclusiveMinimum": 0 }] },
         "formula": {
-          "const": "estimated_total_usd = subtotal_usd + reserve_usd; prior_confirmed_spend_usd + estimated_total_usd <= hard_cap_usd"
+          "enum": [
+            "estimated_total_usd = subtotal_usd + reserve_usd; prior_confirmed_spend_usd + estimated_total_usd <= hard_cap_usd",
+            "line_items_usd.external_charges = sum(amount_usd where coverage=subtotal); subtotal_usd = compute_instance + storage + ingress + egress + line_items_usd.external_charges; sum(amount_usd where coverage=reserve) <= reserve_usd; estimated_total_usd = subtotal_usd + reserve_usd; prior_confirmed_spend_usd + estimated_total_usd <= hard_cap_usd"
+          ]
         },
         "launch_gate": {
           "type": "object",
@@ -511,6 +591,38 @@
             "blockers": { "type": "array", "items": { "type": "string", "minLength": 1 }, "uniqueItems": true }
           },
           "description": "No launch with missing rates, stale/unrevalidated quote, missing cap, incomplete estimate, or cumulative forecast plus reserve over cap."
+        }
+      }
+    },
+    "externalCostReview": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["reviewed", "unbounded_costs_remain"],
+      "properties": {
+        "reviewed": { "type": ["boolean", "null"] },
+        "unbounded_costs_remain": { "type": ["boolean", "null"] }
+      }
+    },
+    "additionalCharge": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["charge_id", "category", "amount_usd", "coverage"],
+      "properties": {
+        "charge_id": { "$ref": "#/$defs/id" },
+        "category": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+          "description": "Stable, non-secret category slug, such as model_license, tool_license, platform_fee, tax, or other."
+        },
+        "amount_usd": {
+          "$ref": "#/$defs/nullableNumber",
+          "description": "Finite nonnegative USD amount parsed with Decimal and bounded by the local costing validator (up to 256 coefficient digits and exponent magnitude 1000). A ready plan requires a numeric amount."
+        },
+        "coverage": {
+          "enum": ["prior_confirmed_spend", "subtotal", "reserve"],
+          "description": "prior_confirmed_spend is already paid and included once in prior_confirmed_spend_usd; subtotal is included once in line_items_usd.external_charges; reserve is a finite estimate allocated inside reserve_usd, not added to subtotal."
         }
       }
     },
