@@ -158,6 +158,17 @@ sont `local_preparation`, `remote_setup`, `model_download`,
 `corrections`, `egress_transfer`, `finalization`, `instance_active` et
 `storage_create_to_destroy`. Elles décrivent les phases, mais ne s'ajoutent pas
 une seconde fois à la durée unique `instance_active` pour le calcul compute.
+Le prévol contrôle, comme bornes nécessaires mais non suffisantes, que chacune
+des durées `remote_setup`, `model_download`, `ingress_transfer`, `gpu_active`,
+`remote_non_gpu_processing`, `review`, `corrections`, `egress_transfer` et
+`finalization` est inférieure ou égale à `instance_active`, et que
+`storage_create_to_destroy` est supérieure ou égale à `instance_active`.
+Certaines phases peuvent se chevaucher : ne pas les additionner pour déduire
+`instance_active`. `local_preparation` se termine avant la création/allocation
+distante et n'entre dans aucune de ces durées facturées. Le prévol local
+vérifie seulement ces bornes sur les valeurs fournies; il ne déduit pas la
+durée réelle totale. L'opérateur doit estimer avant lancement tout le temps
+passé en `Running`, y compris attente, ralentissements et chevauchements.
 Vast facture le compute à la seconde (source
 [Billing](https://github.com/vast-ai/docs/blob/main/guides/reference/billing.mdx)).
 Pour chiffrer `compute_instance`, arrondir la durée totale unique
