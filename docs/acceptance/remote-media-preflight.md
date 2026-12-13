@@ -1,9 +1,9 @@
 # Grille d’acceptation statique — prévol multimédia distant
 
-Cette grille sert à la revue documentaire et contractuelle de J52. Elle ne
-constitue ni une suite de tests logiciels ni une autorisation de lancer une
-instance. Les cases cochées attestent uniquement les critères documentaires ou
-statiques relus. Les cases laissées vides attendent une offre/job réel ou une
+Cette grille sert à la revue documentaire, contractuelle et statique de J52/J53.
+Elle ne constitue ni une suite de tests logiciels ni une autorisation de lancer
+une instance. Les cases cochées attestent uniquement les critères documentaires
+ou statiques relus. Les cases laissées vides attendent une offre/job réel ou une
 validation comportementale différée.
 
 ## Livrables à relire ensemble
@@ -132,12 +132,50 @@ validation comportementale différée.
 - [x] Les références pointent vers les pages officielles Pricing, Billing,
   Managing Instances, Templates et Data Movement.
 
+## Prévol local CLI J53 — revue statique
+
+- [x] La CLI expose `remote-plan preflight --plan PATH
+  --max-quote-age-seconds N`; le paramètre d’âge est un entier positif.
+- [x] Le service ne lit que le plan local avec `_read_json` borné. La lecture
+  rejette les fichiers non réguliers/liens symboliques, vérifie l’identité du
+  fichier ouvert, limite les octets lus et exige UTF-8/JSON strict.
+- [x] Le validateur JSON Schema Draft 2020-12 est optionnel; son absence,
+  l’absence/invalidité du schéma, ou une référence externe bloquent au lieu de
+  sauter la validation. Le contrôle n’installe ni ne résout de schéma réseau.
+- [x] Le code contrôle localement unicité des IDs par type, références
+  artefacts/composants/étapes/producteurs, acyclicité DAG, chemins et
+  correspondance des archives, fournisseur/devis, horodatages et âge maximal
+  du devis depuis l’horloge locale.
+- [x] Le rapport local indique `launch_performed=false` et
+  `provider_quote_fetched=false`; le code ne retourne pas le plan brut et le
+  formatter CLI filtre les champs et codes par allowlist.
+- [ ] Le calcul Decimal valide chaque ligne de coût, total, réserve, plafond et
+  sous-plafond de revue; le module de calcul et sa cohérence avec le rapport
+  final doivent être relus avant de cocher ce critère.
+- [ ] `human_review.budget_usd` est un sous-plafond USD pour
+  `human_review.total_hours`: vérifier
+  `provider_offer.rates.compute_instance_usd_per_hour ×
+  human_review.total_hours <= human_review.budget_usd`. Ce coût est déjà compris
+  dans `instance_active`/compute et ne s’ajoute pas au `subtotal_usd` ni à la
+  `reserve_usd`. Le schéma, template, runbook et validateur doivent tous porter
+  cette règle.
+- [ ] Le rapport expose les montants recalculés comme chaînes Decimal
+  canoniques sous des clés explicitement allowlistées, sans sortie de valeurs
+  brutes du plan. La cohérence entre la carte de montants calculée et le
+  formatter CLI reste à vérifier.
+- [x] Le chemin de code du prévol est en lecture seule et ne contacte ni réseau
+  ni fournisseur, n’active aucun plugin, ne lit ni ne traite de média, n’écrit
+  aucun plan/registre et ne lance aucune instance.
+- [x] Le runbook distingue les contrôles locaux de ce qui reste différé : devis
+  live et disponibilité d’offre, sélection/achat, transferts, traitement des
+  médias, qualité du livrable, copies/hashes réels et `Destroy` après vérification.
+
 ## Limite de portée de cette revue
 
-Les cases cochées attestent une revue documentaire/statique seulement; elles
-ne prouvent pas le comportement d’un prévol, la disponibilité ou le prix d’une
-offre, la fraîcheur effective d’un devis, l’arithmétique réelle, un transfert,
-une destruction distante ou la qualité d’un résultat multimédia. Aucune
-commande OWOW, aucun test, build, import, traitement de média, téléchargement
-de modèle, appel API Vast.ai ou lancement/connexion SSH ne fait partie de cette
-grille.
+Les cases cochées attestent une revue documentaire et de source seulement; elles
+ne prouvent pas par exécution le comportement du prévol, la disponibilité ou le
+prix d’une offre, la fraîcheur live d’un devis, l’arithmétique finale, un
+transfert, une destruction distante ou la qualité d’un résultat multimédia.
+Aucune commande OWOW, aucun test, build, import, traitement de média,
+téléchargement de modèle, appel API Vast.ai ou lancement/connexion SSH ne fait
+partie de cette revue.
