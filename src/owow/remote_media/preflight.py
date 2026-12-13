@@ -24,7 +24,8 @@ _MANIFEST_FIELDS = frozenset({
 _COSTING_BLOCKER_CODES = frozenset({
     "cost_plan_invalid", "rate_missing_or_invalid", "duration_missing_or_invalid",
     "volume_missing_or_invalid", "storage_quantity_invalid", "numeric_overflow",
-    "ingress_volume_underreported", "egress_volume_underreported",
+    "ingress_volume_underreported", "egress_volume_underreported", "phase_exceeds_instance_active",
+    "storage_shorter_than_instance_active",
     "storage_gb_hours_mismatch", "compute_cost_mismatch", "storage_cost_mismatch",
     "ingress_cost_mismatch", "egress_cost_mismatch", "subtotal_mismatch", "reserve_invalid",
     "estimated_total_mismatch", "prior_spend_invalid", "hard_cap_missing_or_invalid",
