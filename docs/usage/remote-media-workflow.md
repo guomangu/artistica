@@ -658,7 +658,15 @@ est aussi décrit par `archive.stage_directory_pattern`. Enregistrer les
 sources intermédiaires, analyses, transcriptions ou prompts, paramètres,
 références de modèles/outils et licences, hashes, journaux utiles,
 prévisualisations, checkpoints et manifeste. Archiver les étapes, pas
-uniquement le MP4 final. Le plan exige `save_each_stage_immediately=true`.
+uniquement le MP4 final. Le plan exige `save_each_stage_immediately=true` et
+au moins un checkpoint déclaré dans chaque stage, local ou distant; aucun type
+d'étape n'est dispensé. Une étape dont `checkpoints` est vide produit le
+blocker actionnable `stage_checkpoint_missing`; le check `stage_checkpoints`
+ne passe que si chaque stage a au moins un checkpoint. Ce contrôle est
+sémantique : un draft peut rester conforme au JSON Schema avec `checkpoints=[]`
+tout en étant bloqué au prévol. Il ne vérifie ni l'écriture ni l'existence des
+fichiers. Les chemins des checkpoints déclarés restent validés séparément avec
+les règles de chemin sûr sous le répertoire d'archive de leur stage.
 
 Déclarer `archive.manifest_file` comme `manifest.json` et renseigner
 `archive.manifest_fields` pour relier chaque sortie au stage, au plan, à ses
