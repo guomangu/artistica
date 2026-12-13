@@ -263,8 +263,6 @@ def _requirements(value: Any, label: str) -> tuple[PluginRequirement, ...]:
             result.append(PluginRequirement.from_dict(data))
         except (KeyError, TypeError, ValueError) as exc:
             raise AdapterManifestError(f"Dépendance invalide dans {label}[{index}].") from exc
-        if not result[-1].name or len(result[-1].name) > 160:
-            raise AdapterManifestError(f"Nom de dépendance invalide dans {label}[{index}].")
     return tuple(result)
 
 

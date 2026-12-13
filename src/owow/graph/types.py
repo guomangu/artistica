@@ -479,6 +479,19 @@ class PluginRequirement:
     purpose: str | None = None
 
     def __post_init__(self) -> None:
+        name = _require_string(self.name, "PluginRequirement.name")
+        if not name or len(name) > 160:
+            raise ValueError("PluginRequirement.name doit contenir de 1 à 160 caractères.")
+        if self.version_constraint is not None:
+            version_constraint = _require_string(
+                self.version_constraint, "PluginRequirement.version_constraint"
+            )
+            if len(version_constraint) > 200:
+                raise ValueError("PluginRequirement.version_constraint dépasse 200 caractères.")
+        if self.purpose is not None:
+            purpose = _require_string(self.purpose, "PluginRequirement.purpose")
+            if len(purpose) > 1000:
+                raise ValueError("PluginRequirement.purpose dépasse 1000 caractères.")
         _require_boolean(self.optional, "PluginRequirement.optional")
 
     @classmethod
@@ -486,8 +499,11 @@ class PluginRequirement:
         data = _closed_mapping(
             value, "PluginRequirement", _PLUGIN_REQUIREMENT_MAPPING_FIELDS
         )
+        for field_name in ("version_constraint", "purpose"):
+            if field_name in data and data[field_name] is None:
+                raise ValueError(f"PluginRequirement.{field_name} ne peut pas être null.")
         return cls(
-            name=_require_string(data["name"], "PluginRequirement.name"),
+            name=data["name"],
             version_constraint=data.get("version_constraint"),
             optional=data.get("optional", False),
             purpose=data.get("purpose"),
@@ -495,9 +511,9 @@ class PluginRequirement:
 
     def to_dict(self) -> dict[str, Any]:
         result: dict[str, Any] = {"name": self.name, "optional": self.optional}
-        if self.version_constraint:
+        if self.version_constraint is not None:
             result["version_constraint"] = self.version_constraint
-        if self.purpose:
+        if self.purpose is not None:
             result["purpose"] = self.purpose
         return result
 
