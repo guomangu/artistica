@@ -37,7 +37,10 @@ sont les chaînes décimales non négatives `compute_instance`, `storage`,
 `ingress`, `egress`, `subtotal`, `reserve`, `estimated_total`,
 `prior_confirmed_spend`, `cumulative_estimate` et `hard_cap`; `human_review_max`
 est le seul montant facultatif. Recalculer avec une arithmétique décimale,
-jamais avec des flottants binaires.
+jamais avec des flottants binaires. Les nombres JSON doivent être chargés avec
+`parse_float=Decimal` (les entiers restent des `int`), ou fournis comme `int`
+ou `Decimal`; le guard refuse toute valeur `float` binaire et échoue fermé afin
+de préserver l’exactitude des montants, compteurs et durées.
 
 Le rapport J53 et sa projection n’exposent pas `plan_id`, `quote_id`,
 `provider_id` ou `offer_id`. L’opérateur renseigne donc
@@ -71,6 +74,10 @@ compteur. Si le devis ou l’observation est périmé, manquant ou incohérent, 
 une erreur fournisseur est signalée, si l’instance n’est pas `running`, ou si
 le délai maximal de `Destroy` n’est pas borné, recommander
 `manual_intervention`.
+
+Les champs temporels sont des horodatages RFC 3339 avec fuseau. La fraction
+de seconde peut contenir jusqu’à six chiffres, comme le représente
+`datetime` de Python; plus de six chiffres sont refusés plutôt que tronqués.
 
 Les états d’instance autorisés sont `unknown`, `provisioning`, `running`,
 `stopping`, `stopped`, `destroying`, `destroyed` et `failed`; seul `running`
