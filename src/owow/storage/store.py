@@ -250,6 +250,14 @@ def _check_unique_strings(value: Any, label: str) -> list[str]:
     return value
 
 
+def _check_manifest_unique_strings(value: Any, label: str, *, max_length: int) -> list[str]:
+    """Apply the ProjectManifest schema's per-item bound without changing shared list validation."""
+    items = _check_unique_strings(value, label)
+    if any(len(item) > max_length for item in items):
+        raise InvalidRecordError(f"{label} ne peut pas contenir de chaîne de plus de {max_length} caractères.")
+    return items
+
+
 def _validate_extensions(value: Any, label: str) -> None:
     if not isinstance(value, dict):
         raise InvalidRecordError(f"{label} doit être un objet.")
@@ -634,13 +642,21 @@ class ProjectStore:
         value.setdefault("excluded_plugins", [])
         value.setdefault("checkpoint_ids", [])
         value.setdefault("transform_run_ids", [])
-        value["artifact_ids"] = _check_unique_strings(value["artifact_ids"], "artifact_ids")
-        value["required_capabilities"] = _check_unique_strings(
-            value["required_capabilities"], "required_capabilities"
+        value["artifact_ids"] = _check_manifest_unique_strings(
+            value["artifact_ids"], "artifact_ids", max_length=200
         )
-        value["excluded_plugins"] = _check_unique_strings(value["excluded_plugins"], "excluded_plugins")
-        value["checkpoint_ids"] = _check_unique_strings(value["checkpoint_ids"], "checkpoint_ids")
-        value["transform_run_ids"] = _check_unique_strings(value["transform_run_ids"], "transform_run_ids")
+        value["required_capabilities"] = _check_manifest_unique_strings(
+            value["required_capabilities"], "required_capabilities", max_length=160
+        )
+        value["excluded_plugins"] = _check_manifest_unique_strings(
+            value["excluded_plugins"], "excluded_plugins", max_length=160
+        )
+        value["checkpoint_ids"] = _check_manifest_unique_strings(
+            value["checkpoint_ids"], "checkpoint_ids", max_length=200
+        )
+        value["transform_run_ids"] = _check_manifest_unique_strings(
+            value["transform_run_ids"], "transform_run_ids", max_length=200
+        )
         if not isinstance(value["desired_outputs"], list) or any(
             not isinstance(item, dict) or not isinstance(item.get("kind"), str) or not item["kind"]
             for item in value["desired_outputs"]
@@ -653,7 +669,11 @@ class ProjectStore:
                 if field in target:
                     _check_id(target[field], f"desired_outputs[{index}].{field}", max_length=limit)
             if "required_capabilities" in target:
-                _check_unique_strings(target["required_capabilities"], f"desired_outputs[{index}].required_capabilities")
+                _check_manifest_unique_strings(
+                    target["required_capabilities"],
+                    f"desired_outputs[{index}].required_capabilities",
+                    max_length=160,
+                )
         policy = value["human_input_policy"]
         if not isinstance(policy, dict) or policy.get("default_locked") is not True or policy.get("overwrite_mode") != "never":
             raise ProtectedArtifactError("human_input_policy doit verrouiller les entrées humaines et interdire l'écrasement.")
