@@ -84,6 +84,15 @@ validation comportementale différée.
 - [ ] L’estimation et la réserve d’un job réel couvrent effectivement les
   secondes facturables prévues; cela reste à revalider avec le devis et les
   durées de l’offre retenue.
+- [x] Le plan laisse la réserve en montant propre au job, sans pourcentage
+  universel fixé par le schéma ou le template.
+- [x] Le schéma exige une réserve positive pour le prévol; le validateur
+  renvoie `reserve_invalid` pour zéro ou une valeur négative. Le runbook et le
+  template laissent ce montant propre au job, sans pourcentage universel, et
+  précisent que le prévol valide positivité et arithmétique, pas l’adéquation du
+  tampon au risque réel.
+- [ ] L’adéquation de la réserve d’un job réel aux incertitudes et variations
+  de son exécution reste à valider par l’opérateur.
 - [ ] Le prévol réel refuse le lancement si un taux/volume/durée manque, si le
   devis manque, est périmé ou non revalidé, si l’estimation est incomplète ou
   si dépense antérieure + estimation + réserve dépasse le plafond.
@@ -215,6 +224,18 @@ validation comportementale différée.
   egress, le sous-total, le total avec réserve, puis la dépense antérieure plus
   le total contre le plafond; il vérifie aussi le sous-plafond de revue et les
   bornes de durées, sans ajouter deux fois le coût de revue au compute.
+- [x] `validate_cost_plan` compare en `Decimal` chaque durée de phase Running
+  (`remote_setup`, `model_download`, `ingress_transfer`, `gpu_active`,
+  `remote_non_gpu_processing`, `review`, `corrections`, `egress_transfer`,
+  `finalization`) séparément à `instance_active`; il émet
+  `phase_exceeds_instance_active` si l’une dépasse. Il ne somme pas ces phases,
+  qui peuvent se chevaucher. Il exige aussi que les deux durées de stockage,
+  `durations_hours.storage_create_to_destroy` et
+  `storage.duration_hours_create_to_destroy`, couvrent au moins
+  `instance_active` (`storage_shorter_than_instance_active`). Review et
+  corrections restent bornées chacune par leur plafond, puis ensemble par
+  `human_review.total_hours`; leur coût est déjà compris une seule fois dans le
+  compute.
 - [x] Les volumes de transfert utilisent des octets et des TB décimaux
   (`1 TB = 10^12 octets`); le validateur compare
   `ingress_tb × 10^12 >= input_bytes + model_download_bytes` et
@@ -228,6 +249,10 @@ validation comportementale différée.
 - [ ] L’exhaustivité réelle de `output_bytes` par rapport aux fichiers qui
   seront effectivement copiés reste à vérifier par l’opérateur; le prévol ne lit
   aucun média/fichier de transfert et ne valide pas un transfert réel.
+- [ ] Pour un job réel, l’opérateur fournit une estimation conservatrice de tout
+  le temps passé `Running`, y compris attente et ralentissements, ainsi que de
+  la durée stockage jusqu’à `Destroy`. Les bornes du prévol ne déduisent pas la
+  durée réelle et ne prouvent pas que les durées soumises couvrent l’exécution.
 - [x] `human_review.budget_usd` est un sous-plafond USD pour
   `human_review.total_hours`: vérifier
   `provider_offer.rates.compute_instance_usd_per_hour ×
