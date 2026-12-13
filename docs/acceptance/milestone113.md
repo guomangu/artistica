@@ -24,3 +24,4 @@ Les champs numériques `estimated_seconds`, `peak_memory_mb` et
 - [x] Syntaxe JSON du seul schéma `transform-contract` parsée avec la
   bibliothèque standard; aucun validateur JSON Schema ou test exécuté.
 - [x] `git diff --cached --check` passe pour cette grille.
+- [x] `git diff --check` après intégration au dépôt principal passe.
