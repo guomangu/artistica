@@ -157,6 +157,69 @@ rapide sur le réseau local de l'offre peut réduire à la fois le temps actif e
 le coût de transfert; ne pas supposer que le transfert Internet est gratuit.
 Ne jamais placer de token, mot de passe, clé privée ou secret dans le plan.
 
+## Prévol local sans exécution
+
+Avant toute revue opérateur, lancer le prévol sur le plan JSON local. Depuis la
+racine du dépôt, remplacer le chemin du projet par celui du job et choisir une
+durée maximale de devis adaptée à ce job :
+
+```sh
+PROJECT=./workspace/mon-projet
+MAX_QUOTE_AGE_SECONDS=300
+owow --project "$PROJECT" remote-plan preflight \
+  --plan "$PROJECT/remote-media-job-plan.json" \
+  --max-quote-age-seconds "$MAX_QUOTE_AGE_SECONDS"
+```
+
+Le `300` est une valeur d'exemple, pas une durée imposée. Le contrôle est local
+et ne lit comme données que le plan et le schéma JSON. Il ne fait aucun appel
+réseau, ne contacte pas le fournisseur, ne lance pas d'instance, ne charge pas
+de plugin et ne lit aucun média. Il n'écrit ni ne corrige automatiquement le
+plan, son `status` ou le registre local; seul le rapport est envoyé sur stdout.
+Pour activer le validateur Draft 2020-12 optionnel, installer l'extra depuis
+le checkout :
+
+```sh
+python -m pip install '.[remote-preflight]'
+```
+
+Si le validateur est absent ou si le schéma est absent ou invalide, le prévol
+bloque au lieu de sauter la validation.
+
+Le prévol contrôle la forme JSON, les identifiants uniques et références
+d'artefacts/composants/étapes, l'absence de cycle du DAG, l'égalité de
+`cost_plan.provider_quote_id` et `provider_offer.quote_id`, la devise USD et
+les taux requis. Il valide sémantiquement les horodatages du plan : ils doivent
+inclure un fuseau horaire et respecter
+`quoted_at <= revalidated_at <= now < valid_until`. La limite
+`--max-quote-age-seconds` porte sur l'âge de `revalidated_at` par rapport à
+l'horloge du poste, pas sur l'âge initial de `quoted_at`. Il vérifie aussi les
+bornes de revue/corrections. Ces contrôles horodatés ne récupèrent pas un
+nouveau devis et ne confirment pas que l'offre ou ses tarifs sont encore
+disponibles chez le fournisseur.
+
+Les montants sont recalculés avec `Decimal`, selon les unités déclarées :
+compute USD/heure × `instance_active` en heures, stockage USD/GB-heure ×
+`storage.gb_hours`, ingress/egress USD/TB × leurs volumes en TB. Le prévol
+vérifie chaque ligne, le sous-total, le sous-total plus réserve, puis la
+dépense antérieure plus ce total contre le plafond USD. Il vérifie les valeurs
+requises et la cohérence des durées sans compter deux fois revue/corrections.
+Il n'effectue pas de conversion implicite entre octets, TB, GB et GB-heures.
+
+Le rapport JSON sur stdout indique `ready_for_operator_review` avec
+`checks_passed` si les contrôles locaux réussissent, ou `blocked` avec des
+`blocker_codes` sûrs si un contrôle échoue. Il ne contient que des codes et
+contrôles explicitement autorisés : aucun chemin, URI ou prompt du plan n'est
+exposé. Dans les deux cas, il inclut `launch_performed=false` et
+`provider_quote_fetched=false`. Le succès signifie uniquement que le plan local
+a passé ces contrôles; il ne vaut ni validation d'un devis live, ni
+approbation opérateur, ni permission de lancement.
+
+Restent à effectuer et à confirmer séparément avant toute instance : devis
+live et revalidation auprès du fournisseur, sélection effective de l'offre,
+transfert des fichiers, lecture et traitement des médias, vérification de la
+qualité des livrables, copie/hashes locaux et `Destroy` après vérification.
+
 ## Exécuter une seule session continue
 
 Pour ce travail, renseigner dans `session_policy` `rental_mode=on_demand`,
