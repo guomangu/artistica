@@ -176,13 +176,17 @@ l'un de ces niveaux est une erreur de parsing; l'omettre ne la transforme pas
 en extension.
 
 Les zones dynamiques gardent leur contrat propre, sans rendre les objets qui
-les contiennent extensibles. Le schéma `transform-contract` exige pour
-`extensions` des noms de clés namespacés et des valeurs objets. Au parsing du
-modèle, `TransformContract.from_dict` exige seulement un mapping à clés texte
-et conserve son contenu; il ne contrôle ni le motif des noms ni le type des
-valeurs. `Artifact.metadata` et `PluginDescriptor.metadata` sont également
-ouverts selon leur contrat propre; leurs parseurs contrôlent le mapping et les
-clés texte, sans valider le contenu interne selon un schéma de métadonnées.
+les contiennent extensibles. `Artifact.extensions` et
+`TransformContract.extensions` suivent les mêmes règles dans leurs schémas :
+chaque clé de namespace doit correspondre au motif
+`^[a-z][a-z0-9_-]*(\.[a-z][a-z0-9_-]*)+$`, et chaque valeur doit être un objet
+à clés texte. Les parseurs `Artifact.from_dict` et
+`TransformContract.from_dict` appliquent ces deux règles. Le contenu de ces
+objets d'extension reste libre et n'est pas validé par un schéma propre à
+l'extension. `Artifact.metadata` et `PluginDescriptor.metadata` demeurent
+ouverts selon leur contrat propre : leurs parseurs exigent un mapping à clés
+texte, sans filtrer les noms ni valider le contenu interne. Les constructeurs
+directs restent inchangés.
 La règle JSON Schema de référence est
 [`additionalProperties`](https://json-schema.org/understanding-json-schema/reference/object)
 ; les parseurs OWOW doivent rester alignés avec les propriétés fermées, en
