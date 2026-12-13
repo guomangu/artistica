@@ -1003,7 +1003,7 @@ Le format local de manifeste est décrit dans
 Draft 2020-12 dont `schema_version` vaut `1.0.0`. Il s'agit de la version du
 format du manifeste; `plan_schema_version` conserve séparément la version du
 plan source. Les objets fermés et leurs champs imbriqués suivent la structure
-écrite par J129 : enveloppe du manifeste, entrées de stage, vérifications de
+écrite par J129 : objet racine du manifeste, entrées de stage, vérifications de
 fichiers, artefacts, checkpoints, logs, informations de composants et snapshot
 du devis. Les `parameters` restent un objet de données de plan avec contenu
 ouvert; les prompts conservent leurs objets déclarés par le plan.

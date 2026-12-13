@@ -127,7 +127,8 @@ les copies et la reprise restent à valider ultérieurement.
 
 `src/owow/schemas/remote-media-archive-manifest.schema.json` publie la forme
 Draft 2020-12 du format d'archive J129; sa version `_MANIFEST_VERSION` est
-`1.0.0`, séparée de la version du plan. L'enveloppe fermée contient exactement
+`1.0.0`, séparée de la version du plan. L'objet racine du manifeste, validé par
+un schéma strict, contient exactement
 `schema_version`, `plan_id`, `plan_schema_version`, `manifest_file` et `stages`.
 Chaque stage record expose exactement `plan_id`, `schema_version`, `stage_id`,
 `archive_directory`, `plan_snapshot_sha256`, `stage_fingerprint_sha256`,

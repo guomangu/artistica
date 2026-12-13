@@ -384,7 +384,7 @@ traiter ce résultat comme un succès.
 
 J130 publie `src/owow/schemas/remote-media-archive-manifest.schema.json` en
 JSON Schema Draft 2020-12 pour le format local de version `1.0.0`, distincte de
-`plan_schema_version`. Il décrit l'enveloppe, les stages et les objets de
+`plan_schema_version`. Il décrit l'objet racine, les stages et les objets de
 fichiers, artefacts, checkpoints, logs, composants, prompts/paramètres, quote
 snapshots et copies. Le schéma valide la forme et les champs imbriqués; le code
 reste responsable des invariants inter-champs : `files` égale

@@ -164,7 +164,7 @@ Ces garanties sont documentées et relues statiquement pour J129; aucune
 invocation de la commande ni validation comportementale n'a été effectuée.
 Les tests et l'exécution restent `DEFERRED_USER`.
 
-Le format de l'enveloppe locale est publié en JSON Schema 2020-12 à
+Le format de l'objet racine du manifeste est publié en JSON Schema 2020-12 à
 `src/owow/schemas/remote-media-archive-manifest.schema.json`, version de
 manifeste `1.0.0` distincte de `plan_schema_version`. Il décrit strictement les
 clés du manifeste et les champs imbriqués des stages, fichiers, artefacts,
