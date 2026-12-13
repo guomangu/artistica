@@ -646,7 +646,14 @@ La commande `remote-plan guard-snapshot` prévole une fois le plan avec
 snapshot J54 depuis le plan et deux fichiers JSON locaux d'observation et de
 policy. Elle lie les identifiants et projette les seuls champs budgétaires
 autorisés; un blocage sémantique du prévol peut être archivé si les schémas
-source et snapshot sont valides. Un temporaire synchronisé dans le répertoire
+source et snapshot sont valides. Les deux commandes acceptent
+`--max-total-usd AMOUNT` (décimal USD exact, positif et fini), qui compare
+seulement le montant à `cost_plan.hard_cap_usd` déclaré sans le modifier; si
+le cap déclaré le dépasse,
+J53 bloque et le snapshot restera `manual_intervention` chez J55. Pour le futur
+clip, passer `--max-total-usd 5.00` au prévol et au snapshot. Ce contrôle ne
+revalide pas un prix live ni la dépense réelle et ne crée pas de limite
+atomique fournisseur. Un temporaire synchronisé dans le répertoire
 parent existant est publié atomiquement au chemin final sans écrasement, puis
 le parent est synchronisé. Le chemin final n'est pas visible avec un contenu
 partiel, mais un arrêt brutal peut laisser un temporaire orphelin. Une erreur

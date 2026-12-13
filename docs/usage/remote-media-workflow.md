@@ -272,7 +272,9 @@ owow --project "$PROJECT" remote-plan preflight \
   --max-quote-age-seconds "$MAX_QUOTE_AGE_SECONDS"
 ```
 
-Le `300` est une valeur d'exemple, pas une durée imposée. Le contrôle est local
+Le `300` est une valeur d'exemple, pas une durée imposée. La commande accepte
+aussi l'override facultatif `--max-total-usd AMOUNT`; sans lui, le comportement
+précédent reste inchangé. Le contrôle est local
 et ne lit comme données que le plan et le schéma JSON. Il ne fait aucun appel
 réseau, ne contacte pas le fournisseur, ne lance pas d'instance, ne charge pas
 de plugin et ne lit aucun média. Il n'écrit ni ne corrige automatiquement le
@@ -329,14 +331,29 @@ approbation opérateur, ni permission de lancement.
 
 Pour préparer l'évaluation locale de session, J57 assemble un snapshot J54
 avec `remote-plan guard-snapshot --plan PLAN --observation OBS --policy POLICY
---output SNAPSHOT`; les deux derniers JSON doivent correspondre aux sous-schémas
-J54 `observation` et `policy`. Cette commande relance elle-même J53 et prend
+--output SNAPSHOT [--max-total-usd AMOUNT]`; les deux derniers JSON doivent
+correspondre aux sous-schémas J54 `observation` et `policy`. Cette commande
+relance elle-même J53 et prend
 `policy.max_quote_age_seconds` comme seul seuil de fraîcheur. Un prévol
 sémantiquement bloqué reste archivable si le contrôle de schéma du plan et le
 schéma du snapshot réussissent; le code `0` signifie uniquement que le fichier
 a été créé. Évaluer ensuite séparément avec
 `remote-plan budget-guard --snapshot SNAPSHOT`; les formats, erreurs et limites
 sont détaillés dans le [contrat de garde budgétaire](remote-media-budget-guard.md).
+
+L'option `--max-total-usd` prend un montant USD décimal exact, positif et fini,
+et compare uniquement ce montant au
+`cost_plan.hard_cap_usd` numérique déjà déclaré. Si celui-ci dépasse la valeur
+de l'override, J53 bloque avec `hard_cap_above_operator_maximum`; ce code sûr
+est visible dans la sortie de `preflight` et, si l'override est fourni, dans
+celle de `guard-snapshot`. Un snapshot archivé conserve le statut `blocked`,
+pas les codes J53, et J55 renverra `manual_intervention`. L'option ne modifie
+ni ne complète le plan; des champs de coût absents restent absents et les
+blocages J53 habituels s'appliquent. Ce contrôle ne valide aucun prix live,
+dépense réelle ou facture, et ne crée pas de plafond atomique côté fournisseur.
+Pour le futur clip, transmettre `--max-total-usd 5.00` à chacune des deux
+commandes, prévol et snapshot; le cap global de **5,00 USD** reste requis tout
+compris.
 
 Restent à effectuer et à confirmer séparément avant toute instance : devis
 live et revalidation auprès du fournisseur, sélection effective de l'offre,
