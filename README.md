@@ -655,6 +655,9 @@ Pour ce prévol, toute tâche de `local_preparation` restée `planned` produit l
 blocker actionnable `local_preparation_incomplete`; chaque tâche doit être
 attestée `ready` par l'opérateur, tandis qu'une liste vide est acceptable.
 Cette attestation ne vérifie pas les fichiers ni l'environnement de l'hôte.
+Pour un plan `draft` ou `blocked` conforme au schéma, `planned` donne le code
+`1`; un document `preflight_ready` avec une telle tâche échoue à la validation
+du schéma et donne le code `2`.
 Les détails figurent dans le [runbook multimédia distant](docs/usage/remote-media-workflow.md#préparer-le-travail-localement).
 Les cibles `--target-json` et `desired_outputs` sont validées strictement; les
 clés dupliquées, nulls explicites et constantes JSON non standard échouent sans
