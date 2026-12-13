@@ -217,6 +217,14 @@ distante et n'entre dans aucune de ces durées facturées. Le prévol local
 vérifie seulement ces bornes sur les valeurs fournies; il ne déduit pas la
 durée réelle totale. L'opérateur doit estimer avant lancement tout le temps
 passé en `Running`, y compris attente, ralentissements et chevauchements.
+Comme `model_download` est une sous-phase de l'ingress, le prévol exige aussi
+`cost_plan.durations_hours.model_download <= cost_plan.durations_hours.ingress_transfer`.
+Si la sous-phase excède son parent, il ajoute le blocker actionnable
+`transfer_subphase_exceeds_ingress` (code CLI `1`) et ne marque pas
+`transfer_timing` comme passé. Une durée modèle absente ou invalide conserve le
+blocker de durée existant et ne fait pas passer `transfer_timing`. Cette
+relation ne rajoute pas les secondes de téléchargement à `instance_active` une
+seconde fois.
 Vast facture le compute à la seconde (source
 [Billing](https://github.com/vast-ai/docs/blob/main/guides/reference/billing.mdx)).
 Pour chiffrer `compute_instance`, arrondir la durée totale unique
@@ -280,8 +288,12 @@ egress_hours_floor  = egress_seconds_floor / 3600
 `egress_hours_floor`. Une durée inférieure produit le blocker actionnable
 `transfer_duration_underestimated`. Le check `transfer_timing` n'est réussi
 que si les deux volumes, vitesses et durées sont présents, valides et passent
-leurs bornes. Ces vérifications utilisent les débits déclarés du plan; elles ne
-consultent aucune offre live ni ne mesurent le réseau.
+leurs bornes. Le check exige également que
+`durations_hours.model_download <= durations_hours.ingress_transfer`; un
+dépassement produit le blocker actionnable `transfer_subphase_exceeds_ingress`
+(code `1`) et empêche le check de passer. Les durées manquantes ou invalides
+restent sous les blockers existants. Ces vérifications utilisent les débits
+déclarés du plan; elles ne consultent aucune offre live ni ne mesurent le réseau.
 
 `ingress_transfer` couvre tout le trafic entrant compté dans `ingress_tb`,
 notamment les modèles, outils, runtimes et conteneurs acquis à distance, les
