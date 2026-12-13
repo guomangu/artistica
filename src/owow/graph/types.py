@@ -52,7 +52,11 @@ def _strings(value: Any) -> tuple[str, ...]:
 
 
 def _mapping(value: Any) -> dict[str, Any]:
-    return dict(value) if isinstance(value, Mapping) else {}
+    if not isinstance(value, Mapping):
+        raise ValueError("La valeur doit être un objet de mapping.")
+    if any(type(key) is not str for key in value):
+        raise ValueError("Les clés de l'objet doivent être des chaînes exactes.")
+    return dict(value)
 
 
 def _require_boolean(value: Any, field_name: str) -> None:
@@ -78,7 +82,7 @@ class Provenance:
     content_hash_algorithm: str | None = None
 
     @classmethod
-    def from_dict(cls, value: Mapping[str, Any] | None) -> "Provenance":
+    def from_dict(cls, value: Mapping[str, Any]) -> "Provenance":
         data = _mapping(value)
         return cls(
             origin=_require_string(data.get("origin", "unknown"), "Provenance.origin"),
@@ -142,8 +146,8 @@ class Artifact:
             provenance=Provenance.from_dict(value["provenance"]),
             size_bytes=value.get("size_bytes"),
             sha256=value.get("sha256"),
-            metadata=_mapping(value.get("metadata")),
-            extensions=_mapping(value.get("extensions")),
+            metadata=_mapping(value.get("metadata", {})),
+            extensions=_mapping(value.get("extensions", {})),
         )
 
     def to_dict(self) -> dict[str, Any]:
@@ -276,7 +280,11 @@ class Requirements:
     notes: tuple[str, ...] = ()
 
     @classmethod
-    def from_dict(cls, value: Mapping[str, Any] | None) -> "Requirements":
+    def from_dict(
+        cls, value: Mapping[str, Any] | _UnsetValue = _UNSET
+    ) -> "Requirements":
+        if value is _UNSET:
+            return cls()
         data = _mapping(value)
         return cls(
             capabilities=_strings(data.get("capabilities", [])),
@@ -312,7 +320,11 @@ class CostProfile:
     estimate_basis: str | None = None
 
     @classmethod
-    def from_dict(cls, value: Mapping[str, Any] | None) -> "CostProfile":
+    def from_dict(
+        cls, value: Mapping[str, Any] | _UnsetValue = _UNSET
+    ) -> "CostProfile":
+        if value is _UNSET:
+            return cls()
         data = _mapping(value)
         return cls(
             estimated_seconds=data.get("estimated_seconds"),
@@ -449,10 +461,10 @@ class TransformContract:
             reversibility=Reversibility.from_dict(value["reversibility"]),
             execution=ExecutionProfile.from_dict(value["execution"]),
             description=value.get("description"),
-            requirements=Requirements.from_dict(value.get("requirements")),
-            cost_profile=CostProfile.from_dict(value.get("cost_profile")),
+            requirements=Requirements.from_dict(value.get("requirements", _UNSET)),
+            cost_profile=CostProfile.from_dict(value.get("cost_profile", _UNSET)),
             parameter_schema_uri=value.get("parameter_schema_uri"),
-            extensions=_mapping(value.get("extensions")),
+            extensions=_mapping(value.get("extensions", {})),
         )
 
     @property
@@ -507,7 +519,7 @@ class PluginDescriptor:
             capabilities=_strings(value.get("capabilities", [])),
             entrypoint=value.get("entrypoint"),
             enabled=value.get("enabled", True),
-            metadata=_mapping(value.get("metadata")),
+            metadata=_mapping(value.get("metadata", {})),
         )
 
     def to_dict(self) -> dict[str, Any]:
