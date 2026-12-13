@@ -43,6 +43,9 @@ class _UnsetValue:
 
 _UNSET = _UnsetValue()
 _SHA256_RE = re.compile(r"[a-fA-F0-9]{64}\Z")
+_NAMESPACED_EXTENSION_KEY_RE = re.compile(
+    r"^[a-z][a-z0-9_-]*(\.[a-z][a-z0-9_-]*)+$"
+)
 _ARTIFACT_MAPPING_FIELDS = frozenset(
     {
         "schema_version",
@@ -167,6 +170,17 @@ def _closed_mapping(
     if set(data).difference(allowed_fields):
         raise ValueError(f"{field_name} contient un champ inconnu.")
     return data
+
+
+def _namespaced_extensions(value: Any, field_name: str) -> dict[str, dict[str, Any]]:
+    """Copy extensions whose names match the schema and whose values are objects."""
+    data = _mapping(value)
+    result: dict[str, dict[str, Any]] = {}
+    for key, extension_value in data.items():
+        if _NAMESPACED_EXTENSION_KEY_RE.fullmatch(key) is None:
+            raise ValueError(f"{field_name} contient un namespace invalide.")
+        result[key] = _mapping(extension_value)
+    return result
 
 
 def _require_boolean(value: Any, field_name: str) -> None:
@@ -332,7 +346,9 @@ class Artifact:
                 else None
             ),
             metadata=_mapping(data.get("metadata", {})),
-            extensions=_mapping(data.get("extensions", {})),
+            extensions=_namespaced_extensions(
+                data.get("extensions", {}), "Artifact.extensions"
+            ),
         )
 
     def to_dict(self) -> dict[str, Any]:
@@ -741,7 +757,9 @@ class TransformContract:
             requirements=Requirements.from_dict(data.get("requirements", _UNSET)),
             cost_profile=CostProfile.from_dict(data.get("cost_profile", _UNSET)),
             parameter_schema_uri=data.get("parameter_schema_uri"),
-            extensions=_mapping(data.get("extensions", {})),
+            extensions=_namespaced_extensions(
+                data.get("extensions", {}), "TransformContract.extensions"
+            ),
         )
 
     @property
