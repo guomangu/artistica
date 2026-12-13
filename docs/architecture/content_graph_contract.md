@@ -118,7 +118,9 @@ ou ses dépendances.
 Les registres résolvent le `version` omis par précédence SemVer-like numérique
 du cœur, règle SemVer pour les préversions, puis départage lexical croissant
 sur la chaîne complète (et sélection du plus grand). La métadonnée `+build`
-n'affecte pas la précédence, mais participe à ce départage. Les motifs des
+n'affecte pas la précédence, mais participe à ce départage. La précédence est
+calculée depuis les composants SemVer-like reconnus; la chaîne originale exacte,
+sans normalisation, reste utilisée au départage. Les motifs des
 schémas admettent les zéros en tête et un seul suffixe optionnel `-...` ou
 `+...`; ils ne valident donc pas tout le SemVer strict. Le registre conserve
 cette permissivité. Une version fournie explicitement reste une recherche

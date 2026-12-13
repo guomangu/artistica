@@ -49,7 +49,8 @@ préversion la plus courte en cas de préfixe égal. Une métadonnée de build
 commençant par `+` ne change pas la précédence. Si deux versions ont la même
 précédence, les chaînes complètes sont comparées lexicalement et la version
 lexicalement la plus grande est retenue, y compris si elles diffèrent par des
-métadonnées de build.
+métadonnées de build. La précédence utilise les composants SemVer-like reconnus;
+le départage s'applique à la chaîne source exacte, sans normalisation.
 
 Les schémas `transform-contract` et `adapter-manifest` acceptent les zéros en
 tête dans le cœur et dans les identifiants numériques de préversion. Ces
