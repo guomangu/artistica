@@ -107,10 +107,13 @@ ou inclus dans un checkpoint. Les dossiers de checkpoint vides ou contenant un
 sous-dossier vide sont refusés. Le verrou interne persistant
 `workspace/media/.owow-archive.lock` reste caché et privé.
 
-Le fingerprint d'un stage exclut le fournisseur et le devis : une simple
-revalidation conserve donc le `plan_id`, le manifeste et les étapes archivées,
-avec leur snapshot de devis initial. Une modification des paramètres, prompts,
-composants ou sorties demande un nouveau `plan_id`, un `manifest_file` distinct
+Le fingerprint d'un stage exclut le devis et le plan de coûts
+(`provider_offer`/`cost_plan`), mais inclut les données du stage, notamment
+`execution.provider_id`, et les artefacts/composants référencés. Une simple
+revalidation du devis conserve donc le `plan_id`, le manifeste et les étapes
+archivées, avec leur snapshot de devis initial. Toute modification des données
+du stage ou des artefacts/composants référencés (par exemple paramètres,
+prompts ou sorties) demande un nouveau `plan_id`, un `manifest_file` distinct
 et des chemins d'archive versionnés; une étape de correction ajoutée reçoit un
 `stage_id` distinct. Le statut CLI `indeterminate` (code `2`) indique qu'une
 publication atomique du manifeste n'a pas pu être confirmée et ne fournit pas

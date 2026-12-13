@@ -146,12 +146,14 @@ autres logs comme artefacts ou dans un checkpoint.
 La commande conserve le verrou interne caché
 `workspace/media/.owow-archive.lock` en mode privé; ne le supprime pas pendant
 un import. Une revalidation du seul devis peut garder le même `plan_id` et le
-même manifeste : le fingerprint n'inclut ni fournisseur ni coût et une relance
-identique conserve l'ancien snapshot de devis du stage. Une modification de
-prompts, paramètres, composants ou sorties exige une nouvelle révision avec un
-`plan_id`, un `manifest_file` et des chemins d'archive versionnés distincts;
-les anciennes copies ne sont jamais écrasées. Une nouvelle étape de correction
-utilise un `stage_id` propre.
+même manifeste : le fingerprint n'inclut pas le devis ni le plan de coûts
+(`provider_offer`/`cost_plan`) et une relance identique conserve le snapshot de
+devis archivé. Le fingerprint couvre les données du stage, notamment
+`execution.provider_id`, et les artefacts/composants référencés. Toute
+modification de ces données (par exemple prompts, paramètres, composants ou
+sorties) exige une nouvelle révision avec un `plan_id`, un `manifest_file` et
+des chemins d'archive versionnés distincts; les anciennes copies ne sont jamais
+écrasées. Une nouvelle étape de correction utilise un `stage_id` propre.
 
 Si l'appel atomique au manifeste ne peut pas être confirmé, le rapport porte
 `status=indeterminate`, sans hash confirmé, et la commande retourne le code `2`.

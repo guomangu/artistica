@@ -370,9 +370,12 @@ de cette entrée locale. Les logs listés sont uniquement les sorties dont
 avec sous-dossiers vides sont refusés. `workspace/media/.owow-archive.lock` est
 un fichier interne persistant caché, conservé en mode privé.
 
-Le fingerprint de stage exclut fournisseur et devis : revalider seulement le
-devis conserve les sorties et le snapshot de devis déjà archivé. Un changement
-de paramètres, prompts, composants ou sorties demande un nouveau `plan_id`, un
+Le fingerprint de stage exclut le devis et le plan de coûts
+(`provider_offer`/`cost_plan`), mais inclut les données du stage, notamment
+`execution.provider_id`, et les artefacts/composants référencés. Revalider
+seulement le devis conserve les sorties et le snapshot de devis déjà archivé.
+Toute modification des données du stage ou des artefacts/composants référencés
+(par exemple paramètres, prompts ou sorties) demande un nouveau `plan_id`, un
 `archive.manifest_file` unique et des chemins d'archive versionnés afin de ne
 pas écraser les résultats antérieurs; une étape de correction ajoutée utilise
 un `stage_id` distinct. `status=indeterminate` retourne le code CLI `2` sans

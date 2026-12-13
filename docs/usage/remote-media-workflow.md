@@ -973,14 +973,17 @@ ne fait pas partie des sorties média et ne doit pas être supprimé pendant un
 import.
 
 Une revalidation du seul devis garde le même `plan_id`, le même manifeste et
-les enregistrements déjà archivés : le fingerprint de stage exclut les données
-de coût et de devis, et une reprise identique conserve le snapshot du devis
-initialement consigné pour ce stage. Si les prompts, paramètres, composants ou
-sorties du stage changent, prépare une nouvelle révision avec un nouveau
-`plan_id`, un `archive.manifest_file` distinct et des chemins `local_path` /
-répertoires d'étape versionnés. Recalcule les descendants touchés et référence
-les nouveaux artefacts; ne modifie pas les anciennes copies vérifiées. Une
-étape de correction ajoutée doit avoir son propre `stage_id`.
+les enregistrements déjà archivés : le fingerprint de stage exclut le devis et
+le plan de coûts (`provider_offer`/`cost_plan`), et une reprise identique
+conserve le snapshot du devis initialement consigné pour ce stage. Le fingerprint
+couvre les données du stage, y compris son `execution.provider_id`, ainsi que
+les artefacts et composants qu'il référence. Toute modification de ces données
+(par exemple prompts, paramètres, composants ou sorties) demande une nouvelle
+révision avec un nouveau `plan_id`, un `archive.manifest_file` distinct et des
+chemins `local_path` / répertoires d'étape versionnés. Recalcule les descendants
+touchés et référence les nouveaux artefacts; ne modifie pas les anciennes
+copies vérifiées. Une étape de correction ajoutée doit avoir son propre
+`stage_id`.
 
 Si le système de fichiers ne permet pas de confirmer l'opération atomique du
 manifeste, le rapport est `status=indeterminate`, le code CLI est `2` et aucun
