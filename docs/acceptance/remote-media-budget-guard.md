@@ -46,6 +46,13 @@ destruction.
 - [ ] Le calcul utilise une arithmétique décimale finie et bornée; les valeurs
   absentes, négatives, non finies, excessivement grandes ou incohérentes
   bloquent avec des codes stables et sûrs, sans inclure les valeurs d’entrée.
+- [ ] Le parseur de dates exige un fuseau explicite (UTC `Z` ou décalage
+  numérique) et accepte au plus six chiffres fractionnaires de seconde; une
+  précision supérieure est bloquée, jamais tronquée ni arrondie.
+- [ ] Le consommateur JSON conserve exactement les décimales avec
+  `parse_float=Decimal`; les entiers doivent rester `int`, les décimales
+  `Decimal`, et les valeurs `float` binaires fournies directement sont
+  bloquées au lieu d’être normalisées silencieusement.
 - [ ] L’observation est fraîche selon `max_observation_age_seconds`, cohérente
   avec `evaluated_at` et correspond à l’état `running` pour recommander de
   continuer. Une observation manquante, future, inconnue, périmée ou un état
