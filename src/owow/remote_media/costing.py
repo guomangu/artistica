@@ -1,0 +1,359 @@
+"""Pure, deterministic cost and review-budget checks for remote media plans.
+
+This module performs no persistence, provider access, or I/O. Monetary rates and
+amounts are USD. ``allocation_gb`` uses decimal gigabytes (1 GB = 10**9 bytes),
+and ``ingress_tb``/``egress_tb`` use decimal terabytes (1 TB = 10**12 bytes),
+matching provider rate units. ``gb_hours`` is decimal GB multiplied by hours.
+Byte volume fields are byte counts; declared TB values are the quantities used
+for transfer cost estimation.
+
+``local_preparation`` is excluded from billable remote time. ``instance_active``
+is the one complete Running duration used for compute cost; phase durations,
+including review/corrections, can overlap and must be reconciled by semantic
+preflight rather than blindly summed here.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from decimal import Decimal, DecimalException, localcontext
+from typing import Any, Callable
+
+__all__ = ["validate_cost_plan"]
+
+_DURATION_KEYS = (
+    "local_preparation",
+    "remote_setup",
+    "model_download",
+    "ingress_transfer",
+    "gpu_active",
+    "remote_non_gpu_processing",
+    "review",
+    "corrections",
+    "egress_transfer",
+    "finalization",
+    "instance_active",
+    "storage_create_to_destroy",
+)
+_VOLUME_KEYS = (
+    "model_download_bytes",
+    "input_bytes",
+    "output_bytes",
+    "ingress_tb",
+    "egress_tb",
+)
+_STORAGE_KEYS = ("allocation_gb", "duration_hours_create_to_destroy", "gb_hours")
+_LINE_ITEM_KEYS = ("compute_instance", "storage", "ingress", "egress")
+_LINE_ITEM_BLOCKERS = {
+    "compute_instance": "compute_cost_mismatch",
+    "storage": "storage_cost_mismatch",
+    "ingress": "ingress_cost_mismatch",
+    "egress": "egress_cost_mismatch",
+}
+
+# Bound input size/exponent so exact arithmetic has a predictable resource cost.
+# 8,192 digits is sufficient for products and sums of the accepted operands,
+# including exponent spans up to 1,000 in either direction.
+_MAX_COEFFICIENT_DIGITS = 256
+_MAX_ABS_EXPONENT = 1_000
+_MAX_ARITHMETIC_PRECISION = 8_192
+
+_BLOCKER_ORDER = (
+    "cost_plan_invalid",
+    "rate_missing_or_invalid",
+    "duration_missing_or_invalid",
+    "volume_missing_or_invalid",
+    "storage_quantity_invalid",
+    "numeric_overflow",
+    "storage_gb_hours_mismatch",
+    "compute_cost_mismatch",
+    "storage_cost_mismatch",
+    "ingress_cost_mismatch",
+    "egress_cost_mismatch",
+    "subtotal_mismatch",
+    "reserve_invalid",
+    "estimated_total_mismatch",
+    "prior_spend_invalid",
+    "hard_cap_missing_or_invalid",
+    "hard_cap_exceeded",
+    "review_wait_exceeded",
+    "correction_hours_exceeded",
+    "review_total_exceeded",
+    "review_exceeds_instance_active",
+)
+
+
+def _decimal(value: Any) -> Decimal | None:
+    """Return a bounded finite Decimal, rejecting booleans and non-numbers."""
+    if isinstance(value, bool) or not isinstance(value, (int, float, Decimal)):
+        return None
+    try:
+        number = Decimal(str(value))
+    except (DecimalException, TypeError, ValueError):
+        return None
+    if not number.is_finite():
+        return None
+    parts = number.as_tuple()
+    if len(parts.digits) > _MAX_COEFFICIENT_DIGITS:
+        return None
+    if abs(parts.exponent) > _MAX_ABS_EXPONENT:
+        return None
+    if number != 0 and abs(number.adjusted()) > _MAX_ABS_EXPONENT:
+        return None
+    return number
+
+
+def _get_number(
+    source: Any,
+    key: str,
+    blocker: str,
+    add_blocker: Callable[[str], None],
+    *,
+    integer: bool = False,
+) -> Decimal | None:
+    if not isinstance(source, Mapping):
+        add_blocker(blocker)
+        return None
+    number = _decimal(source.get(key))
+    if number is None or number < 0 or (integer and number != number.to_integral_value()):
+        add_blocker(blocker)
+        return None
+    return number
+
+
+def _same(actual: Decimal | None, expected: Decimal | None) -> bool:
+    return actual is not None and expected is not None and actual == expected
+
+
+def validate_cost_plan(plan: Mapping[str, Any]) -> tuple[str, ...]:
+    """Return stable blocker IDs for an incomplete or inconsistent cost plan.
+
+    ``plan`` is the complete plan object, containing ``provider_offer.rates``,
+    ``cost_plan``, and ``human_review``. Missing, null, boolean, non-finite,
+    excessively large, negative, or otherwise invalid numbers become blocker
+    IDs; raw values and exception text are never returned.
+
+    The checker recomputes compute, storage, ingress, egress, subtotal, and
+    estimated total with exact Decimal arithmetic from each value's string
+    representation. It verifies the cumulative hard-cap inequality and the
+    human review/correction bounds. It deliberately does not sum phase durations
+    into ``instance_active``: local preparation is outside the remote session,
+    and overlapping Running phases must be reconciled by semantic preflight.
+    """
+    blockers: set[str] = set()
+
+    def add_blocker(blocker: str) -> None:
+        blockers.add(blocker)
+
+    if not isinstance(plan, Mapping):
+        return ("cost_plan_invalid",)
+
+    cost_plan = plan.get("cost_plan")
+    if not isinstance(cost_plan, Mapping):
+        return ("cost_plan_invalid",)
+
+    provider_offer = plan.get("provider_offer")
+    rates_source = provider_offer.get("rates") if isinstance(provider_offer, Mapping) else None
+    rates = {
+        "compute_instance_usd_per_hour": _get_number(
+            rates_source, "compute_instance_usd_per_hour", "rate_missing_or_invalid", add_blocker
+        ),
+        "storage_usd_per_gb_hour": _get_number(
+            rates_source, "storage_usd_per_gb_hour", "rate_missing_or_invalid", add_blocker
+        ),
+        "ingress_usd_per_tb": _get_number(
+            rates_source, "ingress_usd_per_tb", "rate_missing_or_invalid", add_blocker
+        ),
+        "egress_usd_per_tb": _get_number(
+            rates_source, "egress_usd_per_tb", "rate_missing_or_invalid", add_blocker
+        ),
+    }
+
+    durations_source = cost_plan.get("durations_hours")
+    durations = {
+        key: _get_number(
+            durations_source, key, "duration_missing_or_invalid", add_blocker
+        )
+        for key in _DURATION_KEYS
+    }
+    volumes_source = cost_plan.get("volumes")
+    volumes = {
+        key: _get_number(
+            volumes_source,
+            key,
+            "volume_missing_or_invalid",
+            add_blocker,
+            integer=key.endswith("_bytes"),
+        )
+        for key in _VOLUME_KEYS
+    }
+    storage_source = cost_plan.get("storage")
+    storage = {
+        key: _get_number(
+            storage_source, key, "storage_quantity_invalid", add_blocker
+        )
+        for key in _STORAGE_KEYS
+    }
+
+    if (
+        storage["allocation_gb"] is not None
+        and storage["duration_hours_create_to_destroy"] is not None
+        and storage["gb_hours"] is not None
+    ):
+        with localcontext() as context:
+            context.prec = _MAX_ARITHMETIC_PRECISION
+            try:
+                expected_gb_hours = (
+                    storage["allocation_gb"]
+                    * storage["duration_hours_create_to_destroy"]
+                )
+                if not _same(storage["gb_hours"], expected_gb_hours):
+                    add_blocker("storage_gb_hours_mismatch")
+            except DecimalException:
+                add_blocker("numeric_overflow")
+    if (
+        storage["duration_hours_create_to_destroy"] is not None
+        and durations["storage_create_to_destroy"] is not None
+        and storage["duration_hours_create_to_destroy"]
+        != durations["storage_create_to_destroy"]
+    ):
+        add_blocker("storage_quantity_invalid")
+
+    line_items_source = cost_plan.get("line_items_usd")
+    line_items = {
+        key: _get_number(
+            line_items_source, key, _LINE_ITEM_BLOCKERS[key], add_blocker
+        )
+        for key in _LINE_ITEM_KEYS
+    }
+    subtotal = _get_number(
+        cost_plan, "subtotal_usd", "subtotal_mismatch", add_blocker
+    )
+    reserve = _get_number(
+        cost_plan, "reserve_usd", "reserve_invalid", add_blocker
+    )
+    estimated_total = _get_number(
+        cost_plan,
+        "estimated_total_usd",
+        "estimated_total_mismatch",
+        add_blocker,
+    )
+    prior_spend = _get_number(
+        cost_plan,
+        "prior_confirmed_spend_usd",
+        "prior_spend_invalid",
+        add_blocker,
+    )
+    hard_cap = _decimal(cost_plan.get("hard_cap_usd"))
+    if hard_cap is None or hard_cap <= 0:
+        add_blocker("hard_cap_missing_or_invalid")
+
+    human_review = plan.get("human_review")
+    review_wait = _get_number(
+        human_review, "max_wait_hours", "duration_missing_or_invalid", add_blocker
+    )
+    review_total_limit = _get_number(
+        human_review, "total_hours", "duration_missing_or_invalid", add_blocker
+    )
+    correction_limit = _get_number(
+        human_review,
+        "correction_hours",
+        "duration_missing_or_invalid",
+        add_blocker,
+    )
+    review_duration = durations["review"]
+    correction_duration = durations["corrections"]
+
+    try:
+        with localcontext() as context:
+            context.prec = _MAX_ARITHMETIC_PRECISION
+            computed_costs: dict[str, Decimal | None] = {
+                key: None for key in _LINE_ITEM_KEYS
+            }
+
+            if (
+                rates["compute_instance_usd_per_hour"] is not None
+                and durations["instance_active"] is not None
+            ):
+                computed_costs["compute_instance"] = (
+                    rates["compute_instance_usd_per_hour"]
+                    * durations["instance_active"]
+                )
+            if computed_costs["compute_instance"] is not None and not _same(
+                line_items["compute_instance"], computed_costs["compute_instance"]
+            ):
+                add_blocker("compute_cost_mismatch")
+
+            if (
+                rates["storage_usd_per_gb_hour"] is not None
+                and storage["gb_hours"] is not None
+            ):
+                computed_costs["storage"] = (
+                    rates["storage_usd_per_gb_hour"] * storage["gb_hours"]
+                )
+            if computed_costs["storage"] is not None and not _same(
+                line_items["storage"], computed_costs["storage"]
+            ):
+                add_blocker("storage_cost_mismatch")
+
+            if rates["ingress_usd_per_tb"] is not None and volumes["ingress_tb"] is not None:
+                computed_costs["ingress"] = (
+                    rates["ingress_usd_per_tb"] * volumes["ingress_tb"]
+                )
+            if computed_costs["ingress"] is not None and not _same(
+                line_items["ingress"], computed_costs["ingress"]
+            ):
+                add_blocker("ingress_cost_mismatch")
+
+            if rates["egress_usd_per_tb"] is not None and volumes["egress_tb"] is not None:
+                computed_costs["egress"] = (
+                    rates["egress_usd_per_tb"] * volumes["egress_tb"]
+                )
+            if computed_costs["egress"] is not None and not _same(
+                line_items["egress"], computed_costs["egress"]
+            ):
+                add_blocker("egress_cost_mismatch")
+
+            computed_subtotal = None
+            if all(computed_costs[key] is not None for key in _LINE_ITEM_KEYS):
+                computed_subtotal = sum(
+                    (computed_costs[key] for key in _LINE_ITEM_KEYS), Decimal(0)
+                )
+                if not _same(subtotal, computed_subtotal):
+                    add_blocker("subtotal_mismatch")
+
+            computed_total = None
+            if computed_subtotal is not None and reserve is not None:
+                computed_total = computed_subtotal + reserve
+                if not _same(estimated_total, computed_total):
+                    add_blocker("estimated_total_mismatch")
+
+            if computed_total is not None and prior_spend is not None and hard_cap is not None:
+                if prior_spend + computed_total > hard_cap:
+                    add_blocker("hard_cap_exceeded")
+
+            if review_duration is not None and review_wait is not None:
+                if review_duration > review_wait:
+                    add_blocker("review_wait_exceeded")
+            if correction_duration is not None and correction_limit is not None:
+                if correction_duration > correction_limit:
+                    add_blocker("correction_hours_exceeded")
+            if (
+                review_duration is not None
+                and correction_duration is not None
+                and review_total_limit is not None
+                and review_duration + correction_duration > review_total_limit
+            ):
+                add_blocker("review_total_exceeded")
+            if (
+                review_duration is not None
+                and correction_duration is not None
+                and durations["instance_active"] is not None
+                and review_duration + correction_duration
+                > durations["instance_active"]
+            ):
+                add_blocker("review_exceeds_instance_active")
+    except DecimalException:
+        add_blocker("numeric_overflow")
+
+    return tuple(code for code in _BLOCKER_ORDER if code in blockers)
