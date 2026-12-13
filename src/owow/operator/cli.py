@@ -407,11 +407,22 @@ def _preflight_exit_code(report: Any, safe_report: Any) -> int:
 
 
 def _json_object(raw: str, label: str) -> dict[str, Any]:
+    def unique_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+        value: dict[str, Any] = {}
+        for key, item in pairs:
+            if key in value:
+                raise ValueError("duplicate JSON object key")
+            value[key] = item
+        return value
+
+    def reject_constant(_value: str) -> None:
+        raise ValueError("non-standard JSON constant")
+
     try:
-        value = json.loads(raw)
-    except json.JSONDecodeError as exc:
+        value = json.loads(raw, object_pairs_hook=unique_object, parse_constant=reject_constant)
+    except (json.JSONDecodeError, ValueError) as exc:
         raise argparse.ArgumentTypeError(f"{label} doit être un objet JSON valide.") from exc
-    if not isinstance(value, dict):
+    if type(value) is not dict:
         raise argparse.ArgumentTypeError(f"{label} doit être un objet JSON.")
     return value
 
