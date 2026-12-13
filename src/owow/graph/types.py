@@ -55,6 +55,7 @@ _TRANSFORM_CONTRACT_DIRECTIONS = frozenset(
 _REVERSIBILITY_LOSS_PROFILES = frozenset(
     {"none", "known_loss", "lossy", "unknown"}
 )
+_EXECUTION_OUTPUT_POLICIES = frozenset({"new_artifact", "new_version"})
 _ARTIFACT_MAPPING_FIELDS = frozenset(
     {
         "schema_version",
@@ -270,6 +271,14 @@ def _validate_reversibility(
     if profile == "none" and loss_values:
         raise ValueError("loss_profile=none ne peut pas déclarer de pertes.")
     return loss_values
+
+
+def _validate_execution_output_policy(value: Any) -> str:
+    """Validate the required output policy from the execution schema enum."""
+    policy = _require_string(value, "ExecutionProfile.output_policy")
+    if policy not in _EXECUTION_OUTPUT_POLICIES:
+        raise ValueError("ExecutionProfile.output_policy est invalide.")
+    return policy
 
 
 def _require_sha256(value: Any, field_name: str) -> str:
@@ -822,6 +831,11 @@ class ExecutionProfile:
 
     def __post_init__(self) -> None:
         _require_boolean(self.deterministic, "ExecutionProfile.deterministic")
+        object.__setattr__(
+            self,
+            "output_policy",
+            _validate_execution_output_policy(self.output_policy),
+        )
         _require_boolean(self.side_effects, "ExecutionProfile.side_effects")
         _require_boolean(self.cacheable, "ExecutionProfile.cacheable")
         if self.timeout_seconds is not None:
@@ -842,9 +856,7 @@ class ExecutionProfile:
         )
         return cls(
             deterministic=data["deterministic"],
-            output_policy=_require_string(
-                data["output_policy"], "ExecutionProfile.output_policy"
-            ),
+            output_policy=data["output_policy"],
             side_effects=data["side_effects"],
             cacheable=data.get("cacheable", False),
             timeout_seconds=_optional_integer(
