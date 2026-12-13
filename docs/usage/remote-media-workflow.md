@@ -260,6 +260,43 @@ estimation explicite des octets réellement transférés après transformation,
 retries compris, et refléter cette estimation dans `cost_plan.volumes`; ne pas
 supposer de réduction ou de partage implicite.
 
+### Borne de durée des transferts directionnels
+
+`resources.selected_host.ingress_mbps` et `egress_mbps` sont les débits
+directionnels déclarés dans le plan. Le prévol compare chaque durée de transfert
+au plancher théorique correspondant, en arithmétique décimale :
+
+```text
+ingress_seconds_floor = ingress_tb × 10^12 bytes/TB × 8 bits/byte
+                        / (ingress_mbps × 10^6 bits/second)
+egress_seconds_floor  = egress_tb  × 10^12 bytes/TB × 8 bits/byte
+                        / (egress_mbps  × 10^6 bits/second)
+ingress_hours_floor = ingress_seconds_floor / 3600
+egress_hours_floor  = egress_seconds_floor / 3600
+```
+
+`cost_plan.durations_hours.ingress_transfer` doit être au moins
+`ingress_hours_floor`; `egress_transfer` doit être au moins
+`egress_hours_floor`. Une durée inférieure produit le blocker actionnable
+`transfer_duration_underestimated`. Le check `transfer_timing` n'est réussi
+que si les deux volumes, vitesses et durées sont présents, valides et passent
+leurs bornes. Ces vérifications utilisent les débits déclarés du plan; elles ne
+consultent aucune offre live ni ne mesurent le réseau.
+
+`ingress_transfer` couvre tout le trafic entrant compté dans `ingress_tb`,
+notamment les modèles, outils, runtimes et conteneurs acquis à distance, les
+entrées utilisateur, ainsi que retries et reprises. `model_download` est une
+sous-phase de cet ingress; son temps peut chevaucher d'autres activités et ne
+doit pas être ajouté une seconde fois au temps d'ingress ou à
+`instance_active`. De même, ne pas sommer les durées directionnelles pour
+reconstituer la durée active lorsque les transferts se chevauchent.
+
+Cette borne de débit idéal est nécessaire, mais elle ne garantit ni le débit
+atteint ni la durée réelle : latence, contention, protocoles, reprises et autres
+ralentissements peuvent l'allonger. Les vitesses du plan ne prouvent pas la
+performance d'une offre. Déclarer une durée réaliste avec marge pour ces aléas;
+le prévol ne remplace ni un devis fournisseur revalidé ni une mesure live.
+
 ### Composants acquis par les stages distants
 
 Le contrôle local `component_downloads` considère l'ensemble unique des
