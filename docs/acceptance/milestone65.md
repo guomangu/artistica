@@ -10,12 +10,17 @@ J65 ne lit ni ne traite de média et n’autorise aucune exécution distante.
 
 ## Contrat et revue statique
 
+- [ ] Les limites ci-dessous portent sur `maxLength` de chaque chaîne dans la
+  liste; elles ne limitent pas le nombre (`minItems`/`maxItems`) d’éléments de
+  ces listes.
 - [ ] `artifact_ids`, `checkpoint_ids` et `transform_run_ids` refusent tout
-  élément chaîne dépassant 200 caractères, conformément au schéma.
+  élément chaîne dépassant 200 caractères (`maxLength: 200`), conformément au
+  schéma.
 - [ ] `required_capabilities` et `excluded_plugins` refusent tout élément
-  chaîne dépassant 160 caractères, conformément au schéma.
+  chaîne dépassant 160 caractères (`maxLength: 160`), conformément au schéma.
 - [ ] Dans chaque élément de `desired_outputs`,
-  `required_capabilities` refuse tout élément chaîne dépassant 160 caractères,
+  `required_capabilities` refuse chaque chaîne de plus de 160 caractères
+  (`maxLength: 160` par chaîne); aucune limite de cardinalité n’est ajoutée,
   conformément au schéma.
 - [ ] Pour ces six collections, le normaliseur conserve les contraintes
   existantes de type liste, chaînes non vides et unicité; les limites sont
