@@ -130,6 +130,14 @@ rejettent les `null` explicites des champs optionnels; les constructeurs
 directs appliquent aussi leurs contraintes. Ces corrections ciblées ne
 ferment pas les autres écarts imbriqués et ne satisfont pas la condition.
 
+J112 aligne statiquement `ExecutionProfile.from_dict`, la construction directe
+et `TransformRegistry` sur le schéma pour `output_policy`, dont les seules
+valeurs admises sont les chaînes exactes `new_artifact` et `new_version`.
+Le champ reste requis : son omission ou un `null` explicite est rejeté, sans
+nouvelle valeur par défaut. Le registre partage le contrôle et expose son
+refus comme `RegistryError`; les valeurs par défaut existantes restent
+inchangées. Les autres écarts imbriqués restent ouverts.
+
 La comparaison conceptuelle avec [Pluggy](https://pluggy.readthedocs.io/en/stable/)
 porte uniquement sur la distinction entre spécification et implémentation :
 Pluggy valide la correspondance des implémentations de hooks avec les
@@ -141,11 +149,11 @@ a été vérifiée; aucun code ni dépendance n’est repris.
 J106 corrige les champs `PluginRequirement`; J107 aligne statiquement les
 blockers network/GPU; J108 aligne les champs d’en-tête; J109 aligne les
 bornes de `PluginRef`; J110 aligne les champs de port; J111 aligne les champs
-de réversibilité. Les autres écarts
+de réversibilité; J112 aligne `ExecutionProfile.output_policy`. Les autres écarts
 requièrent
 un travail correctif distinct. Aucune validation de
 handler ou de comportement de plugin n’a été effectuée; aucun plugin n’a été
-chargé. J105–J111 sont des revues statiques seulement : la ligne
+chargé. J105–J112 sont des revues statiques seulement : la ligne
 « Contrats de plugins » reste **Non évalué**, le gate n’est pas coché et toute
 validation comportementale reste **`DEFERRED_USER`**.
 
