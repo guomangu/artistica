@@ -15,6 +15,7 @@ une validation comportementale.
 ## État
 
 - [x] Revue statique intégrée du code et des documents terminée; aucun comportement n’est attesté.
+- [x] `git diff --check af2bb2f..HEAD` après intégration principale : propre.
 - [x] Readiness **NON ÉVALUÉE**; gate fermé.
 - [ ] **`DEFERRED_USER`** : validation comportementale reportée; aucun test n’est exécuté dans ce jalon.
 - [x] Aucun test, build, import ou runtime OWOW/plugin lancé.
