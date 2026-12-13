@@ -59,7 +59,7 @@ PREFLIGHT_BLOCKER_CODES = frozenset({
     "stage_reference_invalid", "stage_dependency_cycle", "producer_reference_invalid",
     "artifact_dependency_invalid", "provider_reference_invalid", "provider_quote_reference_mismatch",
     "component_download_size_missing", "component_download_volume_underreported",
-    "component_provenance_incomplete",
+    "component_provenance_incomplete", "component_source_uri_invalid",
     "provider_offer_reference_mismatch", "resource_selection_invalid", "resource_requirement_unmet",
     "storage_allocation_invalid", "provider_quote_not_valid", "quote_timestamp_missing",
     "quote_timestamp_invalid", "quote_timestamp_order_invalid", "quote_timestamp_in_future",
@@ -130,7 +130,8 @@ def _schema_blocker(plan: Mapping[str, Any]) -> str | None:
         type_checker = type_checker.redefine("integer", _json_integer_type)
         validator_type = jsonschema.validators.extend(base_validator, type_checker=type_checker)
         validator_type.check_schema(schema)
-        validator = validator_type(schema, format_checker=jsonschema.FormatChecker())
+        format_checker = jsonschema.FormatChecker()
+        validator = validator_type(schema, format_checker=format_checker)
         if next(iter(validator.iter_errors(plan)), None) is not None:
             return "schema_validation_failed"
     except Exception:
@@ -351,6 +352,7 @@ def _component_provenance_blockers(plan: Mapping[str, Any]) -> tuple[tuple[str, 
 
     blockers: set[str] = set()
     unresolved_reference = False
+    uri_checker: Any | None = None
     required_fields = ("version", "license", "source_uri", "sha256")
     for component_id in sorted(remote_component_ids):
         matches = components_by_id.get(component_id, [])
@@ -360,11 +362,48 @@ def _component_provenance_blockers(plan: Mapping[str, Any]) -> tuple[tuple[str, 
             unresolved_reference = True
             continue
         component = matches[0]
-        if any(
-            not isinstance(component.get(field), str) or not component[field].strip()
+        missing_fields = {
+            field
             for field in required_fields
-        ):
+            if not isinstance(component.get(field), str) or not component[field].strip()
+        }
+        if missing_fields:
             blockers.add("component_provenance_incomplete")
+        source_uri = component.get("source_uri")
+        if "source_uri" in missing_fields:
+            # Blank/absent provenance remains the actionable J68 blocker. It
+            # must not be reclassified as a malformed URI.
+            continue
+
+        if uri_checker is None:
+            try:
+                import jsonschema
+
+                candidate_checker = jsonschema.FormatChecker()
+                # FormatChecker silently omits formats whose optional
+                # validator dependency is unavailable. Fail closed only when
+                # a nonblank URI on a remote-referenced component needs it.
+                if "uri" not in candidate_checker.checkers:
+                    blockers.add("schema_validator_unavailable")
+                    continue
+                uri_checker = candidate_checker
+            except Exception:
+                blockers.add("schema_validator_unavailable")
+                continue
+        try:
+            uri_checker.check(source_uri, "uri")
+        except Exception as exc:
+            try:
+                import jsonschema
+            except ImportError:
+                blockers.add("schema_validator_unavailable")
+                continue
+            if isinstance(exc, jsonschema.exceptions.FormatError):
+                blockers.add("component_source_uri_invalid")
+            else:
+                # The checker was registered, but an unexpected checker
+                # failure cannot be treated as successful validation.
+                blockers.add("schema_validator_unavailable")
 
     stable_blockers = tuple(sorted(blockers))
     return stable_blockers, not unresolved_reference and not stable_blockers

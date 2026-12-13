@@ -145,7 +145,7 @@ _PREFLIGHT_ACTIONABLE_BLOCKER_CODES = frozenset({
     "producer_reference_invalid", "artifact_dependency_invalid", "provider_reference_invalid",
     "local_preparation_incomplete",
     "component_download_size_missing", "component_download_volume_underreported",
-    "component_provenance_incomplete",
+    "component_provenance_incomplete", "component_source_uri_invalid",
     "provider_quote_reference_mismatch", "provider_offer_reference_mismatch",
     "resource_selection_invalid", "resource_requirement_unmet", "storage_allocation_invalid",
     "provider_quote_not_valid", "quote_timestamp_missing", "quote_timestamp_invalid",
