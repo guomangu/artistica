@@ -176,6 +176,20 @@ type incorrect, une chaîne vide ou trop longue, et un doublon sont rejetés.
 `Requirements.capabilities`, facultatif et inchangé depuis J114; aucun schéma
 ou stockage n'a été modifié.
 
+J117 aligne statiquement le conteneur `Requirements.packages` sans modifier
+`PluginRequirement` : en construction directe, une liste ou un tuple ne
+contenant que des instances exactes de `PluginRequirement` est normalisé en
+tuple; omission, conteneur vide, doublons et ordre sont conservés comme
+valides. `None`, un mauvais conteneur et un membre d'un autre type sont
+rejetés. Dans `from_dict`, l'omission et une liste ou un tuple vide sont
+valides; les listes et tuples sont acceptés, mais `null`, les chaînes,
+mapping/dict et tout autre type de conteneur sont rejetés. Chaque élément doit
+être un mapping et est parsé par `PluginRequirement.from_dict`. Le schéma
+n'impose ni `minItems` ni
+`uniqueItems`, et `to_dict` émet toujours `packages`, même vide. Cette revue
+ne modifie ni les contraintes des éléments `PluginRequirement`, ni le schéma,
+le stockage ou les dépendances.
+
 La comparaison conceptuelle avec [Pluggy](https://pluggy.readthedocs.io/en/stable/)
 porte uniquement sur la distinction entre spécification et implémentation :
 Pluggy valide la correspondance des implémentations de hooks avec les
@@ -189,10 +203,11 @@ blockers network/GPU; J108 aligne les champs d’en-tête; J109 aligne les
 bornes de `PluginRef`; J110 aligne les champs de port; J111 aligne les champs
 de réversibilité; J112 aligne `ExecutionProfile.output_policy`; J113 aligne
 les champs textuels de coût; J114 aligne `Requirements.capabilities`; J115
-aligne `Requirements.network` et `Requirements.gpu`. Les autres écarts
+aligne `Requirements.network` et `Requirements.gpu`; J116 aligne les
+capacités racine du contrat; J117 aligne le conteneur de paquets. Les autres écarts
 requièrent un travail correctif distinct. Aucune validation de handler ou de
 comportement de plugin n’a été effectuée; aucun plugin n’a été chargé.
-J105–J116 sont des revues statiques seulement : la ligne
+J105–J117 sont des revues statiques seulement : la ligne
 « Contrats de plugins » reste **Non évalué**, le gate n’est pas coché et toute
 validation comportementale reste **`DEFERRED_USER`**.
 

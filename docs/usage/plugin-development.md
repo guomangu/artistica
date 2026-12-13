@@ -156,8 +156,26 @@ de même que les éléments qui ne sont pas des chaînes, les chaînes vides,
 celles de plus de 160 caractères et les doublons. `Requirements.to_dict` émet
 `capabilities` même lorsque le tableau est vide. Ces règles concernent
 uniquement `Requirements.capabilities`; elles ne changent pas
-`TransformContract.capabilities`, `Requirements.notes`, `network`, `gpu`,
-`packages` ou `minimum_memory_mb`.
+`TransformContract.capabilities` ni les autres champs de `Requirements`.
+`Requirements.packages` est décrit séparément ci-dessous.
+
+### Paquets de `Requirements`
+
+`Requirements.packages` est facultatif. En construction directe, seuls une
+liste ou un tuple d'instances exactes de `PluginRequirement` sont acceptés; la
+valeur est normalisée en tuple, sans modifier l'ordre ni supprimer les
+doublons. L'omission ou une liste vide représente une valeur vide valide;
+`None`, un autre type de conteneur ou un membre qui n'est pas un
+`PluginRequirement` exact est rejeté.
+
+Dans `Requirements.from_dict`, l'omission et une liste ou un tuple vide sont
+également valides. Une liste ou un tuple est accepté; `null`, une chaîne, un
+mapping/dict utilisé comme conteneur et tout autre type de conteneur sont
+rejetés. Chaque élément doit être un mapping valide et passe par
+`PluginRequirement.from_dict`. Le schéma n'impose ni nombre minimal, ni
+unicité : les doublons et l'ordre du tableau sont permis. `Requirements.to_dict`
+émet toujours `packages`, y compris quand il est vide. Ces règles de conteneur
+et de membres ne modifient pas les contraintes propres à `PluginRequirement`.
 
 ### Capacités du contrat de transformation
 
