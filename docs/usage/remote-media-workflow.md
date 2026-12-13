@@ -596,6 +596,38 @@ rapide sur le réseau local de l'offre peut réduire à la fois le temps actif e
 le coût de transfert; ne pas supposer que le transfert Internet est gratuit.
 Ne jamais placer de token, mot de passe, clé privée ou secret dans le plan.
 
+## Prévol financier du compte fournisseur
+
+Le calcul de `cost_plan` et son plafond concernent le job déclaré; ils ne
+inspectent pas le compte Vast, les autres instances ou volumes, les charges
+non encore affichées ni les règles de paiement. Avant chaque lancement, remplir
+la [fiche locale de prévol du compte](../templates/remote-media-account-preflight.md)
+et la conserver avec le dossier du job, par exemple
+`workspace/media/00_preparation/account_preflight.md`. Noter l'heure de la
+lecture, le solde de crédits, les coûts déjà visibles, les ressources actives
+ou arrêtées et les volumes persistants du compte, ainsi que l'état observé de
+la carte enregistrée et de l'auto-rechargement. Inclure les dépenses communes
+dans la limite du job ou établir qu'elles sont séparées.
+
+La [documentation de facturation Vast](https://github.com/vast-ai/docs/blob/main/guides/reference/billing.mdx) décrit le prépaiement des crédits, l'arrêt automatique du GPU au solde nul, la poursuite de frais de stockage après arrêt et le débit périodique d'une carte enregistrée en cas de solde négatif; l'auto-rechargement peut aussi créditer le compte depuis une carte. Un solde de crédits de 5 USD, un seuil
+d'alerte, la désactivation de l'auto-rechargement ou le plafond local du plan
+ne sont donc pas, seuls, une limite de dépense atomique. Vérifier si une limite
+financière réellement imposée par le fournisseur s'applique à la dépense totale
+de ce job et au compte concerné, et consigner sa portée. Pour un budget strict
+de 5,00 USD, bloquer le lancement si cette exposition et les ressources
+partagées ne peuvent pas être bornées. Une poursuite sans plafond fournisseur
+exige une requalification explicite du budget en estimation à risque; ne pas
+la faire implicitement. Garder la réserve de transfert, de délai d'affichage et
+de `Destroy` dans le calcul et arrêter avant d'atteindre le plafond prévu.
+
+Après le rush, consulter la page de facturation et ses lignes de charges à
+nouveau, rapprocher compute, stockage et transferts du journal local, confirmer
+que l'instance a été détruite et qu'aucun volume facturable ne subsiste, puis
+archiver l'observation datée. Les écritures de solde peuvent être retardées;
+une requête `Destroy` seule ne confirme ni la suppression ni la fin des frais.
+La fiche est une attestation humaine locale: elle ne lit pas le compte, ne
+verrouille pas les autres dépenses et ne prouve pas la limite fournisseur.
+
 ## Prévol local sans exécution
 
 Avant toute revue opérateur, lancer le prévol sur le plan JSON local. Depuis la
