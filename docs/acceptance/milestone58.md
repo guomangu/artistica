@@ -1,0 +1,106 @@
+# Grille d’acceptation statique — publication atomique du snapshot J58
+
+Cette grille porte sur le durcissement de la publication locale du snapshot
+J57. C’est une revue statique du contrat, du code et de la documentation; elle
+n’ajoute ni ne remplace une suite de tests logiciels. Les cases restent vides
+jusqu’à la revue des changements intégrés. Une lecture de code ne prouve pas
+le comportement face aux courses, signaux, coupures de courant ou systèmes de
+fichiers particuliers; ces cas restent différés ci-dessous.
+
+Aucune instance, aucun fournisseur, média, modèle ou service distant n’est
+concerné par cette étape.
+
+## Validation et préparation avant toute mutation
+
+- [ ] Le snapshot complet est composé, sérialisé et borné en mémoire avant
+  toute création de fichier temporaire; les limites numériques, de profondeur,
+  de nombre de valeurs et de taille totale sont explicites.
+- [ ] Les décimaux sont rendus en tokens JSON exacts et finis, les chaînes sont
+  échappées par le sérialiseur JSON, et les types non pris en charge/`float`
+  sont refusés; aucune substitution textuelle globale n’est utilisée.
+- [ ] La validation contre le schéma J54 embarqué et la validation complète de
+  la sérialisation précèdent toute mutation du système de fichiers.
+- [ ] Une entrée JSON invalide, une erreur de schéma/validateur, une valeur non
+  sérialisable, un dépassement de borne ou un chemin invalide échoue avant la
+  création du temporaire et ne touche aucun contenu préexistant.
+
+## Fichier temporaire et écriture complète
+
+- [ ] Le répertoire parent de destination doit déjà exister; cette commande ne
+  crée aucun répertoire parent.
+- [ ] Le fichier temporaire est créé dans le même répertoire que la destination
+  finale, avec un nom non ambigu, une création exclusive et sans suivre un
+  lien symbolique (`O_EXCL`/`O_NOFOLLOW` ou garantie équivalente documentée).
+- [ ] Le parcours du chemin parent est composant par composant sans suivre de
+  symlink; `..`, backslash et formes ambiguës sont rejetés comme prévu par le
+  contrat de chemin local.
+- [ ] L’écriture gère les écritures courtes jusqu’à ce que tous les octets du
+  payload soient écrits; elle traite les erreurs sans annoncer la publication
+  complète.
+- [ ] Le temporaire est synchronisé (`fsync` du descripteur) avant d’être
+  publié; l’ordre d’écriture, de synchronisation et de publication est
+  documenté dans le code/runbook.
+
+## Publication atomique sans écrasement
+
+- [ ] Le temporaire est publié vers la destination finale par une opération
+  atomique qui échoue si le nom final existe déjà; il ne peut pas remplacer,
+  tronquer ou modifier un fichier/dossier préexistant, même en cas de course.
+- [ ] Après une interruption avant la publication, la destination finale est
+  absente ou reste identique à son contenu préexistant. Après publication, le
+  chemin final ne désigne que le fichier complet déjà synchronisé, jamais un
+  flux partiellement écrit.
+- [ ] Le descripteur du répertoire parent est synchronisé après la publication
+  afin de rendre durable l’entrée de répertoire autant que le système de
+  fichiers le permet.
+- [ ] Si la synchronisation du répertoire échoue après la publication, le
+  rapport décrit fidèlement que le fichier final a déjà pu être publié et que
+  sa durabilité n’est pas confirmée; le système ne prétend pas avoir annulé la
+  publication ni garantir que la destination est absente.
+
+## Nettoyage, fichiers orphelins et limites de durabilité
+
+- [ ] Sur une erreur récupérable avant publication, le nettoyage ne supprime
+  que le temporaire créé par cette opération, après vérification de son
+  identité inode; il ne suit pas le nom pour supprimer un objet substitué et
+  ne touche aucun fichier préexistant.
+- [ ] Une interruption brutale peut laisser un temporaire orphelin. Le nom et
+  l’emplacement sont documentés de façon à éviter de le confondre avec un
+  snapshot final; aucun nettoyage après crash ou balayage automatique n’est
+  promis sans garantie d’identité.
+- [ ] Les erreurs après publication ne suppriment pas aveuglément le chemin
+  final : elles distinguent état publié, synchronisation confirmée et résultat
+  incertain, et expliquent ce que l’opérateur peut vérifier sans écrasement.
+- [ ] La documentation décrit une publication atomique du nom final et les
+  limites réelles de durabilité. Elle ne présente pas `fsync` comme une
+  garantie absolue contre toute panne matérielle, tout cache de contrôleur ou
+  tout comportement de système de fichiers.
+- [ ] Les garanties dépendent des primitives disponibles et du système de
+  fichiers local; leur absence produit un échec fermé avant toute mutation,
+  ou une limite explicitement documentée. Aucun fallback non atomique n’est
+  décrit comme équivalent.
+
+## Revue et contrôles différés
+
+- [ ] Le code, le contrat CLI, le runbook J57 et cette grille concordent sur
+  le comportement de la destination existante, la visibilité du temporaire,
+  la publication atomique, le nettoyage et les erreurs après publication.
+- [ ] Les contrôles statiques autorisés (`git diff --check`, parsing JSON et
+  revue statique du chemin d’écriture) passent. Aucun test, build, import ou
+  runtime OWOW n’a été lancé.
+
+## Vérifications comportementales différées
+
+- [ ] **Différé :** exécution nominale et confirmation que le fichier final
+  obtenu est entier, valide et correctement synchronisé.
+- [ ] **Différé :** collision et course avec une destination créée par un
+  autre processus; confirmation qu’aucun contenu préexistant n’est écrasé.
+- [ ] **Différé :** interruption/kill aux différentes phases; confirmer que le
+  final est absent ou complet, que les sources et contenus préexistants sont
+  intacts et caractériser tout temporaire orphelin.
+- [ ] **Différé :** erreurs d’écriture, `fsync` du fichier, publication et
+  `fsync` du répertoire; vérifier le rapport exact des états publiés,
+  incertains et non publiés.
+- [ ] **Différé :** durabilité après redémarrage/coupure et comportement sur
+  les systèmes de fichiers réellement supportés; aucun plafond absolu de
+  durabilité n’est déduit de cette revue statique.
