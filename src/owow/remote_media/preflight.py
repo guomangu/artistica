@@ -13,7 +13,7 @@ from typing import Any, Mapping
 _MAX_SCHEMA_BYTES = 1 * 1024 * 1024
 _ARCHIVE_DIRECTORY_RE = re.compile(r"^workspace/media/([0-9]{2})_([A-Za-z0-9][A-Za-z0-9_-]*)$")
 _CHECK_IDS = (
-    "json_schema", "identifiers", "references", "local_preparation", "component_downloads", "component_provenance", "dag", "provider", "resources", "transfer_timing", "archive", "timestamps", "costing",
+    "json_schema", "identifiers", "references", "deliverables", "local_preparation", "component_downloads", "component_provenance", "dag", "provider", "resources", "transfer_timing", "archive", "timestamps", "costing",
 )
 _MANIFEST_FIELDS = frozenset({
     "plan_id", "schema_version", "artifact_ids", "stage_id", "relative_paths", "sizes", "sha256",
@@ -57,6 +57,7 @@ PREFLIGHT_BLOCKER_CODES = frozenset({
     "schema_external_reference", "schema_validation_failed",
     "duplicate_identifiers", "artifact_reference_invalid", "component_reference_invalid",
     "stage_reference_invalid", "stage_dependency_cycle", "producer_reference_invalid",
+    "deliverable_artifact_missing", "deliverable_artifact_not_generated",
     "artifact_dependency_invalid", "provider_reference_invalid", "provider_quote_reference_mismatch",
     "component_download_size_missing", "component_download_volume_underreported",
     "component_provenance_incomplete", "component_source_uri_invalid",
@@ -259,6 +260,49 @@ def _references_valid(plan: Mapping[str, Any]) -> tuple[str, ...]:
             if artifact is None or artifact["produced_by_stage"] != stage["stage_id"]:
                 blockers.add("producer_reference_invalid")
     return tuple(sorted(blockers))
+
+
+def _deliverables_blockers(plan: Mapping[str, Any]) -> tuple[tuple[str, ...], bool]:
+    """Require at least one uniquely generated deliverable artifact.
+
+    Roles other than the literal ``deliverable`` remain extensible. Archive
+    path safety is deliberately checked separately by ``_archive_valid``.
+    """
+
+    artifacts = plan["artifacts"]
+    deliverables = [artifact for artifact in artifacts if artifact["role"] == "deliverable"]
+    if not deliverables:
+        return ("deliverable_artifact_missing",), False
+
+    artifact_id_counts: dict[str, int] = {}
+    for artifact in artifacts:
+        artifact_id = artifact["artifact_id"]
+        artifact_id_counts[artifact_id] = artifact_id_counts.get(artifact_id, 0) + 1
+
+    stages_by_id: dict[str, list[Mapping[str, Any]]] = {}
+    for stage in plan["stages"]:
+        stages_by_id.setdefault(stage["stage_id"], []).append(stage)
+
+    blockers: set[str] = set()
+    for artifact in deliverables:
+        artifact_id = artifact["artifact_id"]
+        producer_id = artifact["produced_by_stage"]
+        if (
+            artifact_id_counts.get(artifact_id) != 1
+            or not _nonblank_string(producer_id)
+        ):
+            blockers.add("deliverable_artifact_not_generated")
+            continue
+
+        producer_matches = stages_by_id.get(producer_id, [])
+        if (
+            len(producer_matches) != 1
+            or artifact_id not in producer_matches[0]["output_artifact_ids"]
+        ):
+            blockers.add("deliverable_artifact_not_generated")
+
+    stable_blockers = tuple(sorted(blockers))
+    return stable_blockers, not stable_blockers
 
 
 def _bounded_nonnegative_byte_count(value: Any) -> int | None:
@@ -898,6 +942,12 @@ def preflight_plan(
         blockers.extend(reference_blockers)
     else:
         checks_passed.append("references")
+
+    deliverable_blockers, deliverables_valid = _deliverables_blockers(plan)
+    if deliverable_blockers:
+        blockers.extend(deliverable_blockers)
+    elif deliverables_valid:
+        checks_passed.append("deliverables")
 
     component_download_blockers, component_downloads_valid = _component_download_blockers(plan)
     if component_download_blockers:
