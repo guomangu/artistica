@@ -36,6 +36,27 @@ opération est un contrat autonome qui décrit notamment :
   explicitement déclarée, le cas échéant;
 - les dépendances facultatives, les modes de lecture et les plafonds de bytes.
 
+### Tableaux de chaînes dans les mappings
+
+Les désérialiseurs n'interprètent pas une valeur scalaire comme un tableau :
+les champs de chaînes en liste acceptent uniquement une `list` ou un `tuple`
+dont chaque élément est un `str` exact. Une chaîne seule, `null`, une autre
+forme de séquence ou un élément non textuel (`false`, `0`, etc.) est rejeté;
+aucun `str(item)` n'est appliqué. Les mappings ne peuvent donc pas transformer
+une valeur booléenne ou numérique en capacité, type ou identifiant textuel.
+L'API Python peut toujours fournir ces tableaux sous forme de listes ou tuples
+de chaînes.
+
+Les champs requis restent requis : `Provenance.source_artifact_ids`,
+`ArtifactPort.kinds` et `TransformContract.capabilities` n'obtiennent pas de
+défaut vide en cas d'omission. Pour les champs facultatifs, l'omission seule
+conserve la liste vide existante : `ArtifactPort.media_types` et `formats`,
+`Requirements.capabilities` et `notes`, `Reversibility.losses`, et
+`PluginDescriptor.capabilities` (champ interne sans schéma propre). Un `null`
+explicite est invalide pour ces champs aussi. Les exigences de cardinalité,
+d'unicité et de contenu restent celles des schémas et validations métier déjà
+en place; ce contrôle n'ajoute pas de nouvelles limites.
+
 ### Booléens stricts
 
 Les champs booléens des schémas acceptent uniquement les booléens JSON `true` et
