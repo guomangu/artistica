@@ -263,8 +263,13 @@ vide reste valide, ordre conservé et tuple canonique. Si fourni,
 exactement `sha256`. Dans un mapping, omission donne `None` et `null` explicite
 est rejeté pour `content_hash_algorithm`, `transform_run_id`, `source_uri` et
 `imported_at`. Les valeurs invalides lèvent `ValueError` sans coercition.
-Aucun contrôle du type `Artifact.provenance` n'est ajouté; aucun schéma,
-stockage, DB, migration ou
+À l'issue de J124, aucun contrôle du type `Artifact.provenance` n'était
+encore ajouté. J125 ajoute une vérification à la construction directe :
+`Artifact.__post_init__` exige `isinstance(provenance, Provenance)`, donc les
+sous-classes sont admises. Un mapping, `None` ou toute autre valeur provoque
+`ValueError` tôt, sans coercition. `Artifact.from_dict` continue d'appeler
+`Provenance.from_dict` inchangé; aucune conversion implicite n'est ajoutée et
+`Artifact.to_dict` reste inchangé. Aucun schéma, stockage, DB, migration ou
 dépendance n'a changé. Readiness demeure **NON ÉVALUÉE**, gate fermé et
 validation comportementale **`DEFERRED_USER`**.
 
