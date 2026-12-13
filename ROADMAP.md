@@ -1,6 +1,6 @@
 # Roadmap Autonome — uniw
 
-_Dernière mise à jour : 2026-12-13T22:18:36+01:00_
+_Dernière mise à jour : 2026-12-13T22:19:39+01:00_
 
 - [x] **Jalon 1 — Architecture bidirectionnelle & contrats** (`DONE` — 2026-12-12T02:53:42+01:00)
   - Contrats du graphe bidirectionnel, exemples UX, grille d’acceptation statique et quatre schémas JSON intégrés. Revue statique propre; aucune exécution ni aucun test du projet.
@@ -456,3 +456,7 @@ _Dernière mise à jour : 2026-12-13T22:18:36+01:00_
   - J126 aligne les mappings directs d’Artifact sur les helpers du parseur tout en préservant les valeurs libres de metadata. Benchmark conceptuel attrs.validators.deep_mapping; API 26.1, MIT et Python >=3.10 vérifiés, aucune dépendance/code repris. Score I=8,A=10,E=2,S=40.
 - [x] **Jalon 126 — valider metadata et extensions dans Artifact direct** (`DONE` — 2026-12-13T22:18:36+01:00)
   - Intégré sur main au merge d497606 (backend 907cfcd, frontend fae1b74, grille 859bb7a). `Artifact.__post_init__` copie/canonicalise `metadata` via `_mapping` et `extensions` via `_namespaced_extensions`, identiquement au parseur. Metadata conserve ses valeurs internes libres; extensions conservent leurs namespaces et objets. Defaults vides valides; structures invalides rejetées. Schéma/store/DB/migration/dépendances inchangés. Revue statique, git diff --check 6a826e5..HEAD et parsing artifact.schema.json propres; aucun test/build/import/runtime/plugin/média/Vast/SSH/GPU exécuté. Readiness NON ÉVALUÉE, gate fermé, DEFERRED_USER.
+- [ ] **Cycle d’amélioration continue — horodatage d’Artifact** (`IN_PROGRESS` — 2026-12-13T22:19:39+01:00)
+  - Audit après J126 : le schéma `Artifact.created_at` déclare type string et format date-time; from_dict exige déjà une chaîne exacte, mais la construction directe ne la vérifie pas. Un entier/bool peut donc rester dans l’artefact et ressortir de to_dict. Draft 2020-12 confirme que `format` est annotation par défaut, assertion optionnelle; benchmark conceptuel attrs.validators.instance_of, MIT/Python>=3.10 vérifiés, aucun code/dependency repris. Score I=7,A=10,E=1,S=70.
+- [ ] **Jalon 127 — valider le type chaîne de Artifact.created_at** (`IN_PROGRESS` — 2026-12-13T22:19:39+01:00)
+  - Critères : même validateur `_require_string` pour construction directe et from_dict; toute valeur non `str` exacte lève ValueError, aucune conversion; chaîne vide reste permise (aucun minLength). Ne pas valider le format date-time, qui reste une annotation non assertée. Schéma/store/DB/migration/dépendances inchangés. Docs/grille statiques; readiness non évaluée/gate fermé/DEFERRED_USER; aucun test/build/import/runtime/plugin.
