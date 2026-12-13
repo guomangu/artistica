@@ -687,6 +687,13 @@ manuelle en `1.3.0`; ils ne peuvent donc pas contourner le lien critère-livrabl
 Les drafts `1.3.0` incomplets peuvent rester valides selon le schéma mais sont
 bloqués au prévol. Ces liens sont des déclarations : le prévol ne lit pas les
 fichiers et ne juge pas si leur contenu satisfait réellement la description.
+Chaque description 1.3.0 doit contenir au moins un caractère non blanc; une
+valeur vide ou uniquement blanche est une erreur de schéma/code `2`, sans
+trim du texte ni nouveau blocker. Les espaces périphériques des textes valides
+sont préservés. Une liste de critères vide reste valide au schéma et produit le
+blocker existant `deliverable_criteria_missing` (code `1`). Les anciennes
+formes texte 1.1.0/1.2.0 restent lisibles, mais demeurent bloquées par la
+migration requise. Aucun nouveau check ID ni dépendance n'est ajouté.
 Voir le [runbook multimédia distant](docs/usage/remote-media-workflow.md#relier-les-critères-aux-livrables).
 
 Le check `artifact_paths` bloque deux artefacts distincts qui ont exactement
