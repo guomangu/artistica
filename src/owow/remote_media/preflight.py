@@ -13,7 +13,7 @@ from typing import Any, Mapping
 _MAX_SCHEMA_BYTES = 1 * 1024 * 1024
 _ARCHIVE_DIRECTORY_RE = re.compile(r"^workspace/media/([0-9]{2})_([A-Za-z0-9][A-Za-z0-9_-]*)$")
 _CHECK_IDS = (
-    "json_schema", "identifiers", "references", "dag", "provider", "resources", "archive", "timestamps", "costing",
+    "json_schema", "identifiers", "references", "local_preparation", "dag", "provider", "resources", "archive", "timestamps", "costing",
 )
 _MANIFEST_FIELDS = frozenset({
     "plan_id", "schema_version", "artifact_ids", "stage_id", "relative_paths", "sizes", "sha256",
@@ -62,6 +62,7 @@ PREFLIGHT_BLOCKER_CODES = frozenset({
     "storage_allocation_invalid", "provider_quote_not_valid", "quote_timestamp_missing",
     "quote_timestamp_invalid", "quote_timestamp_order_invalid", "quote_timestamp_in_future",
     "quote_expired", "quote_too_old", "archive_invalid", "archive_path_invalid", "plan_status_blocked",
+    "local_preparation_incomplete",
     "costing_validator_unavailable", "costing_validation_failed", "cost_plan_invalid",
     "rate_missing_or_invalid", "duration_missing_or_invalid", "volume_missing_or_invalid",
     "storage_quantity_invalid", "storage_gb_hours_mismatch", "ingress_volume_underreported",
@@ -133,6 +134,12 @@ def _schema_blocker(plan: Mapping[str, Any]) -> str | None:
     except Exception:
         return "schema_invalid"
     return None
+
+
+def _local_preparation_ready(plan: Mapping[str, Any]) -> bool:
+    """Treat ``ready`` as operator attestation; do not inspect files or the host filesystem."""
+
+    return all(task["status"] == "ready" for task in plan["local_preparation"])
 
 
 def _schema_refs_are_internal(value: Any) -> bool:
@@ -606,6 +613,11 @@ def preflight_plan(
         blockers.extend(reference_blockers)
     else:
         checks_passed.append("references")
+
+    if _local_preparation_ready(plan):
+        checks_passed.append("local_preparation")
+    else:
+        blockers.append("local_preparation_incomplete")
 
     if _dag_is_acyclic(plan):
         checks_passed.append("dag")
