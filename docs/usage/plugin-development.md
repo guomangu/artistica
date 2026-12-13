@@ -98,6 +98,16 @@ Cette valeur est une déclaration reportée dans les diagnostics; elle ne
 garantit pas un timeout dur du runtime in-process. J95 ne modifie ni le schéma,
 ni le planner, ni la sémantique d'exécution.
 
+### Politique de sortie du profil d'exécution
+
+`ExecutionProfile.output_policy` est requis et accepte exactement l'une des
+deux chaînes `new_artifact` ou `new_version`. L'omission, `null` explicite,
+toute autre chaîne ou toute valeur d'un autre type est refusée par
+`ExecutionProfile.from_dict` et par la construction directe. Il n'y a pas de
+valeur par défaut pour ce champ. `TransformRegistry` partage la même règle et
+convertit son refus en `RegistryError`; les valeurs par défaut et la
+sémantique existantes du profil ne changent pas.
+
 ### Tableaux de chaînes dans les mappings
 
 Les désérialiseurs n'interprètent pas une valeur scalaire comme un tableau :
