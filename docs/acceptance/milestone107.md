@@ -36,7 +36,7 @@ requête Vast ou SSH n’est exécuté pour J107.
 - [x] J107 ne contient que cette grille d’acceptation dans le worktree tests.
 - [x] Aucun test exécutable, build, installation, import/runtime, plugin,
   connexion Vast/SSH, GPU ou traitement média n’a été effectué par ce worker.
-- [ ] `git diff --check` passe après intégration des changements J107.
+- [x] `git diff --check` passe après intégration des changements J107.
 
 ## Validation comportementale différée
 
