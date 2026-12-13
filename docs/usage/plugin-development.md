@@ -353,6 +353,21 @@ clé manque. Une valeur fournie pour `requirements` ou `cost_profile` doit être
 un mapping valide; `null` ne signifie pas « utiliser le défaut ». Les champs
 requis, les objets valides, le stockage et les schémas restent inchangés.
 
+En construction directe d'un `TransformContract`, les champs imbriqués
+`plugin`, `reversibility`, `execution`, `requirements` et `cost_profile`
+doivent déjà être des instances de `PluginRef`, `Reversibility`,
+`ExecutionProfile`, `Requirements` et `CostProfile`, respectivement; leurs
+sous-classes sont acceptées. `None`, un mapping ou une valeur qui n'est pas
+une instance de type attendu est rejeté par `ValueError`;
+aucune conversion automatique n'est appliquée au constructeur direct. Pour
+partir de mappings, `TransformContract.from_dict` conserve ses parseurs
+imbriqués (`PluginRef.from_dict`, `Reversibility.from_dict`,
+`ExecutionProfile.from_dict`, `Requirements.from_dict` et
+`CostProfile.from_dict`). Les fabriques par défaut `Requirements()` et
+`CostProfile()` restent inchangées lorsque ces objets facultatifs sont omis.
+Ces contrôles de types imbriqués ne modifient pas les règles des ports,
+capacités ou extensions.
+
 Les clés des mappings `Artifact` et `Provenance` sont fermées aux propriétés
 déclarées par leur schéma : racine `Artifact` (`schema_version`, `artifact_id`,
 `kind`, `media_type`, `format`, `uri`, `size_bytes`, `sha256`, `owner`,

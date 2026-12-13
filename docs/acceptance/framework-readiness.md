@@ -209,6 +209,17 @@ d'extension reste libre et n'est pas inspecté; `from_dict` ne change pas et
 `Artifact.metadata`/`PluginDescriptor.metadata` sont hors périmètre. Aucun
 schéma ou stockage n'a changé.
 
+J120 aligne statiquement les cinq objets imbriqués du constructeur direct de
+`TransformContract`: `plugin`, `reversibility`, `execution`, `requirements` et
+`cost_profile` exigent respectivement des instances de `PluginRef`,
+`Reversibility`, `ExecutionProfile`, `Requirements` et `CostProfile` (sous-classes
+comprises). Un `None`, un mapping ou une valeur qui n'est pas une instance
+d'un type attendu lève `ValueError`. Le constructeur direct n'effectue
+aucune conversion. `from_dict` conserve les
+parseurs imbriqués existants, et les fabriques par défaut `Requirements()` et
+`CostProfile()` restent inchangées. Les ports, capacités et extensions sont
+hors périmètre; aucun schéma ou stockage n'a changé.
+
 La comparaison conceptuelle avec [Pluggy](https://pluggy.readthedocs.io/en/stable/)
 porte uniquement sur la distinction entre spécification et implémentation :
 Pluggy valide la correspondance des implémentations de hooks avec les
@@ -228,7 +239,7 @@ les collections d'entrées et sorties; J119 aligne la validation directe des
 extensions de `TransformContract`. Les autres écarts
 requièrent un travail correctif distinct. Aucune validation de handler ou de
 comportement de plugin n’a été effectuée; aucun plugin n’a été chargé.
-J105–J119 sont des revues statiques seulement : la ligne
+J105–J120 sont des revues statiques seulement : la ligne
 « Contrats de plugins » reste **Non évalué**, le gate n’est pas coché et toute
 validation comportementale reste **`DEFERRED_USER`**.
 
