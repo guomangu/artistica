@@ -487,3 +487,46 @@ et la [documentation de facturation](https://github.com/vast-ai/docs/blob/main/g
 Chaque évaluation est une borne prédictive sur les données reçues à cet
 instant. Elle n’interroge ni l’API billing ni l’offre, ne vérifie pas la
 dépense réelle, ne garantit pas le plafond et n’ordonne jamais `Destroy`.
+
+## Vérifier aussi la facturation du compte avant le rush
+
+Le `hard_cap` du plan et `--max-total-usd` sont des contrôles locaux du budget
+déclaré pour le job. Ils ne représentent pas un plafond de facturation appliqué
+au compte Vast. `preflight`, `guard-snapshot` et `budget-guard` ne lisent pas le
+solde du compte, les moyens de paiement, les réglages d’auto-rechargement, les
+autres instances ou volumes, ni les frais réels du fournisseur. Les valeurs
+`prior_confirmed_spend` et `external_charge_confirmations` sont des données
+fournies par l’opérateur; le guard ne les authentifie pas.
+
+Avant toute location, renseigner la [fiche locale de prévol du compte](../templates/remote-media-account-preflight.md)
+avec la date et l’heure de consultation, le solde/crédit et les frais visibles,
+l’état du rechargement automatique et du moyen de paiement enregistré, ainsi
+que les instances et volumes actifs ou arrêtés de l’espace facturé. Utiliser un
+identifiant de compte pseudonymisé; ne jamais y inscrire numéro de carte,
+identifiants de connexion ou clé API. Inclure dans l’exposition les autres
+ressources susceptibles de consommer le même compte, ou les isoler du budget du
+job. Revalider le devis et le relevé juste avant le lancement, puis relire les
+charges après le rush et archiver la fiche avec le snapshot.
+
+Un solde nul ne constitue pas un coupe-circuit financier : Vast peut arrêter
+l’instance GPU alors que le stockage continue à être facturé; une carte
+enregistrée peut régler un solde négatif, et l’auto-rechargement peut ajouter
+des paiements. Les montants affichés peuvent également être en retard sur
+l’usage. Vérifier séparément le seuil d’auto-rechargement et le comportement
+d’une carte enregistrée lorsque le solde devient négatif; désactiver le seul
+seuil automatique ne prouve pas qu’aucun débit ultérieur est possible.
+Consulter la [documentation de facturation Vast](https://github.com/vast-ai/docs/blob/main/guides/reference/billing.mdx)
+et les [règles de tarification](https://github.com/vast-ai/docs/blob/main/guides/instances/pricing.mdx)
+à nouveau avant chaque projet, car elles peuvent évoluer.
+
+Pour annoncer un plafond strict de **5,00 USD cumulatif**, ne lancer que si
+l’exposition compte est comprise dans ce plafond et qu’un plafond réellement
+imposé par le fournisseur peut être vérifié pour le périmètre concerné. Si la
+limite ne peut pas être vérifiée, bloquer le mode strict; une décision de
+continuer avec un budget seulement prévisionnel doit être indiquée et acceptée
+séparément, avec son risque de dépassement. Le guard peut recommander
+`checkpoint_and_destroy`, mais l’opérateur doit lui-même sauvegarder les
+artefacts, demander `Destroy`, puis confirmer dans le compte que l’instance et
+tout stockage facturable ont bien été supprimés. Ne pas utiliser `Stop` entre
+les stages du rush continu; la seule fermeture normale reste `Destroy` après
+la vérification des copies locales.
