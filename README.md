@@ -774,6 +774,11 @@ les politiques réseau/GPU sont contrôlés par le noyau, mais les estimations
 CPU/RSS ne confinent pas un plugin Python tiers. Pour une machine de 8 Go,
 commence par les contrats locaux bornés et évite les médias lourds. Les
 commandes et limites de consentement sont décrites dans le guide opérateur.
+Les politiques de ressources du manifeste et de `--policy-json` sont validées
+strictement : les valeurs doivent avoir les types JSON prévus, les champs
+inconnus et `null` explicite sont refusés, et seuls les champs omis reçoivent
+leurs défauts. Consulte [Politique de ressources stricte](docs/usage/operator.md#politique-de-ressources-stricte)
+avant de définir des limites réseau, GPU ou mémoire.
 
 ## Validations
 

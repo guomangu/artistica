@@ -155,6 +155,13 @@ peut borner `max_memory_mb`, `max_cpu_threads`, `allow_network`, `allow_gpu`,
 `max_external_cost_minor_units` du `resource_policy` vaut `0` par défaut, ce
 qui ferme l'accès aux coûts externes tant qu'un plafond n'est pas explicitement
 configuré. Les flags `allow_network` et `allow_gpu` sont désactivés par défaut.
+Le parseur de manifeste, la construction directe de `ResourcePolicy` et
+`--policy-json` appliquent les mêmes types et bornes que `resourcePolicy` :
+clés inconnues, coercions de types et `null` explicite sont rejetés. Un champ
+omis prend sa valeur par défaut; notamment, les anciens manifestes sans
+`route_priorities` conservent le classement historique. Une policy invalide
+est rejetée avant planification et ne peut pas activer réseau ou GPU par
+conversion implicite.
 Dans le `cost_profile` d'un contrat, `external_cost_minor_units` peut être
 absent quand le coût n'est pas estimé; une valeur `0` explicite signifie que
 l'opération est évaluée comme gratuite.

@@ -71,6 +71,50 @@ et `2` en cas d'erreur; `remote-plan budget-guard` utilise `0` pour
 pour une erreur. Consulte aussi le [runbook média distant](remote-media-workflow.md)
 pour l'ordre des étapes et les limites financières.
 
+## Politique de ressources stricte
+
+`preview` et `plan` peuvent recevoir une politique JSON avec `--policy-json`;
+le même objet `resource_policy` peut être enregistré dans le manifeste. Les
+deux chemins appliquent le contrat strict `resourcePolicy` du schéma de
+manifeste. Les seuls champs admis sont `max_memory_mb` (entier JSON au moins
+égal à 128), `max_cpu_threads` (entier JSON de 1 à 128), `allow_network` et
+`allow_gpu` (booléens JSON), `max_external_cost_minor_units` (entier JSON
+positif ou nul), `currency` (trois lettres ASCII majuscules) et
+`route_priorities` (liste de 1 à 6 valeurs distinctes choisies dans les six
+priorités documentées dans [Lire un plan de transformations](graph-planning.md)).
+Sans `--policy-json`, le planificateur utilise la politique du manifeste; si
+l'option est présente, son objet remplace cette politique. Ainsi, `{}` explicite
+utilise les defaults du schéma au lieu d'hériter des valeurs du manifeste.
+Les clés inconnues, les chaînes représentant des nombres, les booléens là où
+un entier est requis, les nombres fractionnaires et les valeurs `null`
+explicites sont rejetés. Aucun type n'est coercé; une politique invalide est
+une erreur d'entrée et la planification ne continue pas avec des permissions
+élargies.
+
+L'omission d'un champ utilise sa valeur par défaut : mémoire maximale de
+8192 MiB, réseau et GPU désactivés, plafond de coût externe nul, aucune limite
+CPU ni devise supplémentaire, et ordre de routes historique si
+`route_priorities` est omis. Les anciennes politiques et les anciens
+manifestes sans ces champs restent valides. Une propriété présente avec
+`null` ne signifie jamais « utiliser la valeur par défaut ».
+
+Par exemple, ce JSON est valide et garde les accès réseau/GPU fermés :
+
+```json
+{
+  "max_memory_mb": 16384,
+  "allow_network": false,
+  "allow_gpu": false,
+  "max_external_cost_minor_units": 0
+}
+```
+
+Cette politique stricte suit le principe illustré par le mode strict de
+[Pydantic](https://pydantic.dev/docs/validation/latest/concepts/strict_mode/),
+qui refuse les conversions implicites de types
+([licence MIT](https://github.com/pydantic/pydantic/blob/main/LICENSE)). OWOW
+n'en reprend aucun code et n'ajoute pas Pydantic comme dépendance.
+
 `--project PATH` désigne le répertoire du projet. `init` est la commande de
 première initialisation; les autres commandes attendent un registre SQLite et
 un manifeste versionné. `init` accepte un nouveau chemin ou un dossier existant
