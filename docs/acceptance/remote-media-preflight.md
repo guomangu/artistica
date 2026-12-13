@@ -146,12 +146,25 @@ validation comportementale différée.
   artefacts/composants/étapes/producteurs, acyclicité DAG, chemins et
   correspondance des archives, fournisseur/devis, horodatages et âge maximal
   du devis depuis l’horloge locale.
+- [x] Le contrôle de ressources rejette une sélection dont le disque hôte est
+  inférieur à `min_disk_gb`; il exige aussi
+  `min_disk_gb <= storage.allocation_gb <= selected_host.disk_gb`. Ces relations
+  sont cohérentes entre le validateur relu, le runbook et le blocage du template.
 - [x] Le rapport local indique `launch_performed=false` et
   `provider_quote_fetched=false`; le code ne retourne pas le plan brut et le
   formatter CLI filtre les champs et codes par allowlist.
 - [ ] Le calcul Decimal valide chaque ligne de coût, total, réserve, plafond et
   sous-plafond de revue; le module de calcul et sa cohérence avec le rapport
   final doivent être relus avant de cocher ce critère.
+- [x] Les volumes de transfert utilisent des octets et des TB décimaux
+  (`1 TB = 10^12 octets`); le validateur compare
+  `ingress_tb × 10^12 >= input_bytes + model_download_bytes` et
+  `egress_tb × 10^12 >= output_bytes` avec `Decimal`. La doc du validateur exige
+  que `output_bytes` représente tous les outputs, intermédiaires et checkpoints
+  copiés au retour.
+- [ ] L’exhaustivité réelle de `output_bytes` par rapport aux fichiers qui
+  seront effectivement copiés reste à vérifier par l’opérateur; le prévol ne lit
+  aucun média/fichier de transfert et ne valide pas un transfert réel.
 - [ ] `human_review.budget_usd` est un sous-plafond USD pour
   `human_review.total_hours`: vérifier
   `provider_offer.rates.compute_instance_usd_per_hour ×
