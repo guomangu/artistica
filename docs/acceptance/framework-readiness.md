@@ -34,6 +34,42 @@ actuelle au moment de décider du passage.
 | Interface utilisateur finale | `src/owow/operator/cli.py`, `src/owow/operator/service.py`, `src/owow/presentation/`, `docs/usage/operator.md`; vérifier le parcours opérateur complet et la cohérence des commandes, rapports et erreurs. | Non évalué | `DEFERRED_USER` |
 | Consignes d’installation | `pyproject.toml`, `docs/usage/installation.md`, les instructions d’installation du `README.md`; vérifier prérequis, dépendances facultatives, installation du noyau et limites documentées. | Non évalué | `DEFERRED_USER` |
 
+### Revue statique J105 — contrats de plugins
+
+La lecture de `docs/usage/plugin-development.md`, `docs/usage/adapters.md` et
+`docs/architecture/content_graph_contract.md` confirme une documentation
+substantielle des manifestes/contrats fermés, champs, opérations, ports,
+capacités, directions, formats, limites et pertes. Elle décrit aussi la
+découverte sans import, le consentement explicite et lié à une empreinte, puis
+la revalidation au chargement. Aucun plugin n’a été chargé : un manifeste ou
+contrat conforme ne prouve pas que l’implémentation chargée respecte le contrat
+ni que son comportement est correct.
+
+L’audit backend/DB relève des écarts qui empêchent encore de déclarer cette
+condition satisfaite : `PluginRequirement.version_constraint` et `purpose` ont
+des contraintes de type/longueur insuffisantes dans les contrats et manifestes,
+et le chargement des manifestes n’applique pas le schéma JSON complet; les
+contraintes de version déclarées ne sont pas appliquées; planificateur et
+runtime divergent sur le caractère optionnel de `network`/`gpu`; les formats et
+capacités racine d’un manifeste ne sont pas rattachés aux opérations. Plusieurs
+contraintes JSON Schema ne sont pas réappliquées par les parseurs de
+`TransformContract`/le registre, notamment longueurs, unicité, motifs de
+version, URI, types imbriqués et distinction omission/null.
+
+La comparaison conceptuelle avec [Pluggy](https://pluggy.readthedocs.io/en/stable/)
+porte uniquement sur la distinction entre spécification et implémentation :
+Pluggy valide la correspondance des implémentations de hooks avec les
+spécifications lors de l’enregistrement. Ce modèle de hooks n’est pas équivalent
+aux contrats de transformation OWOW, plus larges (ports, formats, ressources,
+pertes et coûts). La [licence MIT](https://github.com/pytest-dev/pluggy/blob/main/LICENSE)
+a été vérifiée; aucun code ni dépendance n’est repris.
+
+Un jalon correctif séparé **J106** doit aligner les validateurs runtime avec les
+schémas et régler la sémantique des contraintes de version et des champs
+optionnels `network`/`gpu`. J105 est une revue statique seulement : la ligne
+« Contrats de plugins » reste **Non évalué**, le gate n’est pas coché et toute
+validation comportementale reste **`DEFERRED_USER`**.
+
 Le contrôle statique ne démontre ni l’exécution correcte des conversions, ni la
 qualité des livrables, ni la compatibilité effective avec une machine donnée.
 Le socle doit aussi rester conforme aux exigences transversales du cahier des
