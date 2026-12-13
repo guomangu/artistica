@@ -37,6 +37,8 @@ ils restent omis et J53 conserve ses blocages habituels. Sans l'option, le
 comportement existant ne change pas. Ce contrôle vérifie seulement la
 cohérence du plafond déclaré: il ne valide pas un devis live, une dépense
 réelle ou une facture et ne crée pas de limite atomique chez le fournisseur.
+Les frais, taxes et autres charges non représentés dans le plan restent omis;
+l'option ne peut ni les découvrir ni les ajouter.
 
 Le builder compose le snapshot de façon déterministe. Il projette du plan
 uniquement `plan_id`, l'ID/état/date/devise/taux du devis, l'offre et les

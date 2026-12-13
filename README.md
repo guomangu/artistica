@@ -653,7 +653,9 @@ le cap déclaré le dépasse,
 J53 bloque et le snapshot restera `manual_intervention` chez J55. Pour le futur
 clip, passer `--max-total-usd 5.00` au prévol et au snapshot. Ce contrôle ne
 revalide pas un prix live ni la dépense réelle et ne crée pas de limite
-atomique fournisseur. Un temporaire synchronisé dans le répertoire
+atomique fournisseur. Les frais, taxes et autres coûts non décrits dans le plan
+restent omis; l'override ne les découvre ni ne les ajoute. Un temporaire
+synchronisé dans le répertoire
 parent existant est publié atomiquement au chemin final sans écrasement, puis
 le parent est synchronisé. Le chemin final n'est pas visible avec un contenu
 partiel, mais un arrêt brutal peut laisser un temporaire orphelin. Une erreur
