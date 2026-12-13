@@ -14,8 +14,12 @@ the wire volume, the plan must declare the actual transferred-byte totals.
 
 ``local_preparation`` is excluded from billable remote time. ``instance_active``
 is the one complete Running duration used for compute cost; phase durations,
-including review/corrections, can overlap and must be reconciled by semantic
-preflight rather than blindly summed here. ``human_review_max`` is the compute
+including review/corrections, are each bounded individually by
+``instance_active``; phases can overlap and must not be summed to infer the
+session duration. The checker does not infer phase overlap or session runtime;
+the operator supplies a conservative ``instance_active`` estimate. Storage
+duration from creation to destruction must be at least ``instance_active``.
+``human_review_max`` is the compute
 sub-cap for ``human_review.total_hours``; it is already included in
 ``compute_instance`` through ``instance_active`` and must not be added again to
 subtotal or reserve.
@@ -44,6 +48,17 @@ _DURATION_KEYS = (
     "finalization",
     "instance_active",
     "storage_create_to_destroy",
+)
+_RUNNING_PHASE_KEYS = (
+    "remote_setup",
+    "model_download",
+    "ingress_transfer",
+    "gpu_active",
+    "remote_non_gpu_processing",
+    "review",
+    "corrections",
+    "egress_transfer",
+    "finalization",
 )
 _VOLUME_KEYS = (
     "model_download_bytes",
@@ -86,6 +101,8 @@ _BLOCKER_ORDER = (
     "rate_missing_or_invalid",
     "duration_missing_or_invalid",
     "volume_missing_or_invalid",
+    "phase_exceeds_instance_active",
+    "storage_shorter_than_instance_active",
     "ingress_volume_underreported",
     "egress_volume_underreported",
     "storage_quantity_invalid",
@@ -104,7 +121,6 @@ _BLOCKER_ORDER = (
     "review_wait_exceeded",
     "correction_hours_exceeded",
     "review_total_exceeded",
-    "review_exceeds_instance_active",
     "review_budget_missing_or_invalid",
     "review_compute_budget_exceeded",
 )
@@ -193,13 +209,18 @@ def validate_cost_plan(plan: Mapping[str, Any]) -> CostValidationResult:
     cover the declared byte totals (1 TB = 10**12 bytes). The caller must
     ensure ``output_bytes`` includes all artifacts and checkpoints copied back
     to the local archive; if compression or deduplication is used, declare the
-    actual transferred bytes. It verifies the cumulative hard-cap inequality and human
-    review/correction bounds. ``human_review_max`` is compute rate multiplied by
+    actual transferred bytes. It requires a positive reserve, but validates
+    only positivity and arithmetic, not whether the buffer is sufficient for
+    real-world risk; no universal percentage is implied. It also verifies the
+    cumulative hard-cap inequality and review/correction bounds.
+    ``human_review_max`` is compute rate multiplied by
     ``human_review.total_hours``; it is checked against the review sub-budget,
     but already included in ``compute_instance`` and is never added again to
-    subtotal or reserve. Phase durations are not summed into ``instance_active``:
-    local preparation is outside the remote session, and overlapping Running
-    phases must be reconciled by semantic preflight.
+    subtotal or reserve. Local preparation is outside the remote session. Each
+    Running phase is checked individually against ``instance_active``; phase
+    durations are not summed because work may overlap. Storage duration from
+    creation to destruction, in both declared fields, must cover the full
+    ``instance_active`` period.
     """
     blockers: set[str] = set()
 
@@ -304,6 +325,8 @@ def validate_cost_plan(plan: Mapping[str, Any]) -> CostValidationResult:
     reserve = _get_number(
         cost_plan, "reserve_usd", "reserve_invalid", add_blocker
     )
+    if reserve is not None and reserve <= 0:
+        add_blocker("reserve_invalid")
     estimated_total = _get_number(
         cost_plan,
         "estimated_total_usd",
@@ -350,6 +373,25 @@ def validate_cost_plan(plan: Mapping[str, Any]) -> CostValidationResult:
     try:
         with localcontext() as context:
             context.prec = _MAX_ARITHMETIC_PRECISION
+
+            instance_active = durations["instance_active"]
+            if instance_active is not None:
+                for phase_key in _RUNNING_PHASE_KEYS:
+                    phase_duration = durations[phase_key]
+                    if phase_duration is not None and phase_duration > instance_active:
+                        add_blocker("phase_exceeds_instance_active")
+
+                storage_duration = durations["storage_create_to_destroy"]
+                if storage_duration is not None and storage_duration < instance_active:
+                    add_blocker("storage_shorter_than_instance_active")
+                storage_quantity_duration = storage[
+                    "duration_hours_create_to_destroy"
+                ]
+                if (
+                    storage_quantity_duration is not None
+                    and storage_quantity_duration < instance_active
+                ):
+                    add_blocker("storage_shorter_than_instance_active")
 
             input_bytes = volumes["input_bytes"]
             model_download_bytes = volumes["model_download_bytes"]
@@ -471,14 +513,6 @@ def validate_cost_plan(plan: Mapping[str, Any]) -> CostValidationResult:
                 and review_duration + correction_duration > review_total_limit
             ):
                 add_blocker("review_total_exceeded")
-            if (
-                review_duration is not None
-                and correction_duration is not None
-                and durations["instance_active"] is not None
-                and review_duration + correction_duration
-                > durations["instance_active"]
-            ):
-                add_blocker("review_exceeds_instance_active")
     except DecimalException:
         add_blocker("numeric_overflow")
 
