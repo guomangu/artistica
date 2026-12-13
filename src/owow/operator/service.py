@@ -15,6 +15,7 @@ import sys
 import unicodedata
 from contextlib import ExitStack, contextmanager
 from datetime import datetime, timezone
+from decimal import Decimal
 from pathlib import Path
 from typing import Any, Iterable, Mapping, Sequence
 
@@ -65,7 +66,20 @@ def _project_title_from_basename(name: str) -> str:
     return title or _PROJECT_TITLE_FALLBACK
 
 
-def _read_json(path: str | Path, *, maximum: int) -> Any:
+def _reject_json_constant(_: str) -> Any:
+    raise ValueError("JSON non-finite numeric constants are not permitted.")
+
+
+def _unique_json_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    result: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("JSON objects must not contain duplicate keys.")
+        result[key] = value
+    return result
+
+
+def _read_json(path: str | Path, *, maximum: int, reject_nonfinite: bool = False) -> Any:
     candidate = Path(path).expanduser()
     try:
         path_stat = os.lstat(candidate)
@@ -86,8 +100,16 @@ def _read_json(path: str | Path, *, maximum: int) -> Any:
             os.close(fd)
         if len(data) > maximum:
             raise ValueError("Le document JSON dépasse la taille maximale autorisée.")
-        return json.loads(data.decode("utf-8", errors="strict"))
-    except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+        parse_options = (
+            {
+                "parse_constant": _reject_json_constant,
+                "object_pairs_hook": _unique_json_object,
+                "parse_float": Decimal,
+            }
+            if reject_nonfinite else {}
+        )
+        return json.loads(data.decode("utf-8", errors="strict"), **parse_options)
+    except (OSError, UnicodeError, ValueError) as exc:
         raise ValueError("Impossible de lire un document JSON valide.") from exc
 
 
@@ -498,6 +520,34 @@ class OperatorService:
             _write_json_no_clobber(output_path, plan)
             report["plan_written"] = True
         return report
+
+    def preflight_remote_plan(
+        self,
+        plan_path: str | Path,
+        max_quote_age_seconds: int,
+    ) -> dict[str, Any]:
+        """Check a local remote-media plan without changing it or contacting a provider."""
+
+        def blocked(code: str) -> dict[str, Any]:
+            return {
+                "status": "blocked",
+                "checks_passed": [],
+                "blocker_codes": [code],
+                "recalculated_costs_usd": {},
+                "launch_performed": False,
+                "provider_quote_fetched": False,
+            }
+
+        try:
+            plan = _read_json(plan_path, maximum=_MAX_PLAN_BYTES, reject_nonfinite=True)
+        except Exception:
+            return blocked("plan_json_unreadable")
+        try:
+            from ..remote_media.preflight import preflight_plan
+
+            return preflight_plan(plan, max_quote_age_seconds)
+        except Exception:
+            return blocked("preflight_unavailable")
 
     def execute(
         self,
