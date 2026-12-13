@@ -427,7 +427,8 @@
     "component": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["component_id", "kind", "name", "version", "license", "source_uri", "sha256", "download_size_bytes", "cache_status", "download_once_per_session", "keep_warm"],
+      "description": "Drafts may omit or leave provenance fields null/blank. Before a remote-referenced component can pass local preflight, version, license, source_uri, and sha256 must be nonblank declarations. The preflight does not resolve or verify these values.",
+      "required": ["component_id", "kind", "name", "download_size_bytes", "cache_status", "download_once_per_session", "keep_warm"],
       "properties": {
         "component_id": { "$ref": "#/$defs/id" },
         "kind": { "enum": ["model", "tool", "runtime", "container", "other"] },
@@ -435,7 +436,14 @@
         "version": { "$ref": "#/$defs/nullableString" },
         "license": { "$ref": "#/$defs/nullableString" },
         "source_uri": { "$ref": "#/$defs/nullableString" },
-        "sha256": { "$ref": "#/$defs/nullableSha256" },
+        "sha256": {
+          "oneOf": [
+            { "type": "null" },
+            { "type": "string", "pattern": "^\\s*$" },
+            { "type": "string", "pattern": "^[a-fA-F0-9]{64}$" }
+          ],
+          "description": "Nullable or blank in a draft. A nonempty declaration must be a 64-digit hexadecimal SHA-256; remote-referenced components also require a nonblank value in preflight, which does not compute or verify the digest against a file."
+        },
         "download_size_bytes": {
           "$ref": "#/$defs/nullableNonNegativeInteger",
           "description": "Expected bytes transferred to acquire this component when referenced by a remote stage and its cache is not verified. This is transfer size, not installed footprint; when compression changes bytes sent, record the expected transferred bytes. The local preflight requires a known size when acquisition may be needed."
