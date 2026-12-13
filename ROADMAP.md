@@ -1,6 +1,6 @@
 # Roadmap Autonome — uniw
 
-_Dernière mise à jour : 2026-12-13T19:22:03+01:00_
+_Dernière mise à jour : 2026-12-13T19:23:41+01:00_
 
 - [x] **Jalon 1 — Architecture bidirectionnelle & contrats** (`DONE` — 2026-12-12T02:53:42+01:00)
   - Contrats du graphe bidirectionnel, exemples UX, grille d’acceptation statique et quatre schémas JSON intégrés. Revue statique propre; aucune exécution ni aucun test du projet.
@@ -372,3 +372,7 @@ _Dernière mise à jour : 2026-12-13T19:22:03+01:00_
   - Audit statique J105 intégré. Pluggy comparé comme concept de validation hookspec/hookimpl, licence MIT vérifiée, aucun code ni dépendance repris. Les écarts de parsing/schema, version_constraint non appliquée, sémantique network/gpu optionnelle divergente et limites de preuve statique sont documentés. Score I=8,A=10,E=3,S≈26,7. Readiness plugins demeure non évaluée; gate fermé et comportement DEFERRED_USER.
 - [x] **Jalon 105 — évaluer statiquement les contrats de plugins** (`DONE` — 2026-12-13T19:22:03+01:00)
   - Intégré sur main au commit 43439f5 : docs/acceptance/framework-readiness.md et docs/acceptance/milestone105.md. La revue statique consigne les preuves déclaratives et les écarts parser/schema, version_constraint ignorée, divergence planner/runtime sur network/gpu optionnel et handlers non prouvés sans chargement. Pluggy est une comparaison conceptuelle sous licence MIT, aucun code/dépendance repris. Readiness reste NON ÉVALUÉE, gate fermé, validations comportementales DEFERRED_USER. git diff --check 52847b8..HEAD propre; main et quatre worktrees propres/synchronisés. Aucun test/build/import/runtime/plugin/Vast/média exécuté.
+- [ ] **Cycle d’amélioration continue — validation lossless des dépendances plugins** (`IN_PROGRESS` — 2026-12-13T19:23:41+01:00)
+  - Audit après J105 : PluginRequirement.from_dict valide strictement optional mais ne valide pas les types/longueurs des chaînes de version_constraint et purpose; to_dict omet leurs chaînes vides pourtant admises par les schémas. Benchmark conceptuel JSON Schema : type et maxLength définissent les contraintes, python-jsonschema MIT fournit une implémentation mais ajoute des dépendances et exige Python ≥3.12 dans sa configuration actuelle; aucun code/dépendance repris. Score I=8,A=10,E=3,S≈26,7. J106 corrige uniquement ce modèle et son aller-retour, sans choisir la sémantique d’application des versions.
+- [ ] **Jalon 106 — aligner le modèle PluginRequirement sur les schémas** (`IN_PROGRESS` — 2026-12-13T19:23:41+01:00)
+  - Critères : vérifier dans les deux schémas les limites exactes des champs package/dependency; faire appliquer par PluginRequirement les types, longueur et nullabilité de name/version_constraint/optional/purpose; préserver à l’aller-retour les valeurs string vides autorisées; aligner le parseur manifeste sans changer la sémantique déclarative de version_constraint. Documenter les limites et gaps restants. Grille acceptance statique seulement, aucun test/build/import/runtime/plugin; gate readiness et validations comportementales restent DEFERRED_USER.
