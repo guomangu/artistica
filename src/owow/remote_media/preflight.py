@@ -42,6 +42,9 @@ _REQUIRED_COST_AMOUNT_KEYS = frozenset({
     "prior_confirmed_spend", "cumulative_estimate", "hard_cap",
 })
 _DECIMAL_TEXT_RE = re.compile(r"^(?:0|[1-9][0-9]{0,63})(?:\.[0-9]{1,64})?$")
+# Keep aligned with costing._MAX_COEFFICIENT_DIGITS and _MAX_ABS_EXPONENT.
+_COSTING_MAX_COEFFICIENT_DIGITS = 256
+_COSTING_MAX_ABS_EXPONENT = 1_000
 PREFLIGHT_BLOCKER_CODES = frozenset({
     "plan_json_unreadable", "preflight_unavailable", "plan_not_object", "max_quote_age_invalid",
     "max_total_usd_invalid", "hard_cap_above_operator_maximum",
@@ -529,17 +532,23 @@ def _declared_hard_cap_decimal(plan: Mapping[str, Any]) -> Decimal | None:
     except (KeyError, TypeError):
         return None
     if type(value) is int:
-        if value < 0 or value.bit_length() > 320:
-            return None
-        return Decimal(value)
-    if not isinstance(value, Decimal) or not value.is_finite() or value < 0:
+        number = Decimal(value)
+    elif isinstance(value, Decimal):
+        number = value
+    else:
+        # JSON plans are parsed with Decimal; reject floats rather than
+        # comparing a binary approximation to the exact CLI amount.
         return None
-    _, digits, exponent = value.as_tuple()
-    if len(digits) > 96 or not -96 <= exponent <= 96:
+    if not number.is_finite():
         return None
-    if not value.is_zero() and not -64 <= value.adjusted() <= 64:
+    parts = number.as_tuple()
+    if (
+        len(parts.digits) > _COSTING_MAX_COEFFICIENT_DIGITS
+        or abs(parts.exponent) > _COSTING_MAX_ABS_EXPONENT
+        or (number != 0 and abs(number.adjusted()) > _COSTING_MAX_ABS_EXPONENT)
+    ):
         return None
-    return value
+    return number
 
 
 def preflight_plan(
