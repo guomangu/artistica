@@ -704,6 +704,17 @@ sans blocker supplémentaire. Le schéma ne rogne ni ne normalise le brief; les
 plans `1.1.0` et `1.2.0` gardent leur validation historique. Le template `1.3.0`
 fournit déjà un brief valide.
 
+En `schema_version=1.3.0`, chacun des champs requis d'un artefact — `role`,
+`kind`, `media_type` et `format` — doit contenir au moins un caractère non
+blanc (`pattern: "\\S"`). Une chaîne vide reste déjà refusée par
+`minLength`; une valeur composée uniquement d'espaces échoue à la validation du
+schéma et retourne le code `2`, sans nouveau blocker ni check ID. Les valeurs
+personnalisées restent ouvertes, y compris les rôles et formats futurs. Un
+caractère non blanc de toute langue convient, et les espaces périphériques sont
+préservés sans trim ni normalisation. Les schémas 1.1.0 et 1.2.0 gardent leurs
+règles historiques. `artifacts: []` reste valide dans un draft selon le schéma,
+même si les contrôles métier existants peuvent ensuite bloquer le prévol.
+
 Le check `artifact_paths` bloque deux artefacts distincts qui ont exactement
 la même chaîne `local_path` non nulle si au moins l'un est une sortie déclarée
 (`produced_by_stage` non nul), avec le blocker actionnable
