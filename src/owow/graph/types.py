@@ -72,6 +72,72 @@ _PROVENANCE_MAPPING_FIELDS = frozenset(
         "content_hash_algorithm",
     }
 )
+_PLUGIN_REF_MAPPING_FIELDS = frozenset({"plugin_id", "version", "entrypoint"})
+_ARTIFACT_PORT_MAPPING_FIELDS = frozenset(
+    {
+        "port_id",
+        "role",
+        "kinds",
+        "media_types",
+        "formats",
+        "min_artifacts",
+        "max_artifacts",
+        "optional",
+    }
+)
+_REQUIREMENTS_MAPPING_FIELDS = frozenset(
+    {
+        "capabilities",
+        "packages",
+        "network",
+        "gpu",
+        "minimum_memory_mb",
+        "notes",
+    }
+)
+_PLUGIN_REQUIREMENT_MAPPING_FIELDS = frozenset(
+    {"name", "version_constraint", "optional", "purpose"}
+)
+_COST_PROFILE_MAPPING_FIELDS = frozenset(
+    {
+        "estimated_seconds",
+        "peak_memory_mb",
+        "external_cost_minor_units",
+        "currency",
+        "estimate_basis",
+    }
+)
+_REVERSIBILITY_MAPPING_FIELDS = frozenset(
+    {"reversible", "inverse_contract_id", "loss_profile", "losses", "notes"}
+)
+_EXECUTION_PROFILE_MAPPING_FIELDS = frozenset(
+    {
+        "deterministic",
+        "output_policy",
+        "side_effects",
+        "cacheable",
+        "timeout_seconds",
+    }
+)
+_TRANSFORM_CONTRACT_MAPPING_FIELDS = frozenset(
+    {
+        "schema_version",
+        "contract_id",
+        "version",
+        "plugin",
+        "direction",
+        "inputs",
+        "outputs",
+        "capabilities",
+        "requirements",
+        "cost_profile",
+        "reversibility",
+        "execution",
+        "description",
+        "parameter_schema_uri",
+        "extensions",
+    }
+)
 
 
 def _strings(value: Any) -> tuple[str, ...]:
@@ -88,6 +154,16 @@ def _mapping(value: Any) -> dict[str, Any]:
     if any(type(key) is not str for key in value):
         raise ValueError("Les clés de l'objet doivent être des chaînes exactes.")
     return dict(value)
+
+
+def _closed_mapping(
+    value: Any, field_name: str, allowed_fields: frozenset[str]
+) -> dict[str, Any]:
+    """Return a mapping whose keys match one closed serialized object."""
+    data = _mapping(value)
+    if set(data).difference(allowed_fields):
+        raise ValueError(f"{field_name} contient un champ inconnu.")
+    return data
 
 
 def _require_boolean(value: Any, field_name: str) -> None:
@@ -289,10 +365,11 @@ class PluginRef:
 
     @classmethod
     def from_dict(cls, value: Mapping[str, Any]) -> "PluginRef":
+        data = _closed_mapping(value, "PluginRef", _PLUGIN_REF_MAPPING_FIELDS)
         return cls(
-            plugin_id=_require_string(value["plugin_id"], "PluginRef.plugin_id"),
-            version=_require_string(value["version"], "PluginRef.version"),
-            entrypoint=value.get("entrypoint"),
+            plugin_id=_require_string(data["plugin_id"], "PluginRef.plugin_id"),
+            version=_require_string(data["version"], "PluginRef.version"),
+            entrypoint=data.get("entrypoint"),
         )
 
     def to_dict(self) -> dict[str, Any]:
@@ -341,19 +418,20 @@ class ArtifactPort:
 
     @classmethod
     def from_dict(cls, value: Mapping[str, Any]) -> "ArtifactPort":
-        minimum = _optional_integer(value, "min_artifacts", minimum=1)
-        maximum = value.get("max_artifacts")
+        data = _closed_mapping(value, "ArtifactPort", _ARTIFACT_PORT_MAPPING_FIELDS)
+        minimum = _optional_integer(data, "min_artifacts", minimum=1)
+        maximum = data.get("max_artifacts")
         if maximum is not None:
             maximum = _integer_value(maximum, "ArtifactPort.max_artifacts", minimum=1)
         return cls(
-            port_id=_require_string(value["port_id"], "ArtifactPort.port_id"),
-            kinds=_strings(value["kinds"]),
-            role=value.get("role"),
-            media_types=_strings(value.get("media_types", [])),
-            formats=_strings(value.get("formats", [])),
+            port_id=_require_string(data["port_id"], "ArtifactPort.port_id"),
+            kinds=_strings(data["kinds"]),
+            role=data.get("role"),
+            media_types=_strings(data.get("media_types", [])),
+            formats=_strings(data.get("formats", [])),
             min_artifacts=1 if minimum is None else minimum,
             max_artifacts=maximum,
-            optional=value.get("optional", False),
+            optional=data.get("optional", False),
         )
 
     def to_dict(self) -> dict[str, Any]:
@@ -386,11 +464,14 @@ class PluginRequirement:
 
     @classmethod
     def from_dict(cls, value: Mapping[str, Any]) -> "PluginRequirement":
+        data = _closed_mapping(
+            value, "PluginRequirement", _PLUGIN_REQUIREMENT_MAPPING_FIELDS
+        )
         return cls(
-            name=_require_string(value["name"], "PluginRequirement.name"),
-            version_constraint=value.get("version_constraint"),
-            optional=value.get("optional", False),
-            purpose=value.get("purpose"),
+            name=_require_string(data["name"], "PluginRequirement.name"),
+            version_constraint=data.get("version_constraint"),
+            optional=data.get("optional", False),
+            purpose=data.get("purpose"),
         )
 
     def to_dict(self) -> dict[str, Any]:
@@ -429,7 +510,7 @@ class Requirements:
     ) -> "Requirements":
         if value is _UNSET:
             return cls()
-        data = _mapping(value)
+        data = _closed_mapping(value, "Requirements", _REQUIREMENTS_MAPPING_FIELDS)
         return cls(
             capabilities=_strings(data.get("capabilities", [])),
             packages=tuple(PluginRequirement.from_dict(item) for item in data.get("packages", ())),
@@ -493,7 +574,7 @@ class CostProfile:
     ) -> "CostProfile":
         if value is _UNSET:
             return cls()
-        data = _mapping(value)
+        data = _closed_mapping(value, "CostProfile", _COST_PROFILE_MAPPING_FIELDS)
         return cls(
             estimated_seconds=_optional_nonnegative_number(
                 data, "estimated_seconds"
@@ -536,14 +617,15 @@ class Reversibility:
 
     @classmethod
     def from_dict(cls, value: Mapping[str, Any]) -> "Reversibility":
+        data = _closed_mapping(value, "Reversibility", _REVERSIBILITY_MAPPING_FIELDS)
         return cls(
-            reversible=value["reversible"],
+            reversible=data["reversible"],
             loss_profile=_require_string(
-                value["loss_profile"], "Reversibility.loss_profile"
+                data["loss_profile"], "Reversibility.loss_profile"
             ),
-            inverse_contract_id=value.get("inverse_contract_id"),
-            losses=_strings(value.get("losses", [])),
-            notes=value.get("notes"),
+            inverse_contract_id=data.get("inverse_contract_id"),
+            losses=_strings(data.get("losses", [])),
+            notes=data.get("notes"),
         )
 
     def to_dict(self) -> dict[str, Any]:
@@ -585,15 +667,18 @@ class ExecutionProfile:
 
     @classmethod
     def from_dict(cls, value: Mapping[str, Any]) -> "ExecutionProfile":
+        data = _closed_mapping(
+            value, "ExecutionProfile", _EXECUTION_PROFILE_MAPPING_FIELDS
+        )
         return cls(
-            deterministic=value["deterministic"],
+            deterministic=data["deterministic"],
             output_policy=_require_string(
-                value["output_policy"], "ExecutionProfile.output_policy"
+                data["output_policy"], "ExecutionProfile.output_policy"
             ),
-            side_effects=value["side_effects"],
-            cacheable=value.get("cacheable", False),
+            side_effects=data["side_effects"],
+            cacheable=data.get("cacheable", False),
             timeout_seconds=_optional_integer(
-                value, "timeout_seconds", minimum=1
+                data, "timeout_seconds", minimum=1
             ),
         )
 
@@ -629,28 +714,31 @@ class TransformContract:
 
     @classmethod
     def from_dict(cls, value: Mapping[str, Any]) -> "TransformContract":
+        data = _closed_mapping(
+            value, "TransformContract", _TRANSFORM_CONTRACT_MAPPING_FIELDS
+        )
         return cls(
             schema_version=_require_string(
-                value["schema_version"], "TransformContract.schema_version"
+                data["schema_version"], "TransformContract.schema_version"
             ),
             contract_id=_require_string(
-                value["contract_id"], "TransformContract.contract_id"
+                data["contract_id"], "TransformContract.contract_id"
             ),
-            version=_require_string(value["version"], "TransformContract.version"),
-            plugin=PluginRef.from_dict(value["plugin"]),
+            version=_require_string(data["version"], "TransformContract.version"),
+            plugin=PluginRef.from_dict(data["plugin"]),
             direction=_require_string(
-                value["direction"], "TransformContract.direction"
+                data["direction"], "TransformContract.direction"
             ),
-            inputs=tuple(ArtifactPort.from_dict(item) for item in value["inputs"]),
-            outputs=tuple(ArtifactPort.from_dict(item) for item in value["outputs"]),
-            capabilities=_strings(value["capabilities"]),
-            reversibility=Reversibility.from_dict(value["reversibility"]),
-            execution=ExecutionProfile.from_dict(value["execution"]),
-            description=value.get("description"),
-            requirements=Requirements.from_dict(value.get("requirements", _UNSET)),
-            cost_profile=CostProfile.from_dict(value.get("cost_profile", _UNSET)),
-            parameter_schema_uri=value.get("parameter_schema_uri"),
-            extensions=_mapping(value.get("extensions", {})),
+            inputs=tuple(ArtifactPort.from_dict(item) for item in data["inputs"]),
+            outputs=tuple(ArtifactPort.from_dict(item) for item in data["outputs"]),
+            capabilities=_strings(data["capabilities"]),
+            reversibility=Reversibility.from_dict(data["reversibility"]),
+            execution=ExecutionProfile.from_dict(data["execution"]),
+            description=data.get("description"),
+            requirements=Requirements.from_dict(data.get("requirements", _UNSET)),
+            cost_profile=CostProfile.from_dict(data.get("cost_profile", _UNSET)),
+            parameter_schema_uri=data.get("parameter_schema_uri"),
+            extensions=_mapping(data.get("extensions", {})),
         )
 
     @property
