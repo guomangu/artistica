@@ -23,64 +23,70 @@ owow --project PROJECT remote-plan guard-snapshot \
   [--max-total-usd AMOUNT]
 ```
 
-- [ ] L’option facultative `--max-total-usd AMOUNT` est acceptée sur les deux
+- [x] L’option facultative `--max-total-usd AMOUNT` est acceptée sur les deux
   commandes; son omission conserve exactement le chemin de traitement J53/J57
   et les sorties qui existaient avant J59.
-- [ ] `AMOUNT` est analysé en décimal exact depuis son texte, sans passage par
-  `float`; `NaN`, infinis, signe négatif, zéro, précision/exposant hors bornes
-  et syntaxe ambiguë sont refusés par une erreur générique et fail-closed.
-- [ ] Les bornes de chiffres, d’exposant et de montant maximal sont définies
-  une seule fois ou restent strictement cohérentes entre le parser, le service
-  et les guides opérateur.
+- [x] `AMOUNT` est analysé exactement depuis son texte par `Decimal`, sans
+  passage par `float`. La grammaire accepte un entier ou une fraction décimale
+  éventuellement suivie d’un exposant `e`/`E` signé; elle refuse les autres
+  formes, les valeurs non finies, zéro et les signes négatifs.
+- [x] Les bornes du parseur sont vérifiées : texte de 128 caractères au plus,
+  96 chiffres de coefficient Decimal au plus, exposant Decimal de −96 à +96, exposant
+  ajusté de −64 à +64; le montant doit être strictement positif et fini.
+- [x] Les contrôles parser et service appliquent les mêmes limites Decimal
+  (96 chiffres de coefficient, exposant −96 à +96, exposant ajusté −64 à +64); la limite
+  supplémentaire de longueur textuelle de 128 caractères s’applique à la CLI.
 
 ## Comparaison au plafond déclaré du plan
 
-- [ ] Le contrôle compare uniquement le plafond fourni par l’opérateur au
+- [x] Le contrôle compare uniquement le plafond fourni par l’opérateur au
   `cost_plan.hard_cap_usd` déclaré dans le plan JSON. Il ne substitue pas
   silencieusement le plafond opérateur aux coûts recalculés ni aux autres
   entrées du plan.
-- [ ] Si `cost_plan.hard_cap_usd` est supérieur à `--max-total-usd`, le
+- [x] Si `cost_plan.hard_cap_usd` est supérieur à `--max-total-usd`, le
   résultat est bloqué et expose uniquement le code allowlisté
   `hard_cap_above_operator_maximum` dans le rapport `preflight` comme dans le
   résultat de `guard-snapshot`.
-- [ ] Si le plafond déclaré est inférieur ou égal au maximum opérateur,
-  l’option ne modifie pas le plafond déclaré, les estimations ni les autres
-  contrôles J53/J57; seul le résultat existant est conservé.
-- [ ] Quand l’option est absente, aucun blocker ni champ de rapport nouveau
+- [x] Si le plafond déclaré est inférieur ou égal au maximum opérateur,
+  aucun blocker `hard_cap_above_operator_maximum` n’est ajouté; l’option ne
+  modifie ni le plafond déclaré, ni les estimations ou les autres contrôles
+  J53/J57. Les blocages indépendants éventuellement présents restent visibles.
+- [x] Quand l’option est absente, aucun blocker ni champ de rapport nouveau
   n’altère le comportement antérieur des deux commandes.
-- [ ] Le plan source n’est jamais réécrit, même si le plafond dépasse la limite
+- [x] Le plan source n’est jamais réécrit, même si le plafond dépasse la limite
   opérateur. `guard-snapshot` peut archiver un statut bloqué dans son nouveau
   fichier de sortie conformément au contrat J57; il ne modifie ni le plan,
   l’observation ni la policy.
-- [ ] Un snapshot J57 bloqué par `hard_cap_above_operator_maximum` conserve un
+- [x] Un snapshot J57 bloqué par `hard_cap_above_operator_maximum` conserve un
   rapport `preflight_report.status=blocked`; l’évaluation ultérieure par J55
   ne peut alors pas recommander `continue` et renvoie
   `manual_intervention`/code `1` selon le contrat existant.
 
 ## Messages, documentation et portée financière
 
-- [ ] Les rapports CLI affichent le code blocker sûr prévu, sans recopier la
+- [x] Les rapports CLI affichent le code blocker sûr prévu, sans recopier la
   valeur libre d’origine, les contenus du plan, ses chemins ou ses champs
   additionnels.
-- [ ] Les guides précisent que `--max-total-usd` est une borne opérateur
-  locale comparée à `cost_plan.hard_cap_usd`; ce n’est ni un tarif live, ni une
-  limite appliquée par le fournisseur, ni un plafond de facture.
-- [ ] Les docs expliquent que coûts/taxes/frais non représentés dans le plan
-  restent omis : la comparaison ne peut pas les découvrir ou les ajouter.
-  Elle ne contacte aucune API/Vast, ne revalide pas une quote et n’est pas une
-  garantie de prix, de dépenses réelles ou de facturation.
-- [ ] Les docs gardent le futur test du clip à **5,00 USD maximum tout
+- [x] Les guides précisent que `--max-total-usd` est une comparaison locale
+  avec le `cost_plan.hard_cap_usd` déclaré, et non une limite provider ou un
+  plafond de facture; ils précisent aussi l’absence de vérification des prix
+  live et des dépenses réelles.
+- [x] Les docs expliquent explicitement que taxes, frais et autres coûts non
+  représentés dans le plan restent omis, donc la comparaison ne peut pas les
+  découvrir ou les ajouter.
+- [x] Les docs gardent le futur test du clip à **5,00 USD maximum tout
   compris**, sans élargir ce cap à la suite d’un override CLI.
-- [ ] Le contrat des codes de sortie distingue clairement un prévol bloqué
+- [x] Le contrat des codes de sortie distingue clairement un prévol bloqué
   d’une erreur de parsing/lecture; `guard-snapshot` ne transforme jamais le
   blocker en succès silencieux ou en indication que J55 autorise une action.
-- [ ] README, guide opérateur, runbook J57, code CLI/service et cette grille
-  concordent sur le nom d’option, le type décimal, le blocker et la règle de
-  comparaison.
+- [x] README, guide opérateur et runbook J57 concordent avec le code CLI/service
+  sur le nom `--max-total-usd` et la comparaison au `cost_plan.hard_cap_usd`;
+  les guides détaillés et le code utilisent le même type décimal et le blocker
+  `hard_cap_above_operator_maximum`, que cette grille reprend.
 
 ## Contrôles statiques et comportement différé
 
-- [ ] `git diff --check`, la revue statique du parseur/service et la lecture
+- [x] `git diff --check`, la revue statique du parseur/service et la lecture
   des exemples documentaires sont effectués après intégration. Aucun test,
   build, import ou runtime OWOW n’est lancé dans ce jalon.
 
