@@ -134,6 +134,24 @@ _PREFLIGHT_ERROR_BLOCKER_CODES = frozenset({
     "schema_external_reference", "schema_validation_failed",
     "costing_validator_unavailable", "costing_validation_failed", "numeric_overflow",
 })
+_PREFLIGHT_ACTIONABLE_BLOCKER_CODES = frozenset({
+    "hard_cap_above_operator_maximum", "duplicate_identifiers", "artifact_reference_invalid",
+    "component_reference_invalid", "stage_reference_invalid", "stage_dependency_cycle",
+    "producer_reference_invalid", "artifact_dependency_invalid", "provider_reference_invalid",
+    "provider_quote_reference_mismatch", "provider_offer_reference_mismatch",
+    "resource_selection_invalid", "resource_requirement_unmet", "storage_allocation_invalid",
+    "provider_quote_not_valid", "quote_timestamp_missing", "quote_timestamp_invalid",
+    "quote_timestamp_order_invalid", "quote_timestamp_in_future", "quote_expired", "quote_too_old",
+    "archive_invalid", "archive_path_invalid", "plan_status_blocked", "cost_plan_invalid",
+    "rate_missing_or_invalid", "duration_missing_or_invalid", "volume_missing_or_invalid",
+    "storage_quantity_invalid", "storage_gb_hours_mismatch", "ingress_volume_underreported",
+    "egress_volume_underreported", "phase_exceeds_instance_active",
+    "storage_shorter_than_instance_active", "compute_cost_mismatch", "storage_cost_mismatch",
+    "ingress_cost_mismatch", "egress_cost_mismatch", "subtotal_mismatch", "reserve_invalid",
+    "estimated_total_mismatch", "prior_spend_invalid", "hard_cap_missing_or_invalid",
+    "hard_cap_exceeded", "review_wait_exceeded", "correction_hours_exceeded",
+    "review_total_exceeded", "review_budget_missing_or_invalid", "review_compute_budget_exceeded",
+})
 
 
 class _SafeArgumentParser(argparse.ArgumentParser):
@@ -330,6 +348,8 @@ def _preflight_exit_code(report: Any, safe_report: Any) -> int:
     if status != "blocked" or not blockers:
         return 2
     if any(code in _PREFLIGHT_ERROR_BLOCKER_CODES for code in blockers):
+        return 2
+    if any(code not in _PREFLIGHT_ACTIONABLE_BLOCKER_CODES for code in blockers):
         return 2
     if "json_schema" not in checks:
         return 2
