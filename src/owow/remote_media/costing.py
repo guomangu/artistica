@@ -10,16 +10,21 @@ for transfer cost estimation.
 ``local_preparation`` is excluded from billable remote time. ``instance_active``
 is the one complete Running duration used for compute cost; phase durations,
 including review/corrections, can overlap and must be reconciled by semantic
-preflight rather than blindly summed here.
+preflight rather than blindly summed here. ``human_review_max`` is the compute
+sub-cap for ``human_review.total_hours``; it is already included in
+``compute_instance`` through ``instance_active`` and must not be added again to
+subtotal or reserve.
 """
 
 from __future__ import annotations
 
 from collections.abc import Mapping
+from dataclasses import dataclass
 from decimal import Decimal, DecimalException, localcontext
+from types import MappingProxyType
 from typing import Any, Callable
 
-__all__ = ["validate_cost_plan"]
+__all__ = ["CostValidationResult", "validate_cost_plan"]
 
 _DURATION_KEYS = (
     "local_preparation",
@@ -50,6 +55,19 @@ _LINE_ITEM_BLOCKERS = {
     "ingress": "ingress_cost_mismatch",
     "egress": "egress_cost_mismatch",
 }
+_AMOUNT_ORDER = (
+    "compute_instance",
+    "storage",
+    "ingress",
+    "egress",
+    "subtotal",
+    "reserve",
+    "estimated_total",
+    "prior_confirmed_spend",
+    "cumulative_estimate",
+    "hard_cap",
+    "human_review_max",
+)
 
 # Bound input size/exponent so exact arithmetic has a predictable resource cost.
 # 8,192 digits is sufficient for products and sums of the accepted operands,
@@ -80,7 +98,25 @@ _BLOCKER_ORDER = (
     "correction_hours_exceeded",
     "review_total_exceeded",
     "review_exceeds_instance_active",
+    "review_budget_missing_or_invalid",
+    "review_compute_budget_exceeded",
 )
+
+
+@dataclass(frozen=True)
+class CostValidationResult:
+    """Immutable blocker IDs and safe Decimal amounts recalculated by the checker."""
+
+    blocker_codes: tuple[str, ...]
+    amounts_usd: Mapping[str, Decimal]
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "blocker_codes", tuple(self.blocker_codes))
+        object.__setattr__(
+            self,
+            "amounts_usd",
+            MappingProxyType(dict(self.amounts_usd)),
+        )
 
 
 def _decimal(value: Any) -> Decimal | None:
@@ -125,8 +161,19 @@ def _same(actual: Decimal | None, expected: Decimal | None) -> bool:
     return actual is not None and expected is not None and actual == expected
 
 
-def validate_cost_plan(plan: Mapping[str, Any]) -> tuple[str, ...]:
-    """Return stable blocker IDs for an incomplete or inconsistent cost plan.
+def _bounded_result(value: Decimal) -> bool:
+    if not value.is_finite():
+        return False
+    parts = value.as_tuple()
+    return (
+        len(parts.digits) <= _MAX_ARITHMETIC_PRECISION
+        and abs(parts.exponent) <= 2 * _MAX_ABS_EXPONENT
+        and (value == 0 or abs(value.adjusted()) <= 2 * _MAX_ABS_EXPONENT)
+    )
+
+
+def validate_cost_plan(plan: Mapping[str, Any]) -> CostValidationResult:
+    """Return stable blocker IDs and recalculated safe USD amounts.
 
     ``plan`` is the complete plan object, containing ``provider_offer.rates``,
     ``cost_plan``, and ``human_review``. Missing, null, boolean, non-finite,
@@ -135,10 +182,13 @@ def validate_cost_plan(plan: Mapping[str, Any]) -> tuple[str, ...]:
 
     The checker recomputes compute, storage, ingress, egress, subtotal, and
     estimated total with exact Decimal arithmetic from each value's string
-    representation. It verifies the cumulative hard-cap inequality and the
-    human review/correction bounds. It deliberately does not sum phase durations
-    into ``instance_active``: local preparation is outside the remote session,
-    and overlapping Running phases must be reconciled by semantic preflight.
+    representation. It verifies the cumulative hard-cap inequality and human
+    review/correction bounds. ``human_review_max`` is compute rate multiplied by
+    ``human_review.total_hours``; it is checked against the review sub-budget,
+    but already included in ``compute_instance`` and is never added again to
+    subtotal or reserve. Phase durations are not summed into ``instance_active``:
+    local preparation is outside the remote session, and overlapping Running
+    phases must be reconciled by semantic preflight.
     """
     blockers: set[str] = set()
 
@@ -146,11 +196,22 @@ def validate_cost_plan(plan: Mapping[str, Any]) -> tuple[str, ...]:
         blockers.add(blocker)
 
     if not isinstance(plan, Mapping):
-        return ("cost_plan_invalid",)
+        return CostValidationResult(("cost_plan_invalid",), {})
 
     cost_plan = plan.get("cost_plan")
     if not isinstance(cost_plan, Mapping):
-        return ("cost_plan_invalid",)
+        return CostValidationResult(("cost_plan_invalid",), {})
+
+    amounts: dict[str, Decimal] = {}
+
+    def record_amount(key: str, amount: Decimal | None) -> bool:
+        if amount is None:
+            return False
+        if not _bounded_result(amount):
+            add_blocker("numeric_overflow")
+            return False
+        amounts[key] = amount
+        return True
 
     provider_offer = plan.get("provider_offer")
     rates_source = provider_offer.get("rates") if isinstance(provider_offer, Mapping) else None
@@ -247,6 +308,7 @@ def validate_cost_plan(plan: Mapping[str, Any]) -> tuple[str, ...]:
     hard_cap = _decimal(cost_plan.get("hard_cap_usd"))
     if hard_cap is None or hard_cap <= 0:
         add_blocker("hard_cap_missing_or_invalid")
+        hard_cap = None
 
     human_review = plan.get("human_review")
     review_wait = _get_number(
@@ -261,8 +323,18 @@ def validate_cost_plan(plan: Mapping[str, Any]) -> tuple[str, ...]:
         "duration_missing_or_invalid",
         add_blocker,
     )
+    review_budget = _get_number(
+        human_review,
+        "budget_usd",
+        "review_budget_missing_or_invalid",
+        add_blocker,
+    )
     review_duration = durations["review"]
     correction_duration = durations["corrections"]
+
+    record_amount("reserve", reserve)
+    record_amount("prior_confirmed_spend", prior_spend)
+    record_amount("hard_cap", hard_cap)
 
     try:
         with localcontext() as context:
@@ -283,6 +355,7 @@ def validate_cost_plan(plan: Mapping[str, Any]) -> tuple[str, ...]:
                 line_items["compute_instance"], computed_costs["compute_instance"]
             ):
                 add_blocker("compute_cost_mismatch")
+            record_amount("compute_instance", computed_costs["compute_instance"])
 
             if (
                 rates["storage_usd_per_gb_hour"] is not None
@@ -295,6 +368,7 @@ def validate_cost_plan(plan: Mapping[str, Any]) -> tuple[str, ...]:
                 line_items["storage"], computed_costs["storage"]
             ):
                 add_blocker("storage_cost_mismatch")
+            record_amount("storage", computed_costs["storage"])
 
             if rates["ingress_usd_per_tb"] is not None and volumes["ingress_tb"] is not None:
                 computed_costs["ingress"] = (
@@ -304,6 +378,7 @@ def validate_cost_plan(plan: Mapping[str, Any]) -> tuple[str, ...]:
                 line_items["ingress"], computed_costs["ingress"]
             ):
                 add_blocker("ingress_cost_mismatch")
+            record_amount("ingress", computed_costs["ingress"])
 
             if rates["egress_usd_per_tb"] is not None and volumes["egress_tb"] is not None:
                 computed_costs["egress"] = (
@@ -313,24 +388,43 @@ def validate_cost_plan(plan: Mapping[str, Any]) -> tuple[str, ...]:
                 line_items["egress"], computed_costs["egress"]
             ):
                 add_blocker("egress_cost_mismatch")
+            record_amount("egress", computed_costs["egress"])
 
             computed_subtotal = None
             if all(computed_costs[key] is not None for key in _LINE_ITEM_KEYS):
                 computed_subtotal = sum(
                     (computed_costs[key] for key in _LINE_ITEM_KEYS), Decimal(0)
                 )
-                if not _same(subtotal, computed_subtotal):
+                if not record_amount("subtotal", computed_subtotal):
+                    computed_subtotal = None
+                elif not _same(subtotal, computed_subtotal):
                     add_blocker("subtotal_mismatch")
 
             computed_total = None
             if computed_subtotal is not None and reserve is not None:
                 computed_total = computed_subtotal + reserve
-                if not _same(estimated_total, computed_total):
+                if not record_amount("estimated_total", computed_total):
+                    computed_total = None
+                elif not _same(estimated_total, computed_total):
                     add_blocker("estimated_total_mismatch")
 
-            if computed_total is not None and prior_spend is not None and hard_cap is not None:
-                if prior_spend + computed_total > hard_cap:
-                    add_blocker("hard_cap_exceeded")
+            if computed_total is not None and prior_spend is not None:
+                cumulative_estimate = prior_spend + computed_total
+                if record_amount("cumulative_estimate", cumulative_estimate):
+                    if hard_cap is not None and cumulative_estimate > hard_cap:
+                        add_blocker("hard_cap_exceeded")
+
+            review_compute = None
+            if (
+                rates["compute_instance_usd_per_hour"] is not None
+                and review_total_limit is not None
+            ):
+                review_compute = (
+                    rates["compute_instance_usd_per_hour"] * review_total_limit
+                )
+            if record_amount("human_review_max", review_compute):
+                if review_budget is not None and review_compute > review_budget:
+                    add_blocker("review_compute_budget_exceeded")
 
             if review_duration is not None and review_wait is not None:
                 if review_duration > review_wait:
@@ -356,4 +450,8 @@ def validate_cost_plan(plan: Mapping[str, Any]) -> tuple[str, ...]:
     except DecimalException:
         add_blocker("numeric_overflow")
 
-    return tuple(code for code in _BLOCKER_ORDER if code in blockers)
+    ordered_amounts = {
+        key: amounts[key] for key in _AMOUNT_ORDER if key in amounts
+    }
+    blocker_codes = tuple(code for code in _BLOCKER_ORDER if code in blockers)
+    return CostValidationResult(blocker_codes, ordered_amounts)
