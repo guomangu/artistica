@@ -28,7 +28,7 @@
     "plan_id": { "$ref": "#/$defs/id" },
     "status": {
       "enum": ["draft", "preflight_ready", "blocked"],
-      "description": "draft may contain null quote/cost/resource values and must not launch. For preflight_ready, semantic preflight requires at least one artifact with role=deliverable and a valid producer stage that lists it in output_artifact_ids; the deliverable also needs a safe local archive path. This cross-reference and nonempty-output check is semantic and is not enforced by JSON Schema. preflight_ready is also subject to checks against the supplied host quote and computed totals. Local preflight only compares supplied values; it never queries a live provider offer."
+      "description": "draft may contain null quote/cost/resource values and must not launch. For preflight_ready, semantic preflight requires at least one artifact with role=deliverable and a valid producer stage that lists it in output_artifact_ids; the deliverable also needs a safe local archive path. Each stage, local or remote, must also declare at least one checkpoint; otherwise semantic preflight reports stage_checkpoint_missing and does not pass stage_checkpoints. These cross-reference and checkpoint-count checks are semantic and are not enforced by JSON Schema, which intentionally permits empty checkpoint arrays in drafts. preflight_ready is also subject to checks against the supplied host quote and computed totals. Local preflight only compares supplied values; it never queries a live provider offer."
     },
     "job_brief": { "type": "string", "minLength": 1 },
     "deliverable_acceptance_criteria": {
@@ -524,6 +524,7 @@
         },
         "checkpoints": {
           "type": "array",
+          "description": "Drafts may leave this array empty. Semantic preflight requires at least one declared checkpoint for every stage, with no stage-type exemption; a missing checkpoint produces stage_checkpoint_missing and prevents the stage_checkpoints check from passing. This count check is separate from semantic validation of each declared checkpoint's safe local_path under the stage archive directory.",
           "items": {
             "type": "object",
             "additionalProperties": false,
@@ -726,7 +727,10 @@
       "properties": {
         "local_root_path": { "const": "workspace/media" },
         "stage_directory_pattern": { "const": "workspace/media/NN_<stage>" },
-        "save_each_stage_immediately": { "const": true },
+        "save_each_stage_immediately": {
+          "const": true,
+          "description": "This archive policy is paired with a semantic requirement for at least one checkpoint per stage before preflight can pass. JSON Schema permits empty checkpoint arrays for drafts; preflight reports stage_checkpoint_missing and withholds stage_checkpoints when a stage has none. Safe paths for declared checkpoints are validated separately."
+        },
         "verify_size_and_sha256_before_destroy": { "const": true },
         "destroy_only_after_verified_copy": { "const": true },
         "manifest_file": { "type": "string", "minLength": 1 },
