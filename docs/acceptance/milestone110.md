@@ -28,4 +28,4 @@ restent ouverts et ne sont pas déclarés résolus par J110.
   exécution; aucun test n’a été lancé dans J110.
 - [ ] **`DEFERRED_USER`** : aucune preuve de comportement runtime ou de plugin
   n’est fournie.
-- [ ] `git diff --check` après intégration.
+- [x] `git diff --check` après intégration.
