@@ -53,15 +53,25 @@ archivable si le contrôle `json_schema` figure dans `checks_passed` et si le
 snapshot composé passe J54. En cas de création, la commande rapporte
 `status=created`; son `preflight_status` peut être `blocked`. Le code `0`
 signifie uniquement que le fichier a été créé; il ne signifie pas que le plan
-est prêt. Le snapshot s'écrit dans un nouveau fichier local no-clobber avec
-création exclusive et sans suivre de lien symbolique; les répertoires parents
-doivent déjà exister et ne sont pas créés. Le fichier peut être visible pendant
-l'écriture. En cas d'erreur d'écriture, la commande tente de supprimer le seul
-fichier qu'elle a créé après vérification de son identité; une interruption
-brutale peut toutefois laisser un snapshot partiel. L'écriture n'est donc pas
-atomique et ne garantit pas de nettoyage après crash. La commande n'expose pas
-de chemin ni de contenu d'entrée. Elle ne valide pas l'état réel du fournisseur
-et n'effectue aucune action distante.
+est prêt. La publication crée dans le répertoire parent déjà existant un
+temporaire `.owow-snapshot-<32 hex chars>.tmp`, avec au plus huit tentatives
+O_EXCL de nommage. Elle synchronise le contenu du temporaire, puis le publie au
+chemin final par lien dur atomique sans écrasement. Elle vérifie les identités
+dev/inode du temporaire et du fichier final, synchronise le répertoire parent,
+supprime le temporaire seulement si son identité correspond encore, puis
+synchronise à nouveau le parent. Les répertoires parents ne sont jamais créés.
+Le nom final n'est visible qu'avec le contenu complet; le temporaire peut être
+visible sous son nom caché. Cette atomicité concerne la visibilité du nom final,
+pas une garantie universelle de durabilité après panne. Avant publication, une
+erreur tente de retirer le temporaire uniquement si son identité correspond;
+un arrêt brutal ou un échec de nettoyage peut laisser un temporaire orphelin.
+Toute erreur après publication, y compris un échec de synchronisation ou de
+suppression du temporaire, renvoie le code `2` et conserve le snapshot final
+complet ainsi que le temporaire s'il existe encore. Vérifier la destination
+avant toute nouvelle tentative. Si un `fsync` échoue, aucune garantie de
+persistance n'est donnée au-delà des garanties du système de fichiers et du
+matériel. La commande n'expose pas de chemin ni de contenu d'entrée. Elle ne
+valide pas l'état réel du fournisseur et n'effectue aucune action distante.
 
 Ordre conseillé : préparer les fichiers JSON d'observation et de policy,
 construire le snapshot (qui relance J53 lui-même), puis l'évaluer séparément

@@ -646,10 +646,15 @@ La commande `remote-plan guard-snapshot` prévole une fois le plan avec
 snapshot J54 depuis le plan et deux fichiers JSON locaux d'observation et de
 policy. Elle lie les identifiants et projette les seuls champs budgétaires
 autorisés; un blocage sémantique du prévol peut être archivé si les schémas
-source et snapshot sont valides. Le snapshot s'écrit dans un nouveau fichier
-no-clobber et s'évalue séparément avec `budget-guard`; code `0` signifie
-uniquement « fichier créé ». Le test du clip de l'artiste reste `BLOCKED`; son
-plan devra garder un plafond total de **5,00 USD**.
+source et snapshot sont valides. Un temporaire synchronisé dans le répertoire
+parent existant est publié atomiquement au chemin final sans écrasement, puis
+le parent est synchronisé. Le chemin final n'est pas visible avec un contenu
+partiel, mais un arrêt brutal peut laisser un temporaire orphelin. Une erreur
+après publication peut renvoyer le code `2` alors que le snapshot complet
+existe; vérifier avant de réessayer. Cela ne garantit pas la durabilité si un
+`fsync` échoue. Le snapshot s'évalue séparément avec `budget-guard`; le code
+`0` signifie uniquement « fichier créé ». Le test du clip de l'artiste reste
+`BLOCKED`; son plan devra garder un plafond total de **5,00 USD**.
 
 Pour créer un premier projet, utilise `python -m owow --project ./mon-projet init`
 depuis le checkout, ou `owow --project ./mon-projet init` après installation.
