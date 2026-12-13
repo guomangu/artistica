@@ -10,6 +10,7 @@
 | Seules les chaînes Python de type exact sont admises; toute chaîne, y compris `""`, reste valide. | Vérifié statiquement | `_require_string` vérifie `type(value) is str` et ne pose aucune contrainte de longueur. Une autre valeur lève `ValueError`; aucune coercition n’est effectuée. |
 | Aucun contrôle du format `date-time` n’est ajouté. | Vérifié statiquement | `src/owow/schemas/artifact.schema.json` déclare `created_at` comme chaîne avec `format: date-time`; le code ciblé vérifie uniquement le type. Avec JSON Schema 2020-12, `format` reste une annotation par défaut, sauf vocabulaire ou configuration d’assertion explicite. |
 | Schéma, stockage, DB, migration et dépendances restent inchangés pour J127. | Vérifié par revue du périmètre | Le changement de code ciblé concerne `src/owow/graph/types.py`; aucune évolution de schéma, stockage, DB, migration ou dépendance n’est demandée. |
+| `git diff --check bc46d64..HEAD` après intégration principale. | Propre | Vérification statique intégrée. |
 | La readiness globale demeure non évaluée et le gate reste fermé. | Vérifié statiquement | `docs/acceptance/framework-readiness.md` conserve le statut global **NON ÉVALUÉ**; aucune preuve comportementale n’est revendiquée. |
 
 ## Statut de validation
