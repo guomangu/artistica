@@ -122,6 +122,7 @@ refusé au lieu d'être converti par `str(value)`. Une chaîne acceptée reste
 inchangée : elle n'est ni tronquée, ni nettoyée, ni normalisée. La règle
 couvre les champs de `Artifact`, `Provenance.origin`, `PluginRef`,
 `ArtifactPort.port_id`, `PluginRequirement.name`,
+`PluginRequirement.version_constraint` et `PluginRequirement.purpose`,
 `Requirements.network` et `gpu`, `Reversibility.loss_profile`,
 `ExecutionProfile.output_policy`, les identifiants, versions et direction de
 `TransformContract`, ainsi que les identifiants et versions de
@@ -129,9 +130,35 @@ couvre les champs de `Artifact`, `Provenance.origin`, `PluginRef`,
 
 La présence requise et les défauts existants restent inchangés; les défauts
 ne s'appliquent qu'en cas d'absence : `Provenance.origin` garde `unknown`, et
-`Requirements.network`/`gpu` gardent `not_required`. Les schémas gardent leurs
-types string et les contraintes métier existantes; aucune nouvelle validation
-de longueur ou de contenu n'est introduite.
+`Requirements.network`/`gpu` gardent `not_required`. Les champs de
+`PluginRequirement` ont en plus leurs bornes propres décrites ci-dessous.
+Cette validation n'effectue aucune normalisation des valeurs.
+
+### Champs de dépendance `PluginRequirement`
+
+Les définitions de dépendance sont identiques dans
+`adapter-manifest.schema.json` (`dependency`) et
+`transform-contract.schema.json` (`packageRequirement`). Le parseur et le
+constructeur `PluginRequirement` appliquent les règles suivantes :
+
+| Champ | Contrainte | Omission | `null` explicite dans un mapping |
+| --- | --- | --- | --- |
+| `name` | Chaîne exacte non vide, de 1 à 160 caractères; champ requis. | Invalide. | Invalide. |
+| `version_constraint` | Chaîne exacte, au plus 200 caractères; la chaîne vide est permise. | Valeur absente (`None`). | Invalide. |
+| `purpose` | Chaîne exacte, au plus 1 000 caractères; la chaîne vide est permise. | Valeur absente (`None`). | Invalide. |
+| `optional` | Booléen exact; défaut `false`. | Prend `false`. | Invalide. |
+
+`PluginRequirement.from_dict` et la construction directe appliquent le type et
+les bornes indiqués. En construction directe, `version_constraint=None` et
+`purpose=None` représentent l'absence; dans un mapping, une clé présente avec
+`null` est invalide pour ces champs. `to_dict` omet les champs optionnels
+absents, mais conserve les chaînes vides explicitement présentes. Le champ
+`optional` accepte seulement un booléen exact et vaut `false` lorsqu'il est
+omis.
+
+`version_constraint` reste déclaratif : OWOW ne l'interprète pas et ne vérifie
+pas la compatibilité avec une version de paquet installée. Sa présence ne
+résout ni n'installe une dépendance.
 
 ### Objets dans les mappings
 

@@ -45,16 +45,27 @@ la revalidation au chargement. Aucun plugin n’a été chargé : un manifeste o
 contrat conforme ne prouve pas que l’implémentation chargée respecte le contrat
 ni que son comportement est correct.
 
-L’audit backend/DB relève des écarts qui empêchent encore de déclarer cette
-condition satisfaite : `PluginRequirement.version_constraint` et `purpose` ont
-des contraintes de type/longueur insuffisantes dans les contrats et manifestes,
-et le chargement des manifestes n’applique pas le schéma JSON complet; les
-contraintes de version déclarées ne sont pas appliquées; planificateur et
-runtime divergent sur le caractère optionnel de `network`/`gpu`; les formats et
-capacités racine d’un manifeste ne sont pas rattachés aux opérations. Plusieurs
-contraintes JSON Schema ne sont pas réappliquées par les parseurs de
-`TransformContract`/le registre, notamment longueurs, unicité, motifs de
-version, URI, types imbriqués et distinction omission/null.
+J106 a aligné le parsing et la construction de `PluginRequirement` sur ses
+champs de schéma : `name` est une chaîne non vide de 1 à 160 caractères;
+`version_constraint` est une chaîne optionnelle de 200 caractères au plus et
+`purpose` une chaîne optionnelle de 1 000 caractères au plus; les deux peuvent
+être vides. `optional` est un booléen strict par défaut `false`.
+L’omission de `version_constraint` ou de `purpose` dans un mapping signifie que
+le champ est absent (`None`); un `null` explicite dans un mapping est refusé.
+L’omission de `optional` donne `false`, et `to_dict` sérialise toujours
+`optional: false` dans ce cas. `to_dict` conserve également les chaînes vides
+de `version_constraint` et `purpose` explicitement renseignées.
+`version_constraint` reste déclaratif et n’est pas appliqué au
+résultat de planification ni à la version des paquets installés.
+
+Cette correction ne suffit pas à satisfaire la condition. Les contraintes de
+version restent non appliquées; le chargement des manifestes n’effectue pas
+une validation complète par JSON Schema; planificateur et runtime divergent
+sur le caractère optionnel de `network`/`gpu`; les formats et capacités racine
+d’un manifeste ne sont pas rattachés aux opérations. Plusieurs contraintes
+JSON Schema ne sont pas réappliquées par les parseurs de
+`TransformContract`/le registre, notamment unicité, motifs de version et URI,
+longueurs et validations de types/null à tous les niveaux.
 
 La comparaison conceptuelle avec [Pluggy](https://pluggy.readthedocs.io/en/stable/)
 porte uniquement sur la distinction entre spécification et implémentation :
@@ -64,9 +75,10 @@ aux contrats de transformation OWOW, plus larges (ports, formats, ressources,
 pertes et coûts). La [licence MIT](https://github.com/pytest-dev/pluggy/blob/main/LICENSE)
 a été vérifiée; aucun code ni dépendance n’est repris.
 
-Un jalon correctif séparé **J106** doit aligner les validateurs runtime avec les
-schémas et régler la sémantique des contraintes de version et des champs
-optionnels `network`/`gpu`. J105 est une revue statique seulement : la ligne
+J106 corrige uniquement les champs `PluginRequirement` décrits ci-dessus; les
+autres écarts requièrent un travail correctif distinct. Aucune validation de
+handler ou de comportement de plugin n’a été effectuée; aucun plugin n’a été
+chargé. J105/J106 sont des revues statiques seulement : la ligne
 « Contrats de plugins » reste **Non évalué**, le gate n’est pas coché et toute
 validation comportementale reste **`DEFERRED_USER`**.
 
