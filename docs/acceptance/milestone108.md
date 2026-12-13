@@ -28,4 +28,4 @@ restent hors scope J108 et ne sont pas déclarées conformes.
       instance Vast, SSH ou GPU n’a été exécuté.
 - [ ] **`DEFERRED_USER`** : toute validation comportementale du constructeur,
       `from_dict`/`to_dict`, registre, champs omis/null/vides ou URI.
-- [ ] `git diff --check` après intégration.
+- [x] `git diff --check 797822d..HEAD` après intégration.
