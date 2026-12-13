@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://owow.local/schemas/remote-media-stage-import.schema.json",
+  "title": "OWOW Remote Media Stage Import Inventory",
+  "description": "Strict local inventory for importing one completed remote-media stage into the host archive. Version 1.0.0 binds the inventory to a plan and stage and lists each artifact and checkpoint with a source path relative to the supplied source root. The service resolves destination paths from the plan, verifies exact reference coverage, rejects duplicate or unsafe paths and special files, enforces the explicit byte limit, and verifies copied sizes and SHA-256 values; this schema does not perform those filesystem or cross-reference checks.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "plan_id", "stage_id", "artifacts", "checkpoints"],
+  "properties": {
+    "schema_version": { "const": "1.0.0" },
+    "plan_id": { "$ref": "#/$defs/id" },
+    "stage_id": { "$ref": "#/$defs/id" },
+    "artifacts": {
+      "type": "array",
+      "description": "Artifact references and source-root-relative paths. Exact coverage and uniqueness against the selected stage are enforced by the local importer.",
+      "items": { "$ref": "#/$defs/artifactSource" }
+    },
+    "checkpoints": {
+      "type": "array",
+      "description": "Checkpoint references and source-root-relative paths. Exact coverage and uniqueness against the selected stage are enforced by the local importer.",
+      "items": { "$ref": "#/$defs/checkpointSource" }
+    }
+  },
+  "$defs": {
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$"
+    },
+    "sourcePath": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^(?!/)(?!\\\\)(?![A-Za-z]:[/\\\\]).+$",
+      "description": "Non-empty path relative to the supplied source root; absolute paths are disallowed. Traversal components, symlinks, races and special files are rejected by the local importer."
+    },
+    "artifactSource": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["artifact_id", "source_path"],
+      "properties": {
+        "artifact_id": { "$ref": "#/$defs/id" },
+        "source_path": { "$ref": "#/$defs/sourcePath" }
+      }
+    },
+    "checkpointSource": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["checkpoint_id", "source_path"],
+      "properties": {
+        "checkpoint_id": { "$ref": "#/$defs/id" },
+        "source_path": { "$ref": "#/$defs/sourcePath" }
+      }
+    }
+  }
+}
