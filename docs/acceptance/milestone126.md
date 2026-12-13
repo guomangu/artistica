@@ -12,6 +12,7 @@
 | Le parsing et la sérialisation des valeurs valides gardent leur comportement. | Vérifié par diff statique | Le changement backend J126 ne modifie que `Artifact.__post_init__`; `from_dict` et `to_dict` restent inchangés. |
 | Aucun schéma, stockage, DB, migration ou dépendance n’est modifié. | Vérifié statiquement | Diff backend limité à `src/owow/graph/types.py`; audit DB en lecture seule. |
 | Documentation architecture/plugin/readiness alignée sur cette portée et ses limites. | Vérifié statiquement | Les docs intégrés distinguent les valeurs internes libres de `metadata` et la validation des objets namespacés d’`extensions`. |
+| `git diff --check 6a826e5..HEAD` après intégration principale. | Propre | Vérification statique intégrée. |
 
 ## Statut de validation
 

@@ -1,6 +1,6 @@
 # Roadmap Autonome — uniw
 
-_Dernière mise à jour : 2026-12-13T22:10:56+01:00_
+_Dernière mise à jour : 2026-12-13T22:18:36+01:00_
 
 - [x] **Jalon 1 — Architecture bidirectionnelle & contrats** (`DONE` — 2026-12-12T02:53:42+01:00)
   - Contrats du graphe bidirectionnel, exemples UX, grille d’acceptation statique et quatre schémas JSON intégrés. Revue statique propre; aucune exécution ni aucun test du projet.
@@ -452,7 +452,7 @@ _Dernière mise à jour : 2026-12-13T22:10:56+01:00_
   - J125 ferme un échec tardif en validant le type d’objet imbriqué avant que Artifact soit utilisé. Benchmark conceptuel attrs.validators.instance_of; API actuelle vérifiée, MIT, Python >=3.10, aucune dépendance/code repris. Score I=7,A=10,E=1,S=70.
 - [x] **Jalon 125 — valider le type de provenance dans Artifact** (`DONE` — 2026-12-13T22:09:53+01:00)
   - Intégré sur main au merge 0373879 (backend 09de3f6, frontend 11bb7c6, grille 1368cd2). `Artifact.__post_init__` exige `isinstance(provenance, Provenance)`, sous-classes admises; mapping, None et tout autre type rejetés par ValueError immédiat. `from_dict` conserve `Provenance.from_dict`; `to_dict` inchangé. Schéma/store/DB/migration/dépendances inchangés. Revue statique, git diff --check 62c3e03..HEAD et parsing artifact.schema.json propres; aucun test/build/import/runtime/plugin/média/Vast/SSH/GPU exécuté. Readiness NON ÉVALUÉE, gate fermé, DEFERRED_USER.
-- [ ] **Cycle d’amélioration continue — mappings directs des artefacts** (`IN_PROGRESS` — 2026-12-13T22:10:56+01:00)
-  - Audit après J125 : Artifact.from_dict exige metadata et extensions comme mappings, mais __post_init__ ne réapplique pas ces règles; une construction directe peut donc conserver un mauvais conteneur ou une extension mal formée et échouer plus tard à la sérialisation. Helpers existants `_mapping` et `_namespaced_extensions` sont déjà la source commune du parseur. Benchmark conceptuel attrs.validators.deep_mapping; docs courantes, MIT et Python >=3.10 vérifiés, aucune dépendance/code repris. Score I=8,A=10,E=2,S=40.
-- [ ] **Jalon 126 — valider metadata et extensions dans Artifact direct** (`IN_PROGRESS` — 2026-12-13T22:10:56+01:00)
-  - Critères : Artifact.__post_init__ utilise les mêmes `_mapping`/`_namespaced_extensions` que from_dict. metadata exige un mapping à clés str exactes, copie/canonicalise le mapping mais garde les valeurs internes libres. extensions exige des namespaces conformes au schéma et des valeurs objets à clés str exactes; copie/canonicalise en dict. Defaults vides restent valides; None/mauvais conteneurs rejetés. Aucun changement de sérialisation des mappings valides, schema/store/DB/migration/dépendance. Docs et grille statiques; readiness non évaluée/gate fermé/DEFERRED_USER; aucun test/build/import/runtime/plugin.
+- [x] **Cycle d’amélioration continue — mappings directs des artefacts** (`DONE` — 2026-12-13T22:18:36+01:00)
+  - J126 aligne les mappings directs d’Artifact sur les helpers du parseur tout en préservant les valeurs libres de metadata. Benchmark conceptuel attrs.validators.deep_mapping; API 26.1, MIT et Python >=3.10 vérifiés, aucune dépendance/code repris. Score I=8,A=10,E=2,S=40.
+- [x] **Jalon 126 — valider metadata et extensions dans Artifact direct** (`DONE` — 2026-12-13T22:18:36+01:00)
+  - Intégré sur main au merge d497606 (backend 907cfcd, frontend fae1b74, grille 859bb7a). `Artifact.__post_init__` copie/canonicalise `metadata` via `_mapping` et `extensions` via `_namespaced_extensions`, identiquement au parseur. Metadata conserve ses valeurs internes libres; extensions conservent leurs namespaces et objets. Defaults vides valides; structures invalides rejetées. Schéma/store/DB/migration/dépendances inchangés. Revue statique, git diff --check 6a826e5..HEAD et parsing artifact.schema.json propres; aucun test/build/import/runtime/plugin/média/Vast/SSH/GPU exécuté. Readiness NON ÉVALUÉE, gate fermé, DEFERRED_USER.
