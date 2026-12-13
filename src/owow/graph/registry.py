@@ -10,6 +10,7 @@ from .types import (
     PluginDescriptor,
     TransformContract,
     _SEMVER_LIKE_VERSION_RE,
+    _validate_reversibility,
     _validate_transform_contract_header,
 )
 
@@ -205,22 +206,18 @@ class TransformRegistry:
                 raise RegistryError(f"min_artifacts doit être positif dans {contract.contract_id}.")
             if port.max_artifacts is not None and port.max_artifacts < port.min_artifacts:
                 raise RegistryError(f"Cardinalité incohérente dans {contract.contract_id}/{port.port_id}.")
-        if contract.reversibility.reversible and not contract.reversibility.inverse_contract_id:
-            raise RegistryError(
-                f"Le contrat {contract.contract_id} revendique un inverse sans inverse_contract_id."
+        try:
+            _validate_reversibility(
+                contract.reversibility.reversible,
+                contract.reversibility.loss_profile,
+                contract.reversibility.inverse_contract_id,
+                contract.reversibility.losses,
+                contract.reversibility.notes,
             )
-        if contract.reversibility.reversible and contract.reversibility.loss_profile != "none":
+        except ValueError as exc:
             raise RegistryError(
-                f"Le contrat {contract.contract_id} ne peut pas être exact avec des pertes déclarées."
-            )
-        if contract.reversibility.loss_profile in {"known_loss", "lossy"} and not contract.reversibility.losses:
-            raise RegistryError(
-                f"Le contrat {contract.contract_id} doit nommer ses pertes déclarées."
-            )
-        if contract.reversibility.loss_profile == "none" and contract.reversibility.losses:
-            raise RegistryError(
-                f"Le contrat {contract.contract_id} ne peut pas déclarer des pertes avec loss_profile=none."
-            )
+                f"Réversibilité invalide dans {contract.contract_id}: {exc}"
+            ) from exc
         if contract.requirements.network not in {"not_required", "optional", "required"}:
             raise RegistryError(f"Valeur network inconnue dans {contract.contract_id}.")
         if contract.requirements.gpu not in {"not_required", "optional", "required"}:

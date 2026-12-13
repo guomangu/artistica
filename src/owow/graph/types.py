@@ -52,6 +52,9 @@ _SEMVER_LIKE_VERSION_RE = re.compile(
 _TRANSFORM_CONTRACT_DIRECTIONS = frozenset(
     {"analyze", "synthesize", "convert", "package"}
 )
+_REVERSIBILITY_LOSS_PROFILES = frozenset(
+    {"none", "known_loss", "lossy", "unknown"}
+)
 _ARTIFACT_MAPPING_FIELDS = frozenset(
     {
         "schema_version",
@@ -221,6 +224,52 @@ def _validate_transform_contract_header(
     direction_value = _require_string(direction, "TransformContract.direction")
     if direction_value not in _TRANSFORM_CONTRACT_DIRECTIONS:
         raise ValueError("TransformContract.direction est invalide.")
+
+
+def _validate_reversibility(
+    reversible: Any,
+    loss_profile: Any,
+    inverse_contract_id: Any,
+    losses: Any,
+    notes: Any,
+) -> tuple[str, ...]:
+    """Validate the schema fields and cross-rules of a reversibility object."""
+    _require_boolean(reversible, "Reversibility.reversible")
+    profile = _require_string(loss_profile, "Reversibility.loss_profile")
+    if profile not in _REVERSIBILITY_LOSS_PROFILES:
+        raise ValueError("Reversibility.loss_profile est invalide.")
+
+    if inverse_contract_id is not None:
+        inverse_contract_id = _require_string(
+            inverse_contract_id, "Reversibility.inverse_contract_id"
+        )
+        if not 1 <= len(inverse_contract_id) <= 200:
+            raise ValueError(
+                "Reversibility.inverse_contract_id doit contenir de 1 à 200 caractères."
+            )
+
+    loss_values = _strings(losses)
+    if any(not 1 <= len(loss) <= 300 for loss in loss_values):
+        raise ValueError(
+            "Chaque Reversibility.losses doit contenir de 1 à 300 caractères."
+        )
+
+    if notes is not None:
+        notes = _require_string(notes, "Reversibility.notes")
+        if len(notes) > 2000:
+            raise ValueError("Reversibility.notes dépasse 2000 caractères.")
+
+    if reversible and inverse_contract_id is None:
+        raise ValueError("Une réversibilité exacte doit déclarer inverse_contract_id.")
+    if reversible and profile != "none":
+        raise ValueError("Une réversibilité exacte doit utiliser loss_profile=none.")
+    if not reversible and profile == "none":
+        raise ValueError("Une opération irréversible ne peut pas utiliser loss_profile=none.")
+    if profile in {"known_loss", "lossy"} and not loss_values:
+        raise ValueError("Les profils known_loss et lossy exigent au moins une perte.")
+    if profile == "none" and loss_values:
+        raise ValueError("loss_profile=none ne peut pas déclarer de pertes.")
+    return loss_values
 
 
 def _require_sha256(value: Any, field_name: str) -> str:
@@ -723,18 +772,29 @@ class Reversibility:
     notes: str | None = None
 
     def __post_init__(self) -> None:
-        _require_boolean(self.reversible, "Reversibility.reversible")
+        object.__setattr__(
+            self,
+            "losses",
+            _validate_reversibility(
+                self.reversible,
+                self.loss_profile,
+                self.inverse_contract_id,
+                self.losses,
+                self.notes,
+            ),
+        )
 
     @classmethod
     def from_dict(cls, value: Mapping[str, Any]) -> "Reversibility":
         data = _closed_mapping(value, "Reversibility", _REVERSIBILITY_MAPPING_FIELDS)
+        for field_name in ("inverse_contract_id", "notes"):
+            if field_name in data and data[field_name] is None:
+                raise ValueError(f"Reversibility.{field_name} ne peut pas être null.")
         return cls(
             reversible=data["reversible"],
-            loss_profile=_require_string(
-                data["loss_profile"], "Reversibility.loss_profile"
-            ),
+            loss_profile=data["loss_profile"],
             inverse_contract_id=data.get("inverse_contract_id"),
-            losses=_strings(data.get("losses", [])),
+            losses=data.get("losses", ()),
             notes=data.get("notes"),
         )
 
@@ -743,11 +803,11 @@ class Reversibility:
             "reversible": self.reversible,
             "loss_profile": self.loss_profile,
         }
-        if self.inverse_contract_id:
+        if self.inverse_contract_id is not None:
             result["inverse_contract_id"] = self.inverse_contract_id
         if self.losses:
             result["losses"] = list(self.losses)
-        if self.notes:
+        if self.notes is not None:
             result["notes"] = self.notes
         return result
 
