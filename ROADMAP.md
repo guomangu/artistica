@@ -1,6 +1,6 @@
 # Roadmap Autonome — uniw
 
-_Dernière mise à jour : 2026-12-13T00:53:36+01:00_
+_Dernière mise à jour : 2026-12-13T02:26:12+01:00_
 
 - [x] **Jalon 1 — Architecture bidirectionnelle & contrats** (`DONE` — 2026-12-12T02:53:42+01:00)
   - Contrats du graphe bidirectionnel, exemples UX, grille d’acceptation statique et quatre schémas JSON intégrés. Revue statique propre; aucune exécution ni aucun test du projet.
@@ -158,7 +158,7 @@ _Dernière mise à jour : 2026-12-13T00:53:36+01:00_
   - J52 clos après revue statique des docs officielles Vast.ai et comparaison conceptuelle à la documentation primaire (aucun code repris). Score I=10,A=10,E=7,S≈14,3. Grille coche uniquement les critères documentaires vérifiés; comportement du prévol, devis, copies et destruction reste différé.
 - [x] **Jalon 52 — manifeste et prévol universels pour calcul média distant** (`DONE` — 2026-12-13T00:49:22+01:00)
   - Livrés: schéma JSON strict/extensible, template générique, runbook Vast.ai et grille d’acceptation statique, avec lien README. Le plan capture l’offre et les tarifs datés, compute d’instance active, stockage jusqu’à Destroy, ingress/egress, coûts de modèles/setup/transferts/revue/corrections, plafond par job et réserve; une session on-demand continue sans Pause/Stop, copie/hash de chaque étape sous workspace/media, puis Destroy après vérification. La reprise repart des checkpoints locaux, d’un devis frais et seulement des descendants invalidés. Sources Vast officielles consultées le 2026-12-13; tarifs non figés. Revue documentaire, `git diff --check` et parsing JSON propres. Les vérifications d’offres, calcul sémantique exécuté, transfert et comportement réel restent différés; aucun test/build/runtime/média/API/SSH/instance lancé.
-- [ ] **Cycle d’amélioration continue — garde locale du prévol média distant** (`IN_PROGRESS` — 2026-12-13T00:53:36+01:00)
-  - Audit interne de la grille J52: aucune commande ne calcule encore le coût ou ne contrôle sémantiquement un plan avant launch; les critères comportementaux restent explicitement différés. Benchmark conceptuel du projet python-jsonschema (MIT, Draft 2020-12 complet, CLI check-jsonschema); pas de code repris. Candidat: contrôle local sans API/instance, sans dépendance de base, avec validation schéma optionnelle explicite et calcul/DAG sémantique. Score I=10,A=10,E=9,S≈11,1.
+- [x] **Cycle d’amélioration continue — garde locale du prévol média distant** (`DONE` — 2026-12-13T02:26:12+01:00)
+  - J53 livré après audit interne et benchmark conceptuel python-jsonschema (MIT; aucun code repris), score I=10,A=10,E=9,S≈11,1. Le prévol local contrôle le plan, son schéma, DAG/références, devis daté fourni, ressources, transferts et coûts Decimal sans API, plugin, média ni lancement. Validations statiques seulement; comportement live/exécution reste différé.
 - [ ] **Jalon 53 — prévol sémantique hors ligne et calcul conservateur du budget** (`IN_PROGRESS` — 2026-12-13T00:53:36+01:00)
   - Ajouter une commande locale qui lit un manifeste média borné, signale les erreurs de forme et les références/cycles DAG, vérifie devis/timestamps/taux/ressources, recalcule les coûts en Decimal et bloque hard-cap/réserve incohérents. Aucun accès réseau, plugin, lancement, écriture du manifeste ou traitement média; JSON Schema Draft 2020-12 via dépendance optionnelle explicite si retenue, noyau inchangé. Pas de tests/build/runtime pendant cette phase; revue statique uniquement.
