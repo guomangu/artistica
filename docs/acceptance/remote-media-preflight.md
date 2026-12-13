@@ -51,6 +51,14 @@ validation comportementale différée.
 - [x] Les métadonnées d’un devis ont une source de vérité unique:
   `provider_offer` porte le statut, les horodatages et les taux;
   `cost_plan` référence le devis sans recopier ces données.
+- [x] Le runbook et le template documentent la normalisation des rates Vast
+  depuis le détail de l’offre: `dph_base` alimente compute;
+  `dph_total` sert au rapprochement et n’est jamais repris comme compute auquel
+  on additionnerait stockage ou bandwidth; `inet_down_cost` alimente ingress
+  et `inet_up_cost` alimente egress. Une unité OpenAPI en USD/GB est convertie
+  en USD/TB décimal par multiplication par 1000. Le détail live de l’offre
+  reste l’autorité pour vérifier unités et sens; les taux d’une offre réelle
+  ne sont pas vérifiés ici.
 
 ## Devis, estimation et plafond
 
@@ -66,12 +74,16 @@ validation comportementale différée.
 - [x] Le calcul documente des lignes séparées compute, stockage, ingress et
   egress, leur somme, une réserve, et le plafond USD par job incluant la dépense
   confirmée antérieure pour une reprise.
-- [ ] L'estimation `instance_active` couvre prudemment la précision de
-  facturation compute à la seconde entière et la réserve absorbe cet arrondi;
-  aucune économie sub-seconde n'est présumée. La page officielle Billing dit
-  que le compute actif est facturé pour chaque seconde d'activité, mais cette
-  marge doit encore être rendue explicite dans un plan concret
+- [x] Le template exige d’arrondir `instance_active` à la seconde facturable
+  suivante avant conversion en heures et interdit de supposer des économies
+  sub-seconde dans l’estimation compute ou `reserve_usd`. La page officielle
+  Billing indique une facturation compute pour chaque seconde d’activité; la
+  runbook prévoit une réserve explicite pour aléas et variations. Les valeurs
+  d’un job réel restent à vérifier
   ([Billing](https://github.com/vast-ai/docs/blob/main/guides/reference/billing.mdx)).
+- [ ] L’estimation et la réserve d’un job réel couvrent effectivement les
+  secondes facturables prévues; cela reste à revalider avec le devis et les
+  durées de l’offre retenue.
 - [ ] Le prévol réel refuse le lancement si un taux/volume/durée manque, si le
   devis manque, est périmé ou non revalidé, si l’estimation est incomplète ou
   si dépense antérieure + estimation + réserve dépasse le plafond.
@@ -104,6 +116,37 @@ validation comportementale différée.
 
 ## Sélection, cache et transferts
 
+- [x] Le schéma 1.1.0 et le template portent `min_gpu_count`,
+  `min_ingress_mbps` et `min_egress_mbps`, ainsi que les valeurs fournies
+  `selected_host.ingress_mbps` et `selected_host.egress_mbps`, toutes les
+  capacités réseau étant en Mbps. Le prévol local compare le nombre de GPU et
+  chaque débit directionnel positif aux critères; les brouillons peuvent garder
+  les champs à `null`, mais le prévol les bloque tant qu’ils ne sont pas
+  renseignés. Il n’interroge ni ne revalide l’offre live.
+- [x] Le runbook expose ces noms et la distinction ingress entrant / egress
+  sortant en Mbps. Les valeurs de l’offre retenue restent à vérifier dans son
+  détail live.
+- [x] Le schéma 1.1.0 définit `gpu_model_allowlist` comme un tableau canonique
+  de chaînes uniques; `[]` signifie aucun filtrage, et une liste non vide exige
+  une égalité exacte avec `selected_host.gpu_model`. Le backend bloque les
+  valeurs absentes/mal formées et les modèles qui ne correspondent pas; cette
+  comparaison est locale et ne revalide pas l’offre live.
+- [x] Pour peupler `gpu_model_allowlist`, le runbook précise d’utiliser le nom
+  exact retourné par l’offre sélectionnée. Un filtre Search Offers tel que
+  `RTX_3090` est un identifiant de recherche et ne doit pas remplacer le nom
+  déclaré si les deux diffèrent.
+- [x] La documentation des débits Search Offers distingue les unités OpenAPI:
+  `inet_down`/`inet_up` en MB/s se convertissent en Mbps par ×8, tandis qu’une
+  valeur explicitement en Mbps reste inchangée. Le sens entrant/sortant doit
+  être explicite et toute ambiguïté bloque; aucune valeur ni unité n’est
+  validée sur une offre live dans cette revue.
+- [x] Le contrat, le validateur et la documentation n’exposent pas de seuil ou
+  débit réseau agrégé `min_network_mbps`/`network_mbps`, puisqu’aucune mesure
+  d’offre correspondante n’est disponible. Seuls les seuils directionnels
+  `min_ingress_mbps`/`min_egress_mbps` et débits fournis
+  `ingress_mbps`/`egress_mbps` restent; le schéma/code/template/runbook actuels
+  les appliquent par direction. Les valeurs restent des déclarations fournies
+  par l’opérateur, pas une validation live.
 - [ ] Une offre réelle répond aux seuils GPU VRAM, RAM, disque, réseau et
   fiabilité et a été comparée sur son coût total, pas seulement le tarif GPU.
 - [x] Le contrat et le template n’assument aucun cache de modèle/poids; le
@@ -145,6 +188,11 @@ validation comportementale différée.
 - [x] Le service ne lit que le plan local avec `_read_json` borné. La lecture
   rejette les fichiers non réguliers/liens symboliques, vérifie l’identité du
   fichier ouvert, limite les octets lus et exige UTF-8/JSON strict.
+- [x] Pour le prévol, `_read_json` active `parse_float=Decimal`, rejette les
+  constantes non finies et les clés d'objet dupliquées. Le validateur remplace
+  les vérifications JSON Schema `number`/`integer` par un type-checker Decimal;
+  il accepte `0.0` pour un champ entier uniquement si la valeur est exactement
+  intégrale, sans convertir les nombres décimaux en flottants binaires.
 - [x] Le validateur JSON Schema Draft 2020-12 est optionnel; son absence,
   l’absence/invalidité du schéma, ou une référence externe bloquent au lieu de
   sauter la validation. Le contrôle n’installe ni ne résout de schéma réseau.
@@ -156,36 +204,41 @@ validation comportementale différée.
   inférieur à `min_disk_gb`; il exige aussi
   `min_disk_gb <= storage.allocation_gb <= selected_host.disk_gb`. Ces relations
   sont cohérentes entre le validateur relu, le runbook et le blocage du template.
+- [x] Le validateur compare localement `selected_host.gpu_count` à
+  `min_gpu_count`, puis `selected_host.ingress_mbps` et `egress_mbps` à leurs
+  minimums directionnels. Les valeurs sont déclarées en Mbps et leur origine
+  reste le plan fourni, pas une offre Vast interrogée en direct.
 - [x] Le rapport local indique `launch_performed=false` et
   `provider_quote_fetched=false`; le code ne retourne pas le plan brut et le
   formatter CLI filtre les champs et codes par allowlist.
-- [ ] Le calcul Decimal valide chaque ligne de coût, total, réserve, plafond et
-  sous-plafond de revue; le module de calcul et sa cohérence avec le rapport
-  final doivent être relus avant de cocher ce critère.
+- [x] Le calcul Decimal recalcule et valide chaque ligne compute/stockage/ingress/
+  egress, le sous-total, le total avec réserve, puis la dépense antérieure plus
+  le total contre le plafond; il vérifie aussi le sous-plafond de revue et les
+  bornes de durées, sans ajouter deux fois le coût de revue au compute.
 - [x] Les volumes de transfert utilisent des octets et des TB décimaux
   (`1 TB = 10^12 octets`); le validateur compare
   `ingress_tb × 10^12 >= input_bytes + model_download_bytes` et
   `egress_tb × 10^12 >= output_bytes` avec `Decimal`. La doc du validateur exige
   que `output_bytes` représente tous les outputs, intermédiaires et checkpoints
   copiés au retour.
-- [ ] Les octets ingress/egress déclarés incluent aussi les transferts répétés
-  dus aux retries ou redémarrages, en plus de tous les octets utiles prévus.
-  Le prévol ne vérifie que les totaux soumis et ne peut pas établir le volume
-  réellement transféré ni les répétitions qui auront lieu pendant l'exécution.
+- [x] Le template et le runbook demandent de compter retries, reprises et
+  transferts répétés dans les totaux d'octets ingress/egress. Le prévol vérifie
+  uniquement les totaux soumis et ne peut pas établir les octets effectivement
+  transférés ni les répétitions qui auront lieu pendant l'exécution.
 - [ ] L’exhaustivité réelle de `output_bytes` par rapport aux fichiers qui
   seront effectivement copiés reste à vérifier par l’opérateur; le prévol ne lit
   aucun média/fichier de transfert et ne valide pas un transfert réel.
-- [ ] `human_review.budget_usd` est un sous-plafond USD pour
+- [x] `human_review.budget_usd` est un sous-plafond USD pour
   `human_review.total_hours`: vérifier
   `provider_offer.rates.compute_instance_usd_per_hour ×
   human_review.total_hours <= human_review.budget_usd`. Ce coût est déjà compris
   dans `instance_active`/compute et ne s’ajoute pas au `subtotal_usd` ni à la
-  `reserve_usd`. Le schéma, template, runbook et validateur doivent tous porter
-  cette règle.
-- [ ] Le rapport expose les montants recalculés comme chaînes Decimal
-  canoniques sous des clés explicitement allowlistées, sans sortie de valeurs
-  brutes du plan. La cohérence entre la carte de montants calculée et le
-  formatter CLI reste à vérifier.
+  `reserve_usd`; le validateur applique le sous-plafond et garde le coût de
+  revue inclus une seule fois dans le compute.
+- [x] Le rapport expose les montants recalculés comme chaînes décimales
+  canoniques sous des clés explicitement allowlistées, sans sortie des valeurs
+  brutes du plan; le prévol vérifie aussi la présence des montants requis si
+  aucune autre erreur de coût ne subsiste.
 - [x] Le chemin de code du prévol est en lecture seule et ne contacte ni réseau
   ni fournisseur, n’active aucun plugin, ne lit ni ne traite de média, n’écrit
   aucun plan/registre et ne lance aucune instance.
