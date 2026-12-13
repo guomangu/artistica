@@ -1,6 +1,6 @@
 # Roadmap Autonome — uniw
 
-_Dernière mise à jour : 2026-12-13T19:34:35+01:00_
+_Dernière mise à jour : 2026-12-13T19:36:12+01:00_
 
 - [x] **Jalon 1 — Architecture bidirectionnelle & contrats** (`DONE` — 2026-12-12T02:53:42+01:00)
   - Contrats du graphe bidirectionnel, exemples UX, grille d’acceptation statique et quatre schémas JSON intégrés. Revue statique propre; aucune exécution ni aucun test du projet.
@@ -376,3 +376,7 @@ _Dernière mise à jour : 2026-12-13T19:34:35+01:00_
   - J106 aligné PluginRequirement sur les schémas identiques : types exacts, bornes name 1–160/version_constraint 0–200/purpose 0–1000, null explicite rejeté, booléen strict et chaînes vides préservées. Benchmark conceptuel JSON Schema et implémentation python-jsonschema MIT revus; aucune dépendance/code repris. Score I=8,A=10,E=3,S≈26,7. Les contraintes de version restent déclaratives; aucune validation comportementale.
 - [x] **Jalon 106 — aligner le modèle PluginRequirement sur les schémas** (`DONE` — 2026-12-13T19:34:35+01:00)
   - Intégré sur main au commit 824a0f7 : `src/owow/graph/types.py`, `src/owow/adapters/base.py`, guide plugin, framework-readiness et `docs/acceptance/milestone106.md`. Les deux définitions schema sont identiques; modèle/constructeur/parser alignés pour types, limites, nulls, défaut booléen et round-trip absence/chaîne vide. Aucun schéma, migration ou dépendance ajoutés. `git diff --check` propre; lecture JSON confirme les définitions identiques; main et quatre worktrees propres/synchronisés. Readiness demeure NON ÉVALUÉE, gate fermé, comportement DEFERRED_USER. Aucune exécution, test, build, import/runtime OWOW, plugin ou traitement média.
+- [ ] **Cycle d’amélioration continue — cohérence du prévol ressources plugins** (`IN_PROGRESS` — 2026-12-13T19:36:12+01:00)
+  - Audit après J106 : le runtime traite network/gpu `optional` comme bloqués si la politique interdit la ressource, mais le planner ne bloque que `required` et peut annoncer un plan sans blocker qui échouera avant exécution. Kubernetes documente le dry-run serveur comme passage par les étapes usuelles de validation/admission sans persistance; Apache-2.0 vérifiée, comparaison conceptuelle uniquement, aucun code repris : https://kubernetes.io/docs/reference/using-api/api-concepts/ et https://github.com/kubernetes/kubernetes/blob/master/LICENSE. Score I=9,A=10,E=2,S=45. J107 aligne le prévol planificateur sur le garde runtime sans relâcher la politique.
+- [ ] **Jalon 107 — aligner le prévol planner/runtime réseau et GPU optionnels** (`IN_PROGRESS` — 2026-12-13T19:36:12+01:00)
+  - Critères : traiter comme bloquantes dans le plan les déclarations network/gpu `optional` lorsque la politique interdit l’accès, conformément au runtime; préserver `not_required` et les cas déjà existants `required`; rendre le motif intelligible dans les blockers et documenter que les ressources déclarées restent soumises à la politique. Vérifier statiquement les chemins planner/runtime et ajouter une grille acceptance statique. Aucun test/build/import/runtime/plugin; aucune modification de schéma; readiness reste NON ÉVALUÉE, gate fermé, comportement DEFERRED_USER.
