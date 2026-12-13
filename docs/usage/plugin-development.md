@@ -494,8 +494,9 @@ objets d'extension reste libre et n'est pas validé par un schéma propre à
 l'extension. `Artifact.metadata` et `PluginDescriptor.metadata` demeurent
 ouverts selon leur contrat propre : leurs parseurs exigent un mapping à clés
 texte, sans filtrer les noms ni valider le contenu interne. Les constructeurs
-directs de `PluginDescriptor` gardent leur comportement actuel. Pour `Artifact`,
-J126 applique maintenant les mêmes règles de conteneur et de clés au
+directs de `PluginDescriptor` suivent désormais ces règles de type communes au
+parseur; J128 précise ce contrat plus bas. Pour `Artifact`, J126 applique
+maintenant les mêmes règles de conteneur et de clés au
 constructeur direct. Pour `TransformContract`, le
 constructeur direct partage désormais les règles de `_namespaced_extensions`
 avec `from_dict` : il rejette `None`, les clés de namespace mal formées, les
@@ -516,8 +517,21 @@ premier niveau `plugin_id`, `version`, `capabilities`, `entrypoint`, `enabled`
 et `metadata`. Toute autre clé est rejetée; les six noms proviennent de la
 forme sérialisée par `PluginDescriptor.to_dict`, qui n'a pas de schéma JSON
 dédié. `metadata` doit toujours être un mapping à clés texte lorsqu'il est
-fourni, mais J98 ne filtre pas son contenu interne. Les constructeurs directs
-de `PluginDescriptor` gardent leur comportement actuel.
+fourni, mais son contenu interne n'est pas filtré. J128 aligne la validation de
+types des deux chemins : `plugin_id` et `version` exigent une chaîne Python
+exacte, sans nouvelle borne de longueur; la chaîne vide reste permise. Les
+`capabilities` acceptent uniquement une liste ou un tuple dont chaque élément
+est une chaîne exacte. Elles sont canonicalisées en tuple, avec ordre et
+doublons conservés; une collection vide reste valide et l'omission garde le
+défaut existant. `entrypoint` peut être omis ou valoir `None`; sinon il exige
+une chaîne exacte, y compris vide. `enabled` exige un booléen exact et garde
+son défaut à l'omission. `metadata`, s'il est fourni, exige un `Mapping` aux
+clés de type `str` exact; le helper `_mapping` copie/canonicalise le mapping
+superficiellement, sans inspecter ses valeurs internes. L'omission conserve le défaut existant, tandis qu'un
+`null` explicite est rejeté. `from_dict` transmet les valeurs brutes afin que
+les contrôles du modèle soient partagés avec la construction directe; son
+allowlist de champs reste inchangée. La sérialisation actuelle omet un
+`entrypoint` vide. Aucun schéma dédié n'est créé.
 
 ### En-tête de `TransformContract`
 

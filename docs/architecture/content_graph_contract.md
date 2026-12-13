@@ -303,7 +303,23 @@ champs sérialisés par `to_dict` : `plugin_id`, `version`, `capabilities`,
 `entrypoint`, `enabled` et `metadata`. Une propriété inconnue fait échouer le
 parsing; `metadata` reste un mapping extensible à clés texte, dont le contenu
 n'est pas validé par cette règle. Cette frontière est définie par le modèle, qui
-n'a pas de schéma JSON dédié, et ne change pas la construction directe.
+n'a pas de schéma JSON dédié, et l'allowlist ne change pas.
+
+J128 aligne les validations de type de `PluginDescriptor` en construction
+directe et via `from_dict`, sans ajouter de limites au modèle : `plugin_id` et
+`version` doivent être des chaînes Python exactes, mais peuvent rester vides.
+`capabilities` accepte une liste ou un tuple de chaînes exactes et est
+canonicalisé en tuple en conservant l'ordre, les doublons et une collection
+vide; le défaut existant en cas d'omission reste inchangé. `entrypoint` peut
+être absent ou `None`, ou une chaîne exacte, y compris vide; `enabled` doit
+être un booléen exact et garde son défaut actuel à l'omission. `metadata` doit
+être un `Mapping` avec des clés de type `str` exact; le helper `_mapping` en
+copie et canonicalise le mapping superficiellement, sans inspecter ni
+restreindre ses valeurs internes. Son omission
+garde le défaut existant, mais `null` est refusé. `from_dict` transmet les
+valeurs brutes au modèle afin que les deux chemins partagent ces règles.
+`to_dict` garde son comportement actuel et omet un `entrypoint` vide. Aucun
+schéma dédié n'est ajouté.
 
 Le futur essai média est limité à un plafond cumulatif strict de **5,00 USD**
 tout compris, y compris les dépenses déjà confirmées, le nouveau devis et la
