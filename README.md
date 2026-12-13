@@ -652,7 +652,11 @@ le parent est synchronisé. Le chemin final n'est pas visible avec un contenu
 partiel, mais un arrêt brutal peut laisser un temporaire orphelin. Une erreur
 après publication peut renvoyer le code `2` alors que le snapshot complet
 existe; vérifier avant de réessayer. Cela ne garantit pas la durabilité si un
-`fsync` échoue. Le snapshot s'évalue séparément avec `budget-guard`; le code
+`fsync` échoue. Le nettoyage temporaire vérifie dev/inode avant `unlink`, mais
+ces deux opérations ne sont pas atomiques face à un processus non coopératif du
+même UID; il ne protège pas contre une mutation FS concurrente par ce modèle.
+La garantie revendiquée reste visibilité atomique/no-clobber en fonctionnement
+normal coopératif. Le snapshot s'évalue séparément avec `budget-guard`; le code
 `0` signifie uniquement « fichier créé ». Le test du clip de l'artiste reste
 `BLOCKED`; son plan devra garder un plafond total de **5,00 USD**.
 
