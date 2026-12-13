@@ -85,6 +85,13 @@ priorités documentées dans [Lire un plan de transformations](graph-planning.md
 Sans `--policy-json`, le planificateur utilise la politique du manifeste; si
 l'option est présente, son objet remplace cette politique. Ainsi, `{}` explicite
 utilise les defaults du schéma au lieu d'hériter des valeurs du manifeste.
+Au niveau de l'API Python, `ResourcePolicy.from_dict(None)` signifie qu'aucun
+objet policy n'a été fourni et choisit les defaults; un manifeste qui omet
+entièrement `resource_policy` a la même sémantique. En revanche,
+`resource_policy: null` présent dans un manifeste et `--policy-json null` sont
+invalides : l'option CLI exige un objet JSON. De même, un membre de policy
+présent avec `null`, par exemple `currency: null`, est invalide; seul un membre
+omis reçoit son défaut.
 Les clés inconnues, les chaînes représentant des nombres, les booléens là où
 un entier est requis, les nombres fractionnaires et les valeurs `null`
 explicites sont rejetés. Aucun type n'est coercé; une politique invalide est
