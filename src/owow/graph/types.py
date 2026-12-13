@@ -46,6 +46,12 @@ _SHA256_RE = re.compile(r"[a-fA-F0-9]{64}\Z")
 _NAMESPACED_EXTENSION_KEY_RE = re.compile(
     r"^[a-z][a-z0-9_-]*(\.[a-z][a-z0-9_-]*)+$"
 )
+_SEMVER_LIKE_VERSION_RE = re.compile(
+    r"([0-9]+)\.([0-9]+)\.([0-9]+)(?:([-+])([0-9A-Za-z.-]+))?\Z"
+)
+_TRANSFORM_CONTRACT_DIRECTIONS = frozenset(
+    {"analyze", "synthesize", "convert", "package"}
+)
 _ARTIFACT_MAPPING_FIELDS = frozenset(
     {
         "schema_version",
@@ -194,6 +200,27 @@ def _require_string(value: Any, field_name: str) -> str:
     if type(value) is not str:
         raise ValueError(f"{field_name} doit être une chaîne exacte.")
     return value
+
+
+def _validate_transform_contract_header(
+    schema_version: Any,
+    contract_id: Any,
+    version: Any,
+    direction: Any,
+) -> None:
+    """Enforce the top-level TransformContract schema fields consistently."""
+    schema_value = _require_string(schema_version, "TransformContract.schema_version")
+    if schema_value != SCHEMA_VERSION:
+        raise ValueError("TransformContract.schema_version doit être 1.0.0.")
+    contract_id_value = _require_string(contract_id, "TransformContract.contract_id")
+    if not 1 <= len(contract_id_value) <= 200:
+        raise ValueError("TransformContract.contract_id doit contenir de 1 à 200 caractères.")
+    version_value = _require_string(version, "TransformContract.version")
+    if _SEMVER_LIKE_VERSION_RE.fullmatch(version_value) is None:
+        raise ValueError("TransformContract.version ne correspond pas au motif du schéma.")
+    direction_value = _require_string(direction, "TransformContract.direction")
+    if direction_value not in _TRANSFORM_CONTRACT_DIRECTIONS:
+        raise ValueError("TransformContract.direction est invalide.")
 
 
 def _require_sha256(value: Any, field_name: str) -> str:
@@ -747,23 +774,38 @@ class TransformContract:
     parameter_schema_uri: str | None = None
     extensions: Mapping[str, Any] = field(default_factory=dict)
 
+    def __post_init__(self) -> None:
+        _validate_transform_contract_header(
+            self.schema_version,
+            self.contract_id,
+            self.version,
+            self.direction,
+        )
+        if self.description is not None:
+            description = _require_string(
+                self.description, "TransformContract.description"
+            )
+            if len(description) > 10000:
+                raise ValueError("TransformContract.description dépasse 10000 caractères.")
+        if self.parameter_schema_uri is not None:
+            _require_string(
+                self.parameter_schema_uri, "TransformContract.parameter_schema_uri"
+            )
+
     @classmethod
     def from_dict(cls, value: Mapping[str, Any]) -> "TransformContract":
         data = _closed_mapping(
             value, "TransformContract", _TRANSFORM_CONTRACT_MAPPING_FIELDS
         )
+        for field_name in ("description", "parameter_schema_uri"):
+            if field_name in data and data[field_name] is None:
+                raise ValueError(f"TransformContract.{field_name} ne peut pas être null.")
         return cls(
-            schema_version=_require_string(
-                data["schema_version"], "TransformContract.schema_version"
-            ),
-            contract_id=_require_string(
-                data["contract_id"], "TransformContract.contract_id"
-            ),
-            version=_require_string(data["version"], "TransformContract.version"),
+            schema_version=data["schema_version"],
+            contract_id=data["contract_id"],
+            version=data["version"],
             plugin=PluginRef.from_dict(data["plugin"]),
-            direction=_require_string(
-                data["direction"], "TransformContract.direction"
-            ),
+            direction=data["direction"],
             inputs=tuple(ArtifactPort.from_dict(item) for item in data["inputs"]),
             outputs=tuple(ArtifactPort.from_dict(item) for item in data["outputs"]),
             capabilities=_strings(data["capabilities"]),

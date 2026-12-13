@@ -3,11 +3,15 @@
 from __future__ import annotations
 
 import importlib
-import re
 from dataclasses import dataclass
 from typing import Any, Callable, Iterable, Mapping
 
-from .types import PluginDescriptor, TransformContract
+from .types import (
+    PluginDescriptor,
+    TransformContract,
+    _SEMVER_LIKE_VERSION_RE,
+    _validate_transform_contract_header,
+)
 
 
 class RegistryError(ValueError):
@@ -17,9 +21,7 @@ class RegistryError(ValueError):
 PluginLoader = Callable[[], Any]
 
 
-_VERSION_RE = re.compile(
-    r"([0-9]+)\.([0-9]+)\.([0-9]+)(?:([-+])([0-9A-Za-z.-]+))?\Z"
-)
+_VERSION_RE = _SEMVER_LIKE_VERSION_RE
 
 
 def _numeric_version_key(value: str) -> tuple[int, str]:
@@ -181,12 +183,17 @@ class TransformRegistry:
 
     @staticmethod
     def _validate_contract(contract: TransformContract) -> None:
-        if contract.schema_version != "1.0.0":
-            raise RegistryError(f"Version de schéma non prise en charge : {contract.schema_version}.")
-        if not contract.contract_id or not contract.plugin_id or not contract.plugin_version:
+        try:
+            _validate_transform_contract_header(
+                contract.schema_version,
+                contract.contract_id,
+                contract.version,
+                contract.direction,
+            )
+        except ValueError as exc:
+            raise RegistryError(str(exc)) from exc
+        if not contract.plugin_id or not contract.plugin_version:
             raise RegistryError("Un contrat doit déclarer son identifiant et son plugin versionné.")
-        if contract.direction not in {"analyze", "synthesize", "convert", "package"}:
-            raise RegistryError(f"Direction inconnue dans {contract.contract_id}: {contract.direction}.")
         if not contract.inputs or not contract.outputs:
             raise RegistryError(f"Le contrat {contract.contract_id} doit déclarer inputs et outputs.")
         if not contract.capabilities:
