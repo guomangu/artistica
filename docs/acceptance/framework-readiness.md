@@ -90,6 +90,18 @@ capacités racine d’un manifeste ne sont pas rattachés aux opérations. Les
 contraintes de version de `PluginRequirement` restent déclaratives et non
 appliquées. Ces limites empêchent toujours de satisfaire la condition.
 
+J109 aligne statiquement la construction directe et le parsing de
+`PluginRef` sur ses bornes : `plugin_id` est une chaîne exacte de 1 à 160
+caractères, `version` une chaîne exacte de 1 à 80 caractères, et
+`entrypoint` une chaîne exacte facultative de 1 à 300 caractères. À la
+différence de `TransformContract.version`, `PluginRef.version` n'a aucun
+motif de version ni validation SemVer. Pour `entrypoint`, l'omission dans un
+mapping donne `None` et `null` explicite est rejeté; le constructeur direct
+accepte `None` comme absence. `PluginRef.to_dict` émet les deux champs requis
+et omet `entrypoint` seulement lorsque sa valeur est `None`. Les chaînes vides
+sont invalides. Les écarts de validation imbriquée décrits ci-dessus restent
+ouverts; cette correction ne satisfait donc pas la condition.
+
 La comparaison conceptuelle avec [Pluggy](https://pluggy.readthedocs.io/en/stable/)
 porte uniquement sur la distinction entre spécification et implémentation :
 Pluggy valide la correspondance des implémentations de hooks avec les
@@ -99,11 +111,12 @@ pertes et coûts). La [licence MIT](https://github.com/pytest-dev/pluggy/blob/ma
 a été vérifiée; aucun code ni dépendance n’est repris.
 
 J106 corrige les champs `PluginRequirement`; J107 aligne statiquement les
-blockers network/GPU; J108 aligne les champs d’en-tête. Les autres écarts
+blockers network/GPU; J108 aligne les champs d’en-tête; J109 aligne les
+bornes de `PluginRef`. Les autres écarts
 requièrent
 un travail correctif distinct. Aucune validation de
 handler ou de comportement de plugin n’a été effectuée; aucun plugin n’a été
-chargé. J105–J108 sont des revues statiques seulement : la ligne
+chargé. J105–J109 sont des revues statiques seulement : la ligne
 « Contrats de plugins » reste **Non évalué**, le gate n’est pas coché et toute
 validation comportementale reste **`DEFERRED_USER`**.
 
