@@ -636,7 +636,22 @@ natives et plugins sont inventoriés dans
 [Inspecter les adaptateurs](docs/usage/adapters.md). Le prévol et l'archivage
 d'un travail multimédia distant sont décrits dans le
 [runbook multimédia distant](docs/usage/remote-media-workflow.md); ce plan
-n'autorise pas de lancement à lui seul. La commande locale
+n'autorise pas de lancement à lui seul. La
+[fiche de prévol financier du compte](docs/templates/remote-media-account-preflight.md)
+est à remplir avant chaque lancement avec le runbook. `cost_plan.hard_cap_usd`
+et `remote-plan budget-guard` sont des contrôles locaux propres au job : ils ne
+consultent pas le compte et ne constituent ni un plafond de compte ni un
+plafond imposé par Vast.ai. Une estimation du job inférieure ou égale à 5,00 USD
+ne garantit donc pas que la dépense totale du compte respecte ce montant. Tant
+que 5,00 USD reste le plafond absolu approuvé, si un plafond fournisseur
+applicable et vérifiable n'est pas établi ou si l'exposition des ressources et
+charges partagées n'est pas bornée, le gate reste fermé et aucune instance ne
+doit être créée. Accepter l'incertitude ou le risque ne relève pas le plafond. Seule une
+instruction budgétaire ultérieure explicite de l'utilisateur, avec nouveau
+montant et date/contexte consignés, peut modifier l'approbation; mettre alors
+le plan à jour et refaire les vérifications avant tout lancement.
+
+La commande locale
 [`remote-plan budget-guard`](docs/usage/operator.md#évaluer-la-garde-budgétaire-locale)
 évalue un snapshot J54 et valide localement le snapshot et le rapport contre
 leurs schémas embarqués Draft 2020-12. Elle requiert l'extra optionnel existant
