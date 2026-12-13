@@ -81,6 +81,20 @@ recommandés pour l'intégrité, la comparaison et la reprise. Un hash correspon
 aux octets du contenu désigné par `uri`; il ne représente pas une similarité
 sémantique.
 
+Lors du parsing d'un mapping `Artifact`, l'absence de `size_bytes` ou de
+`sha256` conserve `None`; un `null` explicite est refusé. `size_bytes` est un
+entier JSON mathématique supérieur ou égal à zéro : un `int` exact ou un
+`float` exact, fini et intégral est accepté, et le flottant intégral est
+normalisé en `int`. Booléens, chaînes, fractions, valeurs non finies et valeurs
+négatives sont invalides. Le constructeur direct d'`Artifact` accepte
+`size_bytes=None`; toute valeur renseignée applique les mêmes règles.
+
+`sha256` doit être une chaîne Python exacte qui respecte
+`^[a-fA-F0-9]{64}$`. La casse d'un hash valide est conservée. Le mapping omis
+et le constructeur direct avec `None` gardent tous deux `None`; un `null`
+explicite dans un mapping est invalide. Ces contrôles s'appliquent au modèle
+graphique sans changement du schéma ou du stockage.
+
 ### `TransformContract`
 
 `transform-contract.schema.json` est le contrat déclaré par un plugin. Ses
