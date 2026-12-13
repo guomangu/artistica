@@ -574,6 +574,12 @@ class Artifact:
     def __post_init__(self) -> None:
         if not isinstance(self.provenance, Provenance):
             raise ValueError("Artifact.provenance doit être une instance de Provenance.")
+        object.__setattr__(self, "metadata", _mapping(self.metadata))
+        object.__setattr__(
+            self,
+            "extensions",
+            _namespaced_extensions(self.extensions, "Artifact.extensions"),
+        )
         _validate_artifact_header(
             self.schema_version,
             self.artifact_id,
