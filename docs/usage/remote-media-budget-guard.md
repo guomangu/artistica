@@ -60,6 +60,12 @@ chemin final par lien dur atomique sans écrasement. Elle vérifie les identité
 dev/inode du temporaire et du fichier final, synchronise le répertoire parent,
 supprime le temporaire seulement si son identité correspond encore, puis
 synchronise à nouveau le parent. Les répertoires parents ne sont jamais créés.
+Le contrôle dev/inode suivi de `unlink` n'est pas une opération atomique : un
+processus non coopératif du même UID peut remplacer le nom entre les deux.
+Cette suppression est donc un nettoyage au mieux, pas une protection contre
+une mutation concurrente du système de fichiers par ce processus. La garantie
+visée est la visibilité atomique et le non-écrasement dans le fonctionnement
+normal coopératif, pas une isolation face à un processus même-UID hostile.
 Le nom final n'est visible qu'avec le contenu complet; le temporaire peut être
 visible sous son nom caché. Cette atomicité concerne la visibilité du nom final,
 pas une garantie universelle de durabilité après panne. Avant publication, une
