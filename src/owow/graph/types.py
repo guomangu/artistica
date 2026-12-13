@@ -1276,7 +1276,25 @@ class PluginDescriptor:
     metadata: Mapping[str, Any] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
+        object.__setattr__(
+            self,
+            "plugin_id",
+            _require_string(self.plugin_id, "PluginDescriptor.plugin_id"),
+        )
+        object.__setattr__(
+            self,
+            "version",
+            _require_string(self.version, "PluginDescriptor.version"),
+        )
+        object.__setattr__(self, "capabilities", _strings(self.capabilities))
+        if self.entrypoint is not None:
+            object.__setattr__(
+                self,
+                "entrypoint",
+                _require_string(self.entrypoint, "PluginDescriptor.entrypoint"),
+            )
         _require_boolean(self.enabled, "PluginDescriptor.enabled")
+        object.__setattr__(self, "metadata", _mapping(self.metadata))
 
     @classmethod
     def from_dict(cls, value: Mapping[str, Any]) -> "PluginDescriptor":
@@ -1284,12 +1302,12 @@ class PluginDescriptor:
             value, "PluginDescriptor", _PLUGIN_DESCRIPTOR_MAPPING_FIELDS
         )
         return cls(
-            plugin_id=_require_string(data["plugin_id"], "PluginDescriptor.plugin_id"),
-            version=_require_string(data["version"], "PluginDescriptor.version"),
-            capabilities=_strings(data.get("capabilities", [])),
+            plugin_id=data["plugin_id"],
+            version=data["version"],
+            capabilities=data.get("capabilities", []),
             entrypoint=data.get("entrypoint"),
             enabled=data.get("enabled", True),
-            metadata=_mapping(data.get("metadata", {})),
+            metadata=data.get("metadata", {}),
         )
 
     def to_dict(self) -> dict[str, Any]:
