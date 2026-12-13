@@ -1,6 +1,6 @@
 # Roadmap Autonome — uniw
 
-_Dernière mise à jour : 2026-12-13T02:32:27+01:00_
+_Dernière mise à jour : 2026-12-13T03:01:34+01:00_
 
 - [x] **Jalon 1 — Architecture bidirectionnelle & contrats** (`DONE` — 2026-12-12T02:53:42+01:00)
   - Contrats du graphe bidirectionnel, exemples UX, grille d’acceptation statique et quatre schémas JSON intégrés. Revue statique propre; aucune exécution ni aucun test du projet.
@@ -164,5 +164,5 @@ _Dernière mise à jour : 2026-12-13T02:32:27+01:00_
   - CLI `remote-plan preflight` en lecture seule et sans réseau/lancement; JSON borné strict avec Decimal exact et JSON Schema Draft 2020-12 optionnel fail-closed. Vérifie refs/DAG/archives, quote/timestamps, GPU model/count, ressources/disques/débits directionnels, volumes transférés, bornes phases/storage, réserve positive et coûts/hard cap; rapport allowlisté avec coûts recalculés. Runbook/template génériques, normalisation Vast et grille statique intégrés. `git diff --check` et parsing JSON réussis; aucun test/build/import/runtime/média/API/SSH. Offres live, couverture réelle durées/octets, transferts, qualité et Destroy restent différés.
 - [ ] **Cycle d’amélioration continue — supervision de dépense pendant session distante** (`IN_PROGRESS` — 2026-12-13T02:32:27+01:00)
   - Audit interne: J53 sait prévoler un devis, mais aucune garde locale ne compare l’estimation de dépense à des observations pendant une session. Benchmark conceptuel: DVC (Apache-2.0) pour dépendances/checkpoints de pipeline; aucune dépendance ni code repris. Les documents officiels Vast confirment compute à la seconde, stockage et bandwidth séparés, Destroy nécessaire pour terminer les frais de stockage; l’API/latence d’action ne donne pas une garantie absolue de plafond. Score de la garde locale fail-closed: I=10, A=10, E=8, S=12,5. Aucun appel réseau, instance, modèle, média ou test.
-- [ ] **Jalon 54 — garde locale de budget pour session distante** (`PENDING` — 2026-12-13T02:32:27+01:00)
-  - Concevoir un contrôleur de session indépendant du fournisseur, alimenté par observations horodatées et calculs prudents USD; fail closed si devis/usage périmé, inconnus ou incohérents; réserver le coût qui peut encore courir pendant l’intervalle de surveillance et la destruction; déclarer clairement les limites de garantie. Pas de lancement/API/SSH/média ni test avant la phase prévue. Pour le clip, le plafond de la mission demeure 5,00 USD, toutes composantes incluses.
+- [ ] **Jalon 54 — garde locale de budget pour session distante** (`IN_PROGRESS` — 2026-12-13T03:01:34+01:00)
+  - Schéma 1.0.0, contrôleur pur, template/runbook et grille statique préparés; intégration finale et revue statique en cours. Aucun test/build/runtime, API/provider, SSH, instance ou média. Le contrôleur recommande seulement; aucune garantie de hard cap, actions réelles différées.
