@@ -540,13 +540,22 @@
           "properties": {
             "local_preparation": { "$ref": "#/$defs/nullableNumber" },
             "remote_setup": { "$ref": "#/$defs/nullableNumber" },
-            "model_download": { "$ref": "#/$defs/nullableNumber" },
-            "ingress_transfer": { "$ref": "#/$defs/nullableNumber" },
+            "model_download": {
+              "$ref": "#/$defs/nullableNumber",
+              "description": "A modeled sub-phase of ingress used for remotely acquired models, tools, runtimes, and containers. It may overlap ingress_transfer; do not add these seconds a second time when estimating total instance_active duration."
+            },
+            "ingress_transfer": {
+              "$ref": "#/$defs/nullableNumber",
+              "description": "Cover the full inbound volume cost_plan.volumes.ingress_tb, including inputs, model/tool/runtime/container downloads, retries, resumptions, and overhead. This duration must be at least ingress_tb × 10^12 × 8 / (resources.selected_host.ingress_mbps × 10^6) seconds, converted to hours. model_download is a sub-phase and may overlap; do not add it again. The declared Mbps value is only a plan estimate, not a live offer or performance guarantee; leave realistic margin for slowdowns."
+            },
             "gpu_active": { "$ref": "#/$defs/nullableNumber" },
             "remote_non_gpu_processing": { "$ref": "#/$defs/nullableNumber" },
             "review": { "$ref": "#/$defs/nullableNumber" },
             "corrections": { "$ref": "#/$defs/nullableNumber" },
-            "egress_transfer": { "$ref": "#/$defs/nullableNumber" },
+            "egress_transfer": {
+              "$ref": "#/$defs/nullableNumber",
+              "description": "Cover the full outbound volume cost_plan.volumes.egress_tb, including all outputs and any retries, resumptions, or transfer overhead. This duration must be at least egress_tb × 10^12 × 8 / (resources.selected_host.egress_mbps × 10^6) seconds, converted to hours. The declared Mbps value is only a plan estimate, not a live offer or performance guarantee; leave realistic margin for slowdowns."
+            },
             "finalization": { "$ref": "#/$defs/nullableNumber" },
             "instance_active": { "$ref": "#/$defs/nullableNumber" },
             "storage_create_to_destroy": { "$ref": "#/$defs/nullableNumber" }
@@ -564,8 +573,14 @@
             },
             "input_bytes": { "$ref": "#/$defs/nullableNonNegativeInteger" },
             "output_bytes": { "$ref": "#/$defs/nullableNonNegativeInteger" },
-            "ingress_tb": { "$ref": "#/$defs/nullableNumber" },
-            "egress_tb": { "$ref": "#/$defs/nullableNumber" }
+            "ingress_tb": {
+              "$ref": "#/$defs/nullableNumber",
+              "description": "Total inbound bytes expressed in decimal TB (1 TB = 10^12 bytes), including input, model/tool/runtime/container acquisition, retries, resumptions, and transfer overhead."
+            },
+            "egress_tb": {
+              "$ref": "#/$defs/nullableNumber",
+              "description": "Total outbound bytes expressed in decimal TB (1 TB = 10^12 bytes), including deliverables, intermediates, checkpoints, retries, resumptions, and transfer overhead."
+            }
           }
         },
         "storage": {
