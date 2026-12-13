@@ -5,6 +5,7 @@
   "job_brief": "Replace this with the requested transformation or analysis, its intended audience, and the quality target. The workflow accepts arbitrary media, document, and data artifacts; provider or host uptime is not guaranteed.",
   "deliverable_acceptance_criteria": [
     "Declare at least one final artifact with role=deliverable. Its produced_by_stage must name the stage that lists its artifact_id in output_artifact_ids, and its local_path must stay safely under that stage's archive directory.",
+    "Do not assign the exact same non-null local_path to distinct artifact IDs when either artifact is produced by a stage; preflight blocks output-path collisions. Artifacts with no producer may share an input path.",
     "Declare every input, intermediate, checkpoint, and deliverable by artifact ID, kind, media type, format, byte size, and SHA-256 when available.",
     "Record stage dependencies, tool and model versions and licenses, parameters, prompts, useful logs, and output hashes in the local archive manifest.",
     "Copy each stage's outputs to the host as soon as they exist and verify local byte size and SHA-256 before destroying remote storage.",

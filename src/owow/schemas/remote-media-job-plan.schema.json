@@ -56,7 +56,7 @@
     "artifacts": {
       "type": "array",
       "items": { "$ref": "#/$defs/artifact" },
-      "description": "Media-agnostic inputs and deliverables. Drafts may leave this array empty, but semantic preflight requires at least one artifact with role=deliverable. Every such artifact must be produced by a valid stage whose output_artifact_ids includes it, and must have a safe local path under that stage's archive directory. These output and cross-reference checks are semantic, not JSON Schema checks. Other nonempty role strings remain unrestricted; kind, media_type and format are open strings for arbitrary and future formats."
+      "description": "Media-agnostic inputs and deliverables. Drafts may leave this array empty, but semantic preflight requires at least one artifact with role=deliverable. Every such artifact must be produced by a valid stage whose output_artifact_ids includes it, and must have a safe local path under that stage's archive directory. These output and cross-reference checks are semantic, not JSON Schema checks. Other nonempty role strings remain unrestricted; kind, media_type and format are open strings for arbitrary and future formats. Semantic preflight also rejects an exact duplicate non-null local_path shared by distinct artifact_ids when at least one artifact has produced_by_stage set, reporting artifact_output_path_collision and withholding artifact_paths. Identical paths among artifacts with no producer are allowed as input aliases. This is a string equality check only: it performs no filesystem access or path normalization; safe-path and stage-archive containment checks remain separate."
     },
     "stages": {
       "type": "array",
@@ -473,7 +473,10 @@
         "kind": { "type": "string", "minLength": 1 },
         "media_type": { "type": "string", "minLength": 1 },
         "format": { "type": "string", "minLength": 1 },
-        "local_path": { "$ref": "#/$defs/nullableString" },
+        "local_path": {
+          "$ref": "#/$defs/nullableString",
+          "description": "May be null in drafts. Safe relative-path and stage-archive checks are separate semantic checks. Semantic preflight rejects an exact non-null string shared with another artifact_id if either artifact has produced_by_stage set; unproduced input aliases may share a path. No filesystem access or path normalization is performed for this collision rule."
+        },
         "source_uri": { "$ref": "#/$defs/nullableString" },
         "sha256": { "$ref": "#/$defs/nullableSha256" },
         "size_bytes": { "$ref": "#/$defs/nullableNonNegativeInteger" },
