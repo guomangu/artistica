@@ -206,8 +206,9 @@ clé de namespace mal formée, une valeur non mapping ou une clé interne
 non-string, puis copie/canonicalise le mapping. Le contenu des objets
 d'extension reste libre et n'est pas inspecté; `from_dict` ne change pas et
 `to_dict` omet les extensions vides. La construction directe d'`Artifact` et
-`Artifact.metadata`/`PluginDescriptor.metadata` sont hors périmètre. Aucun
-schéma ou stockage n'a changé.
+ses mappings `metadata`/`extensions` étaient hors périmètre à l'issue de J119;
+J126 les aligne maintenant sur les helpers du parseur. `PluginDescriptor.metadata`
+reste hors de ce changement. Aucun schéma ou stockage n'a changé.
 
 J120 aligne statiquement les cinq objets imbriqués du constructeur direct de
 `TransformContract`: `plugin`, `reversibility`, `execution`, `requirements` et
@@ -273,6 +274,19 @@ sous-classes sont admises. Un mapping, `None` ou toute autre valeur provoque
 dépendance n'a changé. Readiness demeure **NON ÉVALUÉE**, gate fermé et
 validation comportementale **`DEFERRED_USER`**.
 
+J126 aligne statiquement `Artifact.__post_init__` et `Artifact.from_dict` pour
+`metadata` et `extensions`, en partageant exactement `_mapping` et
+`_namespaced_extensions`. La construction directe copie/canonicalise les
+mappings avec `object.__setattr__`; `metadata` exige un `Mapping` à clés
+`str` exactes sans inspection des valeurs internes (`additionalProperties: true`).
+`extensions` exige un mapping, les namespaces conformes au motif du schéma et
+des valeurs qui sont des mappings à clés `str` exactes. Les défauts vides
+restent valides; `None` et les structures invalides lèvent `ValueError`. Les
+chemins valides de parsing et de sérialisation restent inchangés. Aucun
+schéma, stockage, DB, migration ou dépendance n'a changé. La revue est
+statique; readiness reste **NON ÉVALUÉE**, gate fermé et validation
+comportementale **`DEFERRED_USER`**.
+
 La comparaison conceptuelle avec [Pluggy](https://pluggy.readthedocs.io/en/stable/)
 porte uniquement sur la distinction entre spécification et implémentation :
 Pluggy valide la correspondance des implémentations de hooks avec les
@@ -292,7 +306,7 @@ les collections d'entrées et sorties; J119 aligne la validation directe des
 extensions de `TransformContract`. Les autres écarts
 requièrent un travail correctif distinct. Aucune validation de handler ou de
 comportement de plugin n’a été effectuée; aucun plugin n’a été chargé.
-J105–J123 sont des revues statiques seulement : la ligne
+J105–J126 sont des revues statiques seulement : la ligne
 « Contrats de plugins » reste **Non évalué**, le gate n’est pas coché et toute
 validation comportementale reste **`DEFERRED_USER`**.
 
