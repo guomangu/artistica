@@ -602,12 +602,14 @@ Le calcul de `cost_plan` et son plafond concernent le job déclaré; ils ne
 inspectent pas le compte Vast, les autres instances ou volumes, les charges
 non encore affichées ni les règles de paiement. Avant chaque lancement, remplir
 la [fiche locale de prévol du compte](../templates/remote-media-account-preflight.md)
-et la conserver avec le dossier du job, par exemple à
-`../media/00_preparation/account_preflight.md` lorsque les commandes sont
-lancées depuis la racine du dépôt projet `/home/gamo/uniw/workspace/uniw`.
-Ce chemin désigne le même emplacement physique que
-`workspace/media/00_preparation/account_preflight.md`, forme canonique relative
-à la racine hôte `/home/gamo/uniw`. Noter l'heure de la lecture, le solde de crédits, les coûts déjà visibles, les ressources actives
+et la conserver avec le dossier du job sous
+`../media/00_preparation/account_preflight.md` depuis la racine du dépôt projet
+`<workspace-root>/workspace/<projet>`. `<workspace-root>` désigne le dossier
+portable qui contient le sous-dossier `workspace/`. Ce chemin correspond au
+même emplacement physique que `workspace/media/00_preparation/account_preflight.md`
+relatif à `<workspace-root>`. Les chemins relatifs de `--output-dir` suivent le
+CWD : lancer ces commandes depuis la racine du dépôt projet. Noter l'heure de
+la lecture, le solde de crédits, les coûts déjà visibles, les ressources actives
 ou arrêtées et les volumes persistants du compte, ainsi que l'état observé de
 la carte enregistrée et de l'auto-rechargement. Inclure les dépenses communes
 dans la limite du job ou établir qu'elles sont séparées.
@@ -824,10 +826,11 @@ locaux.
 Dès qu'un stage produit des éléments réutilisables, les copier dans son dossier
 local `workspace/media/NN_<stage>`, où `NN` est son numéro d'archive stable à
 deux chiffres défini dans le plan (`stages[].archive_directory`). Dans les
-champs du plan, la forme canonique `workspace/media/...` est relative à la
-racine hôte `/home/gamo/uniw`; les commandes exécutées depuis la racine du dépôt
-projet `/home/gamo/uniw/workspace/uniw` utilisent `../media/...`. Les deux
-formes désignent `/home/gamo/uniw/workspace/media/...`. La racine locale
+champs du plan, la forme canonique `workspace/media/...` est relative à
+`<workspace-root>`, le dossier portable qui contient `workspace/`. Depuis la
+racine/CWD du dépôt projet `<workspace-root>/workspace/<projet>`, les commandes
+à chemins relatifs utilisent `../media/...`; `--output-dir` est résolu depuis
+ce CWD. Les deux formes désignent le même emplacement host. La racine locale
 déclarée dans `archive.local_root_path` reste `workspace/media`; le motif est
 aussi décrit par `archive.stage_directory_pattern`. Enregistrer les
 sources intermédiaires, analyses, transcriptions ou prompts, paramètres,
@@ -876,8 +879,9 @@ Si un prompt, un composant ou une entrée change, invalider le stage modifié et
 ses descendants du DAG, puis recalculer seulement ces descendants. Pendant la
 session continue, réutiliser les étapes non invalidées et les modèles chauds.
 Après destruction, une reprise conserve les étapes déjà vérifiées sous
-`workspace/media/` depuis la racine hôte, soit `../media/` depuis la racine du
-dépôt projet, demande un nouveau devis et une nouvelle session, puis ne
+`workspace/media/` depuis `<workspace-root>`, soit `../media/` depuis la racine
+du dépôt projet. Toute commande à chemin relatif doit être lancée depuis cette
+racine; la reprise demande un nouveau devis et une nouvelle session, puis ne
 rejoue que les descendants impactés.
 
 ## Sources officielles Vast.ai et OCI
