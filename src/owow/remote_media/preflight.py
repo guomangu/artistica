@@ -436,7 +436,6 @@ def _resource_blockers(plan: Mapping[str, Any]) -> tuple[str, ...]:
         ("min_gpu_vram_gb", "gpu_vram_gb", 0.0, None),
         ("min_ram_gb", "ram_gb", 0.0, None),
         ("min_disk_gb", "disk_gb", 0.0, None),
-        ("min_network_mbps", "network_mbps", 0.0, None),
         ("min_ingress_mbps", "ingress_mbps", 0.0, None),
         ("min_egress_mbps", "egress_mbps", 0.0, None),
         ("min_reliability_score", "reliability_score", 0.0, 1.0),
