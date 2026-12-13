@@ -76,6 +76,22 @@ ne s'appliquent qu'en cas d'absence : `Provenance.origin` garde `unknown`, et
 types string et les contraintes métier existantes; aucune nouvelle validation
 de longueur ou de contenu n'est introduite.
 
+### Objets dans les mappings
+
+Quand un parseur lit une propriété objet, il exige un `Mapping` dont toutes les
+clés ont le type `str` exact. Une valeur non objet, une clé non textuelle et
+`null` explicite sont rejetés; ils ne sont pas remplacés par `{}`. Pour les
+propriétés objet facultatives, seule l'absence garde le défaut vide ou
+l'instance par défaut existante. Ainsi `Artifact.metadata` et
+`Artifact.extensions`, `TransformContract.requirements`, `cost_profile` et
+`extensions`, et `PluginDescriptor.metadata` conservent leurs défauts si la
+clé manque. Une valeur fournie pour `requirements` ou `cost_profile` doit être
+un mapping valide; `null` ne signifie pas « utiliser le défaut ». Les champs
+requis, les objets valides, le stockage et les schémas restent inchangés.
+
+Le prochain essai média garde un plafond cumulatif strict de **5,00 USD** tout
+compris, avec les dépenses antérieures, un devis de session et la réserve.
+
 ### Booléens stricts
 
 Les champs booléens des schémas acceptent uniquement les booléens JSON `true` et

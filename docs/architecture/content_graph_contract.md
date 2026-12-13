@@ -136,6 +136,22 @@ existants restent inchangés : `Provenance.origin` vaut `unknown`, et
 `Requirements.network`/`gpu` valent `not_required` seulement si ces champs sont
 absents. Les schémas et leurs types string ne changent pas.
 
+Les objets lus par les modèles doivent être des `Mapping` dont chaque clé est
+une chaîne Python exacte. Une valeur qui n'est pas un mapping, ou une clé qui
+n'est pas de type `str`, fait échouer le parsing au lieu de devenir un objet
+vide. Pour une propriété objet facultative, son absence conserve le défaut
+vide ou l'instance par défaut existante; `null` explicite et tout autre type
+sont invalides. Cela s'applique notamment à `Artifact.metadata` et
+`Artifact.extensions`, à `TransformContract.requirements`, `cost_profile` et
+`extensions`, ainsi qu'à `PluginDescriptor.metadata`. L'omission de
+`requirements` ou `cost_profile` conserve respectivement le défaut de
+`Requirements` ou `CostProfile`; leur présence avec `null` échoue. Le contenu
+valide des objets, les schémas et le stockage ne changent pas.
+
+Le futur essai média est limité à un plafond cumulatif strict de **5,00 USD**
+tout compris, y compris les dépenses déjà confirmées, le nouveau devis et la
+réserve.
+
 `requirements` décrit les capacités, `packages` optionnels ou obligatoires,
 besoins réseau et GPU (`not_required`, `optional`, `required`),
 `minimum_memory_mb` et des notes. `cost_profile` peut estimer
