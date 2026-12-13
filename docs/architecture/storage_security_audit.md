@@ -4,7 +4,7 @@
 
 Revue de code et de schémas sur le stockage local OWOW, les chemins d’artefacts,
 la provenance, les checkpoints et le cache. Aucun projet n’a été ouvert ni
-exécuté pendant cette revue. Les six schémas canoniques sont sous
+exécuté pendant cette revue. Les schémas canoniques sont sous
 `src/owow/schemas/` afin d’être distribués avec le paquet; il n’existe pas de
 copie parallèle à la racine. Le `$ref` relatif du manifeste d’adaptateur reste
 résolu dans ce même ensemble.
@@ -60,6 +60,46 @@ entre le contrôle et l’ouverture; le store n’utilise pas un confinement par
 descripteurs de répertoire. Les fichiers de registre héritent également des
 permissions du système et de l’umask; OWOW ne fixe pas une politique de partage
 multi-utilisateur.
+
+## Import local d'une étape distante (J129)
+
+`remote-plan archive-stage` traite un stage déjà reçu sur l'hôte local. Le
+contrat sépare les sources des destinations : l'inventaire versionné ne donne
+que les `source_path` relatifs et leurs IDs d'artefacts/checkpoints; le plan
+fournit les destinations et le répertoire d'archive. `stage.archive_directory`
+est déjà un chemin canonique complet comme `workspace/media/02_analysis`
+depuis `<workspace-root>`, soit `../media/02_analysis` depuis le CWD checkout;
+il ne faut pas le préfixer une seconde fois avec `workspace/media/`. La
+validation de cet import contrôle la structure et les
+références du plan sans refaire le prévol de fraîcheur du devis ni appeler le
+fournisseur.
+
+La copie est plafonnée par le total en octets explicitement fourni; les
+entrées régulières des dossiers de checkpoints sont précomptées avant copie.
+Les artefacts source sont des fichiers réguliers. Un checkpoint peut venir
+d'un fichier, placé sous son `local_path` au nom déterministe
+`checkpoint-<sha256(checkpoint_id)>.bin`, ou d'un dossier dont les fichiers
+réguliers sont copiés récursivement en conservant leurs chemins relatifs.
+Chaque fichier est vérifié par taille et SHA-256. La publication sans clobber
+est atomique par fichier. Les collisions de destination artefact/checkpoint
+ne sont admises que si le chemin relatif source exact est identique; les
+références sont alors fusionnées.
+
+Le manifeste est partagé à `workspace/media/<archive.manifest_file>` et porte
+une entrée par stage. Il est publié après la vérification de toutes les sorties
+et checkpoints, puis mis à jour atomiquement pour un stage idempotent. Un
+manifeste existant doit être valide pour l'importateur et le même plan, sinon
+l'import bloque. Une cible existante n'est réutilisée que si ses octets sont
+identiques; les copies déjà vérifiées restent disponibles après un échec
+partiel pour permettre une nouvelle invocation. Les liens symboliques,
+fichiers spéciaux, traversées, collisions entre chemin source local et
+destination et chemins non confinés sont refusés. Cette organisation n'est
+pas une transaction tout-ou-rien couvrant toutes les sorties : elle préserve
+une reprise idempotente et ne publie pas un manifeste de succès incomplet.
+
+Ces garanties sont examinées en lecture statique pour J129. Elles ne démontrent
+pas le comportement contre des courses filesystem en exécution; la commande,
+les copies et la reprise restent à valider ultérieurement.
 
 ## Limites à garder visibles
 

@@ -863,7 +863,9 @@ exactes n'existe.
 Déclarer `archive.manifest_file` comme `manifest.json` et renseigner
 `archive.manifest_fields` pour relier chaque sortie au stage, au plan, à ses
 versions, à ses paramètres, aux prompts, aux licences, à sa taille et à son
-empreinte SHA-256. Archiver aussi les journaux utiles de chaque stage. Avant
+empreinte SHA-256. Le manifeste est partagé à la racine `workspace/media/`,
+avec une entrée par stage, et non dans chaque sous-dossier d'étape. Archiver
+aussi les journaux utiles de chaque stage. Avant
 destruction, appliquer
 `verify_size_and_sha256_before_destroy=true` et
 `destroy_only_after_verified_copy=true` : la copie locale doit exister et sa
@@ -883,6 +885,78 @@ Après destruction, une reprise conserve les étapes déjà vérifiées sous
 du dépôt projet. Toute commande à chemin relatif doit être lancée depuis cette
 racine; la reprise demande un nouveau devis et une nouvelle session, puis ne
 rejoue que les descendants impactés.
+
+## Importer un stage distant reçu localement
+
+Une fois un dossier de sortie reçu sur le PC, `remote-plan archive-stage`
+publie ses fichiers dans l'archive du stage, selon le plan. Cette commande
+locale lit le plan et valide sa structure, les références et le stage demandé;
+elle ne refait pas le prévol de fraîcheur du devis et n'appelle aucune API
+fournisseur. Elle reste donc utilisable après expiration du devis pour ranger
+une copie déjà reçue, mais ne lance, ne reprend et ne détruit aucune instance.
+Elle n'écrit pas dans le dossier source reçu ni dans le checkout du projet.
+
+Depuis la racine du checkout `<workspace-root>/workspace/<projet>`, indique le
+dossier source local, un inventaire JSON strict, la racine portable contenant
+`workspace/` et un plafond positif en octets pour le total des fichiers :
+
+```sh
+python -m owow --project . remote-plan archive-stage \
+  --plan PLAN.json \
+  --stage-id STAGE_ID \
+  --source-dir ./stage-received \
+  --inventory ./stage-inventory.json \
+  --workspace-root ../.. \
+  --max-total-bytes 10737418240
+```
+
+Le plan est l'autorité pour la destination. L'inventaire JSON versionné contient
+`plan_id`, `stage_id`, `artifacts` et `checkpoints`; il donne une entrée
+`artifact_id`/`source_path` pour chaque valeur de `output_artifact_ids`, et une
+entrée `checkpoint_id`/`source_path` pour chaque checkpoint du stage. Les deux
+collections sont exactes : une entrée manquante, en surplus ou dupliquée bloque
+l'import. Les sources d'artefacts sont des fichiers réguliers; un
+`source_path` de checkpoint peut désigner un fichier régulier ou un dossier.
+Tous ces chemins sont relatifs à `--source-dir`; les chemins absolus, les
+traversées, symlinks et fichiers spéciaux sont refusés. L'inventaire ne peut
+pas choisir ou remplacer un `local_path`.
+
+Les artefacts sont copiés à leurs `local_path` planifiés. Un checkpoint source
+fichier est placé, sous le `local_path` de checkpoint, au nom déterministe
+`checkpoint-<sha256(checkpoint_id)>.bin`. Un checkpoint source dossier est
+parcouru récursivement et ses fichiers réguliers sont copiés en conservant
+leurs chemins relatifs sous la cible de checkpoint; aucun symlink ou objet
+spécial n'est accepté. `stage.archive_directory` est déjà le chemin canonique
+complet de l'étape, tel que `workspace/media/02_analysis` depuis
+`<workspace-root>`; il ne faut pas préfixer ce champ avec
+`workspace/media/`. Les `local_path` planifiés doivent rester confinés dans ce
+répertoire. Son équivalent depuis le CWD checkout est `../media/02_analysis`.
+Avant la copie, l'import énumère/précompte les entrées régulières et additionne
+leurs tailles; le total doit respecter le plafond positif `--max-total-bytes`.
+
+Pendant chaque copie locale, la taille et le SHA-256 sont vérifiés. Les
+changements de chemin pendant l'opération et toute collision entre un chemin
+source local et une destination sont refusés. Les publications de fichiers
+sont atomiques et sans clobber. Une
+cible existante est réutilisée uniquement si les octets vérifiés sont
+identiques; un contenu différent bloque. Une collision entre cible d'artefact
+et cible de checkpoint n'est permise que si le chemin relatif source exact est
+également identique; leurs références sont alors fusionnées dans le manifeste.
+
+Le manifeste partagé se trouve à `workspace/media/<archive.manifest_file>`
+relatif à `<workspace-root>` et porte une entrée par stage. Il contient les
+références plan/stage/artefact ou checkpoint, les cibles, tailles et SHA-256.
+Il est publié ou mis à jour atomiquement après vérification de toutes les
+sorties/checkpoints. Si le fichier existe, il doit être un manifeste
+d'importateur valide du même plan, sinon l'import bloque. Une relance du même
+stage et des mêmes octets met à jour son entrée de façon idempotente. En cas
+d'échec partiel, seuls les temporaires ou les inodes créés par cet appel sont
+retirés; les copies déjà vérifiées restent disponibles pour relancer le stage.
+
+Cette copie locale ne valide pas un devis, le compte fournisseur, la qualité
+des médias ou l'achèvement du rush. Pour J129, documentation et code ne sont
+pas encore validés par un parcours comportemental : la readiness reste
+**NON ÉVALUÉE**, le gate fermé et tests/runtime **`DEFERRED_USER`**.
 
 ## Sources officielles Vast.ai et OCI
 
