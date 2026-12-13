@@ -1,6 +1,6 @@
 # Roadmap Autonome — uniw
 
-_Dernière mise à jour : 2026-12-13T14:51:54+01:00_
+_Dernière mise à jour : 2026-12-13T16:48:35+01:00_
 
 - [x] **Jalon 1 — Architecture bidirectionnelle & contrats** (`DONE` — 2026-12-12T02:53:42+01:00)
   - Contrats du graphe bidirectionnel, exemples UX, grille d’acceptation statique et quatre schémas JSON intégrés. Revue statique propre; aucune exécution ni aucun test du projet.
@@ -336,3 +336,7 @@ _Dernière mise à jour : 2026-12-13T14:51:54+01:00_
   - Audit post-J95 de l’API publique `Artifact` et de `Provenance` : leurs mappings ignoraient les propriétés hors schéma; le store les refusait déjà à l’écriture. Benchmark JSON Schema object/additionalProperties; dépôt sous BSD-3-Clause OR AFL-3.0 vérifié; aucun code copié ni dépendance. Score I=7,A=10,E=2,S=35. J96 intégré et revue statique achevée. Budget média strict : 5,00 USD cumulatif.
 - [x] **Jalon 96 — refuser les propriétés inconnues dans Artifact et Provenance** (`DONE` — 2026-12-13T14:51:54+01:00)
   - Intégré sur main au commit d17a6ee : backend `types.py` 32a6964/merge a4ccff5; docs 7c63ad4/merge dc60207; grille statique 9c99e80/merge d17a6ee. Quatre fichiers dans quatre répertoires. `Artifact.from_dict` et `Provenance.from_dict` rejettent les clés hors allowlists de 15 et 6 propriétés; clés exactes via helper strict; `Artifact.metadata` conserve son extension libre. Constructions directes, schéma et stockage inchangés. Statique : `git diff --check cbb8e58..HEAD`, AST types.py, parsing JSON artifact.schema; quatre worktrees propres/synchronisés; daemon inactif. Aucun test/build/import/runtime OWOW, API/Vast, SSH, modèle, téléchargement ou média. Gate maturité non évalué/non passé. Budget média strict : 5,00 USD cumulatif.
+- [ ] **Cycle d’amélioration continue — mappings stricts du graphe** (`IN_PROGRESS` — 2026-12-13T16:48:35+01:00)
+  - Audit post-J96 : huit parseurs de contrats imbriqués ignorent encore les clés inconnues, alors que transform-contract.schema.json ferme ces objets avec additionalProperties=false. ResourcePolicy, ArtifactTarget, Artifact et Provenance contrôlent déjà leurs champs. Benchmark : JSON Schema additionalProperties et python-jsonschema; licence MIT vérifiée sur les fichiers primaires; aucune copie de code ni dépendance. Score I=8,A=10,E=3,S≈26,7. J97 vise un helper commun et des allowlists statiques pour les objets fermés du graphe. Pas de test ni exécution OWOW; maturité non évaluée. Budget du futur essai média : 5,00 USD cumulatif.
+- [ ] **Jalon 97 — rejeter les propriétés inconnues des contrats de transformation** (`IN_PROGRESS` — 2026-12-13T16:48:35+01:00)
+  - IN_PROGRESS — centraliser la validation des mappings à propriétés fermées dans les modèles du graphe et l’aligner sur transform-contract.schema.json, sans changer les schémas, constructions directes, planner ou stockage. Conserver les objets explicitement extensibles. Validation attendue : revue statique, git diff --check, AST et parsing JSON uniquement; aucun test/build/import/runtime OWOW, API/Vast, SSH, modèle ou média. Gate maturité non évalué; budget média global maintenu à 5,00 USD.
