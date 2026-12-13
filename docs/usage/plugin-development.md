@@ -248,6 +248,32 @@ dédié. `metadata` doit toujours être un mapping à clés texte lorsqu'il est
 fourni, mais J98 ne filtre pas son contenu interne. Les constructeurs directs
 de `PluginDescriptor` gardent leur comportement actuel.
 
+### En-tête de `TransformContract`
+
+Le parseur, le constructeur direct et `TransformRegistry` partagent les mêmes
+contrôles pour l'en-tête défini par `transform-contract.schema.json` :
+
+| Champ | Règle appliquée |
+| --- | --- |
+| `schema_version` | Chaîne exacte requise, égale à `1.0.0`. |
+| `contract_id` | Chaîne exacte requise de 1 à 200 caractères. |
+| `version` | Chaîne exacte requise conforme au motif JSON Schema. Le cœur contient trois groupes de chiffres séparés par des points; les zéros initiaux sont permis. Un seul suffixe facultatif `-` ou `+`, suivi d'au moins un caractère de `[0-9A-Za-z.-]`, est permis; les deux suffixes combinés ne le sont pas. |
+| `direction` | Chaîne exacte requise, parmi `analyze`, `synthesize`, `convert` et `package`. |
+| `description` | Chaîne exacte facultative de 10 000 caractères au plus; la chaîne vide est permise. |
+| `parameter_schema_uri` | Chaîne exacte facultative; la chaîne vide est permise. Le schéma déclare `format: uri-reference`, mais ce format n'est pas évalué par le parseur. |
+
+`from_dict` refuse l'omission ou `null` des champs requis. Pour
+`description` et `parameter_schema_uri`, une clé omise donne `None` tandis
+qu'une clé présente à `null` est rejetée; les constructeurs directs acceptent
+`None` pour ces deux champs facultatifs. `to_dict` omet les valeurs absentes et
+conserve les chaînes vides explicitement renseignées.
+
+Le motif de `version` est également celui qu'utilise le registre pour trier les
+versions. Il ne valide pas toute la sémantique de SemVer. Les contraintes
+imbriquées du schéma (notamment ports, tableaux, unicité et types/null des
+éléments) ne sont pas toutes réappliquées par le parseur; voir la revue J108
+ci-dessous.
+
 Le prochain essai média garde un plafond cumulatif strict de **5,00 USD** tout
 compris, avec les dépenses antérieures, un devis de session et la réserve.
 
