@@ -62,10 +62,14 @@ ressources nécessaires au calcul et une chronologie valide. Les états `pending
 `revalidated_at` ne dépasse pas `max_quote_age_seconds`. L’observation doit
 être présente, explicitement en état `running`, et son âge à `evaluated_at` ne
 doit pas dépasser `max_observation_age_seconds`. Rejeter les compteurs
-manquants, négatifs, réinitialisés ou non cohérents avec l’observation
-précédente. Si le devis ou l’observation est périmé, manquant ou incohérent,
-si une erreur fournisseur est signalée, si l’instance n’est pas `running`, ou
-si le délai maximal de `Destroy` n’est pas borné, recommander
+manquants ou négatifs. L’opérateur ou la source doit fournir des compteurs
+cumulatifs depuis le début de la session; un reset connu ou suspecté, ou une
+provenance qui ne permet pas de confirmer ce cumul, impose
+`manual_intervention`. L’entrée ne contient qu’une observation : sans historique
+de relevés, le guard ne détecte pas indépendamment un reset ni une rupture de
+compteur. Si le devis ou l’observation est périmé, manquant ou incohérent, si
+une erreur fournisseur est signalée, si l’instance n’est pas `running`, ou si
+le délai maximal de `Destroy` n’est pas borné, recommander
 `manual_intervention`.
 
 Les états d’instance autorisés sont `unknown`, `provisioning`, `running`,
@@ -98,10 +102,12 @@ usage_ingress = ingress_tb × ingress_usd_per_tb
 usage_egress = egress_tb × egress_usd_per_tb
 ```
 
-`observation` doit représenter le cumul depuis le début de l’instance jusqu’à
-`observed_at`, avec `source_basis` visible (par exemple, valeur rapportée par
-le fournisseur ou estimation opérateur). Les compteurs et leur coût sont des
-observations non confirmées par le guard.
+`observation` doit, selon l’attestation de l’opérateur ou de la source,
+représenter le cumul depuis le début de l’instance jusqu’à `observed_at`, avec
+`source_basis` visible (par exemple, valeur rapportée par le fournisseur ou
+estimation opérateur). Le guard ne dispose pas d’un relevé précédent pour
+comparer les compteurs ou prouver qu’ils n’ont pas été remis à zéro. Les
+compteurs et leur coût restent des observations non confirmées par le guard.
 
 Comparer chaque coût rapporté `usage_c` au coût total planifié `planned_c` de
 la ligne correspondante dans `preflight_report.recalculated_costs_usd` :
