@@ -1,7 +1,7 @@
 # Contrat d'architecture du graphe de contenu
 
-**Statut :** spécification du jalon 1; le moteur n'est pas implémenté et aucun
-exemple n'a été exécuté. Les formats et opérations nommés ici sont des
+**Statut :** contrat d'architecture et guide de lecture; aucun exemple de ce
+document n'a été exécuté. Les formats et opérations nommés ici sont des
 capacités à fournir par des plugins, pas des dépendances installées.
 
 Les noms de champs et les types décrits ci-dessous correspondent aux schémas
@@ -150,7 +150,8 @@ Chaque cible de `desired_outputs` demande un `kind` et peut préciser
 `media_type`, `format`, `role` et `required_capabilities`; sa déclaration ne
 prouve pas qu'un plugin compatible est disponible. La politique de ressources
 peut borner `max_memory_mb`, `max_cpu_threads`, `allow_network`, `allow_gpu`,
-`max_external_cost_minor_units` et `currency`. Le plafond
+`max_external_cost_minor_units` et `currency`, et définir la liste facultative
+`route_priorities` pour l'ordre lexicographique de sélection. Le plafond
 `max_external_cost_minor_units` du `resource_policy` vaut `0` par défaut, ce
 qui ferme l'accès aux coûts externes tant qu'un plafond n'est pas explicitement
 configuré. Les flags `allow_network` et `allow_gpu` sont désactivés par défaut.
@@ -201,9 +202,57 @@ disponibles, puis tente d'atteindre les `desired_outputs` en respectant les
 ports, `required_capabilities`, `excluded_plugins`, `requirements`, le
 `resource_policy` et `cost_profile`. Pour chaque cible, il indique les
 contrats choisis, leurs prérequis, le coût estimé, les pertes annoncées et les
-capacités/plugins/dépendances manquants. Il peut comparer des plans selon une
-politique visible (préservation, coût externe, durée ou mémoire). Il ne lance
-pas silencieusement une étape réseau, GPU ou payante.
+capacités/plugins/dépendances manquants. Il ne lance pas silencieusement une
+étape réseau, GPU ou payante.
+
+`resource_policy.route_priorities` permet à l'appelant de définir une liste
+ordonnée de métriques parmi `blockers`, `preservation`, `external_cost`,
+`duration`, `peak_memory` et `steps`. Le classement est lexicographique : une
+métrique suivante ne départage que les routes égales sur toutes les métriques
+précédentes; aucune somme pondérée ou valeur monétaire synthétique n'est
+calculée. Les valeurs sont minimisées dans l'ordre donné. Les noms doivent être
+uniques; une liste peut n'inclure qu'un sous-ensemble des métriques. Les critères
+omis ne sont pas ajoutés implicitement. Une liste absente ou vide conserve
+l'ordre de compatibilité `blockers`, `external_cost`, `duration`. La réponse de
+planification expose
+l'ordre effectivement utilisé sous `selection_priorities`; la politique
+n'écrit `route_priorities` que lorsqu'elle remplace l'ordre par défaut.
+
+Les métriques ont les définitions suivantes :
+
+- `blockers` compte les blocages déclarés sur la route.
+- `preservation` compare un tuple ordonné : nombre d'étapes non réversibles,
+  rang de perte le plus grave, somme des rangs de perte, puis nombre de pertes
+  déclarées. Les rangs sont `none=0`, `known_loss=1`, `lossy=2` et `unknown=3`.
+  Cela trie les déclarations existantes sans changer le contrat de pertes ni
+  garantir une réversibilité réelle.
+- `external_cost` compare les montants externes déclarés quand ils sont
+  comparables dans la devise de la politique. Les montants connus et
+  comparables précèdent les absents ou incomparables; aucune estimation n'est
+  inventée pour les départager.
+- `duration` additionne les `estimated_seconds` déclarées; dans le modèle
+  actuel, une estimation absente contribue zéro. Ce choix peut favoriser à
+  tort une route incomplètement estimée; ne mets pas cette métrique en tête
+  lorsque les contrats ont des durées inconnues.
+- `peak_memory` prend le maximum, sur les étapes, de
+  `max(requirements.minimum_memory_mb, cost_profile.peak_memory_mb)`; la
+  mémoire des étapes n'est pas additionnée. Une valeur absente contribue zéro.
+- `steps` compare le nombre d'étapes.
+
+Après les priorités demandées, une clé stable basée sur l'ordre des étapes, les
+identités et versions des contrats/plugins et les IDs d'entrées appariées
+départage les égalités, sans dépendre de l'ordre d'enregistrement des contrats.
+Une politique peut donc choisir explicitement `preservation` avant le coût ou
+la durée en listant ces critères dans l'ordre souhaité. Les blockers restent
+présents dans le résultat; une préférence ne lève jamais un contrôle de
+ressource, de capacité ou de permission.
+
+Le besoin de rendre le choix du poids explicite s'inspire conceptuellement de
+NetworkX, dont les algorithmes de chemin acceptent une fonction ou un attribut
+de poids fourni par l'appelant ([documentation des plus courts chemins](https://networkx.org/documentation/stable/reference/algorithms/shortest_paths.html)).
+OWOW utilise ici des priorités lexicographiques déterministes; il ne reprend
+ni code, ni dépendance de NetworkX, distribué sous licence BSD 3 clauses
+([documentation NetworkX](https://networkx.org/documentation/stable/)).
 
 Les contrats du catalogue peuvent contenir des cycles; un plan sélectionné est
 un sous-graphe acyclique. Le moteur ne sélectionne que les opérations pour

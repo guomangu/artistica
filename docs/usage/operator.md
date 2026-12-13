@@ -224,7 +224,10 @@ du projet et ne les copie pas.
 2. **`preview`** ou **`plan`** calcule les chemins possibles, les entrées et
    sorties attendues, coûts déclarés, pertes, prérequis, consentements et
    limites. Il ne lance aucun handler. Un format sans opération correspondante
-   reste opaque.
+   reste opaque. Le champ facultatif `resource_policy.route_priorities` du
+   manifeste ou de `--policy-json` choisit l'ordre lexicographique des
+   critères; le détail des noms, valeurs par défaut et métriques est dans
+   [Lire un plan de transformations](graph-planning.md).
 3. **`plugin inspect`** montre l'identité et la version exactes du manifeste,
    son entrypoint, ses opérations, dépendances facultatives, capacités,
    ressources, accès externes et pertes. L'inspection ne charge pas son code.
