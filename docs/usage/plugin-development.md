@@ -154,6 +154,26 @@ ne s'appliquent qu'en cas d'absence : `Provenance.origin` garde `unknown`, et
 `PluginRequirement` ont en plus leurs bornes propres décrites ci-dessous.
 Cette validation n'effectue aucune normalisation des valeurs.
 
+### Référence de plugin `PluginRef`
+
+`PluginRef` représente la référence fermée du schéma `plugin` d'un
+`TransformContract`. Le constructeur direct et `PluginRef.from_dict` exigent
+des chaînes Python exactes et appliquent ces bornes :
+
+| Champ | Contrainte | Omission | `null` explicite dans un mapping |
+| --- | --- | --- | --- |
+| `plugin_id` | Chaîne exacte requise de 1 à 160 caractères. | Invalide. | Invalide. |
+| `version` | Chaîne exacte requise de 1 à 80 caractères, sans motif de version. | Invalide. | Invalide. |
+| `entrypoint` | Chaîne exacte facultative de 1 à 300 caractères. | `None`. | Invalide. |
+
+En construction directe, `entrypoint=None` représente son omission. Dans un
+mapping, une clé `entrypoint` omise donne aussi `None`, mais une clé présente
+avec `null` est rejetée. Les chaînes vides sont invalides pour ces trois
+champs. `PluginRef.to_dict` sérialise toujours `plugin_id` et `version`, et
+n'émet `entrypoint` que si sa valeur n'est pas `None`. Aucun motif SemVer
+n'existe pour `PluginRef.version` et aucune validation SemVer ne doit lui être
+attribuée.
+
 ### Champs de dépendance `PluginRequirement`
 
 Les définitions de dépendance sont identiques dans
