@@ -329,6 +329,19 @@ exposé. Dans les deux cas, il inclut `launch_performed=false` et
 a passé ces contrôles; il ne vaut ni validation d'un devis live, ni
 approbation opérateur, ni permission de lancement.
 
+Le code de sortie empêche un script shell de traiter un rapport `blocked` comme
+un succès : `0` est réservé à `ready_for_operator_review`; `1` signifie que le
+plan lisible et conforme au schéma a un blocker sémantique à corriger ou à
+examiner; `2` signale une erreur d'argument ou de lecture/JSON, un plan non
+objet ou non conforme au schéma, un schéma/validateur manquant ou invalide, ou
+un contrôleur de coûts local indisponible, corrompu ou incohérent. Sur un appel
+avec arguments valides, le rapport J53 filtré reste écrit sur stdout pour les
+trois codes, y compris les rapports `blocked` du code `2`; seuls ses champs
+allowlistés sont exposés. Une erreur d'analyse des arguments renvoie un message
+générique sur stderr et le code `2`, sans rapport J53. Le code `1` reste un
+résultat exploitable à corriger; le code `2` indique que la décision ne peut
+pas être établie de façon fiable.
+
 Pour préparer l'évaluation locale de session, J57 assemble un snapshot J54
 avec `remote-plan guard-snapshot --plan PLAN --observation OBS --policy POLICY
 --output SNAPSHOT [--max-total-usd AMOUNT]`; les deux derniers JSON doivent
@@ -340,6 +353,11 @@ schéma du snapshot réussissent; le code `0` signifie uniquement que le fichier
 a été créé. Évaluer ensuite séparément avec
 `remote-plan budget-guard --snapshot SNAPSHOT`; les formats, erreurs et limites
 sont détaillés dans le [contrat de garde budgétaire](remote-media-budget-guard.md).
+Le code `0` de `guard-snapshot` indique uniquement la création du fichier;
+une erreur de lecture, schéma, validateur, projection ou destination renvoie
+`2`. L'évaluation indépendante J55 conserve sa convention `0=continue`,
+`1=intervention requise`, `2=erreur`; ne remplace jamais l'étape de garde par
+le statut de création du snapshot.
 
 L'option `--max-total-usd` prend un montant USD décimal exact, positif et fini,
 et compare uniquement ce montant au
