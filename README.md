@@ -630,7 +630,9 @@ Les commandes de checkout, d'installation prévue, d'initialisation d'un
 projet et leurs limites sont décrites dans
 [Installation et premier projet](docs/usage/installation.md). Le parcours
 opérateur est détaillé dans [Utiliser OWOW](docs/usage/operator.md); les
-capacités natives et plugins sont inventoriés dans
+priorités lexicographiques de sélection des routes sont décrites dans
+[Lire un plan de transformations](docs/usage/graph-planning.md). Les capacités
+natives et plugins sont inventoriés dans
 [Inspecter les adaptateurs](docs/usage/adapters.md). Le prévol et l'archivage
 d'un travail multimédia distant sont décrits dans le
 [runbook multimédia distant](docs/usage/remote-media-workflow.md); ce plan
