@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib
+import re
 from dataclasses import dataclass
 from typing import Any, Callable, Iterable, Mapping
 
@@ -14,6 +15,60 @@ class RegistryError(ValueError):
 
 
 PluginLoader = Callable[[], Any]
+
+
+_VERSION_RE = re.compile(
+    r"([0-9]+)\.([0-9]+)\.([0-9]+)(?:([-+])([0-9A-Za-z.-]+))?\Z"
+)
+
+
+def _numeric_version_key(value: str) -> tuple[int, str]:
+    """Return an arbitrary-length decimal key without converting to ``int``.
+
+    The registry schema accepts leading zeroes, so values such as ``01`` and
+    ``1`` have equal numeric precedence. Their original spelling is resolved
+    later by the full-version lexical tie-break.
+    """
+    normalized = value.lstrip("0") or "0"
+    return len(normalized), normalized
+
+
+def _prerelease_identifier_key(value: str) -> tuple[int, Any]:
+    """Order prerelease identifiers as SemVer does, including accepted zeros."""
+    if value and all("0" <= char <= "9" for char in value):
+        return 0, _numeric_version_key(value)
+    # The schema's permissive character class can admit empty identifiers via
+    # repeated dots; keep them sortable as empty nonnumeric text rather than
+    # rejecting a value that the schema accepts.
+    return 1, value
+
+
+def _version_sort_key(version: str) -> tuple[Any, ...]:
+    """Order schema-shaped versions by SemVer-like precedence, then spelling.
+
+    The current schema accepts a numeric ``major.minor.patch`` core followed
+    by either a ``-prerelease`` or a ``+build`` suffix. It permits leading
+    zeroes and does not permit a prerelease and build suffix together. Build
+    metadata has no precedence effect; the original string makes equal
+    precedence deterministic. A value created outside schema validation is
+    kept sortable through a lexical fallback rather than rejected here.
+    """
+    match = _VERSION_RE.fullmatch(version)
+    if match is None:
+        # Schema-validated records never take this path. Preserve the registry's
+        # permissive direct-construction behavior without letting an invalid
+        # spelling crash a default lookup.
+        return (0, version)
+
+    major, minor, patch, suffix_kind, suffix = match.groups()
+    core = tuple(_numeric_version_key(part) for part in (major, minor, patch))
+    if suffix_kind == "-":
+        prerelease = tuple(_prerelease_identifier_key(item) for item in suffix.split("."))
+        suffix_precedence = (0, prerelease)
+    else:
+        # A release, optionally with build metadata, outranks every prerelease.
+        suffix_precedence = (1, ())
+    return (1, core, suffix_precedence, version)
 
 
 class PluginRegistry:
@@ -49,7 +104,7 @@ class PluginRegistry:
         matches = [plugin for (name, _), plugin in self._plugins.items() if name == plugin_id]
         if not matches:
             return None
-        return sorted(matches, key=lambda item: item.version)[-1]
+        return max(matches, key=lambda item: _version_sort_key(item.version))
 
     def all(self) -> tuple[PluginDescriptor, ...]:
         return tuple(self._plugins[key] for key in sorted(self._plugins))
@@ -172,7 +227,7 @@ class TransformRegistry:
         matches = [contract for (name, _), contract in self._contracts.items() if name == contract_id]
         if not matches:
             return None
-        return sorted(matches, key=lambda item: item.version)[-1]
+        return max(matches, key=lambda item: _version_sort_key(item.version))
 
     def all(self) -> tuple[TransformContract, ...]:
         return tuple(self._contracts[key] for key in sorted(self._contracts))
