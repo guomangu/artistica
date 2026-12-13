@@ -61,7 +61,7 @@ PREFLIGHT_BLOCKER_CODES = frozenset({
     "deliverable_criteria_migration_required", "deliverable_criteria_missing",
     "deliverable_criteria_uncovered", "deliverable_artifact_unmapped",
     "deliverable_criterion_reference_invalid", "deliverable_criterion_id_ambiguous",
-    "stage_checkpoint_missing", "artifact_output_path_collision",
+    "stage_checkpoint_missing", "checkpoint_path_collision", "artifact_output_path_collision",
     "artifact_dependency_invalid", "provider_reference_invalid", "provider_quote_reference_mismatch",
     "component_download_size_missing", "component_download_volume_underreported",
     "component_provenance_incomplete", "component_source_uri_invalid",
@@ -281,6 +281,32 @@ def _stage_checkpoints_valid(plan: Mapping[str, Any]) -> bool:
 
     stages = plan["stages"]
     return bool(stages) and all(stage["checkpoints"] for stage in stages)
+
+
+def _checkpoint_paths_unique(plan: Mapping[str, Any]) -> bool:
+    """Reject exact checkpoint aliases with other checkpoints or any artifact.
+
+    Path strings are compared literally. Safe-path and archive containment
+    checks remain separate in ``_archive_valid``; directory prefixes are not
+    treated as collisions.
+    """
+
+    artifact_paths = {
+        artifact["local_path"]
+        for artifact in plan["artifacts"]
+        if artifact["local_path"] is not None
+    }
+    checkpoints_by_path: dict[str, set[str]] = {}
+    for stage in plan["stages"]:
+        for checkpoint in stage["checkpoints"]:
+            local_path = checkpoint["local_path"]
+            if local_path in artifact_paths:
+                return False
+            checkpoints_by_path.setdefault(local_path, set()).add(
+                checkpoint["checkpoint_id"]
+            )
+
+    return all(len(checkpoint_ids) < 2 for checkpoint_ids in checkpoints_by_path.values())
 
 
 def _artifact_output_paths_valid(plan: Mapping[str, Any]) -> bool:
@@ -1102,10 +1128,14 @@ def preflight_plan(
     elif deliverables_valid:
         checks_passed.append("deliverables")
 
-    if _stage_checkpoints_valid(plan):
-        checks_passed.append("stage_checkpoints")
-    else:
+    stage_checkpoints_present = _stage_checkpoints_valid(plan)
+    checkpoint_paths_unique = _checkpoint_paths_unique(plan)
+    if not stage_checkpoints_present:
         blockers.append("stage_checkpoint_missing")
+    if not checkpoint_paths_unique:
+        blockers.append("checkpoint_path_collision")
+    if stage_checkpoints_present and checkpoint_paths_unique:
+        checks_passed.append("stage_checkpoints")
 
     if _artifact_output_paths_valid(plan):
         checks_passed.append("artifact_paths")
