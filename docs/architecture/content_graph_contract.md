@@ -91,9 +91,21 @@ la validation de `schema_version`, `artifact_id`, `kind`, `media_type`,
 200, `format` de 1 à 80, et `uri` non vide. Une valeur invalide lève
 `ValueError`; aucune coercition ni normalisation n'est appliquée.
 
-Cette validation ne contrôle pas les annotations de format JSON Schema
-`uri-reference` pour `uri` ni `date-time` pour `created_at`. Elle ne réévalue
-pas non plus les champs imbriqués de `Provenance` dans le périmètre de J123;
+J127 étend l'alignement à `created_at` : construction directe et `from_dict`
+partagent `_require_string`; le parseur transmet la valeur brute depuis la clé
+requise. Les chaînes exactes, y compris la chaîne vide, sont acceptées; tout
+autre type lève `ValueError`, tandis qu'une clé absente conserve l'erreur
+d'indexation existante. Il n'y a pas de validation de longueur ni d'assertion
+du format `date-time`. En JSON Schema 2020-12, `format` reste une annotation
+par défaut, sauf configuration explicite du vocabulaire d'assertion. Cette
+revue est statique; le schéma et le stockage restent inchangés.
+
+Ces validations n'affirment pas les annotations de format JSON Schema
+`uri-reference` pour `uri` ni `date-time` pour `created_at`. En JSON Schema
+2020-12, `format` est une annotation par défaut, sauf configuration explicite
+du vocabulaire d'assertion de format; aucune telle assertion n'est configurée
+ni démontrée ici. Elles ne réévaluent pas non plus les champs imbriqués de
+`Provenance` dans le périmètre de J123;
 J124 ajoute ci-dessous des validations ciblées pour ces champs sans évaluer
 `uri-reference` ou `date-time`. À l'issue de J124, le type de
 `Artifact.provenance` n'était pas contrôlé. J125 ajoute la validation directe
