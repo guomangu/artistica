@@ -170,14 +170,25 @@ manifeste `1.0.0` distincte de `plan_schema_version`. Il décrit strictement les
 clés du manifeste et les champs imbriqués des stages, fichiers, artefacts,
 checkpoints, logs, composants, prompts/paramètres et snapshots de devis.
 
-Cette validation de forme ne peut pas prouver les références croisées : le
-validateur local de J129 vérifie aussi la couverture des IDs du stage et la
-cohérence des cibles, tailles, hashes et empreintes avec le plan et les copies.
+Un appel explicite à
+`owow.remote_media.schema_validation.validate_local_schema_instance("remote-media-archive-manifest.schema.json", instance)`
+peut vérifier cette forme avec le schéma allowlisté. Cet appel dépend de
+`jsonschema`, fourni par l'extra optionnel `.[remote-preflight]`. Si
+`jsonschema` n'est pas importable (notamment si l'extra n'est pas installé),
+l'API lève `SchemaValidationUnavailable` au lieu de sauter le contrôle. Le
+noyau n'impose aucune dépendance obligatoire. Il n'existe pas de sous-commande
+CLI dédiée pour valider le manifeste. `remote-plan archive-stage` utilise la
+validation JSON Schema locale pour ses entrées plan et inventaire et requiert
+donc ce même extra pour les valider, mais ne valide pas automatiquement le
+manifeste qu'il produit. La validation de forme ne prouve pas les références
+croisées : les contrôles sémantiques et filesystem de `archive.py` vérifient
+notamment la couverture des IDs du stage et la cohérence des cibles, tailles,
+hashes et empreintes avec le plan et les copies.
+
 Le manifeste n'est pas signé; un `copy_verified=true` ou un SHA-256 inscrit
-n'est pas une attestation d'origine ni une preuve d'authenticité. Le schéma
-décrit le format mais n'est pas branché comme validation JSON Schema runtime
-dans `archive-stage`; il ne remplace pas les contrôles locaux. Readiness demeure
-**NON ÉVALUÉE**, gate fermé et validation comportementale **`DEFERRED_USER`**.
+n'est pas une attestation d'origine ni une preuve d'authenticité. Readiness
+demeure **NON ÉVALUÉE**, gate fermé et validation comportementale
+**`DEFERRED_USER`**.
 
 Les plans multimédias `schema_version=1.1.0` et `1.2.0` restent lisibles, mais
 `remote-plan preflight` retourne le code actionnable `1` avec
@@ -281,9 +292,12 @@ Une chaîne au-delà de sa limite rend le manifeste invalide : le stockage la
 rejette sans tronquer ni réécrire sa valeur. Les manifestes existants conformes
 à ces plafonds restent valides. Cette validation suit le contrat `maxLength`
 de JSON Schema Draft 2020-12
-([documentation](https://python-jsonschema.readthedocs.io/en/latest/validate/)).
-`jsonschema` sert ici de référence conceptuelle ([licence MIT](https://github.com/python-jsonschema/jsonschema/blob/main/pyproject.toml));
-OWOW ne copie pas son code et n'ajoute pas cette dépendance.
+([documentation](https://python-jsonschema.readthedocs.io/en/stable/validate/)).
+`jsonschema` sert ici de référence conceptuelle
+([licence MIT](https://github.com/python-jsonschema/jsonschema/blob/main/LICENSE));
+il est aussi fourni comme dépendance optionnelle par l'extra
+`.[remote-preflight]`, sans devenir une dépendance obligatoire du noyau.
+OWOW ne copie pas son code.
 
 Le parseur JSON partagé par `--target-json` et `--policy-json` rejette aussi
 les clés répétées dans un objet et les constantes non standard `NaN`,
