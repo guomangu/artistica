@@ -35,6 +35,25 @@ commandes d'archivage. Estimer les tailles d'entrées, de modèles, de sorties e
 de checkpoints. Ne pas découvrir les commandes ou installer les outils pendant
 la session facturée si ce travail peut être fait avant.
 
+Chaque entrée de `local_preparation` peut rester `planned` dans un brouillon.
+Pour obtenir un prévol `ready_for_operator_review`, l'opérateur doit avoir
+terminé chaque tâche et déclarer chacune `ready`; une entrée encore `planned`
+dans un plan `draft` ou `blocked` conforme au schéma produit le blocker
+actionnable `local_preparation_incomplete` (code de sortie `1`). Une liste
+vide reste acceptable lorsque rien ne doit être préparé. En revanche, si le
+plan déclare déjà `status=preflight_ready`, le schéma exige que chaque tâche
+soit `ready` : une tâche `planned` rend alors le document non conforme et le
+prévol échoue comme erreur de schéma (code CLI `2`), pas comme blocker
+sémantique. Le statut `ready` est une attestation de l'opérateur : le prévol
+lit le plan, mais ne vérifie ni les scripts, ni l'environnement, ni la
+présence ou le contenu des fichiers, ni l'état du système de fichiers.
+
+Cette barrière s'inspire conceptuellement des dépendances de tâches Airflow,
+où les tâches aval attendent la réussite des tâches amont; aucun code ni
+dépendance Airflow n'est repris. Voir la
+[documentation officielle des DAG Airflow](https://airflow.apache.org/docs/apache-airflow/stable/core-concepts/dags.html)
+et sa [licence Apache-2.0](https://github.com/apache/airflow/blob/main/LICENSE).
+
 Chaque artefact déclare son `artifact_id`, son type, son `media_type` et son
 format. Chaque stage a un `stage_id`, ses `depends_on`, son mode local ou
 distant, ses artefacts d'entrée et de sortie, ses composants requis, ses
@@ -373,6 +392,15 @@ allowlistés sont exposés. Une erreur d'analyse des arguments renvoie un messag
 générique sur stderr et le code `2`, sans rapport J53. Le code `1` reste un
 résultat exploitable à corriger; le code `2` indique que la décision ne peut
 pas être établie de façon fiable.
+
+Dans ce contrôle sémantique, une tâche `local_preparation` encore `planned`
+dans un plan `draft` ou `blocked` valide rend le rapport `blocked` avec
+`local_preparation_incomplete`; après l'attestation `ready` de toutes les
+tâches, le rapport inclut le contrôle `local_preparation` dans `checks_passed`.
+Une liste vide passe ce contrôle par absence de tâches à attester. Un document
+qui déclare `status=preflight_ready` tout en gardant une tâche `planned` échoue
+plutôt au schéma et relève du code `2`. Aucune de ces déclarations ne prouve
+que les fichiers ou outils annoncés existent sur l'hôte.
 
 Pour préparer l'évaluation locale de session, J57 assemble un snapshot J54
 avec `remote-plan guard-snapshot --plan PLAN --observation OBS --policy POLICY
