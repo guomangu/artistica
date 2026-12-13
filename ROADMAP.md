@@ -1,6 +1,6 @@
 # Roadmap Autonome — uniw
 
-_Dernière mise à jour : 2026-12-13T20:33:35+01:00_
+_Dernière mise à jour : 2026-12-13T20:35:26+01:00_
 
 - [x] **Jalon 1 — Architecture bidirectionnelle & contrats** (`DONE` — 2026-12-12T02:53:42+01:00)
   - Contrats du graphe bidirectionnel, exemples UX, grille d’acceptation statique et quatre schémas JSON intégrés. Revue statique propre; aucune exécution ni aucun test du projet.
@@ -396,3 +396,7 @@ _Dernière mise à jour : 2026-12-13T20:33:35+01:00_
   - J111 aligne Reversibility sur son schéma et applique ses règles croisées dans le modèle comme dans le registre. Benchmark conceptuel Marshmallow (validateur de schéma transversal), licence MIT vérifiée; aucun code ni dépendance repris. Score I=10,A=10,E=3,S≈33,3.
 - [x] **Jalon 111 — aligner Reversibility sur son schéma** (`DONE` — 2026-12-13T20:33:35+01:00)
   - Intégré sur main au commit 630408e : validateur partagé pour construction directe, from_dict et registre; champs exacts/bornes/nulls et règles croisées alignés; losses en double permises; to_dict préserve notes="" et omet losses vide. Guide, readiness et grille statique intégrés. Audit DB : aucun schéma, migration ou dépendance modifié. Revue statique et JSON parsing; git diff --check ab530e9..HEAD passe. Aucun test/build/import/runtime/plugin/média/Vast/SSH/GPU exécuté. Worktrees propres/synchronisés; readiness NON ÉVALUÉE, gate fermé, comportement DEFERRED_USER.
+- [ ] **Cycle d’amélioration continue — validation de la politique de sortie** (`IN_PROGRESS` — 2026-12-13T20:35:26+01:00)
+  - Audit après J111 : le schéma autorise uniquement output_policy=new_artifact/new_version et le registre applique cet enum, mais ExecutionProfile direct/from_dict accepte actuellement toute chaîne. La violation apparaît avant enregistrement/planification; aligner la construction sans changer les sémantiques. Benchmark conceptuel attrs.validators.in_ : validate l’appartenance à des valeurs permises lors de l’initialisation; MIT vérifiée, Python ≥3.10, aucune dépendance/code repris : https://attrs.org/en/stable/api.html ; https://github.com/python-attrs/attrs/blob/main/LICENSE ; https://github.com/python-attrs/attrs/blob/main/pyproject.toml. Score I=8,A=10,E=2,S=40.
+- [ ] **Jalon 112 — aligner ExecutionProfile.output_policy sur son schéma** (`IN_PROGRESS` — 2026-12-13T20:35:26+01:00)
+  - Critères : modèle direct et from_dict exigent une chaîne exacte parmi new_artifact/new_version; le registre réutilise la même règle ou garantit la même enum; conserver les valeurs/defaults validés et refuser null/valeurs inconnues. Documenter le périmètre et ajouter grille statique. Aucun schema/DB/migration/dependency change; aucun test/build/import/runtime/plugin; readiness non évaluée, gate fermé, comportement DEFERRED_USER.
