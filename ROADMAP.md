@@ -1,6 +1,6 @@
 # Roadmap Autonome — uniw
 
-_Dernière mise à jour : 2026-12-13T17:14:48+01:00_
+_Dernière mise à jour : 2026-12-13T17:15:59+01:00_
 
 - [x] **Jalon 1 — Architecture bidirectionnelle & contrats** (`DONE` — 2026-12-12T02:53:42+01:00)
   - Contrats du graphe bidirectionnel, exemples UX, grille d’acceptation statique et quatre schémas JSON intégrés. Revue statique propre; aucune exécution ni aucun test du projet.
@@ -348,3 +348,7 @@ _Dernière mise à jour : 2026-12-13T17:14:48+01:00_
   - Audit interne des 14 adapter.json : 13 décodables, un manifeste FFmpeg cassé par une fermeture manquante. Benchmark RFC 8259 et module json officiel Python; licence du code/doc Python PSF Version 2 vérifiée sur source primaire; aucun code copié ni dépendance. Score I=10,A=10,E=1,S=100. J99 intégré après correction et validation syntaxique complète. Budget futur média : 5,00 USD cumulatif.
 - [x] **Jalon 99 — réparer le manifeste FFmpeg invalide et valider la syntaxe des exemples** (`DONE` — 2026-12-13T17:14:48+01:00)
   - Intégré sur main au commit 3e04ea0 : une accolade fermante ajoutée à examples/plugins/ffmpeg_reference/adapter.json; aucun champ, contenu fonctionnel ou schéma modifié. Grille docs/acceptance/milestone99.md mise à jour. Validation statique indépendante avec json.loads : les 14/14 manifests et adapter-manifest.schema.json sont valides; git diff --check passe. Quatre worktrees propres; daemon inactif. Aucun test, build, plugin, import/runtime OWOW, API/Vast, SSH, modèle, téléchargement, FFmpeg ou média exécuté. Gate maturité non évalué; comportemental différé. Budget media strict : 5,00 USD cumulatif.
+- [ ] **Cycle d’amélioration continue — validation des extensions namespacées** (`IN_PROGRESS` — 2026-12-13T17:15:59+01:00)
+  - Audit post-J99 : artifact.schema.json et transform-contract.schema.json exigent pour extensions des noms namespacés et des valeurs objet; Artifact.from_dict et TransformContract.from_dict validaient seulement le mapping externe. Benchmark : documentation officielle JSON Schema propertyNames/additionalProperties et python-jsonschema; licence MIT vérifiée dans pyproject/LICENSE primaires, aucune copie ni dépendance. Score I=9,A=10,E=3,S=30. Revue statique des 119 clés de 14 manifestes : elles sont déjà conformes. Gate maturité non évalué; budget média 5,00 USD cumulatif.
+- [ ] **Jalon 100 — valider les namespaces et objets des extensions du graphe** (`IN_PROGRESS` — 2026-12-13T17:15:59+01:00)
+  - IN_PROGRESS — aligner Artifact.from_dict et TransformContract.from_dict sur la contrainte de leurs schémas (clé namespacée correspondant au motif, valeur objet), via helper partagé si adapté. Garder les contenus internes des valeurs objets libres, Artifact.metadata et PluginDescriptor.metadata ouverts, ainsi que les constructions directes; ne pas modifier les schémas ou exemples conformes. Vérification statique uniquement (diff-check, AST, motif contre schéma et parsing JSON des exemples); aucun test/build/import/runtime OWOW, API/Vast, SSH, modèle, téléchargement ou média. Gate maturité non évalué; budget futur 5,00 USD.
