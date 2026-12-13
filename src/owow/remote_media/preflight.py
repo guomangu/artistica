@@ -58,6 +58,9 @@ PREFLIGHT_BLOCKER_CODES = frozenset({
     "duplicate_identifiers", "artifact_reference_invalid", "component_reference_invalid",
     "stage_reference_invalid", "stage_dependency_cycle", "producer_reference_invalid",
     "deliverable_artifact_missing", "deliverable_artifact_not_generated",
+    "deliverable_criteria_migration_required", "deliverable_criteria_missing",
+    "deliverable_criteria_uncovered", "deliverable_artifact_unmapped",
+    "deliverable_criterion_reference_invalid", "deliverable_criterion_id_ambiguous",
     "stage_checkpoint_missing", "artifact_output_path_collision",
     "artifact_dependency_invalid", "provider_reference_invalid", "provider_quote_reference_mismatch",
     "component_download_size_missing", "component_download_volume_underreported",
@@ -206,6 +209,11 @@ def _identifiers_valid(plan: Mapping[str, Any]) -> bool:
         for stage in plan["stages"]
         for prompt in stage["prompts"]
     ])
+    if plan["schema_version"] == "1.3.0":
+        groups.append([
+            criterion["criterion_id"]
+            for criterion in plan["deliverable_acceptance_criteria"]
+        ])
     return all(len(group) == len(set(group)) for group in groups)
 
 
@@ -307,8 +315,9 @@ def _deliverables_blockers(plan: Mapping[str, Any]) -> tuple[tuple[str, ...], bo
 
     artifacts = plan["artifacts"]
     deliverables = [artifact for artifact in artifacts if artifact["role"] == "deliverable"]
+    blockers: set[str] = set()
     if not deliverables:
-        return ("deliverable_artifact_missing",), False
+        blockers.add("deliverable_artifact_missing")
 
     artifact_id_counts: dict[str, int] = {}
     for artifact in artifacts:
@@ -319,7 +328,7 @@ def _deliverables_blockers(plan: Mapping[str, Any]) -> tuple[tuple[str, ...], bo
     for stage in plan["stages"]:
         stages_by_id.setdefault(stage["stage_id"], []).append(stage)
 
-    blockers: set[str] = set()
+    generated_deliverable_ids: set[str] = set()
     for artifact in deliverables:
         artifact_id = artifact["artifact_id"]
         producer_id = artifact["produced_by_stage"]
@@ -336,9 +345,83 @@ def _deliverables_blockers(plan: Mapping[str, Any]) -> tuple[tuple[str, ...], bo
             or artifact_id not in producer_matches[0]["output_artifact_ids"]
         ):
             blockers.add("deliverable_artifact_not_generated")
+        else:
+            generated_deliverable_ids.add(artifact_id)
+
+    blockers.update(
+        _deliverable_criteria_blockers(
+            plan, artifacts, deliverables, generated_deliverable_ids
+        )
+    )
 
     stable_blockers = tuple(sorted(blockers))
     return stable_blockers, not stable_blockers
+
+
+def _deliverable_criteria_blockers(
+    plan: Mapping[str, Any],
+    artifacts: list[Mapping[str, Any]],
+    deliverables: list[Mapping[str, Any]],
+    generated_deliverable_ids: set[str],
+) -> tuple[str, ...]:
+    """Require version 1.3 criteria to map both ways to generated deliverables.
+
+    Versions 1.1 and 1.2 remain schema-readable for migration, but cannot pass
+    preflight because their free-text criteria have no stable artifact links.
+    """
+
+    if plan["schema_version"] != "1.3.0":
+        return ("deliverable_criteria_migration_required",)
+
+    criteria = plan["deliverable_acceptance_criteria"]
+    blockers: set[str] = set()
+    if not criteria:
+        blockers.add("deliverable_criteria_missing")
+
+    criterion_counts: dict[str, int] = {}
+    for criterion in criteria:
+        criterion_id = criterion["criterion_id"]
+        criterion_counts[criterion_id] = criterion_counts.get(criterion_id, 0) + 1
+
+    ambiguous_ids = {
+        criterion_id
+        for criterion_id, count in criterion_counts.items()
+        if count > 1
+    }
+    if ambiguous_ids:
+        blockers.add("deliverable_criterion_id_ambiguous")
+
+    covered_by: dict[str, set[str]] = {
+        criterion_id: set()
+        for criterion_id, count in criterion_counts.items()
+        if count == 1
+    }
+    for artifact in artifacts:
+        criterion_ids = artifact.get("satisfies_criterion_ids", [])
+        if artifact["role"] != "deliverable":
+            if criterion_ids:
+                blockers.add("deliverable_criterion_reference_invalid")
+            continue
+
+        if not criterion_ids:
+            blockers.add("deliverable_artifact_unmapped")
+            continue
+
+        artifact_id = artifact["artifact_id"]
+        for criterion_id in criterion_ids:
+            criterion_count = criterion_counts.get(criterion_id, 0)
+            if criterion_count == 0:
+                blockers.add("deliverable_criterion_reference_invalid")
+            elif criterion_count > 1:
+                blockers.add("deliverable_criterion_id_ambiguous")
+            elif artifact_id in generated_deliverable_ids:
+                covered_by[criterion_id].add(artifact_id)
+
+    for artifact_ids in covered_by.values():
+        if not artifact_ids:
+            blockers.add("deliverable_criteria_uncovered")
+
+    return tuple(sorted(blockers))
 
 
 def _bounded_nonnegative_byte_count(value: Any) -> int | None:
