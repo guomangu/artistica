@@ -53,7 +53,6 @@ class _SearchState:
     warnings: tuple[str, ...]
     external_cost: int
     external_cost_currency_valid: bool
-    estimated_seconds: float
 
 
 class TransformationPlanner:
@@ -115,7 +114,6 @@ class TransformationPlanner:
             warnings=(),
             external_cost=0,
             external_cost_currency_valid=True,
-            estimated_seconds=0.0,
         )
         sequence = itertools.count()
         queue: list[tuple[tuple[Any, ...], int, _SearchState]] = []
@@ -231,7 +229,6 @@ class TransformationPlanner:
                     warnings=state.warnings + tuple(step_warnings),
                     external_cost=next_external_cost,
                     external_cost_currency_valid=cost_currency_valid,
-                    estimated_seconds=state.estimated_seconds + (contract.cost_profile.estimated_seconds or 0.0),
                 )
                 heapq.heappush(
                     queue,
@@ -794,20 +791,32 @@ class TransformationPlanner:
                     else (1, 0)
                 )
             elif metric == "duration":
-                primary.append(state.estimated_seconds)
+                known_durations = [
+                    step.cost_profile.estimated_seconds
+                    for step in state.steps
+                    if step.cost_profile.estimated_seconds is not None
+                ]
+                unknown_count = len(state.steps) - len(known_durations)
+                # Unknown estimates are never treated as zero. Prefer routes
+                # with fewer unknown stages, then compare only the known sum.
+                primary.append((unknown_count, sum(known_durations)))
             elif metric == "peak_memory":
-                primary.append(
-                    max(
-                        (
-                            max(
-                                step.requirements.minimum_memory_mb or 0,
-                                step.cost_profile.peak_memory_mb or 0,
-                            )
-                            for step in state.steps
-                        ),
-                        default=0,
+                known_peaks = [
+                    (
+                        max(
+                            step.requirements.minimum_memory_mb
+                            if step.requirements.minimum_memory_mb is not None
+                            else 0,
+                            step.cost_profile.peak_memory_mb,
+                        )
                     )
-                )
+                    for step in state.steps
+                    if step.cost_profile.peak_memory_mb is not None
+                ]
+                unknown_count = len(state.steps) - len(known_peaks)
+                # A minimum requirement does not make an absent peak estimate
+                # complete. It only contributes to a known peak estimate.
+                primary.append((unknown_count, max(known_peaks, default=0)))
             elif metric == "steps":
                 primary.append(len(state.steps))
 
@@ -909,7 +918,6 @@ class TransformationPlanner:
             warnings=(),
             external_cost=0,
             external_cost_currency_valid=True,
-            estimated_seconds=0.0,
         )
         sequence = itertools.count()
         queue: list[tuple[tuple[Any, ...], int, _SearchState]] = [
@@ -945,7 +953,6 @@ class TransformationPlanner:
                     state.warnings,
                     state.external_cost,
                     state.external_cost_currency_valid,
-                    state.estimated_seconds,
                 )
                 candidates.append(candidate)
             if len(state.steps) >= self.max_steps:
@@ -1006,7 +1013,6 @@ class TransformationPlanner:
                     warnings=state.warnings + tuple(warnings),
                     external_cost=next_external_cost,
                     external_cost_currency_valid=cost_currency_valid,
-                    estimated_seconds=state.estimated_seconds + (contract.cost_profile.estimated_seconds or 0.0),
                 )
                 heapq.heappush(
                     queue,
