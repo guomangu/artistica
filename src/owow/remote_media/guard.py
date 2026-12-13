@@ -336,6 +336,8 @@ def _observation(snapshot: Mapping[str, Any], policy: Mapping[str, Any]) -> tupl
     source_basis = observation.get("source_basis")
     if source_basis not in _SOURCE_BASES:
         return None, ("observation_invalid",)
+    if source_basis == "local_estimate":
+        return None, ("local_observation_not_provider_reported",)
     if observation.get("provider_state") != "running":
         return None, ("provider_not_running",)
 
