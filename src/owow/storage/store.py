@@ -43,6 +43,9 @@ _PROJECT_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 _SHA256_RE = re.compile(r"^[a-fA-F0-9]{64}$")
 _HUMAN_IMPORT_CHUNK_BYTES = 1024 * 1024
 _EXTENSION_KEY_RE = re.compile(r"^[a-z][a-z0-9_-]*(\.[a-z][a-z0-9_-]*)+$")
+_RESOURCE_POLICY_ROUTE_PRIORITIES = frozenset({
+    "blockers", "preservation", "external_cost", "duration", "peak_memory", "steps",
+})
 _MANIFEST_FIELDS = {
     "schema_version", "project_id", "title", "description", "created_at",
     "updated_at", "artifact_ids", "desired_outputs", "required_capabilities",
@@ -260,7 +263,7 @@ def _validate_resource_policy(value: Any) -> None:
         raise InvalidRecordError("ProjectManifest.resource_policy doit être un objet.")
     allowed = {
         "max_memory_mb", "max_cpu_threads", "allow_network", "allow_gpu",
-        "max_external_cost_minor_units", "currency",
+        "max_external_cost_minor_units", "currency", "route_priorities",
     }
     _check_fields(value, label="resource_policy", required=set(), allowed=allowed)
     for field in ("max_memory_mb", "max_cpu_threads", "max_external_cost_minor_units"):
@@ -282,6 +285,17 @@ def _validate_resource_policy(value: Any) -> None:
         not isinstance(value["currency"], str) or not re.fullmatch(r"[A-Z]{3}", value["currency"])
     ):
         raise InvalidRecordError("resource_policy.currency doit être un code devise ISO à trois lettres.")
+    if "route_priorities" in value:
+        priorities = value["route_priorities"]
+        if (
+            type(priorities) is not list
+            or not 1 <= len(priorities) <= 6
+            or any(type(item) is not str or item not in _RESOURCE_POLICY_ROUTE_PRIORITIES for item in priorities)
+            or len(set(priorities)) != len(priorities)
+        ):
+            raise InvalidRecordError(
+                "resource_policy.route_priorities doit être une liste non vide de 1 à 6 priorités uniques connues."
+            )
 
 
 class ProjectStore:
