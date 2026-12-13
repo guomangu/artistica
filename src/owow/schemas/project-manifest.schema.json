@@ -94,7 +94,18 @@
         "allow_network": { "type": "boolean", "default": false },
         "allow_gpu": { "type": "boolean", "default": false },
         "max_external_cost_minor_units": { "type": "integer", "minimum": 0, "default": 0 },
-        "currency": { "type": "string", "pattern": "^[A-Z]{3}$" }
+        "currency": { "type": "string", "pattern": "^[A-Z]{3}$" },
+        "route_priorities": {
+          "type": "array",
+          "description": "Optional caller-selected lexicographic route ranking. Omission preserves the planner's historical blockers, external-cost, then duration ranking. The planner applies a deterministic structural tie-break after these fields.",
+          "items": {
+            "type": "string",
+            "enum": ["blockers", "preservation", "external_cost", "duration", "peak_memory", "steps"]
+          },
+          "minItems": 1,
+          "maxItems": 6,
+          "uniqueItems": true
+        }
       }
     }
   }
