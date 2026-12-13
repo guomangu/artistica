@@ -1,6 +1,6 @@
 # Roadmap Autonome — uniw
 
-_Dernière mise à jour : 2026-12-13T03:53:12+01:00_
+_Dernière mise à jour : 2026-12-13T03:59:54+01:00_
 
 - [x] **Jalon 1 — Architecture bidirectionnelle & contrats** (`DONE` — 2026-12-12T02:53:42+01:00)
   - Contrats du graphe bidirectionnel, exemples UX, grille d’acceptation statique et quatre schémas JSON intégrés. Revue statique propre; aucune exécution ni aucun test du projet.
@@ -174,3 +174,7 @@ _Dernière mise à jour : 2026-12-13T03:53:12+01:00_
   - J56 clôturé après audit interne du manque de validation du rapport J55 et benchmark python-jsonschema Draft 2020-12 (MIT; inspiration d’API seulement, sans code copié ni nouvelle dépendance). Score I=9,A=10,E=5,S=18. Validations statiques achevées; les essais comportementaux restent différés.
 - [x] **Jalon 56 — validation locale des snapshots et rapports J54/J55** (`DONE` — 2026-12-13T03:53:12+01:00)
   - Le bord CLI valide le snapshot J54 puis le rapport assaini J55 contre les deux schémas embarqués Draft 2020-12. Le helper allowliste les schémas, lit ≤1 MiB, rejette les références non-fragments, valide `check_schema` avant instance, utilise Decimal/int exacts et refuse les floats. L’extra existant `remote-preflight` est requis. Snapshot JSON lisible hors schéma => `manual_intervention`/code 1; validateur/schéma/ref/rapport invalide => erreur générique code 2 sans rapport sur stdout ni fichier. README, guides et grille statique alignés. `git diff --check`, parsing des deux schémas et revue refs externes passés. Aucun test/build/import/runtime OWOW, API/provider, SSH, credential, modèle, média ou instance. Validation comportementale différée; dépense réelle non vérifiée, hard cap non garanti. Le test clip reste bloqué avec plafond global 5,00 USD tout compris.
+- [ ] **Cycle d’amélioration continue — assemblage fiable du snapshot de garde** (`IN_PROGRESS` — 2026-12-13T03:59:54+01:00)
+  - Audit J53–J56 : l’opérateur doit encore recopier le rapport de prévol, les IDs et le devis dans le snapshot J54, puis joindre l’observation et la politique. DVC décrit des dépendances de fichiers et des sorties de pipeline invalidées par leurs entrées (Apache-2.0; inspiration conceptuelle seulement, aucune copie). Priorité retenue : I=9,A=10,E=6,S=15; assembler les champs à partir du plan vérifié et des fichiers locaux, sans réseau ni action fournisseur. Le plafond de la mission clip reste 5,00 USD tout compris.
+- [ ] **Jalon 57 — génération locale d’un snapshot de garde depuis le plan et les observations** (`IN_PROGRESS` — 2026-12-13T03:59:54+01:00)
+  - Ajouter une étape CLI locale, modulaire et no-clobber qui recalcule le prévol du plan, projette seulement les champs J54 autorisés, puis associe les fichiers locaux d’observation et de politique. Valider le snapshot assemblé avec les schémas déjà embarqués et permettre son archivage avant l’évaluation J55. Aucun accès réseau/provider, aucun lancement d’instance, aucun test ni runtime OWOW; conserver les limites fail-closed et le plafond de la mission à 5,00 USD.
