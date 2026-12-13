@@ -220,6 +220,15 @@ parseurs imbriqués existants, et les fabriques par défaut `Requirements()` et
 `CostProfile()` restent inchangées. Les ports, capacités et extensions sont
 hors périmètre; aucun schéma ou stockage n'a changé.
 
+J121 aligne statiquement `Requirements.notes` à la construction directe et
+dans `from_dict` : une liste ou un tuple de chaînes exactes d'au plus 1 000
+caractères est accepté. Les chaînes vides, la liste vide, les doublons et
+l'ordre sont permis; la valeur est canonisée en tuple. L'omission garde le
+tuple vide; `null`, les autres conteneurs, les éléments non textuels et les
+chaînes trop longues sont rejetés. `to_dict` continue d'omettre `notes` quand
+il est vide. Aucun autre champ de `Requirements`, `PluginRequirement.purpose`
+ou schéma n'est modifié.
+
 La comparaison conceptuelle avec [Pluggy](https://pluggy.readthedocs.io/en/stable/)
 porte uniquement sur la distinction entre spécification et implémentation :
 Pluggy valide la correspondance des implémentations de hooks avec les
@@ -239,7 +248,7 @@ les collections d'entrées et sorties; J119 aligne la validation directe des
 extensions de `TransformContract`. Les autres écarts
 requièrent un travail correctif distinct. Aucune validation de handler ou de
 comportement de plugin n’a été effectuée; aucun plugin n’a été chargé.
-J105–J120 sont des revues statiques seulement : la ligne
+J105–J121 sont des revues statiques seulement : la ligne
 « Contrats de plugins » reste **Non évalué**, le gate n’est pas coché et toute
 validation comportementale reste **`DEFERRED_USER`**.
 
