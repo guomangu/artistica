@@ -399,6 +399,21 @@ validations ainsi que la contrainte croisée : `owner=human` exige le booléen
 `ValueError`; ces champs ne sont ni convertis ni normalisés. Les garde-fous
 propres au stockage restent inchangés.
 
+### Champs textuels principaux d'`Artifact`
+
+`Artifact.__post_init__` et `Artifact.from_dict` partagent la validation de
+`schema_version`, `artifact_id`, `kind`, `media_type`, `format` et `uri`.
+`schema_version` doit être égal à `SCHEMA_VERSION` (`1.0.0`); les cinq autres
+valeurs doivent être des chaînes Python exactes : `artifact_id` de 1 à 200
+caractères, `kind` de 1 à 160, `media_type` de 1 à 200, `format` de 1 à 80,
+et `uri` non vide. Les valeurs invalides lèvent `ValueError`; aucune
+coercition ou normalisation n'est effectuée.
+
+La validation n'affirme pas le format `uri-reference` de `uri` ni le format
+`date-time` de `created_at`; elle ne valide pas non plus les champs imbriqués
+de `Provenance`. Ces vérifications sont hors scope et ne sont pas implicites.
+Le schéma et le stockage restent inchangés.
+
 Les objets du contrat de transformation suivent la même frontière fermée,
 conformément à `src/owow/schemas/transform-contract.schema.json`. La racine
 accepte `schema_version`, `contract_id`, `version`, `plugin`, `direction`,

@@ -237,6 +237,16 @@ et la contrainte croisée `owner=human` => `locked=true` et
 invalides lèvent `ValueError` sans coercition ni normalisation. Les garde-fous
 du stockage restent inchangés; aucun schéma, stockage ou dépendance n'a changé.
 
+J123 aligne statiquement la construction directe d'`Artifact` et `from_dict`
+pour les champs `schema_version`, `artifact_id`, `kind`, `media_type`, `format`
+et `uri`. La version doit égaler `SCHEMA_VERSION=1.0.0`; les chaînes exactes
+respectent les limites 1–200, 1–160, 1–200 et 1–80 caractères pour les quatre
+identifiants/labels, tandis que `uri` doit être non vide. Les invalides lèvent
+`ValueError`, sans coercition ni normalisation. Le contrôle de format
+`uri-reference`, celui de `date-time` pour `created_at` et les champs imbriqués
+de `Provenance` sont explicitement hors périmètre et non validés implicitement.
+Schéma, stockage et dépendances restent inchangés.
+
 La comparaison conceptuelle avec [Pluggy](https://pluggy.readthedocs.io/en/stable/)
 porte uniquement sur la distinction entre spécification et implémentation :
 Pluggy valide la correspondance des implémentations de hooks avec les
@@ -256,7 +266,7 @@ les collections d'entrées et sorties; J119 aligne la validation directe des
 extensions de `TransformContract`. Les autres écarts
 requièrent un travail correctif distinct. Aucune validation de handler ou de
 comportement de plugin n’a été effectuée; aucun plugin n’a été chargé.
-J105–J122 sont des revues statiques seulement : la ligne
+J105–J123 sont des revues statiques seulement : la ligne
 « Contrats de plugins » reste **Non évalué**, le gate n’est pas coché et toute
 validation comportementale reste **`DEFERRED_USER`**.
 
