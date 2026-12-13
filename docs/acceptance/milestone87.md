@@ -11,38 +11,39 @@ J87 ne demande aucun devis et n’ouvre aucune instance.
 
 ## Critères statiques à l’intégration
 
-- [ ] `AdapterRegistry.get(adapter_id, version=None)` réutilise le comparateur
+- [x] `AdapterRegistry.get(adapter_id, version=None)` réutilise le comparateur
   interne de J86 au lieu de dupliquer sa logique ou de trier lexicalement.
-- [ ] La sélection implicite reste déterministe et indépendante de l’ordre
+- [x] La sélection implicite reste déterministe et indépendante de l’ordre
   d’enregistrement; elle retient la version de précédence la plus élevée,
   puis applique le départage lexical J86.
-- [ ] Quand `version` est fourni, `AdapterRegistry.get` garde la recherche
+- [x] Quand `version` est fourni, `AdapterRegistry.get` garde la recherche
   exacte de la clé `(adapter_id, version)`, sans fallback sur une autre version.
-- [ ] Le comportement d’enregistrement et de validation du manifeste ne change
+- [x] Le comportement d’enregistrement et de validation du manifeste ne change
   pas; le comparateur ne rejette ni ne normalise des chaînes déjà admises.
-- [ ] `adapter-manifest.schema.json` conserve le motif de version J86, identique
+- [x] `adapter-manifest.schema.json` conserve le motif de version J86, identique
   à celui de `transform-contract.schema.json`; aucun schéma n’est modifié.
-- [ ] Les limites J86 restent valides : cœur numérique; préversions avant
+- [x] Les limites J86 restent valides : cœur numérique; préversions avant
   release; identifiants numériques comparés comme nombres, avant les identifiants
   texte; identifiants texte en ordre lexical; préversion la plus courte après
   préfixe égal; metadata `+build` ignorée pour la précédence; chaîne complète
   d’origine en départage lexical.
-- [ ] Les zéros initiaux restent permis et sont numériques pour la précédence.
+- [x] Les zéros initiaux restent permis et sont numériques pour la précédence.
   Les deux schémas admettent un suffixe optionnel unique `-...` OU `+...`, pas
   la combinaison `-pre+build`; des segments vides issus des points, tels que
   `-.`, `-a..b` et `+.`, restent acceptés et triables de façon déterministe.
-- [ ] `AdapterRegistry.activation_fingerprint`,
+- [x] `AdapterRegistry.activation_fingerprint`,
   `activate_plugin_explicitly`, `load_plugin_explicitly` et `native_handler`
   continuent à être appelés avec une version explicite. Le consentement,
   l’activation, les handlers et le chargement ne changent pas.
-- [ ] `PluginRegistry`, `TransformRegistry`, `inverse_for`, les contrats et la
+- [x] `PluginRegistry`, `TransformRegistry`, `inverse_for`, les contrats et la
   sémantique des transformations ne sont pas modifiés par J87.
-- [ ] Aucun nouveau schéma, stockage, dépendance ou validation n’est ajouté;
+- [x] Aucun nouveau schéma, stockage, dépendance ou validation n’est ajouté;
   les changements se limitent au partage du comparateur, à la sélection
   implicite de `AdapterRegistry` et à la documentation.
-- [ ] Revue statique intégrée : le code, les deux motifs de schéma, les appels
-  explicites et les guides sont concordants; `git diff --check` et parsing AST
-  du module modifié sont les seuls contrôles exécutés.
+- [x] Revue statique intégrée : le code, les deux motifs de schéma, les appels
+  explicites et les guides sont concordants; les contrôles exécutés sont
+  `git diff --check`, parsing AST de `registry.py` et `base.py`, et parsing JSON
+  des deux schémas. Aucun test logiciel n’est exécuté.
 
 ## Vérifications comportementales différées
 
