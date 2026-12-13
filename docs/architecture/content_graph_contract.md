@@ -83,6 +83,20 @@ validations et la règle croisée : `owner=human` exige `locked=true` et
 `overwrite_policy=never`. Une valeur invalide lève `ValueError`; aucune
 coercition ou normalisation de ces champs n'est appliquée.
 
+La construction directe d'`Artifact` et `Artifact.from_dict` partagent aussi
+la validation de `schema_version`, `artifact_id`, `kind`, `media_type`,
+`format` et `uri`. `schema_version` doit être égal à `SCHEMA_VERSION`
+(`1.0.0`); les autres champs doivent être des chaînes Python exactes :
+`artifact_id` de 1 à 200 caractères, `kind` de 1 à 160, `media_type` de 1 à
+200, `format` de 1 à 80, et `uri` non vide. Une valeur invalide lève
+`ValueError`; aucune coercition ni normalisation n'est appliquée.
+
+Cette validation ne contrôle pas les annotations de format JSON Schema
+`uri-reference` pour `uri` ni `date-time` pour `created_at`. Elle ne réévalue
+pas non plus les champs imbriqués de `Provenance`; ces points sont hors de ce
+jalon et ne sont pas implicitement validés par cette correction. Le schéma et
+le stockage restent inchangés.
+
 Les champs `sha256` et `size_bytes` sont facultatifs dans le schéma, mais
 recommandés pour l'intégrité, la comparaison et la reprise. Un hash correspond
 aux octets du contenu désigné par `uri`; il ne représente pas une similarité
