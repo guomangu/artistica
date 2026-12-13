@@ -39,7 +39,8 @@ python -m owow --project PATH pause --plan-sha256 SHA256
 python -m owow --project PATH resume --plan PLAN.json [--approval-digest SHA256 ...] [--activate-manifest FILE --plugin-consent-digest SHA256]...
 python -m owow --project PATH export --artifact-id ID --output PATH
 python -m owow --project PATH export-run --run-id ID --output-dir PATH
-python -m owow --project PATH remote-plan guard-snapshot --plan PLAN --observation OBS --policy POLICY --output SNAPSHOT
+python -m owow --project PATH remote-plan preflight --plan PLAN --max-quote-age-seconds N [--max-total-usd AMOUNT]
+python -m owow --project PATH remote-plan guard-snapshot --plan PLAN --observation OBS --policy POLICY --output SNAPSHOT [--max-total-usd AMOUNT]
 python -m owow --project PATH remote-plan budget-guard --snapshot PATH [--report PATH]
 ```
 
@@ -288,7 +289,13 @@ du projet et ne les copie pas.
     `--observation` et `--policy` sont chacun un objet JSON correspondant au
     sous-schéma J54 nommé; leurs valeurs sont conservées et contrôlées, sans
     correction automatique. Le seuil de fraîcheur est uniquement
-    `policy.max_quote_age_seconds`, sans option de surcharge. Le fichier
+    `policy.max_quote_age_seconds`, sans option de surcharge. L'option
+    facultative `--max-total-usd AMOUNT` prend un montant USD décimal exact,
+    positif et fini, et le compare au seul `cost_plan.hard_cap_usd` déclaré
+    par le plan. Si le plafond du plan est
+    supérieur, J53 bloque avec `hard_cap_above_operator_maximum`; la sortie
+    préflight l'expose dans `blocker_codes`, et la sortie `guard-snapshot`
+    l'expose aussi lorsque l'option est fournie. Le fichier
     `--output` est créé localement avec création exclusive, sans écrasement ni
     suivi de symlink; ses répertoires parents doivent déjà exister et ne sont
     pas créés. Le code `0` intervient après synchronisation du contenu et du
@@ -317,8 +324,15 @@ du projet et ne les copie pas.
     de réessayer. La publication donne une visibilité atomique au nom final,
     mais un échec de fsync ne garantit pas sa durabilité après panne. Dans un prévol
     bloqué, le snapshot conserve seulement le statut
-    `blocked` et les montants allowlistés; il n'expose pas les codes de blocage
-    J53. J55 doit être évalué séparément.
+    `blocked` et les montants allowlistés; il n'archive pas les codes de
+    blocage J53. J55 doit être évalué séparément et retournera
+    `manual_intervention`/code `1` pour ce snapshot bloqué.
+    `--max-total-usd` ne modifie jamais le plan ni son `hard_cap_usd`. Si les
+    coûts ou le plafond manquent, J53 conserve ses blocages habituels sans
+    renseigner ces champs à partir de l'option. Sans cette option, le
+    comportement précédent est inchangé. Ce contrôle compare seulement le
+    plafond déclaré; il ne plafonne pas le devis live, la dépense réelle ou une
+    facture et ne garantit pas de cap atomique côté fournisseur.
     Après création, appelle séparément `remote-plan budget-guard --snapshot`
     pour obtenir une recommandation J54/J55; la construction ne recommande
     pas `continue` et ne valide pas l'observation au-delà du schéma.

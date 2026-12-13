@@ -13,7 +13,7 @@ ne sont pas renseignées et cohérentes, la seule recommandation permise est
 ## Construire un snapshot local — J57
 
 ```text
-owow --project PROJECT remote-plan guard-snapshot --plan PLAN --observation OBS --policy POLICY --output SNAPSHOT
+owow --project PROJECT remote-plan guard-snapshot --plan PLAN --observation OBS --policy POLICY --output SNAPSHOT [--max-total-usd AMOUNT]
 ```
 
 Cette commande lit trois fichiers JSON locaux bornés et stricts : le plan J52,
@@ -23,6 +23,20 @@ dupliquées et constantes non finies sont refusées; les décimales gardent leur
 précision `Decimal`. Elle effectue un prévol J53 unique sur le plan, puis
 valide le snapshot assemblé contre le schéma J54 J56. Aucun fichier source
 n'est corrigé ou modifié.
+
+L'option facultative `--max-total-usd AMOUNT`, disponible aussi sur
+`remote-plan preflight`, accepte un montant USD décimal exact, positif et fini,
+et compare uniquement `AMOUNT` au
+`cost_plan.hard_cap_usd` numérique déjà déclaré dans le plan. Si ce plafond est
+supérieur à l'override, J53 bloque avec `hard_cap_above_operator_maximum`;
+`preflight` et `guard-snapshot` exposent alors ce code allowlisté dans leur
+sortie. Le snapshot archivé garde le statut J53 `blocked` et les champs J54
+autorisés, sans archiver le code; J55 renverra `manual_intervention`/code `1`.
+L'override ne modifie ni ne complète le plan. Si des champs de coût manquent,
+ils restent omis et J53 conserve ses blocages habituels. Sans l'option, le
+comportement existant ne change pas. Ce contrôle vérifie seulement la
+cohérence du plafond déclaré: il ne valide pas un devis live, une dépense
+réelle ou une facture et ne crée pas de limite atomique chez le fournisseur.
 
 Le builder compose le snapshot de façon déterministe. Il projette du plan
 uniquement `plan_id`, l'ID/état/date/devise/taux du devis, l'offre et les
@@ -81,14 +95,23 @@ valide pas l'état réel du fournisseur et n'effectue aucune action distante.
 
 Ordre conseillé : préparer les fichiers JSON d'observation et de policy,
 construire le snapshot (qui relance J53 lui-même), puis l'évaluer séparément
-avec J55 :
+avec J55. Pour le futur clip de l'artiste, définir
+`MAX_QUOTE_AGE_SECONDS` comme la valeur exacte de
+`policy.max_quote_age_seconds` et inclure explicitement
+`--max-total-usd 5.00` dans le prévol diagnostic et dans la création du
+snapshot; ce montant ne remplace pas le plafond du plan :
 
 ```sh
+owow --project "$PROJECT" remote-plan preflight \
+  --plan "$PROJECT/remote-media-job-plan.json" \
+  --max-quote-age-seconds "$MAX_QUOTE_AGE_SECONDS" \
+  --max-total-usd 5.00
 owow --project "$PROJECT" remote-plan guard-snapshot \
   --plan "$PROJECT/remote-media-job-plan.json" \
   --observation "$PROJECT/session-observation.json" \
   --policy "$PROJECT/session-policy.json" \
-  --output "$PROJECT/remote-media-session-budget-guard.json"
+  --output "$PROJECT/remote-media-session-budget-guard.json" \
+  --max-total-usd 5.00
 owow --project "$PROJECT" remote-plan budget-guard \
   --snapshot "$PROJECT/remote-media-session-budget-guard.json"
 ```
