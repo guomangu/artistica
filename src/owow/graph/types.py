@@ -8,6 +8,7 @@ them.
 
 from __future__ import annotations
 
+import math
 import re
 from dataclasses import dataclass, field
 from typing import Any, Mapping
@@ -69,6 +70,47 @@ def _require_string(value: Any, field_name: str) -> str:
     """Reject non-string values instead of coercing them during decoding."""
     if type(value) is not str:
         raise ValueError(f"{field_name} doit être une chaîne exacte.")
+    return value
+
+
+def _optional_integer(
+    data: Mapping[str, Any], field_name: str, *, minimum: int
+) -> int | None:
+    """Return None only when absent; normalize integer-valued JSON numbers."""
+    if field_name not in data:
+        return None
+    value = data[field_name]
+    if type(value) is int:
+        if value < minimum:
+            raise ValueError(
+                f"{field_name} doit être un entier supérieur ou égal à {minimum}."
+            )
+        return value
+    if (
+        type(value) is not float
+        or not math.isfinite(value)
+        or not value.is_integer()
+        or value < minimum
+    ):
+        raise ValueError(
+            f"{field_name} doit être un entier supérieur ou égal à {minimum}."
+        )
+    return int(value)
+
+
+def _optional_nonnegative_number(
+    data: Mapping[str, Any], field_name: str
+) -> int | float | None:
+    """Accept finite, non-negative JSON integers or floats when present."""
+    if field_name not in data:
+        return None
+    value = data[field_name]
+    if type(value) not in (int, float) or value < 0:
+        raise ValueError(f"{field_name} doit être un nombre positif ou nul.")
+    # Integers are finite by definition; checking them through math.isfinite
+    # could first coerce a very large integer to float and overflow.
+    if type(value) is float and not math.isfinite(value):
+        raise ValueError(f"{field_name} doit être fini.")
     return value
 
 
@@ -293,7 +335,9 @@ class Requirements:
                 data.get("network", "not_required"), "Requirements.network"
             ),
             gpu=_require_string(data.get("gpu", "not_required"), "Requirements.gpu"),
-            minimum_memory_mb=data.get("minimum_memory_mb"),
+            minimum_memory_mb=_optional_integer(
+                data, "minimum_memory_mb", minimum=128
+            ),
             notes=_strings(data.get("notes", [])),
         )
 
@@ -313,7 +357,7 @@ class Requirements:
 
 @dataclass(frozen=True, slots=True)
 class CostProfile:
-    estimated_seconds: float | None = None
+    estimated_seconds: int | float | None = None
     peak_memory_mb: int | None = None
     external_cost_minor_units: int | None = None
     currency: str | None = None
@@ -327,9 +371,15 @@ class CostProfile:
             return cls()
         data = _mapping(value)
         return cls(
-            estimated_seconds=data.get("estimated_seconds"),
-            peak_memory_mb=data.get("peak_memory_mb"),
-            external_cost_minor_units=data.get("external_cost_minor_units"),
+            estimated_seconds=_optional_nonnegative_number(
+                data, "estimated_seconds"
+            ),
+            peak_memory_mb=_optional_integer(
+                data, "peak_memory_mb", minimum=0
+            ),
+            external_cost_minor_units=_optional_integer(
+                data, "external_cost_minor_units", minimum=0
+            ),
             currency=data.get("currency"),
             estimate_basis=data.get("estimate_basis"),
         )
