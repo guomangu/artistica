@@ -613,12 +613,17 @@ La [documentation de facturation Vast](https://github.com/vast-ai/docs/blob/main
 d'alerte, la désactivation de l'auto-rechargement ou le plafond local du plan
 ne sont donc pas, seuls, une limite de dépense atomique. Vérifier si une limite
 financière réellement imposée par le fournisseur s'applique à la dépense totale
-de ce job et au compte concerné, et consigner sa portée. Pour un budget strict
-de 5,00 USD, bloquer le lancement si cette exposition et les ressources
-partagées ne peuvent pas être bornées. Une poursuite sans plafond fournisseur
-exige une requalification explicite du budget en estimation à risque; ne pas
-la faire implicitement. Garder la réserve de transfert, de délai d'affichage et
-de `Destroy` dans le calcul et arrêter avant d'atteindre le plafond prévu.
+de ce job et au compte concerné, et consigner sa portée. Tant que le plafond
+absolu approuvé est de 5,00 USD, bloquer le lancement si un plafond fournisseur
+applicable et l'exposition des ressources partagées ne peuvent pas être
+vérifiés et bornés. Une acceptation d'incertitude ou une requalification en
+« estimation à risque » ne modifie pas le montant approuvé et n'autorise pas à
+le dépasser. Seule une instruction budgétaire explicite ultérieure de
+l'utilisateur peut approuver un autre montant; consigner alors le nouveau
+montant, la date et le contexte, mettre à jour le plan puis revérifier tous les
+plafonds et les charges partagées avant toute autorisation de lancement.
+Garder la réserve de transfert, de délai d'affichage et de `Destroy` dans le
+calcul et arrêter avant d'atteindre le plafond approuvé.
 
 Après le rush, consulter la page de facturation et ses lignes de charges à
 nouveau, rapprocher compute, stockage et transferts du journal local, confirmer
