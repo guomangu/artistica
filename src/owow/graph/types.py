@@ -363,6 +363,33 @@ def _validate_artifact_owner_policy(
             raise ValueError("Un Artifact détenu par human doit utiliser overwrite_policy=never.")
 
 
+def _validate_artifact_header(
+    schema_version: Any,
+    artifact_id: Any,
+    kind: Any,
+    media_type: Any,
+    format: Any,
+    uri: Any,
+) -> None:
+    schema_value = _require_string(schema_version, "Artifact.schema_version")
+    if schema_value != SCHEMA_VERSION:
+        raise ValueError("Version de schéma Artifact non prise en charge.")
+    for field_name, value, maximum in (
+        ("artifact_id", artifact_id, 200),
+        ("kind", kind, 160),
+        ("media_type", media_type, 200),
+        ("format", format, 80),
+    ):
+        text = _require_string(value, f"Artifact.{field_name}")
+        if not text or len(text) > maximum:
+            raise ValueError(
+                f"Artifact.{field_name} doit être une chaîne non vide d'au plus {maximum} caractères."
+            )
+    uri_value = _require_string(uri, "Artifact.uri")
+    if not uri_value:
+        raise ValueError("Artifact.uri doit être une chaîne non vide.")
+
+
 def _require_sha256(value: Any, field_name: str) -> str:
     value = _require_string(value, field_name)
     if _SHA256_RE.fullmatch(value) is None:
@@ -473,6 +500,14 @@ class Artifact:
     extensions: Mapping[str, Any] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
+        _validate_artifact_header(
+            self.schema_version,
+            self.artifact_id,
+            self.kind,
+            self.media_type,
+            self.format,
+            self.uri,
+        )
         _validate_artifact_owner_policy(
             self.owner, self.locked, self.overwrite_policy
         )
@@ -493,14 +528,12 @@ class Artifact:
         if set(data).difference(_ARTIFACT_MAPPING_FIELDS):
             raise ValueError("Artifact contient un champ inconnu.")
         return cls(
-            schema_version=_require_string(
-                data["schema_version"], "Artifact.schema_version"
-            ),
-            artifact_id=_require_string(data["artifact_id"], "Artifact.artifact_id"),
-            kind=_require_string(data["kind"], "Artifact.kind"),
-            media_type=_require_string(data["media_type"], "Artifact.media_type"),
-            format=_require_string(data["format"], "Artifact.format"),
-            uri=_require_string(data["uri"], "Artifact.uri"),
+            schema_version=data["schema_version"],
+            artifact_id=data["artifact_id"],
+            kind=data["kind"],
+            media_type=data["media_type"],
+            format=data["format"],
+            uri=data["uri"],
             owner=data["owner"],
             locked=data["locked"],
             overwrite_policy=data["overwrite_policy"],
