@@ -55,6 +55,7 @@ _SAFE_REPORT_KEYS = frozenset(
         "recalculated_costs_usd",
         "external_charge_ledger", "charge_id", "category", "coverage",
         "planned_usd", "confirmed_spend_usd", "remaining_usd",
+        "plan_id", "stage_id",
         "recommendation", "reason_codes", "spend_basis", "prior_spend_basis",
         "preflight_binding_basis", "component_amounts_usd", "amounts_usd", "window_seconds",
         "preflight_status",
@@ -71,7 +72,7 @@ _SAFE_REPORT_KEYS = frozenset(
 )
 _ID_KEYS = frozenset(
     {
-        "project_id", "adapter_id", "plugin_id", "contract_id", "operation_id", "artifact_id",
+        "project_id", "plan_id", "stage_id", "adapter_id", "plugin_id", "contract_id", "operation_id", "artifact_id",
         "source_contract_id", "port_id", "run_id", "transform_run_id", "checkpoint_id", "approval_id",
         "cached_from_run_id", "cache_source_run_id",
     }
@@ -296,7 +297,9 @@ def _safe_report_value(value: Any, key: str | None = None) -> Any:
 def _safe_string(key: str | None, value: Any) -> str | None:
     if not isinstance(value, str) or key is None:
         return None
-    if key == "status" and value in {"ready_for_operator_review", "blocked"}:
+    if key == "status" and value in {
+        "ready_for_operator_review", "blocked", "archived", "indeterminate"
+    }:
         return value
     if key == "selection_priorities":
         return value if value in {
@@ -551,6 +554,27 @@ def _parser() -> argparse.ArgumentParser:
         "--max-total-usd", type=_positive_usd_amount,
         help="Plafond USD maximal accepté pour hard_cap_usd dans le plan.",
     )
+    remote_archive_stage = remote_plan_commands.add_parser(
+        "archive-stage",
+        help="Importer localement les sorties d'un stage distant selon son plan, sans accès fournisseur.",
+    )
+    remote_archive_stage.add_argument("--plan", required=True, type=Path, help="Plan JSON local du stage.")
+    remote_archive_stage.add_argument("--stage-id", required=True, help="Identifiant du stage déclaré dans le plan.")
+    remote_archive_stage.add_argument(
+        "--source-dir", required=True, type=Path,
+        help="Racine locale des fichiers retournés; les source_path de l'inventaire sont relatifs à ce dossier.",
+    )
+    remote_archive_stage.add_argument(
+        "--inventory", required=True, type=Path, help="Inventaire JSON local strict des artefacts et checkpoints.",
+    )
+    remote_archive_stage.add_argument(
+        "--workspace-root", required=True, type=Path,
+        help="Dossier portable contenant workspace/media; la cible vient exclusivement du plan.",
+    )
+    remote_archive_stage.add_argument(
+        "--max-total-bytes", required=True, type=_positive_integer,
+        help="Limite positive explicite du total des octets copiés.",
+    )
     return parser
 
 
@@ -602,6 +626,16 @@ def _dispatch(args: argparse.Namespace) -> dict[str, Any]:
     if args.command == "remote-plan" and args.remote_plan_command == "guard-snapshot":
         return OperatorService.create_remote_budget_guard_snapshot(
             args.plan, args.observation, args.policy, args.output, args.max_total_usd
+        )
+    if args.command == "remote-plan" and args.remote_plan_command == "archive-stage":
+        return OperatorService.archive_remote_stage(
+            args.plan,
+            args.stage_id,
+            args.source_dir,
+            args.inventory,
+            args.workspace_root,
+            args.project,
+            args.max_total_bytes,
         )
     if args.command == "remote-plan" and args.remote_plan_command == "preflight":
         try:
@@ -681,6 +715,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         safe_report = _safe_report_value(report)
         is_remote_preflight = args.command == "remote-plan" and args.remote_plan_command == "preflight"
         is_budget_guard = args.command == "remote-plan" and args.remote_plan_command == "budget-guard"
+        is_archive_stage = args.command == "remote-plan" and args.remote_plan_command == "archive-stage"
         if is_budget_guard:
             # Validate the final allowlisted object before either publishing it
             # on stdout or creating the optional no-clobber report file.
@@ -700,6 +735,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                 return _preflight_exit_code(report, safe_report)
             except Exception:
                 return 2
+        if is_archive_stage and safe_report.get("status") == "indeterminate":
+            return 2
         return 0
     except Exception as exc:
         error = _safe_error(exc)
