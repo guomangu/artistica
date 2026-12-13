@@ -30,31 +30,31 @@ ni converti.
 
 ## Critères statiques à l’intégration
 
-- [ ] `_strings` accepte uniquement une liste ou un tuple et retourne les
+- [x] `_strings` accepte uniquement une liste ou un tuple et retourne les
   chaînes qu’il contient sans conversion ni perte d’ordre.
-- [ ] Chaque élément doit être une chaîne Python exacte; un élément `false`, un
+- [x] Chaque élément doit être une chaîne Python exacte; un élément `false`, un
   nombre, `null`, un objet ou un autre type est refusé, sans `str(item)`.
-- [ ] Une chaîne scalaire seule, `None`/`null`, un Mapping, un set ou une autre
+- [x] Une chaîne scalaire seule, `None`/`null`, un Mapping, un set ou une autre
   séquence que list/tuple est refusé; il n’est pas transformé en tableau.
-- [ ] Les trois champs requis utilisent leur présence requise : omission de
+- [x] Les trois champs requis utilisent leur présence requise : omission de
   `source_artifact_ids`, `kinds` ou `TransformContract.capabilities` n’obtient
   pas silencieusement une collection vide.
-- [ ] Les six champs facultatifs obtiennent leur collection vide uniquement
+- [x] Les six champs facultatifs obtiennent leur collection vide uniquement
   lorsqu’ils sont absents; un `null` explicite est transmis au contrôle strict
   et refusé.
-- [ ] Les champs couverts par JSON Schema restent des tableaux d’éléments de
+- [x] Les champs couverts par JSON Schema restent des tableaux d’éléments de
   type chaîne; `PluginDescriptor.capabilities` demeure un champ interne sans
   schéma dédié.
-- [ ] Les chemins de Mapping de `Provenance`, `ArtifactPort`, `Requirements`,
+- [x] Les chemins de Mapping de `Provenance`, `ArtifactPort`, `Requirements`,
   `Reversibility`, `TransformContract` et `PluginDescriptor` utilisent ce même
   contrôle, sans dépendre d’une validation JSON Schema préalable.
-- [ ] Les valeurs valides en liste ou tuple gardent ordre, chaînes vides et
+- [x] Les valeurs valides en liste ou tuple gardent ordre, chaînes vides et
   doublons tels qu’ils sont fournis; J89 n’ajoute ni longueur minimale/maximale
   ni contrainte d’unicité.
-- [ ] Aucun autre type ou coercion, schéma, stockage ou comportement métier
+- [x] Aucun autre type ou coercion, schéma, stockage ou comportement métier
   n’est modifié; seuls `_strings` et les valeurs par défaut d’absence des
   callsites concernés sont ajustés.
-- [ ] Revue statique intégrée : les neuf callsites, présence/défauts, schémas,
+- [x] Revue statique intégrée : les neuf callsites, présence/défauts, schémas,
   `git diff --check` et AST du module sont relus. Aucun test logiciel n’est
   ajouté ou exécuté pour J89.
 
