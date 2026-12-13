@@ -24,11 +24,11 @@
     "archive"
   ],
   "properties": {
-    "schema_version": { "const": "1.0.0" },
+    "schema_version": { "const": "1.1.0" },
     "plan_id": { "$ref": "#/$defs/id" },
     "status": {
       "enum": ["draft", "preflight_ready", "blocked"],
-      "description": "draft may contain null quote/cost values and must not launch. preflight_ready is still subject to semantic checks against the current host quote and computed totals."
+      "description": "draft may contain null quote/cost/resource values and must not launch. preflight_ready is still subject to semantic checks against the supplied host quote and computed totals. Local preflight only compares supplied values; it never queries a live provider offer."
     },
     "job_brief": { "type": "string", "minLength": 1 },
     "deliverable_acceptance_criteria": {
@@ -99,6 +99,13 @@
           },
           "resources": {
             "properties": {
+              "selection_criteria": {
+                "properties": {
+                  "min_gpu_count": { "type": "integer", "minimum": 1 },
+                  "min_ingress_mbps": { "type": "number", "exclusiveMinimum": 0 },
+                  "min_egress_mbps": { "type": "number", "exclusiveMinimum": 0 }
+                }
+              },
               "selected_host": {
                 "properties": {
                   "offer_id": { "type": "string", "minLength": 1 },
@@ -108,6 +115,8 @@
                   "ram_gb": { "type": "number", "exclusiveMinimum": 0 },
                   "disk_gb": { "type": "number", "exclusiveMinimum": 0 },
                   "network_mbps": { "type": "number", "exclusiveMinimum": 0 },
+                  "ingress_mbps": { "type": "number", "exclusiveMinimum": 0 },
+                  "egress_mbps": { "type": "number", "exclusiveMinimum": 0 },
                   "reliability_score": { "type": "number", "minimum": 0, "maximum": 1 }
                 }
               }
@@ -264,19 +273,34 @@
         "selection_criteria": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["min_gpu_vram_gb", "min_ram_gb", "min_disk_gb", "min_network_mbps", "min_reliability_score"],
+          "required": ["min_gpu_count", "min_gpu_vram_gb", "min_ram_gb", "min_disk_gb", "min_network_mbps", "min_ingress_mbps", "min_egress_mbps", "min_reliability_score"],
           "properties": {
+            "min_gpu_count": {
+              "type": ["integer", "null"],
+              "minimum": 1,
+              "description": "Minimum GPU count, compared semantically with selected_host.gpu_count."
+            },
             "min_gpu_vram_gb": { "$ref": "#/$defs/nullableNumber" },
             "min_ram_gb": { "$ref": "#/$defs/nullableNumber" },
             "min_disk_gb": { "$ref": "#/$defs/nullableNumber" },
             "min_network_mbps": { "$ref": "#/$defs/nullableNumber" },
+            "min_ingress_mbps": {
+              "type": ["number", "null"],
+              "exclusiveMinimum": 0,
+              "description": "Minimum provider-declared inbound rate in Mbps; compare only with the supplied selected_host.ingress_mbps value, without a live offer query."
+            },
+            "min_egress_mbps": {
+              "type": ["number", "null"],
+              "exclusiveMinimum": 0,
+              "description": "Minimum provider-declared outbound rate in Mbps; compare only with the supplied selected_host.egress_mbps value, without a live offer query."
+            },
             "min_reliability_score": { "type": ["number", "null"], "minimum": 0, "maximum": 1 }
           }
         },
         "selected_host": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["offer_id", "gpu_model", "gpu_count", "gpu_vram_gb", "ram_gb", "disk_gb", "network_mbps", "reliability_score"],
+          "required": ["offer_id", "gpu_model", "gpu_count", "gpu_vram_gb", "ram_gb", "disk_gb", "network_mbps", "ingress_mbps", "egress_mbps", "reliability_score"],
           "properties": {
             "offer_id": { "$ref": "#/$defs/nullableString" },
             "gpu_model": { "$ref": "#/$defs/nullableString" },
@@ -285,8 +309,19 @@
             "ram_gb": { "$ref": "#/$defs/nullableNumber" },
             "disk_gb": { "$ref": "#/$defs/nullableNumber" },
             "network_mbps": { "$ref": "#/$defs/nullableNumber" },
+            "ingress_mbps": {
+              "type": ["number", "null"],
+              "exclusiveMinimum": 0,
+              "description": "Provider-declared inbound transfer rate in Mbps. Local preflight compares this supplied value with min_ingress_mbps and does not query the live offer."
+            },
+            "egress_mbps": {
+              "type": ["number", "null"],
+              "exclusiveMinimum": 0,
+              "description": "Provider-declared outbound transfer rate in Mbps. Local preflight compares this supplied value with min_egress_mbps and does not query the live offer."
+            },
             "reliability_score": { "type": ["number", "null"], "minimum": 0, "maximum": 1 }
-          }
+          },
+          "description": "Captured provider offer values; ingress_mbps and egress_mbps are directional rates declared in Mbps. Local preflight only compares supplied values and never checks the live offer."
         },
         "selection_basis": {
           "type": "object",
