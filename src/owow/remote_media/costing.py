@@ -260,7 +260,7 @@ def validate_cost_plan(plan: Mapping[str, Any]) -> CostValidationResult:
         return True
 
     plan_version = plan.get("schema_version")
-    is_external_cost_review_version = plan_version == "1.2.0"
+    is_external_cost_review_version = plan_version in {"1.2.0", "1.3.0"}
     subtotal_external_charges = Decimal(0)
     reserve_external_charges = Decimal(0)
     prior_external_charges = Decimal(0)
