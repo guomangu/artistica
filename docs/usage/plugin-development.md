@@ -36,6 +36,22 @@ opération est un contrat autonome qui décrit notamment :
   explicitement déclarée, le cas échéant;
 - les dépendances facultatives, les modes de lecture et les plafonds de bytes.
 
+### Booléens stricts
+
+Les champs booléens des schémas acceptent uniquement les booléens JSON `true` et
+`false`. Les désérialiseurs ne les convertissent pas depuis des chaînes ou des
+nombres : `"false"`, `"true"`, `0`, `1` et `null` sont des valeurs invalides,
+pas des raccourcis. Les booléens Python fournis directement doivent eux aussi
+être de type `bool`; aucune normalisation n'est appliquée.
+
+Les valeurs par défaut existantes ne s'appliquent qu'en cas d'omission :
+`ArtifactPort.optional`, `PluginRequirement.optional` et
+`ExecutionProfile.cacheable` valent alors `false`, tandis que
+`PluginDescriptor.enabled` vaut `true`. `Artifact.locked`,
+`Reversibility.reversible`, `ExecutionProfile.deterministic` et
+`ExecutionProfile.side_effects` sont requis; leur absence reste une erreur.
+Fournir un booléen valide conserve le comportement de la valeur déclarée.
+
 ### Résolution des versions par défaut
 
 Lorsque l'appelant omet `version`, `PluginRegistry`, `TransformRegistry` et
