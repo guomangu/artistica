@@ -696,6 +696,14 @@ formes texte 1.1.0/1.2.0 restent lisibles, mais demeurent bloquées par la
 migration requise. Aucun nouveau check ID ni dépendance n'est ajouté.
 Voir le [runbook multimédia distant](docs/usage/remote-media-workflow.md#relier-les-critères-aux-livrables).
 
+Le `job_brief` reste obligatoire et non vide dans toutes les versions; une
+chaîne vide est déjà refusée par la contrainte globale `minLength`. Pour
+`schema_version=1.3.0`, il doit aussi contenir un caractère non blanc; un brief
+composé uniquement d'espaces échoue à la validation du schéma avec le code `2`,
+sans blocker supplémentaire. Le schéma ne rogne ni ne normalise le brief; les
+plans `1.1.0` et `1.2.0` gardent leur validation historique. Le template `1.3.0`
+fournit déjà un brief valide.
+
 Le check `artifact_paths` bloque deux artefacts distincts qui ont exactement
 la même chaîne `local_path` non nulle si au moins l'un est une sortie déclarée
 (`produced_by_stage` non nul), avec le blocker actionnable
