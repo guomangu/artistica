@@ -203,9 +203,9 @@
         },
         "destroy_delay_bound_seconds": {
           "type": "integer",
-          "minimum": 0,
+          "minimum": 1,
           "maximum": 3600,
-          "description": "Upper bound for a local recommendation delay, capped at one hour by this input contract. It is not a provider action or a guarantee of provider billing cut-off."
+          "description": "Positive upper-bound input from 1 to 3600 seconds. This contract value does not guarantee enough operational time for checkpointing, verified copy, or destruction; it is not a provider action or a guarantee of billing cut-off."
         }
       },
       "description": "Operator-supplied evaluation time and age/monitoring policy. These thresholds guide a local recommendation and cannot guarantee that observed charges or provider billing stop at the bound."
