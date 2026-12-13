@@ -260,6 +260,17 @@
       "if": { "properties": { "schema_version": { "const": "1.3.0" } }, "required": ["schema_version"] },
       "then": {
         "properties": {
+          "artifacts": {
+            "items": {
+              "properties": {
+                "role": { "pattern": "\\S" },
+                "kind": { "pattern": "\\S" },
+                "media_type": { "pattern": "\\S" },
+                "format": { "pattern": "\\S" }
+              },
+              "description": "In schema 1.3.0, each required artifact label must contain a non-whitespace character. Values remain open strings and are not trimmed or normalized; an empty artifacts array remains valid in a draft."
+            }
+          },
           "job_brief": {
             "pattern": "\\S",
             "description": "In schema 1.3.0, the brief must contain at least one non-whitespace character. The original supplied text is preserved; no trimming or normalization is performed."
