@@ -50,10 +50,11 @@ Codes de sortie :
   `manual_intervention` avec le code `1`, et non une erreur de lecture `2`.
 
 La commande n'effectue aucune action distante et ne modifie aucun registre,
-plan ou snapshot du projet; seul le nouveau fichier explicitement demandé par
-`--report` peut être créé. Elle n'accède pas au réseau, à une API, à Vast.ai,
-aux credentials, aux plugins ou aux médias; elle ne crée pas de checkpoint,
-ne transfère aucun fichier, et n'arrête ni ne détruit une instance. Un rapport
+plan ou snapshot du projet. `--report` peut créer le nouveau fichier demandé
+et les répertoires parents manquants; ces répertoires peuvent rester après un
+échec d'écriture. Elle n'accède pas au réseau, à une API, à Vast.ai, aux
+credentials, aux plugins ou aux médias; elle ne crée pas de checkpoint, ne
+transfère aucun fichier, et n'arrête ni ne détruit une instance. Un rapport
 `continue` est une recommandation calculée à partir des données locales, pas
 une autorisation pour lancer ni une preuve de consommation réelle.
 
