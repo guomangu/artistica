@@ -14,8 +14,8 @@ est déjà satisfaite.
   les lignes de conditions ci-dessous restent dans cet état jusqu’à une revue
   datée et référencée.
 - **`DEFERRED_USER`** : tests, exécution de bout en bout, parcours UI et
-  comportement réel seront vérifiés dans la phase ultérieure, après passage du
-  gate et sur demande explicite.
+  comportement réel restent réservés à la phase d’essai post-développement déjà
+  prévue; ils ne sont pas évalués par cette grille.
 
 J84 ne conclut pas que le framework est mature ni que le gate est passé. Les
 états du développement doivent être relus dans la `ROADMAP.md` actuelle au
@@ -57,9 +57,9 @@ est vérifiée et consignée dans une révision ultérieure de cette grille :
   sont prêts à être utilisés; cette confirmation n’est pas une validation du
   comportement réel.
 - [ ] Les validations comportementales restent identifiées comme
-  `DEFERRED_USER` jusqu’à l’ouverture explicite de la phase de test. Elles ne
-  sont ni présumées réussies ni nécessaires pour déclarer le développement
-  terminé.
+  `DEFERRED_USER` jusqu’à l’ouverture de la phase d’essai post-développement
+  déjà prévue. Elles ne sont ni présumées réussies ni nécessaires pour déclarer
+  le développement terminé.
 
 Un seul statut de développement actif ou en échec, une condition de fin sans
 preuve statique référencée, ou une incohérence non résolue maintient le gate
