@@ -81,7 +81,7 @@ booléen et `code` vaut `none`, `unavailable`, `authorization_denied`,
 
 `policy.evaluated_at` et les âges maximaux doivent être renseignés et
 non négatifs. `monitor_interval_seconds` est compris entre 1 et 3600,
-`destroy_delay_bound_seconds` entre 0 et 3600. Utiliser une borne
+`destroy_delay_bound_seconds` entre 1 et 3600. Utiliser une borne
 conservatrice et justifiable qui couvre checkpoint, copie vérifiée puis
 destruction; une valeur absente ou non bornée impose `manual_intervention`.
 
