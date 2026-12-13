@@ -73,13 +73,8 @@ def _require_string(value: Any, field_name: str) -> str:
     return value
 
 
-def _optional_integer(
-    data: Mapping[str, Any], field_name: str, *, minimum: int
-) -> int | None:
-    """Return None only when absent; normalize integer-valued JSON numbers."""
-    if field_name not in data:
-        return None
-    value = data[field_name]
+def _integer_value(value: Any, field_name: str, *, minimum: int) -> int:
+    """Validate an integer-valued JSON number and return its int form."""
     if type(value) is int:
         if value < minimum:
             raise ValueError(
@@ -98,13 +93,17 @@ def _optional_integer(
     return int(value)
 
 
-def _optional_nonnegative_number(
-    data: Mapping[str, Any], field_name: str
-) -> int | float | None:
-    """Accept finite, non-negative JSON integers or floats when present."""
+def _optional_integer(
+    data: Mapping[str, Any], field_name: str, *, minimum: int
+) -> int | None:
+    """Return None only when absent; explicit null remains invalid."""
     if field_name not in data:
         return None
-    value = data[field_name]
+    return _integer_value(data[field_name], field_name, minimum=minimum)
+
+
+def _nonnegative_number_value(value: Any, field_name: str) -> int | float:
+    """Validate a finite, non-negative JSON integer or floating-point value."""
     if type(value) not in (int, float) or value < 0:
         raise ValueError(f"{field_name} doit être un nombre positif ou nul.")
     # Integers are finite by definition; checking them through math.isfinite
@@ -112,6 +111,15 @@ def _optional_nonnegative_number(
     if type(value) is float and not math.isfinite(value):
         raise ValueError(f"{field_name} doit être fini.")
     return value
+
+
+def _optional_nonnegative_number(
+    data: Mapping[str, Any], field_name: str
+) -> int | float | None:
+    """Return None only when absent; explicit null remains invalid."""
+    if field_name not in data:
+        return None
+    return _nonnegative_number_value(data[field_name], field_name)
 
 
 @dataclass(frozen=True, slots=True)
@@ -321,6 +329,18 @@ class Requirements:
     minimum_memory_mb: int | None = None
     notes: tuple[str, ...] = ()
 
+    def __post_init__(self) -> None:
+        if self.minimum_memory_mb is not None:
+            object.__setattr__(
+                self,
+                "minimum_memory_mb",
+                _integer_value(
+                    self.minimum_memory_mb,
+                    "Requirements.minimum_memory_mb",
+                    minimum=128,
+                ),
+            )
+
     @classmethod
     def from_dict(
         cls, value: Mapping[str, Any] | _UnsetValue = _UNSET
@@ -362,6 +382,28 @@ class CostProfile:
     external_cost_minor_units: int | None = None
     currency: str | None = None
     estimate_basis: str | None = None
+
+    def __post_init__(self) -> None:
+        if self.estimated_seconds is not None:
+            object.__setattr__(
+                self,
+                "estimated_seconds",
+                _nonnegative_number_value(
+                    self.estimated_seconds, "CostProfile.estimated_seconds"
+                ),
+            )
+        for field_name in ("peak_memory_mb", "external_cost_minor_units"):
+            value = getattr(self, field_name)
+            if value is not None:
+                object.__setattr__(
+                    self,
+                    field_name,
+                    _integer_value(
+                        value,
+                        f"CostProfile.{field_name}",
+                        minimum=0,
+                    ),
+                )
 
     @classmethod
     def from_dict(
