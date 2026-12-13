@@ -145,7 +145,7 @@ _PREFLIGHT_ACTIONABLE_BLOCKER_CODES = frozenset({
     "deliverable_criteria_migration_required", "deliverable_criteria_missing",
     "deliverable_criteria_uncovered", "deliverable_artifact_unmapped",
     "deliverable_criterion_reference_invalid", "deliverable_criterion_id_ambiguous",
-    "stage_checkpoint_missing", "artifact_output_path_collision",
+    "stage_checkpoint_missing", "checkpoint_path_collision", "artifact_output_path_collision",
     "component_reference_invalid", "stage_reference_invalid", "stage_dependency_cycle",
     "producer_reference_invalid", "artifact_dependency_invalid", "provider_reference_invalid",
     "local_preparation_incomplete",
