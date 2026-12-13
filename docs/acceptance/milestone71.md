@@ -1,9 +1,8 @@
 # Grille d’acceptation statique — durée du sous-transfert modèle J71
 
 Cette grille fixe les critères de revue du sous-transfert modèle. Elle n’ajoute
-ni ne lance de tests logiciels. Les critères de code J71 restent décochés tant
-que l’intégration n’a pas été relue; les scénarios comportementaux sont
-différés.
+ni ne lance de tests logiciels. La revue statique intégrée J71 est terminée;
+seuls les scénarios comportementaux restent différés.
 
 Le futur test média de l’artiste reste bloqué pendant le développement. Son
 budget total, modèles, licences, téléchargements, transferts, revue et
