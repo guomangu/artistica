@@ -210,6 +210,16 @@ construit est remis à `TransformRegistry.register`. Pour ces arguments Python,
 l'absence. Dans un mapping, seul le champ omis représente cette absence : un
 `null` explicite reste invalide.
 
+`ExecutionProfile.timeout_seconds` est facultatif. Dans un mapping, son
+omission conserve `None`, tandis qu'un `null` explicite est rejeté; en
+construction directe, `None` reste permis. Une valeur fournie doit être un
+entier JSON mathématique d'au moins 1 : le parsing Python accepte un `int`
+exact ou un `float` exact, fini et intégral, qu'il normalise alors en `int`.
+Booléens, chaînes, fractions, valeurs non finies et valeurs inférieures à 1
+sont refusés. Cette durée déclarée peut apparaître dans les diagnostics, mais
+le runtime in-process ne garantit pas une échéance dure. Cette validation ne
+modifie ni le schéma, ni le planner, ni la sémantique d'exécution.
+
 ### Booléens exacts et défauts
 
 Les propriétés de type `boolean` sont des booléens JSON exacts : seules les
