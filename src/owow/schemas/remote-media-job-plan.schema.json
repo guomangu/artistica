@@ -481,7 +481,11 @@
       "properties": {
         "component_id": { "$ref": "#/$defs/id" },
         "kind": { "enum": ["model", "tool", "runtime", "container", "other"] },
-        "name": { "type": "string", "minLength": 1 },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Required for every component. Drafts may use a whitespace-only name; semantic preflight requires a nonblank name only for components referenced by remote stages, alongside their provenance fields. Local-only or unreferenced components are outside that nonblank check."
+        },
         "version": { "$ref": "#/$defs/nullableString" },
         "license": { "$ref": "#/$defs/nullableString" },
         "source_uri": { "$ref": "#/$defs/nullableString" },
