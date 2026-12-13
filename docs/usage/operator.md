@@ -364,7 +364,19 @@ du projet et ne les copie pas.
     pour obtenir une recommandation J54/J55; la construction ne recommande
     pas `continue` et ne valide pas l'observation au-delà du schéma.
     Elle ne contacte ni réseau, API, fournisseur ou service, n'active aucun
-    plugin, ne lit aucun média et n'effectue aucune action distante.
+    plugin, ne lit aucun média et n'effectue aucune action distante. Depuis
+    J61, la forme courante du plan est v1.2.0; les frais fixes externes
+    confirmés sont itemisés par ID et le prévol les ajoute exactement une fois
+    au sous-total ou les réserve dans `reserve_usd`. Les valeurs de
+    `coverage` sont `prior_confirmed_spend`, `subtotal` et `reserve`;
+    les lignes déjà payées comptent une fois dans l'agrégat antérieur, et les
+    deux autres sont planifiées et confirmées par ID dans l'observation J54
+    v1.1. Les confirmations sont cumulatives, pas des deltas à additionner.
+    Une attestation `external_cost_review` est requise; les anciens plans
+    v1.1 ne deviennent jamais prêts en traitant des frais manquants comme zéro.
+    Un montant manquant, un ID inconnu ou une couverture incohérente donne
+    `manual_intervention`; le ledger `external_charge_ledger` reste
+    allowlisté et ne vérifie pas une facture réelle.
 
 ## Évaluer la garde budgétaire locale
 
