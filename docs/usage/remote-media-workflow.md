@@ -95,6 +95,15 @@ cost_plan.launch_gate.launch_allowed = cost_plan.prior_confirmed_spend_usd
                                       <= cost_plan.hard_cap_usd
 ```
 
+`human_review.budget_usd` est un sous-plafond USD propre au job pour
+`human_review.total_hours`. Pour qu'un prévol soit recevable, la condition
+suivante doit être satisfaite :
+`provider_offer.rates.compute_instance_usd_per_hour × human_review.total_hours
+<= human_review.budget_usd`.
+Un brouillon peut conserver `budget_usd=null`, mais le prévol garde alors un
+blocker. Ce maximum de revue est déjà inclus dans le coût compute via
+`instance_active`; il ne s'ajoute ni à `subtotal_usd` ni à `reserve_usd`.
+
 Dans le JSON, `cost_plan.durations_hours.instance_active` est l'unique durée
 utilisée pour calculer les frais compute. Elle couvre toute la location pendant
 laquelle l'instance est active/`Running`, pas seulement les kernels GPU : elle
@@ -205,6 +214,10 @@ vérifie chaque ligne, le sous-total, le sous-total plus réserve, puis la
 dépense antérieure plus ce total contre le plafond USD. Il vérifie les valeurs
 requises et la cohérence des durées sans compter deux fois revue/corrections.
 Il n'effectue pas de conversion implicite entre octets, TB, GB et GB-heures.
+Le rapport expose aussi `recalculated_costs_usd.human_review_max`, calculé
+comme le taux compute × `human_review.total_hours`; il le compare séparément à
+`human_review.budget_usd`. Ce sous-plafond n'est jamais ajouté une deuxième
+fois au coût compute, au sous-total ou à la réserve.
 
 Le rapport JSON sur stdout indique `ready_for_operator_review` avec
 `checks_passed` si les contrôles locaux réussissent, ou `blocked` avec des

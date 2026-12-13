@@ -326,6 +326,7 @@
         "Set cost_plan.provider_quote_id equal to provider_offer.quote_id and semantically validate that the referenced quote belongs to this provider offer.",
         "Estimate setup, model download, transfer, processing, bounded review and corrections, finalization, allocated storage, and storage duration.",
         "Check review <= human_review.max_wait_hours, corrections <= human_review.correction_hours, and review + corrections <= human_review.total_hours; count each duration once within instance_active.",
+        "Set human_review.budget_usd as a job-specific USD sub-cap and enforce provider_offer.rates.compute_instance_usd_per_hour × human_review.total_hours <= human_review.budget_usd; keep it null in a draft and block launch when missing or insufficient. This maximum is included in compute_instance, not an additional subtotal or reserve item.",
         "Record input, model, output, ingress, and egress volumes and calculate every cost line item, subtotal, reserve, and cumulative estimate.",
         "Block launch if the quote is missing or stale, any rate or required estimate is missing, prior confirmed spend is unknown, or prior confirmed spend plus estimated total exceeds the hard cap."
       ]
