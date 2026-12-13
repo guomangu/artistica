@@ -13,10 +13,11 @@ from datetime import datetime, timedelta, timezone
 from decimal import Decimal, DecimalException, ROUND_CEILING, ROUND_FLOOR, localcontext
 from typing import Any, Mapping
 
-_SCHEMA_VERSION = "1.0.0"
+_SCHEMA_VERSION = "1.1.0"
 _COMPONENTS = ("compute_instance", "storage", "ingress", "egress")
+_REPORTED_COMPONENTS = (*_COMPONENTS, "external_charges")
 _PREFLIGHT_AMOUNT_KEYS = (
-    "compute_instance", "storage", "ingress", "egress", "subtotal", "reserve",
+    "compute_instance", "storage", "ingress", "egress", "external_charges", "subtotal", "reserve",
     "estimated_total", "prior_confirmed_spend", "cumulative_estimate", "hard_cap",
 )
 _SOURCE_BASES = frozenset({
@@ -37,7 +38,10 @@ _ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$")
 _SNAPSHOT_KEYS = frozenset({
     "schema_version", "preflight_report", "preflight_binding", "quote_snapshot", "observation", "policy",
 })
-_PREFLIGHT_KEYS = frozenset({"status", "launch_performed", "provider_quote_fetched", "recalculated_costs_usd"})
+_PREFLIGHT_KEYS = frozenset({
+    "status", "launch_performed", "provider_quote_fetched", "recalculated_costs_usd",
+    "external_cost_review", "additional_charges",
+})
 _PREFLIGHT_COST_KEYS = frozenset((*_PREFLIGHT_AMOUNT_KEYS, "human_review_max"))
 _BINDING_KEYS = frozenset({"plan_id", "quote_id"})
 _QUOTE_KEYS = frozenset({
@@ -50,7 +54,7 @@ _RATE_KEYS = frozenset({
 _RESOURCE_KEYS = frozenset({"storage_allocation_gb", "ingress_mbps", "egress_mbps"})
 _OBSERVATION_KEYS = frozenset({
     "observed_at", "provider_state", "source_basis", "compute_seconds", "storage_gb_hours", "ingress_tb",
-    "egress_tb", "provider_error_state",
+    "egress_tb", "provider_error_state", "external_charges_reviewed", "external_charge_confirmations",
 })
 _ERROR_STATE_KEYS = frozenset({"occurred", "code"})
 _POLICY_KEYS = frozenset({
@@ -79,12 +83,10 @@ def _spend_basis(source_basis: Any) -> str:
 
 
 def _empty_component_amounts() -> dict[str, dict[str, str]]:
+    zero_components = {key: "0" for key in _REPORTED_COMPONENTS}
     return {
-        "reported_usage": {},
-        "planned_totals": {},
-        "remaining_baseline": {},
-        "overruns": {},
-        "risk_window": {},
+        group: dict(zero_components)
+        for group in ("reported_usage", "planned_totals", "remaining_baseline", "overruns", "risk_window")
     }
 
 
@@ -109,6 +111,7 @@ def _result(
     component_amounts: Mapping[str, Mapping[str, str]] | None = None,
     amounts: Mapping[str, str | None] | None = None,
     window_seconds: int | None = None,
+    external_charge_ledger: list[Mapping[str, str]] | None = None,
 ) -> dict[str, Any]:
     return {
         "recommendation": recommendation,
@@ -121,6 +124,7 @@ def _result(
             for key, value in (component_amounts or _empty_component_amounts()).items()
         },
         "amounts_usd": dict(amounts or _empty_amounts()),
+        "external_charge_ledger": [dict(row) for row in (external_charge_ledger or [])],
         "window_seconds": window_seconds,
         "actual_spend_verified": False,
         "cap_guarantee": "not_guaranteed",
@@ -246,7 +250,7 @@ def _preflight_amounts(snapshot: Mapping[str, Any]) -> tuple[dict[str, Decimal] 
         with localcontext() as context:
             context.prec = 384
             context.rounding = ROUND_CEILING
-            component_sum = sum((parsed[key] for key in _COMPONENTS), Decimal(0))
+            component_sum = sum((parsed[key] for key in _COMPONENTS), Decimal(0)) + parsed["external_charges"]
             expected_total = parsed["subtotal"] + parsed["reserve"]
             expected_cumulative = parsed["prior_confirmed_spend"] + parsed["estimated_total"]
         if (
@@ -259,6 +263,76 @@ def _preflight_amounts(snapshot: Mapping[str, Any]) -> tuple[dict[str, Decimal] 
     except DecimalException:
         return None, ("numeric_overflow",)
     return parsed, ()
+
+
+_CHARGE_CATEGORIES_RE = re.compile(r"^[a-z][a-z0-9_-]{0,63}$")
+_CHARGE_COVERAGES = frozenset({"prior_confirmed_spend", "subtotal", "reserve"})
+
+
+def _external_charge_inventory(
+    snapshot: Mapping[str, Any], planned: Mapping[str, Decimal]
+) -> tuple[list[dict[str, Any]] | None, tuple[str, ...]]:
+    report = snapshot.get("preflight_report")
+    if not isinstance(report, Mapping):
+        return None, ("external_charge_inventory_invalid",)
+    review = report.get("external_cost_review")
+    raw_rows = report.get("additional_charges")
+    if review is None:
+        if raw_rows == []:
+            return None, ("external_charge_inventory_invalid",)
+        return None, ("external_charge_inventory_invalid",)
+    if (
+        not isinstance(review, Mapping)
+        or set(review) != {"reviewed", "unbounded_costs_remain"}
+        or type(review.get("reviewed")) is not bool
+        or type(review.get("unbounded_costs_remain")) is not bool
+        or review["reviewed"] is not True
+        or review["unbounded_costs_remain"] is not False
+        or not isinstance(raw_rows, list)
+    ):
+        return None, ("external_charge_inventory_invalid",)
+
+    rows: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    subtotal_total = Decimal(0)
+    reserve_total = Decimal(0)
+    prior_total = Decimal(0)
+    try:
+        with localcontext() as context:
+            context.prec = 384
+            for raw in raw_rows:
+                if not isinstance(raw, Mapping) or set(raw) != {"charge_id", "category", "amount_usd", "coverage"}:
+                    return None, ("external_charge_inventory_invalid",)
+                charge_id = raw.get("charge_id")
+                category = raw.get("category")
+                coverage = raw.get("coverage")
+                amount = _report_decimal(raw.get("amount_usd"))
+                if (
+                    not _identifier(charge_id)
+                    or not isinstance(category, str)
+                    or _CHARGE_CATEGORIES_RE.fullmatch(category) is None
+                    or coverage not in _CHARGE_COVERAGES
+                    or amount is None
+                    or charge_id in seen
+                ):
+                    return None, ("external_charge_inventory_invalid",)
+                seen.add(charge_id)
+                rows.append({"charge_id": charge_id, "category": category, "coverage": coverage, "planned": amount})
+                if coverage == "subtotal":
+                    subtotal_total += amount
+                elif coverage == "reserve":
+                    reserve_total += amount
+                else:
+                    prior_total += amount
+        if (
+            subtotal_total != planned["external_charges"]
+            or reserve_total > planned["reserve"]
+            or prior_total > planned["prior_confirmed_spend"]
+        ):
+            return None, ("external_charge_inventory_invalid",)
+    except DecimalException:
+        return None, ("numeric_overflow",)
+    return rows, ()
 
 
 def _binding_and_quote(snapshot: Mapping[str, Any], policy: Mapping[str, Any]) -> tuple[dict[str, Any] | None, tuple[str, ...]]:
@@ -329,7 +403,11 @@ def _binding_and_quote(snapshot: Mapping[str, Any], policy: Mapping[str, Any]) -
     }, ()
 
 
-def _observation(snapshot: Mapping[str, Any], policy: Mapping[str, Any]) -> tuple[dict[str, Any] | None, tuple[str, ...]]:
+def _observation(
+    snapshot: Mapping[str, Any],
+    policy: Mapping[str, Any],
+    charge_rows: list[Mapping[str, Any]],
+) -> tuple[dict[str, Any] | None, tuple[str, ...]]:
     observation = snapshot.get("observation")
     if not isinstance(observation, Mapping) or set(observation) != _OBSERVATION_KEYS:
         return None, ("observation_invalid",)
@@ -366,7 +444,37 @@ def _observation(snapshot: Mapping[str, Any], policy: Mapping[str, Any]) -> tupl
         if counter is None or counter < 0:
             return None, ("usage_counter_invalid",)
         usage[key] = counter
-    return {"source_basis": source_basis, "usage": usage}, ()
+
+    if observation.get("external_charges_reviewed") is not True:
+        return None, ("external_charge_confirmation_invalid",)
+    raw_confirmations = observation.get("external_charge_confirmations")
+    if not isinstance(raw_confirmations, list):
+        return None, ("external_charge_confirmation_invalid",)
+    expected_rows = {
+        row["charge_id"]: row
+        for row in charge_rows
+        if row["coverage"] in {"subtotal", "reserve"}
+    }
+    confirmations: dict[str, Decimal] = {}
+    for raw in raw_confirmations:
+        if not isinstance(raw, Mapping) or set(raw) != {"charge_id", "confirmed_spend_usd"}:
+            return None, ("external_charge_confirmation_invalid",)
+        charge_id = raw.get("charge_id")
+        amount = _decimal(raw.get("confirmed_spend_usd"))
+        if (
+            not _identifier(charge_id)
+            or charge_id not in expected_rows
+            or charge_id in confirmations
+            or amount is None
+            or amount < 0
+        ):
+            return None, ("external_charge_confirmation_invalid",)
+        if amount > expected_rows[charge_id]["planned"]:
+            return None, ("external_charge_confirmation_exceeds_plan",)
+        confirmations[charge_id] = amount
+    if set(confirmations) != set(expected_rows):
+        return None, ("external_charge_confirmation_invalid",)
+    return {"source_basis": source_basis, "usage": usage, "external_confirmations": confirmations}, ()
 
 
 def _format_amount(value: Decimal) -> str | None:
@@ -386,6 +494,7 @@ def _costs(
     quote: Mapping[str, Any],
     observation: Mapping[str, Any],
     policy: Mapping[str, Any],
+    charge_rows: list[Mapping[str, Any]],
 ) -> tuple[dict[str, Any] | None, tuple[str, ...]]:
     window_seconds = policy["monitor_interval_seconds"] + policy["destroy_delay_bound_seconds"]
     try:
@@ -399,10 +508,42 @@ def _costs(
                 "storage": rates["storage"] * usage["storage_gb_hours"],
                 "ingress": rates["ingress"] * usage["ingress_tb"],
                 "egress": rates["egress"] * usage["egress_tb"],
+                "external_charges": sum(
+                    observation["external_confirmations"].values(), Decimal(0)
+                ),
             }
-            remaining = {key: max(planned[key] - reported[key], Decimal(0)) for key in _COMPONENTS}
-            overruns = {key: max(reported[key] - planned[key], Decimal(0)) for key in _COMPONENTS}
-            reserve_consumed = sum(overruns.values(), Decimal(0))
+            subtotal_charge_planned = sum(
+                (row["planned"] for row in charge_rows if row["coverage"] == "subtotal"),
+                Decimal(0),
+            )
+            subtotal_charge_paid = sum(
+                (
+                    observation["external_confirmations"].get(row["charge_id"], Decimal(0))
+                    for row in charge_rows if row["coverage"] == "subtotal"
+                ),
+                Decimal(0),
+            )
+            reserve_charge_paid = sum(
+                (
+                    observation["external_confirmations"].get(row["charge_id"], Decimal(0))
+                    for row in charge_rows if row["coverage"] == "reserve"
+                ),
+                Decimal(0),
+            )
+            reported["external_charges"] = sum(
+                observation["external_confirmations"].values(), Decimal(0)
+            )
+            remaining = {
+                key: max(planned[key] - reported[key], Decimal(0)) for key in _COMPONENTS
+            }
+            remaining["external_charges"] = max(
+                subtotal_charge_planned - subtotal_charge_paid, Decimal(0)
+            )
+            overruns = {
+                key: max(reported[key] - planned[key], Decimal(0)) for key in _COMPONENTS
+            }
+            overruns["external_charges"] = Decimal(0)
+            reserve_consumed = sum(overruns.values(), Decimal(0)) + reserve_charge_paid
             original_reserve = planned["reserve"]
             # Round the remaining reserve down so rounding cannot overstate
             # the safety margin available to cover the risk window.
@@ -423,6 +564,7 @@ def _costs(
                     rates["egress"] * quote["egress_mbps"] * window
                     / _MBPS_SECONDS_PER_TB_DIVISOR
                 ),
+                "external_charges": Decimal(0),
             }
             reported_total = sum(reported.values(), Decimal(0))
             remaining_total = sum(remaining.values(), Decimal(0))
@@ -451,7 +593,10 @@ def _costs(
     component_text: dict[str, dict[str, str]] = {}
     for name, values in (
         ("reported_usage", reported),
-        ("planned_totals", {key: planned[key] for key in _COMPONENTS}),
+        ("planned_totals", {
+            **{key: planned[key] for key in _COMPONENTS},
+            "external_charges": subtotal_charge_planned,
+        }),
         ("remaining_baseline", remaining),
         ("overruns", overruns),
         ("risk_window", window_costs),
@@ -463,6 +608,27 @@ def _costs(
     amount_text = {key: _format_amount(value) for key, value in amounts.items()}
     if any(value is None for value in amount_text.values()):
         return None, ("numeric_overflow",)
+    ledger: list[dict[str, str]] = []
+    for row in charge_rows:
+        charge_id = row["charge_id"]
+        coverage = row["coverage"]
+        if coverage == "prior_confirmed_spend":
+            confirmed = row["planned"]
+            remaining_charge = Decimal(0)
+        else:
+            confirmed = observation["external_confirmations"][charge_id]
+            remaining_charge = row["planned"] - confirmed
+        values = tuple(_format_amount(value) for value in (row["planned"], confirmed, remaining_charge))
+        if any(value is None for value in values):
+            return None, ("numeric_overflow",)
+        ledger.append({
+            "charge_id": charge_id,
+            "category": row["category"],
+            "coverage": coverage,
+            "planned_usd": values[0],
+            "confirmed_spend_usd": values[1],
+            "remaining_usd": values[2],
+        })
     return {
         "component_amounts_usd": component_text,
         "amounts_usd": {key: value for key, value in amount_text.items() if value is not None},
@@ -471,6 +637,7 @@ def _costs(
         "window_total": window_total,
         "forecast": forecast,
         "hard_cap": planned["hard_cap"],
+        "external_charge_ledger": ledger,
     }, ()
 
 
@@ -493,6 +660,10 @@ def _evaluate(snapshot: Any) -> dict[str, Any]:
     if errors or planned is None:
         return _manual(*(errors or ("preflight_amounts_invalid",)), source_basis=source_basis)
 
+    charge_rows, errors = _external_charge_inventory(snapshot, planned)
+    if errors or charge_rows is None:
+        return _manual(*(errors or ("external_charge_inventory_invalid",)), source_basis=source_basis)
+
     quote, errors = _binding_and_quote(snapshot, policy)
     if errors or quote is None:
         return _manual(*(errors or ("quote_snapshot_invalid",)), source_basis=source_basis)
@@ -501,11 +672,11 @@ def _evaluate(snapshot: Any) -> dict[str, Any]:
     if quote["valid_until"] <= policy["evaluated_at"] + timedelta(seconds=window_seconds):
         return _manual("quote_expires_within_risk_window", source_basis=source_basis)
 
-    observation, errors = _observation(snapshot, policy)
+    observation, errors = _observation(snapshot, policy, charge_rows)
     if errors or observation is None:
         return _manual(*(errors or ("observation_invalid",)), source_basis=source_basis)
 
-    calculated, errors = _costs(planned, quote, observation, policy)
+    calculated, errors = _costs(planned, quote, observation, policy, charge_rows)
     if errors or calculated is None:
         return _manual(*(errors or ("numeric_overflow",)), source_basis=source_basis)
 
@@ -524,6 +695,7 @@ def _evaluate(snapshot: Any) -> dict[str, Any]:
         component_amounts=calculated["component_amounts_usd"],
         amounts=calculated["amounts_usd"],
         window_seconds=calculated["window_seconds"],
+        external_charge_ledger=calculated["external_charge_ledger"],
     )
 
 

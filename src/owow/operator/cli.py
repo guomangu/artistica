@@ -52,6 +52,8 @@ _SAFE_REPORT_KEYS = frozenset(
         "manifest_file", "output_count", "relative_path", "schema_version",
         "checks_passed", "blocker_codes", "launch_performed", "provider_quote_fetched",
         "recalculated_costs_usd",
+        "external_charge_ledger", "charge_id", "category", "coverage",
+        "planned_usd", "confirmed_spend_usd", "remaining_usd",
         "recommendation", "reason_codes", "spend_basis", "prior_spend_basis",
         "preflight_binding_basis", "component_amounts_usd", "amounts_usd", "window_seconds",
         "preflight_status",
@@ -104,12 +106,12 @@ _GUARD_AMOUNT_TEXT_RE = re.compile(r"^(?:0|[1-9][0-9]{0,64})(?:\.[0-9]{1,96})?$"
 _USD_AMOUNT_RE = re.compile(r"^(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?$")
 _PREFLIGHT_COST_AMOUNT_KEYS = frozenset({
     "compute_instance", "storage", "ingress", "egress", "subtotal", "reserve", "estimated_total",
-    "prior_confirmed_spend", "cumulative_estimate", "hard_cap", "human_review_max",
+    "external_charges", "prior_confirmed_spend", "cumulative_estimate", "hard_cap", "human_review_max",
 })
 _GUARD_COMPONENT_GROUPS = frozenset({
     "reported_usage", "planned_totals", "remaining_baseline", "overruns", "risk_window",
 })
-_GUARD_COMPONENT_KEYS = frozenset({"compute_instance", "storage", "ingress", "egress"})
+_GUARD_COMPONENT_KEYS = frozenset({"compute_instance", "storage", "ingress", "egress", "external_charges"})
 _GUARD_AMOUNT_KEYS = frozenset({
     "reported_usage_total", "remaining_baseline_total", "reserve_consumed", "reserve_remaining",
     "risk_window_total", "prior_confirmed_spend", "forecast_cumulative", "hard_cap",
@@ -123,6 +125,8 @@ _GUARD_REASON_CODES = frozenset({
     "provider_not_running", "provider_error_present", "observation_from_future", "observation_stale",
     "usage_counter_invalid", "quote_expires_within_risk_window", "reserve_below_window_bound",
     "forecast_at_or_above_hard_cap", "within_budget",
+    "external_charge_inventory_invalid", "external_charge_confirmation_invalid",
+    "external_charge_confirmation_exceeds_plan",
 })
 _PREFLIGHT_CHECK_IDS = frozenset({
     "json_schema", "identifiers", "references", "dag", "provider", "resources", "archive", "timestamps", "costing",
@@ -151,6 +155,8 @@ _PREFLIGHT_ACTIONABLE_BLOCKER_CODES = frozenset({
     "estimated_total_mismatch", "prior_spend_invalid", "hard_cap_missing_or_invalid",
     "hard_cap_exceeded", "review_wait_exceeded", "correction_hours_exceeded",
     "review_total_exceeded", "review_budget_missing_or_invalid", "review_compute_budget_exceeded",
+    "external_cost_review_required", "external_cost_review_invalid", "additional_charge_invalid",
+    "external_charges_cost_mismatch", "external_charges_reserve_exceeded",
 })
 
 
@@ -202,6 +208,43 @@ def _safe_report_value(value: Any, key: str | None = None) -> Any:
                 and len(amount) <= 128
                 and _DECIMAL_TEXT_RE.fullmatch(amount)
             }
+        if key == "external_charge_ledger":
+            if not isinstance(value, list):
+                return []
+            safe_rows: list[dict[str, str]] = []
+            for row in value:
+                if not isinstance(row, Mapping) or set(row) != {
+                    "charge_id", "category", "coverage", "planned_usd",
+                    "confirmed_spend_usd", "remaining_usd",
+                }:
+                    continue
+                charge_id = row.get("charge_id")
+                category = row.get("category")
+                coverage = row.get("coverage")
+                amounts = [row.get(name) for name in (
+                    "planned_usd", "confirmed_spend_usd", "remaining_usd"
+                )]
+                if (
+                    not isinstance(charge_id, str) or not _ID_RE.fullmatch(charge_id)
+                    or not isinstance(category, str) or not re.fullmatch(r"[a-z][a-z0-9_-]{0,63}", category)
+                    or coverage not in {"prior_confirmed_spend", "subtotal", "reserve"}
+                    or any(
+                        not isinstance(amount, str)
+                        or len(amount) > 512
+                        or not _GUARD_AMOUNT_TEXT_RE.fullmatch(amount)
+                        for amount in amounts
+                    )
+                ):
+                    continue
+                safe_rows.append({
+                    "charge_id": charge_id,
+                    "category": category,
+                    "coverage": coverage,
+                    "planned_usd": amounts[0],
+                    "confirmed_spend_usd": amounts[1],
+                    "remaining_usd": amounts[2],
+                })
+            return safe_rows
         if key == "planned_to_artifact_ids":
             return {
                 str(plan_id): artifact_id

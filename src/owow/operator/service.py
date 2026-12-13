@@ -46,9 +46,13 @@ _EXPORT_SUFFIXES = frozenset({
 })
 _REMOTE_PREFLIGHT_COST_KEYS = frozenset({
     "compute_instance", "storage", "ingress", "egress", "subtotal", "reserve",
-    "estimated_total", "prior_confirmed_spend", "cumulative_estimate", "hard_cap",
+    "external_charges", "estimated_total", "prior_confirmed_spend", "cumulative_estimate", "hard_cap",
     "human_review_max",
 })
+_REMOTE_CHARGE_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$")
+_REMOTE_CHARGE_CATEGORY_RE = re.compile(r"^[a-z][a-z0-9_-]{0,63}$")
+_REMOTE_CHARGE_COVERAGE = frozenset({"prior_confirmed_spend", "subtotal", "reserve"})
+_REMOTE_CHARGE_AMOUNT_RE = re.compile(r"^(?:0|[1-9][0-9]{0,63})(?:\.[0-9]{1,64})?$")
 _CLOEXEC = getattr(os, "O_CLOEXEC", 0)
 _PROJECT_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 _PROJECT_ID_FALLBACK = "owow-project"
@@ -70,6 +74,25 @@ def _project_title_from_basename(name: str) -> str:
     )
     title = re.sub(r"\s+", " ", readable).strip()[:240].strip()
     return title or _PROJECT_TITLE_FALLBACK
+
+
+def _remote_charge_amount_text(value: Any) -> str | None:
+    """Return canonical exact decimal text for a preflight charge projection."""
+    if isinstance(value, bool) or not isinstance(value, (int, Decimal)):
+        return None
+    try:
+        amount = Decimal(value)
+    except Exception:
+        return None
+    if not amount.is_finite() or amount < 0:
+        return None
+    parts = amount.as_tuple()
+    if len(parts.digits) > 256 or abs(parts.exponent) > 1_000:
+        return None
+    text = "0" if amount.is_zero() else format(amount, "f")
+    if len(text) > 128 or not _REMOTE_CHARGE_AMOUNT_RE.fullmatch(text):
+        return None
+    return text
 
 
 def _reject_json_constant(_: str) -> Any:
@@ -834,7 +857,52 @@ class OperatorService:
             offer = plan["provider_offer"]
             resources = plan["resources"]
             selected_host = resources["selected_host"]
-            storage = plan["cost_plan"]["storage"]
+            cost_plan = plan["cost_plan"]
+            storage = cost_plan["storage"]
+            external_review = cost_plan.get("external_cost_review")
+            if external_review is not None:
+                if (
+                    not isinstance(external_review, Mapping)
+                    or set(external_review) != {"reviewed", "unbounded_costs_remain"}
+                    or any(
+                        value is not None and type(value) is not bool
+                        for value in external_review.values()
+                    )
+                ):
+                    raise ValueError("Invalid external charge review projection.")
+                projected_review = {
+                    "reviewed": external_review["reviewed"],
+                    "unbounded_costs_remain": external_review["unbounded_costs_remain"],
+                }
+            else:
+                projected_review = None
+
+            raw_charges = cost_plan.get("additional_charges", [])
+            if not isinstance(raw_charges, list):
+                raise ValueError("Invalid external charge projection.")
+            projected_charges: list[dict[str, Any]] = []
+            for row in raw_charges:
+                if not isinstance(row, Mapping) or set(row) != {"charge_id", "category", "amount_usd", "coverage"}:
+                    raise ValueError("Invalid external charge projection.")
+                charge_id = row.get("charge_id")
+                category = row.get("category")
+                coverage = row.get("coverage")
+                amount = row.get("amount_usd")
+                amount_text = None if amount is None else _remote_charge_amount_text(amount)
+                if (
+                    not isinstance(charge_id, str) or not _REMOTE_CHARGE_ID_RE.fullmatch(charge_id)
+                    or not isinstance(category, str) or not _REMOTE_CHARGE_CATEGORY_RE.fullmatch(category)
+                    or coverage not in _REMOTE_CHARGE_COVERAGE
+                    or (amount is not None and amount_text is None)
+                ):
+                    raise ValueError("Invalid external charge projection.")
+                projected_charges.append({
+                    "charge_id": charge_id,
+                    "category": category,
+                    "amount_usd": amount_text,
+                    "coverage": coverage,
+                })
+
             quote_snapshot = {
                 "provider_id": offer["provider_id"],
                 "offer_id": offer["offer_id"],
@@ -858,12 +926,14 @@ class OperatorService:
                 },
             }
             snapshot = {
-                "schema_version": "1.0.0",
+                "schema_version": "1.1.0",
                 "preflight_report": {
                     "status": preflight_report["status"],
                     "launch_performed": False,
                     "provider_quote_fetched": False,
                     "recalculated_costs_usd": projected_costs,
+                    "external_cost_review": projected_review,
+                    "additional_charges": projected_charges,
                 },
                 "preflight_binding": {
                     "plan_id": plan["plan_id"],
@@ -897,7 +967,7 @@ class OperatorService:
         result = {
             "status": "created",
             "preflight_status": preflight_report["status"],
-            "schema_version": "1.0.0",
+            "schema_version": "1.1.0",
             "sha256": hashlib.sha256(payload).hexdigest(),
             "output_written": True,
         }
@@ -920,7 +990,7 @@ class OperatorService:
         # Calling the pure guard with an invalid sentinel yields its generic,
         # allowlisted `snapshot_invalid` report without echoing input data.
         result = evaluate_session_budget_guard(snapshot if snapshot_is_valid else None)
-        return {"schema_version": "1.0.0", **result}
+        return {"schema_version": "1.1.0", **result}
 
     @staticmethod
     def validate_remote_budget_guard_report(report: Mapping[str, Any]) -> None:

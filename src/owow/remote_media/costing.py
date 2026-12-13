@@ -27,6 +27,7 @@ subtotal or reserve.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from decimal import Decimal, DecimalException, localcontext
@@ -68,18 +69,21 @@ _VOLUME_KEYS = (
     "egress_tb",
 )
 _STORAGE_KEYS = ("allocation_gb", "duration_hours_create_to_destroy", "gb_hours")
-_LINE_ITEM_KEYS = ("compute_instance", "storage", "ingress", "egress")
+_BASE_LINE_ITEM_KEYS = ("compute_instance", "storage", "ingress", "egress")
+_LINE_ITEM_KEYS = (*_BASE_LINE_ITEM_KEYS, "external_charges")
 _LINE_ITEM_BLOCKERS = {
     "compute_instance": "compute_cost_mismatch",
     "storage": "storage_cost_mismatch",
     "ingress": "ingress_cost_mismatch",
     "egress": "egress_cost_mismatch",
+    "external_charges": "external_charges_cost_mismatch",
 }
 _AMOUNT_ORDER = (
     "compute_instance",
     "storage",
     "ingress",
     "egress",
+    "external_charges",
     "subtotal",
     "reserve",
     "estimated_total",
@@ -123,7 +127,16 @@ _BLOCKER_ORDER = (
     "review_total_exceeded",
     "review_budget_missing_or_invalid",
     "review_compute_budget_exceeded",
+    "external_cost_review_required",
+    "external_cost_review_invalid",
+    "additional_charge_invalid",
+    "external_charges_cost_mismatch",
+    "external_charges_reserve_exceeded",
 )
+
+_CHARGE_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$")
+_CHARGE_CATEGORY_RE = re.compile(r"^[a-z][a-z0-9_-]{0,63}$")
+_CHARGE_COVERAGE = frozenset({"prior_confirmed_spend", "subtotal", "reserve"})
 
 
 @dataclass(frozen=True)
@@ -203,7 +216,8 @@ def validate_cost_plan(plan: Mapping[str, Any]) -> CostValidationResult:
     excessively large, negative, or otherwise invalid numbers become blocker
     IDs; raw values and exception text are never returned.
 
-    The checker recomputes compute, storage, ingress, egress, subtotal, and
+    The checker recomputes compute, storage, ingress, egress, itemized fixed
+    charges, subtotal, and
     estimated total with exact Decimal arithmetic from each value's string
     representation. It also checks that decimal-TB ingress/egress allowances
     cover the declared byte totals (1 TB = 10**12 bytes). The caller must
@@ -244,6 +258,65 @@ def validate_cost_plan(plan: Mapping[str, Any]) -> CostValidationResult:
             return False
         amounts[key] = amount
         return True
+
+    plan_version = plan.get("schema_version")
+    is_external_cost_review_version = plan_version == "1.2.0"
+    subtotal_external_charges = Decimal(0)
+    reserve_external_charges = Decimal(0)
+    prior_external_charges = Decimal(0)
+    subtotal_charge_values: list[Decimal] = []
+    reserve_charge_values: list[Decimal] = []
+    prior_charge_values: list[Decimal] = []
+    if is_external_cost_review_version:
+        review = cost_plan.get("external_cost_review")
+        if not isinstance(review, Mapping) or set(review) != {"reviewed", "unbounded_costs_remain"}:
+            add_blocker("external_cost_review_invalid")
+        elif type(review.get("reviewed")) is not bool or type(review.get("unbounded_costs_remain")) is not bool:
+            add_blocker("external_cost_review_invalid")
+        elif review["reviewed"] is not True or review["unbounded_costs_remain"] is not False:
+            add_blocker("external_cost_review_required")
+
+        raw_charges = cost_plan.get("additional_charges")
+        if not isinstance(raw_charges, list):
+            add_blocker("additional_charge_invalid")
+        else:
+            seen_charge_ids: set[str] = set()
+            for row in raw_charges:
+                if not isinstance(row, Mapping) or set(row) != {"charge_id", "category", "amount_usd", "coverage"}:
+                    add_blocker("additional_charge_invalid")
+                    continue
+                charge_id = row.get("charge_id")
+                category = row.get("category")
+                coverage = row.get("coverage")
+                amount = _get_number(row, "amount_usd", "additional_charge_invalid", add_blocker)
+                if (
+                    not isinstance(charge_id, str) or not _CHARGE_ID_RE.fullmatch(charge_id)
+                    or not isinstance(category, str) or not _CHARGE_CATEGORY_RE.fullmatch(category)
+                    or coverage not in _CHARGE_COVERAGE
+                    or amount is None
+                    or charge_id in seen_charge_ids
+                ):
+                    add_blocker("additional_charge_invalid")
+                    continue
+                seen_charge_ids.add(charge_id)
+                if coverage == "subtotal":
+                    subtotal_charge_values.append(amount)
+                elif coverage == "reserve":
+                    reserve_charge_values.append(amount)
+                else:
+                    prior_charge_values.append(amount)
+            try:
+                with localcontext() as charge_context:
+                    charge_context.prec = _MAX_ARITHMETIC_PRECISION
+                    subtotal_external_charges = sum(subtotal_charge_values, Decimal(0))
+                    reserve_external_charges = sum(reserve_charge_values, Decimal(0))
+                    prior_external_charges = sum(prior_charge_values, Decimal(0))
+            except DecimalException:
+                add_blocker("numeric_overflow")
+    else:
+        # Legacy 1.1 plans remain readable, but cannot establish a reviewed
+        # inventory of external fixed costs and therefore cannot be ready.
+        add_blocker("external_cost_review_required")
 
     provider_offer = plan.get("provider_offer")
     rates_source = provider_offer.get("rates") if isinstance(provider_offer, Mapping) else None
@@ -317,8 +390,15 @@ def validate_cost_plan(plan: Mapping[str, Any]) -> CostValidationResult:
         key: _get_number(
             line_items_source, key, _LINE_ITEM_BLOCKERS[key], add_blocker
         )
-        for key in _LINE_ITEM_KEYS
+        for key in _BASE_LINE_ITEM_KEYS
     }
+    declared_external_charges = _get_number(
+        line_items_source,
+        "external_charges",
+        "external_charges_cost_mismatch",
+        add_blocker,
+    ) if is_external_cost_review_version else Decimal(0)
+    line_items["external_charges"] = declared_external_charges
     subtotal = _get_number(
         cost_plan, "subtotal_usd", "subtotal_mismatch", add_blocker
     )
@@ -369,6 +449,19 @@ def validate_cost_plan(plan: Mapping[str, Any]) -> CostValidationResult:
     record_amount("reserve", reserve)
     record_amount("prior_confirmed_spend", prior_spend)
     record_amount("hard_cap", hard_cap)
+    if is_external_cost_review_version:
+        if not record_amount("external_charges", subtotal_external_charges):
+            add_blocker("numeric_overflow")
+    if not _bounded_result(reserve_external_charges):
+        add_blocker("numeric_overflow")
+    if prior_spend is not None and prior_spend < prior_external_charges:
+        add_blocker("prior_spend_invalid")
+    if reserve is not None and reserve_external_charges > reserve:
+        add_blocker("external_charges_reserve_exceeded")
+    if is_external_cost_review_version and not _same(
+        declared_external_charges, subtotal_external_charges
+    ):
+        add_blocker("external_charges_cost_mismatch")
 
     try:
         with localcontext() as context:
@@ -464,11 +557,13 @@ def validate_cost_plan(plan: Mapping[str, Any]) -> CostValidationResult:
                 add_blocker("egress_cost_mismatch")
             record_amount("egress", computed_costs["egress"])
 
+            computed_costs["external_charges"] = subtotal_external_charges
+            if not _same(line_items["external_charges"], computed_costs["external_charges"]):
+                add_blocker("external_charges_cost_mismatch")
+
             computed_subtotal = None
             if all(computed_costs[key] is not None for key in _LINE_ITEM_KEYS):
-                computed_subtotal = sum(
-                    (computed_costs[key] for key in _LINE_ITEM_KEYS), Decimal(0)
-                )
+                computed_subtotal = sum((computed_costs[key] for key in _LINE_ITEM_KEYS), Decimal(0))
                 if not record_amount("subtotal", computed_subtotal):
                     computed_subtotal = None
                 elif not _same(subtotal, computed_subtotal):
