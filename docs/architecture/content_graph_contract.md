@@ -126,13 +126,16 @@ schéma. Leurs mappings n'acceptent que les propriétés déclarées ci-dessous 
 Le parseur conserve cette frontière à chaque niveau imbriqué : une faute de
 frappe ou une propriété inconnue fait échouer le mapping au lieu d'être
 silencieusement ignorée. Les allowlists du parseur doivent rester synchronisées
-avec les `properties` de ce schéma quand le contrat évolue. Pour
-`TransformContract.extensions`, le schéma impose des noms de clés namespacés et
-des valeurs objets. Le parseur Python vérifie seulement que la propriété
-`extensions` est un mapping à clés texte; il ne contrôle ni ce motif ni le type
-de ses valeurs et les conserve telles quelles. `Artifact.metadata` et
-`PluginDescriptor.metadata` sont extensibles selon leurs contrats propres :
-leurs parseurs n'appliquent pas d'allowlist à leurs clés internes.
+avec les `properties` de ce schéma quand le contrat évolue. Les schémas
+`artifact.schema.json` et `transform-contract.schema.json` déclarent la même
+règle pour leurs maps `extensions` : les clés suivent le motif
+`^[a-z][a-z0-9_-]*(\.[a-z][a-z0-9_-]*)+$` et chaque valeur est un objet.
+`Artifact.from_dict` et `TransformContract.from_dict` contrôlent ces deux
+contraintes; les clés et valeurs à l'intérieur de chaque objet d'extension
+restent libres. Cette validation ne change pas les constructions directes.
+`Artifact.metadata` et `PluginDescriptor.metadata` gardent leur contrat
+extensible propre; les allowlists ou règles des maps `extensions` ne
+s'appliquent pas à leurs clés internes.
 
 Les ports forment l'hyperarête. Tous les ports d'entrée non optionnels doivent
 être satisfaits; leurs bornes `min_artifacts`/`max_artifacts` fixent les
