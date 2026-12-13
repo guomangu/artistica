@@ -142,6 +142,9 @@ _PREFLIGHT_ERROR_BLOCKER_CODES = frozenset({
 _PREFLIGHT_ACTIONABLE_BLOCKER_CODES = frozenset({
     "hard_cap_above_operator_maximum", "duplicate_identifiers", "artifact_reference_invalid",
     "deliverable_artifact_missing", "deliverable_artifact_not_generated",
+    "deliverable_criteria_migration_required", "deliverable_criteria_missing",
+    "deliverable_criteria_uncovered", "deliverable_artifact_unmapped",
+    "deliverable_criterion_reference_invalid", "deliverable_criterion_id_ambiguous",
     "stage_checkpoint_missing", "artifact_output_path_collision",
     "component_reference_invalid", "stage_reference_invalid", "stage_dependency_cycle",
     "producer_reference_invalid", "artifact_dependency_invalid", "provider_reference_invalid",
