@@ -747,6 +747,7 @@ class OperatorService:
         self,
         plan_path: str | Path,
         max_quote_age_seconds: int,
+        max_total_usd: Decimal | None = None,
     ) -> dict[str, Any]:
         """Check a local remote-media plan without changing it or contacting a provider."""
 
@@ -767,7 +768,7 @@ class OperatorService:
         try:
             from ..remote_media.preflight import preflight_plan
 
-            return preflight_plan(plan, max_quote_age_seconds)
+            return preflight_plan(plan, max_quote_age_seconds, max_total_usd)
         except Exception:
             return blocked("preflight_unavailable")
 
@@ -777,6 +778,7 @@ class OperatorService:
         observation_path: str | Path,
         policy_path: str | Path,
         output_path: str | Path,
+        max_total_usd: Decimal | None = None,
     ) -> dict[str, Any]:
         """Compose and archive one local J54 snapshot without provider effects."""
 
@@ -788,9 +790,9 @@ class OperatorService:
 
         max_quote_age_seconds = policy.get("max_quote_age_seconds")
         try:
-            from ..remote_media.preflight import preflight_plan
+            from ..remote_media.preflight import PREFLIGHT_BLOCKER_CODES, preflight_plan
 
-            preflight_report = preflight_plan(plan, max_quote_age_seconds)
+            preflight_report = preflight_plan(plan, max_quote_age_seconds, max_total_usd)
         except Exception:
             raise RuntimeError("Le prévol local est indisponible.") from None
 
@@ -805,6 +807,13 @@ class OperatorService:
             # Missing json_schema means malformed input or unavailable/invalid
             # local validation infrastructure, never an archivable decision.
             raise RuntimeError("Le prévol local ne permet pas de créer un snapshot.")
+
+        raw_blocker_codes = preflight_report.get("blocker_codes")
+        if (
+            not isinstance(raw_blocker_codes, (list, tuple))
+            or any(not isinstance(code, str) or code not in PREFLIGHT_BLOCKER_CODES for code in raw_blocker_codes)
+        ):
+            raise RuntimeError("Le rapport local de prévol est invalide.")
 
         recalculated_costs = preflight_report.get("recalculated_costs_usd")
         if not isinstance(recalculated_costs, Mapping):
@@ -885,13 +894,16 @@ class OperatorService:
 
         payload = _bounded_snapshot_json_bytes(snapshot)
         _write_snapshot_no_clobber(output_path, payload)
-        return {
+        result = {
             "status": "created",
             "preflight_status": preflight_report["status"],
             "schema_version": "1.0.0",
             "sha256": hashlib.sha256(payload).hexdigest(),
             "output_written": True,
         }
+        if max_total_usd is not None:
+            result["blocker_codes"] = list(raw_blocker_codes)
+        return result
 
     @staticmethod
     def evaluate_remote_budget_guard(snapshot_path: str | Path) -> dict[str, Any]:

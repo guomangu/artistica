@@ -7,9 +7,11 @@ import json
 import math
 import re
 import sys
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any, Mapping, Sequence
 
+from ..remote_media.preflight import PREFLIGHT_BLOCKER_CODES as _PREFLIGHT_BLOCKER_CODES
 from .service import OperatorService
 
 _SAFE_REPORT_KEYS = frozenset(
@@ -99,6 +101,7 @@ _SHA_RE = re.compile(r"^[a-f0-9]{64}$")
 _PREFLIGHT_CODE_RE = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
 _DECIMAL_TEXT_RE = re.compile(r"^(?:0|[1-9][0-9]{0,63})(?:\.[0-9]{1,64})?$")
 _GUARD_AMOUNT_TEXT_RE = re.compile(r"^(?:0|[1-9][0-9]{0,64})(?:\.[0-9]{1,96})?$")
+_USD_AMOUNT_RE = re.compile(r"^(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?$")
 _PREFLIGHT_COST_AMOUNT_KEYS = frozenset({
     "compute_instance", "storage", "ingress", "egress", "subtotal", "reserve", "estimated_total",
     "prior_confirmed_spend", "cumulative_estimate", "hard_cap", "human_review_max",
@@ -124,32 +127,6 @@ _GUARD_REASON_CODES = frozenset({
 _PREFLIGHT_CHECK_IDS = frozenset({
     "json_schema", "identifiers", "references", "dag", "provider", "resources", "archive", "timestamps", "costing",
 })
-_PREFLIGHT_BLOCKER_CODES = frozenset({
-    "plan_json_unreadable", "preflight_unavailable", "plan_not_object", "max_quote_age_invalid",
-    "schema_validator_unavailable", "schema_unavailable", "schema_invalid",
-    "schema_external_reference", "schema_validation_failed",
-    "duplicate_identifiers", "artifact_reference_invalid", "component_reference_invalid",
-    "stage_reference_invalid", "stage_dependency_cycle", "producer_reference_invalid",
-    "artifact_dependency_invalid",
-    "provider_reference_invalid", "provider_quote_reference_mismatch", "provider_offer_reference_mismatch",
-    "resource_selection_invalid", "resource_requirement_unmet", "storage_allocation_invalid",
-    "provider_quote_not_valid", "quote_timestamp_missing", "quote_timestamp_invalid",
-    "quote_timestamp_order_invalid", "quote_timestamp_in_future", "quote_expired", "quote_too_old",
-    "archive_invalid", "archive_path_invalid", "plan_status_blocked",
-    "costing_validator_unavailable", "costing_validation_failed",
-    "cost_plan_invalid", "rate_missing_or_invalid", "duration_missing_or_invalid",
-    "volume_missing_or_invalid", "storage_quantity_invalid", "storage_gb_hours_mismatch",
-    "ingress_volume_underreported", "egress_volume_underreported", "phase_exceeds_instance_active",
-    "storage_shorter_than_instance_active",
-    "compute_cost_mismatch", "storage_cost_mismatch", "ingress_cost_mismatch",
-    "egress_cost_mismatch", "subtotal_mismatch", "reserve_invalid", "estimated_total_mismatch",
-    "prior_spend_invalid", "hard_cap_missing_or_invalid", "hard_cap_exceeded",
-    "review_wait_exceeded", "correction_hours_exceeded", "review_total_exceeded",
-    "review_budget_missing_or_invalid", "review_compute_budget_exceeded",
-    "numeric_overflow",
-})
-
-
 class _SafeArgumentParser(argparse.ArgumentParser):
     def error(self, message: str) -> None:
         del message
@@ -393,6 +370,10 @@ def _parser() -> argparse.ArgumentParser:
         "--max-quote-age-seconds", required=True, type=_positive_integer,
         help="Âge maximal positif du devis en secondes.",
     )
+    remote_preflight.add_argument(
+        "--max-total-usd", type=_positive_usd_amount,
+        help="Plafond USD maximal accepté pour hard_cap_usd dans le plan.",
+    )
     remote_budget_guard = remote_plan_commands.add_parser(
         "budget-guard",
         help="Évaluer un snapshot local de budget; aucune action ni vérification provider n'est effectuée.",
@@ -414,6 +395,10 @@ def _parser() -> argparse.ArgumentParser:
     remote_guard_snapshot.add_argument(
         "--output", required=True, type=Path, help="Nouveau snapshot JSON local; un fichier existant est refusé.",
     )
+    remote_guard_snapshot.add_argument(
+        "--max-total-usd", type=_positive_usd_amount,
+        help="Plafond USD maximal accepté pour hard_cap_usd dans le plan.",
+    )
     return parser
 
 
@@ -424,6 +409,25 @@ def _positive_integer(raw: str) -> int:
         raise argparse.ArgumentTypeError("La valeur doit être un entier positif.") from exc
     if value <= 0 or str(value) != raw:
         raise argparse.ArgumentTypeError("La valeur doit être un entier positif.")
+    return value
+
+
+def _positive_usd_amount(raw: str) -> Decimal:
+    if not isinstance(raw, str) or len(raw) > 128 or _USD_AMOUNT_RE.fullmatch(raw) is None:
+        raise argparse.ArgumentTypeError("Le montant USD doit être un décimal positif borné.")
+    try:
+        value = Decimal(raw)
+    except InvalidOperation as exc:
+        raise argparse.ArgumentTypeError("Le montant USD doit être un décimal positif borné.") from exc
+    if not value.is_finite() or value <= 0:
+        raise argparse.ArgumentTypeError("Le montant USD doit être un décimal positif borné.")
+    _, digits, exponent = value.as_tuple()
+    if (
+        len(digits) > 96
+        or not -96 <= exponent <= 96
+        or not -64 <= value.adjusted() <= 64
+    ):
+        raise argparse.ArgumentTypeError("Le montant USD dépasse les bornes autorisées.")
     return value
 
 
@@ -445,11 +449,13 @@ def _dispatch(args: argparse.Namespace) -> dict[str, Any]:
         return OperatorService.evaluate_remote_budget_guard(args.snapshot)
     if args.command == "remote-plan" and args.remote_plan_command == "guard-snapshot":
         return OperatorService.create_remote_budget_guard_snapshot(
-            args.plan, args.observation, args.policy, args.output
+            args.plan, args.observation, args.policy, args.output, args.max_total_usd
         )
     if args.command == "remote-plan" and args.remote_plan_command == "preflight":
         try:
-            return OperatorService(args.project).preflight_remote_plan(args.plan, args.max_quote_age_seconds)
+            return OperatorService(args.project).preflight_remote_plan(
+                args.plan, args.max_quote_age_seconds, args.max_total_usd
+            )
         except Exception:
             return {
                 "status": "blocked",
