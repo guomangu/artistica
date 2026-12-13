@@ -1,6 +1,6 @@
 # Roadmap Autonome — uniw
 
-_Dernière mise à jour : 2026-12-13T22:35:28+01:00_
+_Dernière mise à jour : 2026-12-13T22:43:07+01:00_
 
 - [x] **Jalon 1 — Architecture bidirectionnelle & contrats** (`DONE` — 2026-12-12T02:53:42+01:00)
   - Contrats du graphe bidirectionnel, exemples UX, grille d’acceptation statique et quatre schémas JSON intégrés. Revue statique propre; aucune exécution ni aucun test du projet.
@@ -464,3 +464,7 @@ _Dernière mise à jour : 2026-12-13T22:35:28+01:00_
   - J128 aligne les types PluginDescriptor sur ses annotations et son parseur sans inventer de limites ni de schéma. Benchmark conceptuel attrs.validators.instance_of/deep_iterable/deep_mapping; API 26.1, MIT et Python >=3.10 vérifiés, aucune dépendance/code repris. Score I=8,A=10,E=2,S=40.
 - [x] **Jalon 128 — aligner les types de PluginDescriptor** (`DONE` — 2026-12-13T22:35:28+01:00)
   - Intégré sur main au merge e554e5a (backend eb0a7ef, frontend 0d3611e, grille f91dd92). Constructor/from_dict partagent les checks: plugin_id/version strings exactes sans longueur; capabilities list/tuple de strings exactes canonisées en tuple, ordre/doublons/vide conservés; entrypoint None ou string exacte; enabled bool exact; metadata `_mapping` copie les clés texte en laissant les valeurs internes ouvertes. Defaults et allowlist conservés. to_dict continue d’omettre entrypoint vide et metadata vide. Aucun schéma dédié, DB/store/migration/dépendance modifié. Revue statique, git diff --check c3c01eb..HEAD et parsing artifact.schema.json propres; aucun test/build/import/runtime/plugin/média/Vast/SSH/GPU exécuté. Readiness NON ÉVALUÉE, gate fermé, DEFERRED_USER.
+- [ ] **Cycle d’amélioration continue — archivage local des sorties par étape** (`IN_PROGRESS` — 2026-12-13T22:43:07+01:00)
+  - Audit interne : le plan 1.3.0 impose checkpoints, manifestes, copie immédiate et SHA-256, mais aucune commande ne publie réellement une étape du workflow distant dans workspace/media. Benchmark conceptuel DVC : DAG d’étapes, sorties déclarées et récupération depuis le run cache; DVC Apache-2.0 vérifié, aucune dépendance ni code repris. Différence retenue : OWOW garde des fichiers lisibles sous le dossier média local, avec import guidé par le plan et sans cache externe. Score I=10,A=10,E=4,S=25.
+- [ ] **Jalon 129 — importer, vérifier et archiver les sorties d’une étape média** (`IN_PROGRESS` — 2026-12-13T22:43:07+01:00)
+  - Préparer un import local explicite par plan/stage depuis un dossier et inventaire locaux. Exiger tous les artefacts de sortie et checkpoints déclarés; borner et valider entrées, chemins et taille; refuser symlinks, collisions et écrasement; publier des copies avec tailles/SHA-256 vérifiés et manifeste de provenance sous le stage archive_directory. Import idempotent uniquement si les octets et le manifeste correspondent; aucune API/provider/SSH, exécution de média ou écriture dans workspace/media pendant le développement. Revue statique seulement, validations comportementales DEFERRED_USER.
