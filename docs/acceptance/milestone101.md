@@ -3,7 +3,10 @@
 Cette grille porte sur le prévol budgétaire avant le futur traitement média.
 Le budget reste limité à **5,00 USD cumulatif, tout compris**. Une attestation
 locale décrit ce que l’opérateur a observé; elle ne constitue ni une lecture
-automatique de l’état du compte ni un plafond appliqué par Vast.
+automatique de l’état du compte ni un plafond appliqué par Vast. Une acceptation
+du risque fournisseur ne relève pas ce montant. Seul un ordre budgétaire
+ultérieur explicite de l’utilisateur, indiquant un nouveau montant et sa date,
+peut le réviser; même alors, le garde-fou local ne crée aucun plafond fournisseur.
 
 Pendant J101, aucun test, build, installation, import/runtime OWOW, API ou
 interface Vast, connexion SSH, modèle, téléchargement, FFmpeg, traitement
@@ -18,9 +21,13 @@ média ou instance GPU n’est exécuté. Le gate de maturité demeure non éval
   carte, clé API ou autre secret.
 - [x] Le modèle relève carte enregistrée et auto-rechargement, autres instances
   et volumes y compris arrêtés, ainsi que l’exposition de facturation connue.
-- [x] Le workflow bloque l’affirmation d’un plafond strict de 5,00 USD si les
-  frais du compte partagé ou les contrôles de paiement ne peuvent pas être
-  bornés; une estimation de job seule ne suffit pas.
+- [x] Tant que le plafond absolu approuvé est 5,00 USD, le workflow bloque le
+  lancement si aucun plafond fournisseur applicable et vérifiable ne borne
+  l’exposition totale du compte/job; une estimation de job seule ne suffit pas.
+- [x] Une attestation d’acceptation du risque ne modifie pas le plafond. Seul
+  un ordre budgétaire explicite ultérieur de l’utilisateur avec un nouveau
+  montant et une date peut le réviser; `hard_cap_usd` et le guard local ne
+  deviennent pas pour autant un plafond fournisseur.
 - [x] Les risques du solde nul sont explicites : l’instance peut être arrêtée,
   le stockage peut rester facturé et une carte enregistrée peut être débitée
   pour un solde négatif.
