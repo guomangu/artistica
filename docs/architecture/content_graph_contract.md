@@ -132,10 +132,15 @@ règle pour leurs maps `extensions` : les clés suivent le motif
 `^[a-z][a-z0-9_-]*(\.[a-z][a-z0-9_-]*)+$` et chaque valeur est un objet.
 `Artifact.from_dict` et `TransformContract.from_dict` contrôlent ces deux
 contraintes; les clés et valeurs à l'intérieur de chaque objet d'extension
-restent libres. Cette validation ne change pas les constructions directes.
-`Artifact.metadata` et `PluginDescriptor.metadata` gardent leur contrat
-extensible propre; les allowlists ou règles des maps `extensions` ne
-s'appliquent pas à leurs clés internes.
+restent libres, hormis l'exigence que ces clés internes soient des chaînes.
+`TransformContract.__post_init__` partage maintenant les règles du parseur :
+le constructeur direct rejette `None`, les clés de namespace mal formées, les
+valeurs qui ne sont pas des mappings et les clés internes non textuelles. Il
+copie et canonicalise le mapping sans inspecter le contenu des objets
+d'extension. Le parseur reste inchangé et `TransformContract.to_dict` omet la
+map lorsqu'elle est vide. Ces changements ne couvrent pas la construction
+directe d'`Artifact`, ni `Artifact.metadata` ou `PluginDescriptor.metadata`;
+ces champs gardent leur contrat propre.
 
 Les ports forment l'hyperarête. Tous les ports d'entrée non optionnels doivent
 être satisfaits; leurs bornes `min_artifacts`/`max_artifacts` fixent les
