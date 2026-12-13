@@ -626,6 +626,13 @@ toutes les validations fonctionnelles restent **`DEFERRED_USER`**.
 
 ## Démarrer
 
+Les principes de conception et la hiérarchie des exigences sont résumés dans
+la [culture du projet](CULTURE.md); le
+[cahier des charges](CAHIER_DES_CHARGES.md) reste la source autoritaire. Les
+comparaisons externes documentées dans le
+[registre des benchmarks](BENCHMARKS.md) sont conceptuelles et ne signifient
+pas qu’OWOW adopte ces outils ou formats.
+
 Les commandes de checkout, d'installation prévue, d'initialisation d'un
 projet et leurs limites sont décrites dans
 [Installation et premier projet](docs/usage/installation.md). Le parcours
