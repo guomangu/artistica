@@ -1026,10 +1026,12 @@ l'opérateur, ni l'authenticité du plan. Toute personne pouvant modifier à la
 fois les fichiers locaux et le manifeste peut remplacer ces assertions; ne le
 présente pas comme une attestation cryptographique ou une preuve fournisseur.
 Le format a été comparé conceptuellement au [Statement in-toto](https://github.com/in-toto/attestation/blob/main/spec/v1/statement.md)
-(sujet, digest, prédicat versionné; dépôt sous Apache-2.0) et à la
+(sujet, digest, prédicat versionné) et à la
 [provenance de build SLSA](https://slsa.dev/spec/v1.1/provenance)
-(entrées, exécution et sorties; spécification sous Community Specification
-License 1.0). Aucun code ni dépendance de ces projets n'est repris.
+(entrées, exécution et sorties). Les liens suivants sont les sources primaires
+utilisées pour vérifier les licences : [Apache-2.0 in-toto](https://github.com/in-toto/attestation/blob/main/LICENSE)
+et [Community Specification License 1.0 SLSA](https://github.com/slsa-framework/slsa/blob/main/LICENSE.md).
+Aucun code ni dépendance de ces projets n'est repris.
 
 Cette correspondance schema/code est revue statiquement pour J130; aucun
 parcours comportemental n'a été exécuté. La readiness reste **NON ÉVALUÉE**,

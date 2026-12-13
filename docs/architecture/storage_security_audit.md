@@ -165,9 +165,11 @@ Le manifeste local n'est pas signé et ne démontre pas l'authenticité ou
 l'origine des fichiers : les hashes prouvent uniquement l'égalité d'octets
 constatée par l'importeur local au moment du contrôle. La comparaison avec
 [in-toto Statement](https://github.com/in-toto/attestation/blob/main/spec/v1/statement.md)
-(sujet/digest/prédicat versionné; Apache-2.0) et [SLSA Build Provenance](https://slsa.dev/spec/v1.1/provenance)
-(entrées, exécution, sorties; Community Specification License 1.0) est
-conceptuelle; aucun code ni dépendance n'est repris.
+(sujet/digest/prédicat versionné) et [SLSA Build Provenance](https://slsa.dev/spec/v1.1/provenance)
+(entrées, exécution, sorties) est conceptuelle. Les licences ont été vérifiées
+dans les sources primaires : [Apache-2.0 in-toto](https://github.com/in-toto/attestation/blob/main/LICENSE)
+et [Community Specification License 1.0 SLSA](https://github.com/slsa-framework/slsa/blob/main/LICENSE.md).
+Aucun code ni dépendance de ces projets n'est repris.
 
 J130 est revu statiquement seulement : aucune assertion comportementale ne
 remplace les scénarios différés. Readiness **NON ÉVALUÉE**, gate fermé,
