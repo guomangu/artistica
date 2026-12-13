@@ -175,14 +175,19 @@ la réversibilité (`reversible`, `inverse_contract_id`, `loss_profile`,
 l'un de ces niveaux est une erreur de parsing; l'omettre ne la transforme pas
 en extension.
 
-Les seules zones dynamiques gardent leur contrat propre : `extensions` accepte
-des clés namespacées avec des valeurs objets; le contenu de
-`Artifact.metadata` est ouvert pour les métadonnées propres au format, et
-`PluginDescriptor.metadata` reste libre. Elles ne rendent pas les objets qui
-les contiennent extensibles. La règle JSON Schema de référence est
+Les zones dynamiques gardent leur contrat propre, sans rendre les objets qui
+les contiennent extensibles. Le schéma `transform-contract` exige pour
+`extensions` des noms de clés namespacés et des valeurs objets. Au parsing du
+modèle, `TransformContract.from_dict` exige seulement un mapping à clés texte
+et conserve son contenu; il ne contrôle ni le motif des noms ni le type des
+valeurs. `Artifact.metadata` et `PluginDescriptor.metadata` sont également
+ouverts selon leur contrat propre; leurs parseurs contrôlent le mapping et les
+clés texte, sans valider le contenu interne selon un schéma de métadonnées.
+La règle JSON Schema de référence est
 [`additionalProperties`](https://json-schema.org/understanding-json-schema/reference/object)
-; les parseurs OWOW doivent rester alignés avec les propriétés fermées et les
-exceptions d'extension de leurs schémas.
+; les parseurs OWOW doivent rester alignés avec les propriétés fermées, en
+documentant les contraintes de schéma qui ne sont pas revérifiées par le
+modèle.
 
 Le prochain essai média garde un plafond cumulatif strict de **5,00 USD** tout
 compris, avec les dépenses antérieures, un devis de session et la réserve.
