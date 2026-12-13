@@ -748,8 +748,8 @@ class Requirements:
             return cls()
         data = _closed_mapping(value, "Requirements", _REQUIREMENTS_MAPPING_FIELDS)
         package_values = data.get("packages", [])
-        if type(package_values) is not list:
-            raise ValueError("Requirements.packages doit être un tableau.")
+        if type(package_values) not in (list, tuple):
+            raise ValueError("Requirements.packages doit être une liste ou un tuple.")
         packages = tuple(PluginRequirement.from_dict(item) for item in package_values)
         return cls(
             capabilities=data.get("capabilities", []),
