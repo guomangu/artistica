@@ -201,10 +201,11 @@ def _write_snapshot_no_clobber(path: str | Path, payload: bytes) -> None:
     """Atomically publish a complete local JSON file without replacing a name.
 
     A same-directory temporary is fully written and synced before an atomic
-    hard-link publishes the final name. Failures before publication remove
-    only the temporary inode created here. Failures after publication preserve
-    the complete destination; an orphan temporary may remain if cleanup was
-    interrupted or could not be synced.
+    hard-link publishes the final name. Before publication, cleanup checks the
+    temporary inode immediately before unlinking it; this is best-effort and
+    does not eliminate a concurrent same-UID rename race. Failures after
+    publication preserve the complete destination; an orphan temporary may
+    remain if cleanup was interrupted or could not be synced.
     """
 
     if not hasattr(os, "O_NOFOLLOW") or not hasattr(os, "O_DIRECTORY") or not hasattr(os, "link"):
@@ -344,10 +345,12 @@ def _write_snapshot_no_clobber(path: str | Path, payload: bytes) -> None:
             raise
         raise ValueError("Impossible de créer le snapshot local sans écrasement.") from None
     finally:
-        if temporary_fd >= 0:
-            os.close(temporary_fd)
-        if parent_fd >= 0:
-            os.close(parent_fd)
+        try:
+            if temporary_fd >= 0:
+                os.close(temporary_fd)
+        finally:
+            if parent_fd >= 0:
+                os.close(parent_fd)
 
 
 def _create_export_directory(output_dir: str | Path) -> tuple[int, int, str, tuple[int, int]]:
