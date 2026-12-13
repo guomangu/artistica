@@ -42,6 +42,31 @@ _REQUIRED_COST_AMOUNT_KEYS = frozenset({
     "prior_confirmed_spend", "cumulative_estimate", "hard_cap",
 })
 _DECIMAL_TEXT_RE = re.compile(r"^(?:0|[1-9][0-9]{0,63})(?:\.[0-9]{1,64})?$")
+# Keep aligned with costing._MAX_COEFFICIENT_DIGITS and _MAX_ABS_EXPONENT.
+_COSTING_MAX_COEFFICIENT_DIGITS = 256
+_COSTING_MAX_ABS_EXPONENT = 1_000
+PREFLIGHT_BLOCKER_CODES = frozenset({
+    "plan_json_unreadable", "preflight_unavailable", "plan_not_object", "max_quote_age_invalid",
+    "max_total_usd_invalid", "hard_cap_above_operator_maximum",
+    "schema_validator_unavailable", "schema_unavailable", "schema_invalid",
+    "schema_external_reference", "schema_validation_failed",
+    "duplicate_identifiers", "artifact_reference_invalid", "component_reference_invalid",
+    "stage_reference_invalid", "stage_dependency_cycle", "producer_reference_invalid",
+    "artifact_dependency_invalid", "provider_reference_invalid", "provider_quote_reference_mismatch",
+    "provider_offer_reference_mismatch", "resource_selection_invalid", "resource_requirement_unmet",
+    "storage_allocation_invalid", "provider_quote_not_valid", "quote_timestamp_missing",
+    "quote_timestamp_invalid", "quote_timestamp_order_invalid", "quote_timestamp_in_future",
+    "quote_expired", "quote_too_old", "archive_invalid", "archive_path_invalid", "plan_status_blocked",
+    "costing_validator_unavailable", "costing_validation_failed", "cost_plan_invalid",
+    "rate_missing_or_invalid", "duration_missing_or_invalid", "volume_missing_or_invalid",
+    "storage_quantity_invalid", "storage_gb_hours_mismatch", "ingress_volume_underreported",
+    "egress_volume_underreported", "phase_exceeds_instance_active", "storage_shorter_than_instance_active",
+    "compute_cost_mismatch", "storage_cost_mismatch", "ingress_cost_mismatch", "egress_cost_mismatch",
+    "subtotal_mismatch", "reserve_invalid", "estimated_total_mismatch", "prior_spend_invalid",
+    "hard_cap_missing_or_invalid", "hard_cap_exceeded", "review_wait_exceeded",
+    "correction_hours_exceeded", "review_total_exceeded", "review_budget_missing_or_invalid",
+    "review_compute_budget_exceeded", "numeric_overflow",
+})
 
 
 def _report(
@@ -492,7 +517,50 @@ def _cost_gate_is_valid(plan: Mapping[str, Any]) -> bool:
     return gate["launch_allowed"] is True and not gate["blockers"]
 
 
-def preflight_plan(plan: Any, max_quote_age_seconds: int) -> dict[str, Any]:
+def _bounded_positive_override(value: Any) -> bool:
+    if not isinstance(value, Decimal) or not value.is_finite() or value <= 0:
+        return False
+    _, digits, exponent = value.as_tuple()
+    if len(digits) > 96 or not -96 <= exponent <= 96:
+        return False
+    return -64 <= value.adjusted() <= 64
+
+
+def _declared_hard_cap_decimal(plan: Mapping[str, Any]) -> Decimal | None:
+    try:
+        value = plan["cost_plan"]["hard_cap_usd"]
+    except (KeyError, TypeError):
+        return None
+    if type(value) is int:
+        # 10**256 has 851 bits. This conservative prefilter bounds the
+        # Decimal conversion; the exact coefficient-digit check below still
+        # rejects the small portion of this bit-length range with 257 digits.
+        if value <= 0 or value.bit_length() > 851:
+            return None
+        number = Decimal(value)
+    elif isinstance(value, Decimal):
+        number = value
+    else:
+        # JSON plans are parsed with Decimal; reject floats rather than
+        # comparing a binary approximation to the exact CLI amount.
+        return None
+    if not number.is_finite() or number <= 0:
+        return None
+    parts = number.as_tuple()
+    if (
+        len(parts.digits) > _COSTING_MAX_COEFFICIENT_DIGITS
+        or abs(parts.exponent) > _COSTING_MAX_ABS_EXPONENT
+        or (number != 0 and abs(number.adjusted()) > _COSTING_MAX_ABS_EXPONENT)
+    ):
+        return None
+    return number
+
+
+def preflight_plan(
+    plan: Any,
+    max_quote_age_seconds: int,
+    max_total_usd: Decimal | None = None,
+) -> dict[str, Any]:
     """Validate shape and local semantics, returning no plan content or raw errors."""
 
     if not isinstance(plan, Mapping):
@@ -502,14 +570,23 @@ def preflight_plan(plan: Any, max_quote_age_seconds: int) -> dict[str, Any]:
     if schema_problem is not None:
         return _report((schema_problem,))
 
+    operator_budget_blockers: list[str] = []
+    if max_total_usd is not None:
+        if not _bounded_positive_override(max_total_usd):
+            operator_budget_blockers.append("max_total_usd_invalid")
+        else:
+            declared_hard_cap = _declared_hard_cap_decimal(plan)
+            if declared_hard_cap is not None and declared_hard_cap > max_total_usd:
+                operator_budget_blockers.append("hard_cap_above_operator_maximum")
+
     # Validate the local plan shape before reporting an invalid age policy.
     # This lets callers archive a blocked, schema-valid snapshot without
     # treating malformed input as an ordinary freshness decision.
     if type(max_quote_age_seconds) is not int or max_quote_age_seconds <= 0:
-        return _report(("max_quote_age_invalid",), ("json_schema",))
+        return _report((*operator_budget_blockers, "max_quote_age_invalid"), ("json_schema",))
 
     checks_passed = ["json_schema"]
-    blockers: list[str] = []
+    blockers: list[str] = list(operator_budget_blockers)
 
     if _identifiers_valid(plan):
         checks_passed.append("identifiers")
