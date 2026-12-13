@@ -165,6 +165,13 @@ def _strings(value: Any) -> tuple[str, ...]:
     return tuple(value)
 
 
+def _requirements_notes(value: Any) -> tuple[str, ...]:
+    notes = _strings(value)
+    if any(len(note) > 1000 for note in notes):
+        raise ValueError("Requirements.notes contient une chaîne de plus de 1000 caractères.")
+    return notes
+
+
 def _transform_contract_capabilities(value: Any) -> tuple[str, ...]:
     if type(value) not in (list, tuple):
         raise ValueError(
@@ -752,6 +759,7 @@ class Requirements:
                 "Requirements.capabilities ne peut pas contenir de doublons."
             )
         object.__setattr__(self, "capabilities", tuple(self.capabilities))
+        object.__setattr__(self, "notes", _requirements_notes(self.notes))
         if self.minimum_memory_mb is not None:
             object.__setattr__(
                 self,
@@ -782,7 +790,7 @@ class Requirements:
             minimum_memory_mb=_optional_integer(
                 data, "minimum_memory_mb", minimum=128
             ),
-            notes=_strings(data.get("notes", [])),
+            notes=data.get("notes", []),
         )
 
     def to_dict(self) -> dict[str, Any]:
