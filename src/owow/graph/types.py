@@ -138,6 +138,9 @@ _TRANSFORM_CONTRACT_MAPPING_FIELDS = frozenset(
         "extensions",
     }
 )
+_PLUGIN_DESCRIPTOR_MAPPING_FIELDS = frozenset(
+    {"plugin_id", "version", "capabilities", "entrypoint", "enabled", "metadata"}
+)
 
 
 def _strings(value: Any) -> tuple[str, ...]:
@@ -787,13 +790,16 @@ class PluginDescriptor:
 
     @classmethod
     def from_dict(cls, value: Mapping[str, Any]) -> "PluginDescriptor":
+        data = _closed_mapping(
+            value, "PluginDescriptor", _PLUGIN_DESCRIPTOR_MAPPING_FIELDS
+        )
         return cls(
-            plugin_id=_require_string(value["plugin_id"], "PluginDescriptor.plugin_id"),
-            version=_require_string(value["version"], "PluginDescriptor.version"),
-            capabilities=_strings(value.get("capabilities", [])),
-            entrypoint=value.get("entrypoint"),
-            enabled=value.get("enabled", True),
-            metadata=_mapping(value.get("metadata", {})),
+            plugin_id=_require_string(data["plugin_id"], "PluginDescriptor.plugin_id"),
+            version=_require_string(data["version"], "PluginDescriptor.version"),
+            capabilities=_strings(data.get("capabilities", [])),
+            entrypoint=data.get("entrypoint"),
+            enabled=data.get("enabled", True),
+            metadata=_mapping(data.get("metadata", {})),
         )
 
     def to_dict(self) -> dict[str, Any]:
