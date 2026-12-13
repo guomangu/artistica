@@ -88,6 +88,14 @@ début ou à la fin d'un texte valide sont conservés. Une liste
 le blocker existant `deliverable_criteria_missing` (code `1`). La forme texte
 historique 1.1.0/1.2.0 reste lisible et conserve son blocker de migration.
 
+Le `job_brief` est obligatoire et non vide dans toutes les versions; une chaîne
+vide est déjà refusée par la contrainte globale `minLength`. En `1.3.0`, il doit
+également contenir au moins un caractère non blanc : une valeur composée
+uniquement d'espaces est rejetée par le schéma avec le code `2`, sans blocker
+sémantique supplémentaire. Le texte valide est conservé sans trim ni
+normalisation. Les plans `1.1.0` et `1.2.0` gardent leur validation historique;
+le template `1.3.0` contient déjà un brief valide.
+
 Le prévol conserve le check `stage_checkpoints` et le blocker actionnable
 `checkpoint_path_collision` (code `1`). Il bloque deux checkpoints distincts
 au même chemin exact, ainsi qu'un checkpoint qui partagerait son chemin avec un

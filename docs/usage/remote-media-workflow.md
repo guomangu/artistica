@@ -38,6 +38,14 @@ artefact `role="deliverable"` associe ses critères par
 `satisfies_criterion_ids`; la relation est plusieurs-à-plusieurs, avec au moins
 un lien dans chaque sens.
 
+Le `job_brief` est lui aussi obligatoire et non vide dans toutes les versions;
+la chaîne vide est déjà refusée par `minLength`. Pour `schema_version=1.3.0`, il
+doit contenir un caractère non blanc; un brief fait uniquement d'espaces échoue
+à la validation du schéma avec le code `2`. Cette contrainte ne crée pas de
+blocker sémantique et n'altère pas la valeur saisie. Les plans `1.1.0` et
+`1.2.0` conservent leur validation historique; le brief fourni par le template
+`1.3.0` est valide.
+
 Avant toute location, figer le plan et préparer localement tout ce qui peut
 l'être : inventaire et empreintes des sources, scripts, environnement et
 versions, prompts, paramètres, licences, étapes CPU, règles de nommage et
