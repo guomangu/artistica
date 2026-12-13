@@ -241,6 +241,8 @@ def _safe_report_value(value: Any, key: str | None = None) -> Any:
 def _safe_string(key: str | None, value: Any) -> str | None:
     if not isinstance(value, str) or key is None:
         return None
+    if key == "status" and value in {"ready_for_operator_review", "blocked"}:
+        return value
     if key in _DIGEST_KEYS:
         return value if _SHA_RE.fullmatch(value) else None
     if key == "checks_passed":
