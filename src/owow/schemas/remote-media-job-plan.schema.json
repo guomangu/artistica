@@ -427,7 +427,7 @@
     "component": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Drafts may omit or leave provenance fields null/blank. Before a remote-referenced component can pass local preflight, version, license, source_uri, and sha256 must be nonblank declarations. The preflight does not resolve or verify these values.",
+      "description": "Drafts may omit or leave provenance fields null/blank. Before a component referenced by a remote stage can pass local preflight, version, license, source_uri, and sha256 must be nonblank declarations. For only those remote-referenced components, a nonblank source_uri must be a syntactically valid absolute URI with any RFC 3986 scheme; the preflight does not resolve or verify these values. Local-only or unreferenced components are outside this URI check.",
       "required": ["component_id", "kind", "name", "download_size_bytes", "cache_status", "download_once_per_session", "keep_warm"],
       "properties": {
         "component_id": { "$ref": "#/$defs/id" },
