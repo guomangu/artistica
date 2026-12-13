@@ -12,27 +12,27 @@ fournisseur, API, réseau ou média n’est consulté.
 
 ## Critères statiques
 
-- [ ] Le prévol compare `cost_plan.durations_hours.model_download` à
+- [x] Le prévol compare `cost_plan.durations_hours.model_download` à
   `cost_plan.durations_hours.ingress_transfer`; le sous-transfert modèle ne
   peut pas dépasser son transfert parent.
-- [ ] Le blocker de relation est évalué seulement si les deux durées sont
+- [x] Le blocker de relation est évalué seulement si les deux durées sont
   présentes, finies, bornées et non négatives. Si
   `model_download > ingress_transfer`, le prévol retourne le blocker
   actionnable `transfer_subphase_exceeds_ingress` et ne passe pas
   `transfer_timing`.
-- [ ] L’égalité `model_download == ingress_transfer` est acceptée par la
+- [x] L’égalité `model_download == ingress_transfer` est acceptée par la
   comparaison de sous-phase. Le check `transfer_timing` n’est passé que si les
   deux directions ingress/egress passent aussi les planchers J70 et leurs
   autres préconditions.
-- [ ] Une durée `model_download` absente ou invalide n’ajoute pas le blocker de
+- [x] Une durée `model_download` absente ou sémantiquement invalide n’ajoute pas le blocker de
   relation; elle garde son blocker existant et bloque le rapport global. Le
   check des deux planchers directionnels J70 reste indépendant de cette valeur
   modèle. Une durée ingress ou egress requise absente/invalide utilise ses
   blockers existants et ne peut pas faire passer `transfer_timing`.
-- [ ] `transfer_subphase_exceeds_ingress` est allowlisté comme action code 1;
+- [x] `transfer_subphase_exceeds_ingress` est allowlisté comme action code 1;
   l’ensemble erreurs/actions reste exhaustif et disjoint, et le check ID
   `transfer_timing` reste aligné entre prévol et CLI.
-- [ ] Revue statique intégrée confirme les conditions numériques, l’absence du
+- [x] Revue statique intégrée confirme les conditions numériques, l’absence du
   check en cas de dépassement, les blockers réutilisés et l’alignement
   préflight/CLI/docs. Aucune preuve d’exécution n’est revendiquée.
 - [x] J70 déjà intégré conserve les planchers directionnels exacts avec
