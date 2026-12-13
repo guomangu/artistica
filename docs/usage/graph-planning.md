@@ -66,7 +66,8 @@ est classé après les coûts comparables. Aucun coût n'est inventé. `duration
 classe d'abord les routes entièrement estimées avant celles dont certaines
 étapes n'ont pas de `estimated_seconds`; parmi les routes ayant autant de
 durées manquantes, il compare la somme des seules durées connues. Une estimation
-absente n'est jamais remplacée par zéro. Pour `peak_memory`, une étape sans
+`None` dans un `CostProfile` est omise du JSON et l'absence du champ signifie
+« inconnue », jamais zéro. Pour `peak_memory`, une étape sans
 `peak_memory_mb` déclaré est inconnue, même si sa mémoire minimale est connue.
 Le classement compare d'abord le nombre d'étapes inconnues, puis le maximum
 connu par étape de la plus grande valeur entre mémoire minimale requise et

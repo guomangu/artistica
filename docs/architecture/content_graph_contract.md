@@ -257,7 +257,9 @@ Les métriques ont les définitions suivantes :
 - `duration` minimise d'abord le nombre d'étapes sans `estimated_seconds`, puis
   la somme des seules durées connues. Une route entièrement estimée précède une
   route incomplète; les inconnues ne sont jamais remplacées par zéro. À nombre
-  égal d'étapes inconnues, les estimations connues départagent les routes.
+  égal d'étapes inconnues, les estimations connues départagent les routes. Un
+  `None` du `CostProfile` est omis lors de la sérialisation JSON; un champ
+  `estimated_seconds` absent signifie donc « inconnu », jamais zéro.
 - `peak_memory` prend le maximum, sur les étapes, de
   `max(requirements.minimum_memory_mb, cost_profile.peak_memory_mb)`; la
   mémoire des étapes n'est pas additionnée. Une étape sans
@@ -265,14 +267,16 @@ Les métriques ont les définitions suivantes :
   `requirements.minimum_memory_mb` est renseigné. La métrique minimise d'abord
   le nombre d'étapes inconnues, puis compare le maximum des valeurs calculables
   pour les étapes qui ont une mémoire de pointe déclarée. Une route pleinement
-  documentée précède une route incomplète. Les valeurs absentes restent nulles
-  dans le plan; si toutes les routes ont des estimations inconnues, leur ordre
-  ne donne pas une estimation fiable de durée ou de mémoire.
+  documentée précède une route incomplète. Un `None` du `CostProfile` est omis
+  lors de la sérialisation JSON; un champ `peak_memory_mb` absent signifie
+  « inconnu », jamais zéro. Si toutes les routes ont des estimations
+  inconnues, leur ordre ne donne pas une estimation fiable de durée ou de
+  mémoire.
 
 Ces règles de valeurs inconnues s'appliquent seulement lorsqu'une priorité
 `duration` ou `peak_memory` est sélectionnée. Elles sont utilisées pour classer
 les routes normales comme les candidats bloqués, sans transformer ni masquer
-leurs estimations nulles.
+leurs estimations inconnues ni leurs champs absents.
 - `steps` compare le nombre d'étapes.
 
 Après les priorités demandées, une clé stable basée sur l'ordre des étapes, les
