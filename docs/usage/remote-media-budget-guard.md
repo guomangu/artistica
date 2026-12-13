@@ -83,6 +83,12 @@ Les états d’instance autorisés sont `unknown`, `provisioning`, `running`,
 `stopping`, `stopped`, `destroying`, `destroyed` et `failed`; seul `running`
 peut aboutir à `continue`. `source_basis` doit être l’un de
 `provider_estimate`, `provider_metered`, `invoice_reported` ou `local_estimate`.
+`local_estimate` décrit une entrée possible, mais mène toujours à
+`manual_intervention` : une estimation locale seule ne suffit pas à autoriser
+`continue`. Seules des observations provider-reportées récentes et valides
+(`provider_estimate`, `provider_metered` ou `invoice_reported`) peuvent être
+candidates à `continue`; elles restent non vérifiées par le guard, qui ne fait
+aucun appel réseau.
 `provider_error_state` est un objet `{occurred, code}` où `occurred` est
 booléen et `code` vaut `none`, `unavailable`, `authorization_denied`,
 `rate_limited`, `timeout`, `not_found`, `invalid_response`, `unsupported` ou
@@ -184,7 +190,8 @@ Appliquer les conditions dans cet ordre :
 1. Recommander `manual_intervention` si le rapport, la liaison, l’instantané,
    l’observation, la source ou la politique manque ou est incohérent; si le
    devis ou l’observation est périmé; si le fournisseur signale une erreur; si
-   l’état n’est pas `running`; ou si un délai `Destroy` n’est pas borné.
+   `source_basis=local_estimate`; si l’état n’est pas `running`; ou si un délai
+   `Destroy` n’est pas borné.
 2. Sinon, recommander `checkpoint_and_destroy` si
    `remaining_reserve < risk_window_cost` ou si
    `forecast_at_destroy >= hard_cap`. Cela demande une sauvegarde et une
