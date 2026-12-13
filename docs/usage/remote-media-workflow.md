@@ -75,6 +75,16 @@ sont valides. Ces blockers s'ajoutent aux contrôles existants de références,
 producteurs et d'archive, sans les remplacer. Le contrôle d'archive vérifie
 séparément les chemins locaux sûrs sous le répertoire du stage.
 
+Le check `artifact_paths` refuse aussi deux artefacts distincts qui déclarent
+exactement la même chaîne `local_path` non nulle dès qu'au moins l'un d'eux est
+produit par un stage (`produced_by_stage` non nul). Le blocker actionnable est
+`artifact_output_path_collision`. Des artefacts d'entrée seuls peuvent partager
+un chemin : cette règle évite qu'une sortie écrase une entrée ou une autre
+sortie déclarée. La comparaison porte uniquement sur les chaînes fournies; elle
+ne résout ni ne normalise les chemins et n'inspecte pas le système de fichiers.
+Les contrôles de chemin sûr et de confinement sous l'archive du stage restent
+séparés.
+
 Le rôle exact `deliverable` est reconnu; les autres valeurs de rôle restent
 extensibles. Un brouillon peut rester valide selon JSON Schema tout en étant
 bloqué par ce contrôle sémantique. Les critères de
