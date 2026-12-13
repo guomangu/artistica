@@ -674,7 +674,10 @@ validation. Pour les composants distants, `source_uri` non vide doit être une
 URI absolue syntaxiquement valide, avec tout schéma URI; aucune résolution
 réseau n'est faite. Les placeholders null/vide/espaces restent bloqués par J68
 (`component_provenance_incomplete`, code `1`); une URI non vide relative ou
-malformée donne `component_source_uri_invalid` (code `1`).
+malformée donne `component_source_uri_invalid` (code `1`). L'extra optionnel
+`remote-preflight` fournit `rfc3986-validator`; s'il manque ou est indisponible,
+le prévol échoue avec `schema_validator_unavailable` (erreur code `2`), sans
+confondre l'infrastructure absente avec un blocker d'URI.
 Voir le [détail et les références RFC 3986/CycloneDX](docs/usage/remote-media-workflow.md#provenance-des-composants-distants).
 Les autres détails de préparation locale figurent dans le
 [runbook multimédia distant](docs/usage/remote-media-workflow.md#préparer-le-travail-localement).
