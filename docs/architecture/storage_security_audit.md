@@ -123,6 +123,55 @@ Ces garanties sont examinées en lecture statique pour J129. Elles ne démontren
 pas le comportement contre des courses filesystem en exécution; la commande,
 les copies et la reprise restent à valider ultérieurement.
 
+## Schéma du manifeste d'archive (J130)
+
+`src/owow/schemas/remote-media-archive-manifest.schema.json` publie la forme
+Draft 2020-12 du format d'archive J129; sa version `_MANIFEST_VERSION` est
+`1.0.0`, séparée de la version du plan. L'enveloppe fermée contient exactement
+`schema_version`, `plan_id`, `plan_schema_version`, `manifest_file` et `stages`.
+Chaque stage record expose exactement `plan_id`, `schema_version`, `stage_id`,
+`archive_directory`, `plan_snapshot_sha256`, `stage_fingerprint_sha256`,
+`artifact_ids`, `artifacts`, `relative_paths`, `sizes`, `sha256`, `media_types`,
+`formats`, `parameters`, `prompts`, `component_versions`, `licenses`, `logs`,
+`checkpoints`, `created_at`, `offer_id`, `quote_id`, `quoted_at`, `valid_until`,
+`revalidated_at`, `copy_verification` et `files`.
+
+Les objets d'artefact ont `artifact_id`, `relative_path`, `size_bytes`,
+`sha256`, `media_type`, `format`; les objets checkpoint ont `checkpoint_id`,
+`local_path`, `reason`, `source_path`; les logs ont `artifact_id`,
+`relative_path`, `size_bytes`, `sha256`. Chaque élément de `files` et de
+`copy_verification` a `target_path`, `artifact_ids`, `checkpoint_ids`,
+`size_bytes`, `sha256`, `copy_verified`. `component_versions` contient
+`component_id`/`version`, `licenses` contient `component_id`/`license`; les
+prompts suivent la forme déclarée par le plan (`prompt_id`, `text`, `sha256`
+facultatif ou nul). Les champs de quote `offer_id`, `quote_id`, `quoted_at`,
+`valid_until`, `revalidated_at` sont copiés comme strings/null; `created_at`
+est une date-heure UTC d'écriture du stage record. Les objets `parameters`
+restent ouverts comme les données de paramètres du plan.
+
+Le JSON Schema ne peut pas exprimer seul les relations que le lecteur local
+contrôle : égalité de `files` et `copy_verification`; appartenance des IDs au
+plan/stage et couverture exacte des sorties/checkpoints; relation entre chaque
+artefact, sa cible, taille, hash, média et format; liens entre checkpoint,
+`local_path` et fichiers copiés; recalcul du fingerprint; ni hash des octets
+présents sur le disque. Les quote fields consignent les valeurs de plan lors de
+l'archive, sans validation de fraîcheur de devis. Un schéma valide est donc une
+validation de structure seulement. J130 publie cette description sans brancher
+un appel JSON Schema dans le runtime de `archive-stage`; l'importeur conserve
+ses vérifications locales J129.
+
+Le manifeste local n'est pas signé et ne démontre pas l'authenticité ou
+l'origine des fichiers : les hashes prouvent uniquement l'égalité d'octets
+constatée par l'importeur local au moment du contrôle. La comparaison avec
+[in-toto Statement](https://github.com/in-toto/attestation/blob/main/spec/v1/statement.md)
+(sujet/digest/prédicat versionné; Apache-2.0) et [SLSA Build Provenance](https://slsa.dev/spec/v1.1/provenance)
+(entrées, exécution, sorties; Community Specification License 1.0) est
+conceptuelle; aucun code ni dépendance n'est repris.
+
+J130 est revu statiquement seulement : aucune assertion comportementale ne
+remplace les scénarios différés. Readiness **NON ÉVALUÉE**, gate fermé,
+validation et tests **`DEFERRED_USER`**.
+
 ## Limites à garder visibles
 
 - Les écritures SQLite et les fichiers ne forment pas une transaction commune.

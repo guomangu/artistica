@@ -382,6 +382,24 @@ un `stage_id` distinct. `status=indeterminate` retourne le code CLI `2` sans
 hash de manifeste confirmé; l'opérateur doit vérifier le manifeste et ne pas
 traiter ce résultat comme un succès.
 
+J130 publie `src/owow/schemas/remote-media-archive-manifest.schema.json` en
+JSON Schema Draft 2020-12 pour le format local de version `1.0.0`, distincte de
+`plan_schema_version`. Il décrit l'enveloppe, les stages et les objets de
+fichiers, artefacts, checkpoints, logs, composants, prompts/paramètres, quote
+snapshots et copies. Le schéma valide la forme et les champs imbriqués; le code
+reste responsable des invariants inter-champs : `files` égale
+`copy_verification`, IDs liés au stage du plan et couverts exactement, chemins,
+tailles et hashes liés aux sorties/checkpoints, et fingerprint recalculé. Le
+hash des fichiers réels est vérifié lors de l'import local. J130 ne branche pas
+un appel runtime du validateur JSON Schema dans `archive-stage`.
+
+Ce manifeste n'est ni signé ni une preuve d'authenticité ou d'origine : il ne
+fait qu'enregistrer des métadonnées et les vérifications locales de J129. La
+comparaison à in-toto Statement (sujet/digest/prédicat) et SLSA Build Provenance
+(entrées, exécution, sorties) reste conceptuelle; aucune dépendance ou code
+n'est repris. La revue J130 est statique : readiness reste **NON ÉVALUÉE**, le
+gate fermé et validation comportementale **`DEFERRED_USER`**.
+
 Le contrôle statique ne démontre ni l’exécution correcte des conversions, ni la
 qualité des livrables, ni la compatibilité effective avec une machine donnée.
 Le socle doit aussi rester conforme aux exigences transversales du cahier des
