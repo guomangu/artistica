@@ -532,6 +532,11 @@ def _declared_hard_cap_decimal(plan: Mapping[str, Any]) -> Decimal | None:
     except (KeyError, TypeError):
         return None
     if type(value) is int:
+        # 10**256 has 851 bits. This conservative prefilter bounds the
+        # Decimal conversion; the exact coefficient-digit check below still
+        # rejects the small portion of this bit-length range with 257 digits.
+        if value <= 0 or value.bit_length() > 851:
+            return None
         number = Decimal(value)
     elif isinstance(value, Decimal):
         number = value
@@ -539,7 +544,7 @@ def _declared_hard_cap_decimal(plan: Mapping[str, Any]) -> Decimal | None:
         # JSON plans are parsed with Decimal; reject floats rather than
         # comparing a binary approximation to the exact CLI amount.
         return None
-    if not number.is_finite():
+    if not number.is_finite() or number <= 0:
         return None
     parts = number.as_tuple()
     if (
