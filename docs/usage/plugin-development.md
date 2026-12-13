@@ -189,6 +189,14 @@ La règle JSON Schema de référence est
 documentant les contraintes de schéma qui ne sont pas revérifiées par le
 modèle.
 
+Le mapping remis à `PluginDescriptor.from_dict` n'accepte que les clés de
+premier niveau `plugin_id`, `version`, `capabilities`, `entrypoint`, `enabled`
+et `metadata`. Toute autre clé est rejetée; les six noms proviennent de la
+forme sérialisée par `PluginDescriptor.to_dict`, qui n'a pas de schéma JSON
+dédié. `metadata` doit toujours être un mapping à clés texte lorsqu'il est
+fourni, mais J98 ne filtre pas son contenu interne. Les constructeurs directs
+de `PluginDescriptor` gardent leur comportement actuel.
+
 Le prochain essai média garde un plafond cumulatif strict de **5,00 USD** tout
 compris, avec les dépenses antérieures, un devis de session et la réserve.
 
