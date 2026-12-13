@@ -735,8 +735,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                 return _preflight_exit_code(report, safe_report)
             except Exception:
                 return 2
-        if is_archive_stage and safe_report.get("status") == "indeterminate":
-            return 2
+        if is_archive_stage:
+            return 0 if safe_report.get("status") == "archived" else 2
         return 0
     except Exception as exc:
         error = _safe_error(exc)

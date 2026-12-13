@@ -15,6 +15,7 @@ import secrets
 import stat
 from collections import deque
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
 from decimal import Decimal
 from pathlib import Path
 from typing import Any, Mapping
@@ -35,6 +36,14 @@ _ARCHIVE_DIRECTORY_RE = re.compile(
 )
 _CHECKPOINT_TARGET_PREFIX = "checkpoint-"
 _MANIFEST_LOCK_NAME = ".owow-archive.lock"
+_MANIFEST_FIELDS = frozenset(
+    {
+        "plan_id", "schema_version", "artifact_ids", "stage_id", "relative_paths", "sizes",
+        "sha256", "media_types", "formats", "parameters", "prompts", "component_versions",
+        "licenses", "logs", "checkpoints", "created_at", "offer_id", "quote_id", "quoted_at",
+        "valid_until", "revalidated_at", "copy_verification",
+    }
+)
 
 
 class _ArchiveFailure(Exception):
@@ -985,21 +994,123 @@ def _stage_record(
     stage: Mapping[str, Any],
     plan_snapshot_sha256: str,
     files: list[_ArchiveFile],
+    inventory: Mapping[str, Any],
 ) -> dict[str, Any]:
+    file_records = [
+        _manifest_file_record(item) for item in sorted(files, key=lambda row: row.target_path)
+    ]
+    files_by_artifact = {
+        artifact_id: planned
+        for planned in files
+        for artifact_id in planned.artifact_ids
+    }
+    artifacts_by_id = {item["artifact_id"]: item for item in plan["artifacts"]}
+    artifact_ids = list(stage["output_artifact_ids"])
+    artifacts = []
+    for artifact_id in artifact_ids:
+        artifact = artifacts_by_id[artifact_id]
+        planned = files_by_artifact[artifact_id]
+        artifacts.append(
+            {
+                "artifact_id": artifact_id,
+                "relative_path": planned.target_path,
+                "size_bytes": planned.size_bytes,
+                "sha256": planned.sha256,
+                "media_type": artifact["media_type"],
+                "format": artifact["format"],
+            }
+        )
+    checkpoint_sources = {
+        entry["checkpoint_id"]: entry["source_path"] for entry in inventory["checkpoints"]
+    }
+    checkpoints = [
+        {
+            "checkpoint_id": item["checkpoint_id"],
+            "local_path": item["local_path"],
+            "reason": item["reason"],
+            "source_path": checkpoint_sources[item["checkpoint_id"]],
+        }
+        for item in stage["checkpoints"]
+    ]
+    components_by_id = {item["component_id"]: item for item in plan["components"]}
+    components = [components_by_id[component_id] for component_id in stage["component_ids"]]
+    quote = plan.get("provider_offer")
+    if not isinstance(quote, Mapping):
+        quote = {}
+    logs = [
+        {
+            "artifact_id": item["artifact_id"],
+            "relative_path": item["relative_path"],
+            "size_bytes": item["size_bytes"],
+            "sha256": item["sha256"],
+        }
+        for item in artifacts
+        if artifacts_by_id[item["artifact_id"]].get("kind") in {"log", "log_file"}
+    ]
+    copied_paths = [item["target_path"] for item in file_records]
+    copied_sizes = [item["size_bytes"] for item in file_records]
+    copied_hashes = [item["sha256"] for item in file_records]
     return {
+        "plan_id": plan["plan_id"],
+        "schema_version": plan["schema_version"],
         "stage_id": stage["stage_id"],
         "archive_directory": stage["archive_directory"],
         "plan_snapshot_sha256": plan_snapshot_sha256,
         "stage_fingerprint_sha256": _stage_fingerprint(plan, stage),
-        "files": [_manifest_file_record(item) for item in sorted(files, key=lambda row: row.target_path)],
+        "artifact_ids": artifact_ids,
+        "artifacts": artifacts,
+        "relative_paths": copied_paths,
+        "sizes": copied_sizes,
+        "sha256": copied_hashes,
+        "media_types": [artifacts_by_id[item]["media_type"] for item in artifact_ids],
+        "formats": [artifacts_by_id[item]["format"] for item in artifact_ids],
+        "parameters": stage["parameters"],
+        "prompts": stage["prompts"],
+        "component_versions": [
+            {"component_id": item["component_id"], "version": item.get("version")}
+            for item in components
+        ],
+        "licenses": [
+            {"component_id": item["component_id"], "license": item.get("license")}
+            for item in components
+        ],
+        "logs": logs,
+        "checkpoints": checkpoints,
+        "created_at": datetime.now(timezone.utc).isoformat(timespec="microseconds").replace("+00:00", "Z"),
+        "offer_id": quote.get("offer_id"),
+        "quote_id": quote.get("quote_id"),
+        "quoted_at": quote.get("quoted_at"),
+        "valid_until": quote.get("valid_until"),
+        "revalidated_at": quote.get("revalidated_at"),
+        "copy_verification": file_records,
+        "files": file_records,
     }
 
 
 def _manifest_json_bytes(value: Mapping[str, Any]) -> bytes:
-    return (
-        json.dumps(value, ensure_ascii=False, allow_nan=False, sort_keys=True, separators=(",", ":"))
-        + "\n"
-    ).encode("utf-8")
+    def encode(item: Any) -> str:
+        if item is None:
+            return "null"
+        if type(item) is bool:
+            return "true" if item else "false"
+        if type(item) is int:
+            return str(item)
+        if isinstance(item, Decimal):
+            _require(item.is_finite())
+            return str(item)
+        if type(item) is str:
+            return json.dumps(item, ensure_ascii=False, allow_nan=False)
+        if type(item) in {list, tuple}:
+            return "[" + ",".join(encode(child) for child in item) + "]"
+        if isinstance(item, Mapping):
+            _require(all(type(key) is str for key in item))
+            return "{" + ",".join(
+                json.dumps(key, ensure_ascii=False) + ":" + encode(item[key])
+                for key in sorted(item)
+            ) + "}"
+        raise _ArchiveFailure
+
+    return (encode(value) + "\n").encode("utf-8")
 
 
 def _projection_node(value: Any) -> Any:
@@ -1177,13 +1288,33 @@ def _release_manifest_lock(media_fd: int, lock_fd: int, fcntl: Any) -> None:
 
 def _parse_manifest(raw: bytes) -> Any:
     try:
-        return json.loads(raw.decode("utf-8", errors="strict"), object_pairs_hook=_unique_json_object)
+        return json.loads(
+            raw.decode("utf-8", errors="strict"),
+            object_pairs_hook=_unique_json_object,
+            parse_constant=_reject_json_constant,
+            parse_float=Decimal,
+        )
     except Exception:
         raise _ArchiveFailure from None
 
 
 def _path_under(path: tuple[str, ...], parent: tuple[str, ...]) -> bool:
     return len(path) > len(parent) and path[: len(parent)] == parent
+
+
+def _is_optional_string(value: Any) -> bool:
+    return value is None or type(value) is str
+
+
+def _is_utc_timestamp(value: Any) -> bool:
+    if type(value) is not str or not value.endswith("Z"):
+        return False
+    try:
+        parsed = datetime.fromisoformat(value[:-1] + "+00:00")
+        offset = parsed.utcoffset()
+        return parsed.tzinfo is not None and offset is not None and offset.total_seconds() == 0
+    except (ValueError, OverflowError):
+        return False
 
 
 def _validate_manifest_and_files(
@@ -1220,8 +1351,15 @@ def _validate_manifest_and_files(
         _require(
             isinstance(stage_record, Mapping)
             and set(stage_record) == {
-                "stage_id", "archive_directory", "plan_snapshot_sha256", "stage_fingerprint_sha256", "files"
+                "plan_id", "schema_version", "stage_id", "archive_directory",
+                "plan_snapshot_sha256", "stage_fingerprint_sha256", "artifact_ids", "artifacts",
+                "relative_paths", "sizes", "sha256", "media_types", "formats", "parameters",
+                "prompts", "component_versions", "licenses", "logs", "checkpoints", "created_at",
+                "offer_id", "quote_id", "quoted_at", "valid_until", "revalidated_at",
+                "copy_verification", "files",
             }
+            and stage_record.get("plan_id") == plan.get("plan_id")
+            and stage_record.get("schema_version") == plan.get("schema_version")
             and _id_string(stage_record.get("stage_id"))
             and stage_record["stage_id"] in stages_by_id
             and stage_record["stage_id"] not in recorded
@@ -1238,8 +1376,34 @@ def _validate_manifest_and_files(
             and type(stage_record["files"]) is list
             and bool(stage_record["files"])
             and len(stage_record["files"]) <= _MAX_ENTRIES
+            and type(stage_record["artifact_ids"]) is list
+            and stage_record["artifact_ids"] == plan_stage["output_artifact_ids"]
+            and type(stage_record["artifacts"]) is list
+            and type(stage_record["relative_paths"]) is list
+            and type(stage_record["sizes"]) is list
+            and type(stage_record["sha256"]) is list
+            and type(stage_record["media_types"]) is list
+            and type(stage_record["formats"]) is list
+            and isinstance(stage_record["parameters"], Mapping)
+            and stage_record["parameters"] == plan_stage["parameters"]
+            and type(stage_record["prompts"]) is list
+            and stage_record["prompts"] == plan_stage["prompts"]
+            and type(stage_record["component_versions"]) is list
+            and type(stage_record["licenses"]) is list
+            and type(stage_record["logs"]) is list
+            and type(stage_record["checkpoints"]) is list
+            and len(stage_record["checkpoints"]) == len(plan_stage["checkpoints"])
+            and _is_utc_timestamp(stage_record["created_at"])
+            and all(_is_optional_string(stage_record[key]) for key in ("offer_id", "quote_id"))
+            and all(
+                _is_optional_string(stage_record[key])
+                for key in ("quoted_at", "valid_until", "revalidated_at")
+            )
+            and type(stage_record["copy_verification"]) is list
+            and stage_record["copy_verification"] == stage_record["files"]
         )
         artifacts_by_id = {item["artifact_id"]: item for item in plan["artifacts"]}
+        components_by_id = {item["component_id"]: item for item in plan["components"]}
         checkpoints_by_id = {item["checkpoint_id"]: item for item in plan_stage["checkpoints"]}
         stage_artifacts = set(plan_stage["output_artifact_ids"])
         stage_checkpoints = set(checkpoints_by_id)
@@ -1333,6 +1497,74 @@ def _validate_manifest_and_files(
             _require(actual_size == file_record["size_bytes"] and actual_hash == file_record["sha256"])
             recorded_targets.add(file_record["target_path"])
         _require(artifact_coverage == stage_artifacts and checkpoint_coverage == stage_checkpoints)
+        file_records = stage_record["files"]
+        relative_paths = [record["target_path"] for record in file_records]
+        _require(relative_paths == sorted(relative_paths))
+        _require(
+            stage_record["relative_paths"] == relative_paths
+            and stage_record["sizes"] == [record["size_bytes"] for record in file_records]
+            and stage_record["sha256"] == [record["sha256"] for record in file_records]
+        )
+        file_by_artifact = {
+            artifact_id: record
+            for record in file_records
+            for artifact_id in record["artifact_ids"]
+        }
+        expected_artifacts = [
+            {
+                "artifact_id": artifact_id,
+                "relative_path": file_by_artifact[artifact_id]["target_path"],
+                "size_bytes": file_by_artifact[artifact_id]["size_bytes"],
+                "sha256": file_by_artifact[artifact_id]["sha256"],
+                "media_type": artifacts_by_id[artifact_id]["media_type"],
+                "format": artifacts_by_id[artifact_id]["format"],
+            }
+            for artifact_id in plan_stage["output_artifact_ids"]
+        ]
+        _require(
+            stage_record["artifacts"] == expected_artifacts
+            and stage_record["media_types"]
+            == [artifacts_by_id[item]["media_type"] for item in plan_stage["output_artifact_ids"]]
+            and stage_record["formats"]
+            == [artifacts_by_id[item]["format"] for item in plan_stage["output_artifact_ids"]]
+        )
+        expected_components = [components_by_id[item] for item in plan_stage["component_ids"]]
+        _require(
+            stage_record["component_versions"]
+            == [
+                {"component_id": item["component_id"], "version": item.get("version")}
+                for item in expected_components
+            ]
+            and stage_record["licenses"]
+            == [
+                {"component_id": item["component_id"], "license": item.get("license")}
+                for item in expected_components
+            ]
+            and stage_record["logs"]
+            == [
+                {
+                    "artifact_id": item["artifact_id"],
+                    "relative_path": item["relative_path"],
+                    "size_bytes": item["size_bytes"],
+                    "sha256": item["sha256"],
+                }
+                for item in expected_artifacts
+                if artifacts_by_id[item["artifact_id"]].get("kind") in {"log", "log_file"}
+            ]
+        )
+        for checkpoint_record, checkpoint in zip(
+            stage_record["checkpoints"], plan_stage["checkpoints"]
+        ):
+            _require(
+                isinstance(checkpoint_record, Mapping)
+                and set(checkpoint_record) == {
+                    "checkpoint_id", "local_path", "reason", "source_path"
+                }
+                and checkpoint_record["checkpoint_id"] == checkpoint["checkpoint_id"]
+                and checkpoint_record["local_path"] == checkpoint["local_path"]
+                and checkpoint_record["reason"] == checkpoint["reason"]
+            )
+            _safe_relative_parts(checkpoint_record["source_path"])
         recorded[stage_record["stage_id"]] = dict(stage_record)
     return recorded
 
@@ -1732,6 +1964,8 @@ def _validate_plan_selection(plan: Any, plan_id: str, stage_id: str) -> Mapping[
         and archive.get("stage_directory_pattern") == "workspace/media/NN_<stage>"
         and type(archive.get("manifest_file")) is str
         and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}", archive["manifest_file"]) is not None
+        and type(archive.get("manifest_fields")) is list
+        and _MANIFEST_FIELDS.issubset(set(archive["manifest_fields"]))
     )
     artifact_ids = [artifact.get("artifact_id") for artifact in plan["artifacts"] if isinstance(artifact, Mapping)]
     _require(
@@ -2016,7 +2250,7 @@ def archive_remote_stage(
                     )
                 )
             plan_hash = hashlib.sha256(raw_plan).hexdigest()
-            current_stage = _stage_record(plan, stage, plan_hash, files)
+            current_stage = _stage_record(plan, stage, plan_hash, files, inventory)
             publication_status, manifest_created, manifest_hash = _publish_manifest(
                 workspace_fd,
                 workspace_name,
