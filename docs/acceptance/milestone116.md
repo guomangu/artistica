@@ -18,3 +18,4 @@ consigne une revue statique seulement; aucun comportement n’est exécuté.
 - [x] Readiness **NON ÉVALUÉE**; gate fermé; les autres écarts restent ouverts.
 - [ ] **`DEFERRED_USER`** : validation comportementale des cas admis/refusés; aucun test n’est exécuté dans ce jalon.
 - [x] Aucun test, build, import ou runtime OWOW/plugin lancé.
+- [x] `git diff --check` après intégration au dépôt principal passe.
