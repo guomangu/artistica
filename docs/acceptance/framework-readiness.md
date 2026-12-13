@@ -70,12 +70,25 @@ explicitement requises restent contrôlées séparément. Ces contrôles statiqu
 ne sondent pas le matériel et aucun plan/run n’a été exécuté pour vérifier le
 comportement.
 
-Les contraintes de version de `PluginRequirement` restent non appliquées; le
-chargement des manifestes n’effectue pas une validation complète par JSON
-Schema; les formats et capacités racine d’un manifeste ne sont pas rattachés
-aux opérations. Plusieurs contraintes JSON Schema ne sont pas réappliquées par
-les parseurs de `TransformContract`/le registre, notamment unicité, motifs de
-version et URI, longueurs et validations de types/null à tous les niveaux.
+J108 aligne statiquement le parsing, la construction directe et le
+registre sur les contraintes de l’en-tête `TransformContract` :
+`schema_version=1.0.0`, `contract_id` chaîne de 1 à 200 caractères, `version`
+conforme au motif JSON Schema, `direction` dans l’enum prévu, et `description`
+facultative de 10 000 caractères au plus. Les chaînes vides de `description`
+et `parameter_schema_uri` restent acceptées; omission de ces champs dans un
+mapping signifie `None`, tandis qu’un `null` explicite est rejeté. Le parseur
+exige une chaîne pour `parameter_schema_uri` mais n’évalue pas son annotation
+JSON Schema `format: uri-reference`. Le motif de version autorise les zéros
+initiaux et un seul suffixe `-` ou `+` suivi de `[0-9A-Za-z.-]+`; la même regex
+sert au tri du registre, sans revendiquer une validation SemVer complète.
+
+Les écarts imbriqués restent ouverts : le parseur ne réapplique pas encore
+l’ensemble des contraintes sur les ports, les tableaux, l’unicité, les
+longueurs et les types/null à tous les niveaux. Le chargement des manifestes
+n’effectue pas une validation complète par JSON Schema; les formats et
+capacités racine d’un manifeste ne sont pas rattachés aux opérations. Les
+contraintes de version de `PluginRequirement` restent déclaratives et non
+appliquées. Ces limites empêchent toujours de satisfaire la condition.
 
 La comparaison conceptuelle avec [Pluggy](https://pluggy.readthedocs.io/en/stable/)
 porte uniquement sur la distinction entre spécification et implémentation :
@@ -85,12 +98,12 @@ aux contrats de transformation OWOW, plus larges (ports, formats, ressources,
 pertes et coûts). La [licence MIT](https://github.com/pytest-dev/pluggy/blob/main/LICENSE)
 a été vérifiée; aucun code ni dépendance n’est repris.
 
-J106 corrige les champs `PluginRequirement`; J107 aligne statiquement le
-blocage des accès optionnels interdits et de `gpu=required` sans capacité. Les
-autres écarts requièrent
+J106 corrige les champs `PluginRequirement`; J107 aligne statiquement les
+blockers network/GPU; J108 aligne les champs d’en-tête. Les autres écarts
+requièrent
 un travail correctif distinct. Aucune validation de
 handler ou de comportement de plugin n’a été effectuée; aucun plugin n’a été
-chargé. J105–J107 sont des revues statiques seulement : la ligne
+chargé. J105–J108 sont des revues statiques seulement : la ligne
 « Contrats de plugins » reste **Non évalué**, le gate n’est pas coché et toute
 validation comportementale reste **`DEFERRED_USER`**.
 
