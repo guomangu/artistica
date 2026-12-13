@@ -173,6 +173,17 @@ sont invalides. Cela s'applique notamment à `Artifact.metadata` et
 `Requirements` ou `CostProfile`; leur présence avec `null` échoue. Le contenu
 valide des objets, les schémas et le stockage ne changent pas.
 
+`Artifact.from_dict` limite les clés de l'objet racine à celles du schéma :
+`schema_version`, `artifact_id`, `kind`, `media_type`, `format`, `uri`,
+`size_bytes`, `sha256`, `owner`, `locked`, `overwrite_policy`, `created_at`,
+`metadata`, `provenance` et `extensions`. `Provenance.from_dict` limite de
+même ses clés à `origin`, `source_artifact_ids`, `transform_run_id`,
+`source_uri`, `imported_at` et `content_hash_algorithm`. Un champ inconnu à
+l'un de ces deux niveaux fait échouer le parsing. Le contenu de
+`Artifact.metadata` reste libre selon son contrat `additionalProperties`;
+cette allowlist ne s'applique pas à ses clés internes. La construction directe
+des dataclasses n'est pas modifiée.
+
 Le futur essai média est limité à un plafond cumulatif strict de **5,00 USD**
 tout compris, y compris les dépenses déjà confirmées, le nouveau devis et la
 réserve.
