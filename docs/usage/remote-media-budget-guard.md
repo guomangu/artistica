@@ -9,6 +9,51 @@ Le brouillon contient des `null` intentionnels : tant que les données requises
 ne sont pas renseignées et cohérentes, la seule recommandation permise est
 `manual_intervention`.
 
+## Commande CLI locale J55
+
+```text
+owow --project PROJECT remote-plan budget-guard --snapshot PATH [--report PATH]
+```
+
+La commande lit un instantané JSON local borné et régulier; elle résout les
+chemins relatifs du snapshot et du rapport depuis le répertoire courant. La
+lecture est stricte: les clés JSON dupliquées et les valeurs non finies sont
+refusées, et les fractions numériques sont conservées exactement en
+`Decimal`. Le rapport de sortie est assaini par liste blanche. Aucun brief,
+prompt, URI, chemin fourni, credential ni message brut du validateur de schéma
+n'est renvoyé.
+
+Le rapport JSON est émis sur stdout. L'option `--report` écrit le même rapport
+dans un nouveau fichier local; une destination existante est refusée sans
+écrasement. Une collision ou une erreur d'écriture renvoie le code `2` et ne
+doit pas être interprétée comme une recommandation favorable. Le document suit
+le schéma Draft 2020-12 version `1.0.0`,
+[`remote-media-session-budget-guard-report.schema.json`](../../src/owow/schemas/remote-media-session-budget-guard-report.schema.json).
+Il contient `schema_version` et les champs J54 allowlistés: `recommendation`,
+`reason_codes`, `spend_basis`, `prior_spend_basis`,
+`preflight_binding_basis`, `component_amounts_usd`, `amounts_usd`,
+`window_seconds`, `actual_spend_verified`, `cap_guarantee`,
+`provider_quote_fetched`, `launch_performed`, `checkpoint_performed` et
+`destroy_performed`.
+
+Codes de sortie :
+
+- `0` : la recommandation est `continue` pour la prochaine fenêtre seulement;
+  cela n'autorise jamais un lancement et ne prouve pas qu'un plafond sera tenu.
+- `1` : une intervention est requise (`checkpoint_and_destroy` ou
+  `manual_intervention`). Ce code est volontairement distinct d'un succès et
+  ne doit pas être ignoré par un script opérateur.
+- `2` : erreur de commande, snapshot invalide/illisible, ou rapport impossible
+  à écrire.
+
+La commande n'effectue aucune action distante et ne modifie aucun registre,
+plan ou snapshot du projet; seul le nouveau fichier explicitement demandé par
+`--report` peut être créé. Elle n'accède pas au réseau, à une API, à Vast.ai,
+aux credentials, aux plugins ou aux médias; elle ne crée pas de checkpoint,
+ne transfère aucun fichier, et n'arrête ni ne détruit une instance. Un rapport
+`continue` est une recommandation calculée à partir des données locales, pas
+une autorisation pour lancer ni une preuve de consommation réelle.
+
 ## Évaluation sans action distante
 
 L’évaluation ne fait qu’analyser les données fournies localement. Elle ne

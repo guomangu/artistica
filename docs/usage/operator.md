@@ -39,6 +39,7 @@ python -m owow --project PATH pause --plan-sha256 SHA256
 python -m owow --project PATH resume --plan PLAN.json [--approval-digest SHA256 ...] [--activate-manifest FILE --plugin-consent-digest SHA256]...
 python -m owow --project PATH export --artifact-id ID --output PATH
 python -m owow --project PATH export-run --run-id ID --output-dir PATH
+python -m owow --project PATH remote-plan budget-guard --snapshot PATH [--report PATH]
 ```
 
 `--project PATH` désigne le répertoire du projet. `init` est la commande de
@@ -255,6 +256,35 @@ du projet et ne les copie pas.
     `run_id` depuis `steps` dans le rapport de `run` ou `resume`. La commande
     refuse un run absent, incomplet, en échec ou sans sortie, et accepte les
     statuts `succeeded` et `skipped_cache`.
+11. **`remote-plan budget-guard`** évalue localement un snapshot de session
+    distante avec le contrôleur J54. `--snapshot` désigne un fichier JSON local
+    régulier, borné et strict; un chemin relatif est résolu depuis le répertoire
+    courant. Le parseur rejette les clés dupliquées et les valeurs non finies,
+    et conserve la précision décimale JSON. La commande ne contacte aucun
+    réseau, endpoint, API ou fournisseur, ne charge pas de plugin, ne lit aucun
+    média et n'effectue ni checkpoint, ni transfert, ni arrêt, ni destruction.
+    Elle ne modifie pas le snapshot.
+
+## Évaluer la garde budgétaire locale
+
+Sans `--report`, le rapport JSON assaini est écrit sur stdout. Avec
+`--report PATH`, il est aussi écrit dans un nouveau fichier local; son chemin
+relatif est résolu depuis le répertoire courant et un chemin déjà existant est
+refusé sans écrasement. Le rapport suit le schéma versionné
+[`remote-media-session-budget-guard-report.schema.json`](../../src/owow/schemas/remote-media-session-budget-guard-report.schema.json)
+et expose uniquement les champs autorisés du contrôleur. Il ne contient pas
+les briefs, prompts, URI, chemins fournis, credentials ou messages bruts de
+validation JSON Schema.
+
+Le code de sortie rend la recommandation visible à l'automatisation : `0`
+signifie uniquement `continue` pour la prochaine fenêtre de surveillance;
+`1` signifie qu'un opérateur doit traiter `checkpoint_and_destroy` ou
+`manual_intervention`; `2` signale une erreur de commande, d'entrée ou
+d'écriture. Un code `1` n'est pas une réussite silencieuse. Même `0` n'est
+jamais une permission de lancer ou une garantie de rester sous le plafond.
+Le contrôleur fournit une recommandation locale, pas une action ni une mesure
+de dépense vérifiée. Le [contrat de garde budgétaire](remote-media-budget-guard.md)
+décrit le rapport et ses limites.
 
 Un refus de consentement ou une capacité manquante bloque le chemin; l'outil
 affiche le motif au lieu de sauter l'étape. L'activation d'un plugin et le
