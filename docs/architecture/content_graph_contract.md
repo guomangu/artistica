@@ -210,10 +210,11 @@ ordonnée de métriques parmi `blockers`, `preservation`, `external_cost`,
 `duration`, `peak_memory` et `steps`. Le classement est lexicographique : une
 métrique suivante ne départage que les routes égales sur toutes les métriques
 précédentes; aucune somme pondérée ou valeur monétaire synthétique n'est
-calculée. Les valeurs sont minimisées dans l'ordre donné. Les noms doivent être
-uniques; une liste peut n'inclure qu'un sous-ensemble des métriques. Les critères
-omis ne sont pas ajoutés implicitement. Une liste absente ou vide conserve
-l'ordre de compatibilité `blockers`, `external_cost`, `duration`. La réponse de
+calculée. Les valeurs sont minimisées dans l'ordre donné. La liste contient de
+1 à 6 noms uniques et peut n'inclure qu'un sous-ensemble des métriques. Les
+critères omis ne sont pas ajoutés implicitement. Seul le champ omis conserve
+l'ordre de compatibilité `blockers`, `external_cost`, `duration`; une valeur
+explicite `[]` ou `null` est invalide. La réponse de
 planification expose
 l'ordre effectivement utilisé sous `selection_priorities`; la politique
 n'écrit `route_priorities` que lorsqu'elle remplace l'ordre par défaut.

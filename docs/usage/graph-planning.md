@@ -44,10 +44,11 @@ pondéré n'est calculé.
 ```
 
 Les valeurs permises sont `blockers`, `preservation`, `external_cost`,
-`duration`, `peak_memory` et `steps`; elles ne peuvent pas se répéter. Une
-liste peut en sélectionner un sous-ensemble; les critères omis ne sont pas
-ajoutés implicitement. Une politique absente ou une liste vide conserve
-l'ordre historique `blockers`, `external_cost`, `duration`. Le résultat
+`duration`, `peak_memory` et `steps`; la liste doit contenir de 1 à 6 valeurs
+uniques. Elle peut en sélectionner un sous-ensemble; les critères omis ne sont
+pas ajoutés implicitement. Seul le champ omis conserve l'ordre historique
+`blockers`, `external_cost`, `duration`; une valeur explicite `[]` ou `null`
+est invalide. Le résultat
 présente l'ordre appliqué dans `selection_priorities`, y compris quand il vient
 de cette valeur par défaut. Les égalités restantes sont départagées par une clé
 canonique des étapes, identités/versions de contrats et plugins, ports appariés
