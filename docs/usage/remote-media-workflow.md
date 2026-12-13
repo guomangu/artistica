@@ -316,17 +316,21 @@ une URI absolue syntaxiquement valide au sens de RFC 3986. Le champ accepte par
 exemple `https://example.org/model`, `oci://registry.example/repository`,
 `urn:example:model:1` et tout schéma futur respectant la grammaire URI; il
 n'existe pas de liste blanche de schémas. Une URI relative comme `unknown` ou
-`./model.bin`, ou une URI non vide mal formée, échoue à la validation de schéma
-(code CLI `2`). Une valeur `null`, vide ou composée d'espaces reste un
-placeholder de brouillon et produit le blocker actionnable J68
-`component_provenance_incomplete` (code `1`). Ces règles concernent uniquement
-`components[].source_uri`; elles ne changent pas les URI des artefacts.
+`./model.bin`, ou une URI non vide mal formée, produit le blocker actionnable
+`component_source_uri_invalid` (code CLI `1`). Une valeur `null`, vide ou
+composée d'espaces reste un placeholder de brouillon et produit le blocker J68
+`component_provenance_incomplete` (code `1`). Les URI absolues invalides sont
+ainsi distinguées des champs de provenance absents. Ces règles concernent
+uniquement `components[].source_uri`; elles ne changent pas les URI des
+artefacts.
 
-Le `FormatChecker` du prévol vérifie la syntaxe seulement. Il ne consulte pas
-DNS, ne résout ni ne contacte l'URI et n'atteste pas que la ressource existe.
-Installer l'extra optionnel `remote-preflight`, qui fournit le validateur URI
-utilisé par `FormatChecker`; si ce checker n'est pas disponible, le prévol
-échoue fermé au lieu d'accepter une chaîne sans contrôle de format.
+Le `FormatChecker` du prévol vérifie la syntaxe seulement. Pour ce champ,
+l'échec de format est rapporté comme `component_source_uri_invalid` (code `1`);
+il ne consulte pas DNS, ne résout ni ne contacte l'URI et n'atteste pas que la
+ressource existe. Installer l'extra optionnel `remote-preflight`, qui fournit
+le validateur URI utilisé par `FormatChecker`; si ce checker n'est pas
+disponible, le prévol échoue fermé au lieu d'accepter une chaîne sans contrôle
+de format.
 
 Cette syntaxe générique suit RFC 3986, section 4.3, où une URI absolue commence
 par un schéma suivi de `:`. CycloneDX 1.7 illustre également des références
