@@ -100,13 +100,37 @@ graphique sans changement du schéma ou du stockage.
 `transform-contract.schema.json` est le contrat déclaré par un plugin. Ses
 champs sont :
 
-- `contract_id`, `version`, `plugin` (`plugin_id`, `version`, `entrypoint`);
+- `schema_version`, `contract_id`, `version`, `plugin` (`plugin_id`, `version`,
+  `entrypoint`);
 - `direction` (`analyze`, `synthesize`, `convert`, `package`);
 - `inputs[]` et `outputs[]`, chacun étant un port avec `port_id`, `kinds`,
   `media_types`, `formats`, `min_artifacts`, `max_artifacts`, `optional` et
   éventuellement `role`;
 - `capabilities[]`, `requirements`, `cost_profile`, `reversibility`,
   `execution`, `parameter_schema_uri` et `extensions`.
+
+Les objets du contrat sont fermés par `additionalProperties: false` dans le
+schéma. Leurs mappings n'acceptent que les propriétés déclarées ci-dessous :
+
+| Objet | Clés admises |
+| --- | --- |
+| `TransformContract` | `schema_version`, `contract_id`, `version`, `plugin`, `direction`, `description`, `inputs`, `outputs`, `capabilities`, `requirements`, `cost_profile`, `reversibility`, `execution`, `parameter_schema_uri`, `extensions` |
+| `plugin` | `plugin_id`, `version`, `entrypoint` |
+| Chaque élément de `inputs` et `outputs` | `port_id`, `role`, `kinds`, `media_types`, `formats`, `min_artifacts`, `max_artifacts`, `optional` |
+| `requirements` | `capabilities`, `packages`, `network`, `gpu`, `minimum_memory_mb`, `notes` |
+| Chaque élément de `requirements.packages` | `name`, `version_constraint`, `optional`, `purpose` |
+| `cost_profile` | `estimated_seconds`, `peak_memory_mb`, `external_cost_minor_units`, `currency`, `estimate_basis` |
+| `reversibility` | `reversible`, `inverse_contract_id`, `loss_profile`, `losses`, `notes` |
+| `execution` | `deterministic`, `output_policy`, `side_effects`, `cacheable`, `timeout_seconds` |
+
+Le parseur conserve cette frontière à chaque niveau imbriqué : une faute de
+frappe ou une propriété inconnue fait échouer le mapping au lieu d'être
+silencieusement ignorée. Les allowlists du parseur doivent rester synchronisées
+avec les `properties` de ce schéma quand le contrat évolue. La carte
+`TransformContract.extensions` reste extensible : ses noms de clé suivent la
+forme namespacée du schéma et ses valeurs sont des objets. Les clés internes de
+ces valeurs, comme les métadonnées d'`Artifact` et de `PluginDescriptor`, ne
+sont pas couvertes par les allowlists des objets contractuels ci-dessus.
 
 Les ports forment l'hyperarête. Tous les ports d'entrée non optionnels doivent
 être satisfaits; leurs bornes `min_artifacts`/`max_artifacts` fixent les
