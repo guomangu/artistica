@@ -553,10 +553,28 @@ class OperatorService:
     def evaluate_remote_budget_guard(snapshot_path: str | Path) -> dict[str, Any]:
         """Evaluate one bounded local snapshot without project or provider effects."""
         snapshot = _read_json(snapshot_path, maximum=_MAX_JSON_BYTES, reject_nonfinite=True)
+        from ..remote_media.schema_validation import validate_local_schema_instance
         from ..remote_media.guard import evaluate_session_budget_guard
 
-        result = evaluate_session_budget_guard(snapshot)
+        snapshot_is_valid = validate_local_schema_instance(
+            "remote-media-session-budget-guard.schema.json", snapshot
+        )
+        # A readable JSON document that fails the input schema remains a
+        # blocked guard decision (exit 1), not a parse/read error (exit 2).
+        # Calling the pure guard with an invalid sentinel yields its generic,
+        # allowlisted `snapshot_invalid` report without echoing input data.
+        result = evaluate_session_budget_guard(snapshot if snapshot_is_valid else None)
         return {"schema_version": "1.0.0", **result}
+
+    @staticmethod
+    def validate_remote_budget_guard_report(report: Mapping[str, Any]) -> None:
+        """Fail closed unless the sanitized J55 report matches its packaged schema."""
+        from ..remote_media.schema_validation import validate_local_schema_instance
+
+        if not validate_local_schema_instance(
+            "remote-media-session-budget-guard-report.schema.json", report
+        ):
+            raise RuntimeError("Le rapport local est invalide.")
 
     @staticmethod
     def write_local_report_no_clobber(report_path: str | Path, report: Mapping[str, Any]) -> None:

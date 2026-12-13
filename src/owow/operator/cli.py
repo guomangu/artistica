@@ -502,6 +502,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         report = _dispatch(args)
         safe_report = _safe_report_value(report)
         is_budget_guard = args.command == "remote-plan" and args.remote_plan_command == "budget-guard"
+        if is_budget_guard:
+            # Validate the final allowlisted object before either publishing it
+            # on stdout or creating the optional no-clobber report file.
+            OperatorService.validate_remote_budget_guard_report(safe_report)
         if is_budget_guard and args.report is not None:
             OperatorService.write_local_report_no_clobber(args.report, safe_report)
         sys.stdout.write(json.dumps(safe_report, ensure_ascii=False, allow_nan=False, sort_keys=True, separators=(",", ":")) + "\n")
