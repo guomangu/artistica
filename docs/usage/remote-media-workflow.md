@@ -750,6 +750,20 @@ tout en étant bloqué au prévol. Il ne vérifie ni l'écriture ni l'existence 
 fichiers. Les chemins des checkpoints déclarés restent validés séparément avec
 les règles de chemin sûr sous le répertoire d'archive de leur stage.
 
+Le check `stage_checkpoints` vérifie également l'absence de collision de chemin.
+Le blocker actionnable `checkpoint_path_collision` (code CLI `1`) est ajouté si
+deux checkpoints distincts ont exactement la même chaîne `local_path`, ou si
+un checkpoint partage exactement son `local_path` avec celui d'un artefact.
+Les artefacts d'entrée et de sortie sont tous concernés pour préserver leur
+immutabilité; un `local_path=null` d'artefact n'est pas comparé. Les chaînes
+sont comparées telles quelles, sans résolution, normalisation ni accès au
+système de fichiers. Un chemin de checkpoint qui désigne un dossier parent
+d'un `local_path` d'artefact reste permis : un préfixe n'est pas une collision.
+Les validations de chemin sûr et de confinement sous le dossier d'archive du
+stage restent distinctes. J77 n'ajoute aucun check ID : `stage_checkpoints` ne
+passe que si chaque stage déclare un checkpoint et qu'aucune de ces collisions
+exactes n'existe.
+
 Déclarer `archive.manifest_file` comme `manifest.json` et renseigner
 `archive.manifest_fields` pour relier chaque sortie au stage, au plan, à ses
 versions, à ses paramètres, aux prompts, aux licences, à sa taille et à son

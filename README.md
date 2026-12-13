@@ -705,6 +705,15 @@ règle est sémantique, donc un draft peut rester valide selon le schéma mais �
 bloqué au prévol. Les chemins des checkpoints déclarés sont vérifiés séparément;
 le prévol ne confirme pas que les fichiers ont réellement été enregistrés.
 
+Le check `stage_checkpoints` bloque aussi avec `checkpoint_path_collision`
+(code actionnable `1`) si deux checkpoints distincts déclarent exactement le
+même `local_path`, ou si un checkpoint et un artefact partagent exactement ce
+chemin. Les artefacts d'entrée sont inclus; un `local_path` d'artefact nul est
+ignoré. La comparaison est littérale : aucune normalisation ni inspection du
+système de fichiers. Un chemin de checkpoint peut être un dossier parent du
+chemin d'un artefact sans collision; seule l'égalité exacte bloque. Les contrôles
+de chemin sûr et de confinement d'archive restent séparés.
+
 Le contrôle `component_downloads` compte une seule fois les composants acquis
 par les stages distants. `not_assumed`/`unknown` exigent une taille de transfert
 connue et couverte par `model_download_bytes`; `verified` reste une attestation
