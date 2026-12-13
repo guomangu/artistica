@@ -800,6 +800,29 @@ class OperatorService:
             return blocked("preflight_unavailable")
 
     @staticmethod
+    def archive_remote_stage(
+        plan_path: str | Path,
+        stage_id: str,
+        source_dir: str | Path,
+        inventory_path: str | Path,
+        workspace_root: str | Path,
+        project_dir: str | Path,
+        max_total_bytes: int,
+    ) -> dict[str, Any]:
+        """Import one verified stage locally without opening the project store."""
+        from ..remote_media.archive import archive_remote_stage
+
+        return archive_remote_stage(
+            plan_path=plan_path,
+            stage_id=stage_id,
+            source_dir=source_dir,
+            inventory_path=inventory_path,
+            workspace_root=workspace_root,
+            project_dir=project_dir,
+            max_total_bytes=max_total_bytes,
+        )
+
+    @staticmethod
     def create_remote_budget_guard_snapshot(
         plan_path: str | Path,
         observation_path: str | Path,
