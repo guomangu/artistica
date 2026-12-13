@@ -130,7 +130,14 @@ def _schema_blocker(plan: Mapping[str, Any]) -> str | None:
         type_checker = type_checker.redefine("integer", _json_integer_type)
         validator_type = jsonschema.validators.extend(base_validator, type_checker=type_checker)
         validator_type.check_schema(schema)
-        validator = validator_type(schema, format_checker=jsonschema.FormatChecker())
+        format_checker = jsonschema.FormatChecker()
+        # `FormatChecker` silently skips formats whose optional validator
+        # dependency is missing. J69 relies on `format: uri`, so do not let an
+        # installation without an RFC URI checker accept relative or malformed
+        # component source URIs as if they had been validated.
+        if "uri" not in format_checker.checkers:
+            return "schema_validator_unavailable"
+        validator = validator_type(schema, format_checker=format_checker)
         if next(iter(validator.iter_errors(plan)), None) is not None:
             return "schema_validation_failed"
     except Exception:
