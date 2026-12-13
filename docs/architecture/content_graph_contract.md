@@ -106,6 +106,23 @@ structurées ou des médias; `convert` change une représentation ou un encodage
 `package` regroupe des sorties avec leurs métadonnées. Une opération ne change
 pas de direction à l'exécution.
 
+Les champs tableaux de chaînes sont désérialisés strictement depuis les
+mappings : seule une `list` ou un `tuple` dont chaque élément est une chaîne
+`str` est accepté. Une chaîne scalaire, `null`, une autre forme de séquence ou
+un élément non texte sont refusés; aucun élément n'est converti avec `str()`.
+Cette frontière conserve les listes et tuples fournis par l'API Python sans
+faire passer un booléen, un nombre ou une clé de mapping pour un nom textuel.
+
+`Provenance.source_artifact_ids`, `ArtifactPort.kinds` et
+`TransformContract.capabilities` restent des champs requis; leur absence ne
+devient pas une liste vide. Les tableaux facultatifs gardent leur défaut vide
+seulement lorsqu'ils sont omis : `ArtifactPort.media_types` et `formats`,
+`Requirements.capabilities` et `notes`, `Reversibility.losses` et
+`PluginDescriptor.capabilities`. Pour tous ces champs, un `null` explicite est
+refusé. Les contraintes existantes de schéma et de contrat sur cardinalité,
+unicité et contenu continuent de s'appliquer; le contrôle du type des tableaux
+n'ajoute pas de nouvelle limite.
+
 `requirements` décrit les capacités, `packages` optionnels ou obligatoires,
 besoins réseau et GPU (`not_required`, `optional`, `required`),
 `minimum_memory_mb` et des notes. `cost_profile` peut estimer
