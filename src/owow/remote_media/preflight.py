@@ -422,6 +422,16 @@ def _resource_blockers(plan: Mapping[str, Any]) -> tuple[str, ...]:
     ):
         blockers.add("resource_selection_invalid")
 
+    gpu_model_allowlist = criteria.get("gpu_model_allowlist")
+    if (
+        not isinstance(gpu_model_allowlist, list)
+        or any(not _nonblank_string(model) for model in gpu_model_allowlist)
+        or len(gpu_model_allowlist) != len(set(gpu_model_allowlist))
+    ):
+        blockers.add("resource_selection_invalid")
+    elif gpu_model_allowlist and host["gpu_model"] not in gpu_model_allowlist:
+        blockers.add("resource_requirement_unmet")
+
     requirements = (
         ("min_gpu_vram_gb", "gpu_vram_gb", 0.0, None),
         ("min_ram_gb", "ram_gb", 0.0, None),
