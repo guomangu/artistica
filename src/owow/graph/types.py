@@ -451,6 +451,37 @@ class ArtifactPort:
     optional: bool = False
 
     def __post_init__(self) -> None:
+        port_id = _require_string(self.port_id, "ArtifactPort.port_id")
+        if not 1 <= len(port_id) <= 120:
+            raise ValueError("ArtifactPort.port_id doit contenir de 1 à 120 caractères.")
+        object.__setattr__(self, "port_id", port_id)
+
+        kinds = _strings(self.kinds)
+        if not kinds:
+            raise ValueError("ArtifactPort.kinds doit contenir au moins une valeur.")
+        if any(not 1 <= len(kind) <= 160 for kind in kinds):
+            raise ValueError("Chaque ArtifactPort.kind doit contenir de 1 à 160 caractères.")
+        if len(set(kinds)) != len(kinds):
+            raise ValueError("ArtifactPort.kinds ne peut pas contenir de doublons.")
+        object.__setattr__(self, "kinds", kinds)
+
+        if self.role is not None:
+            role = _require_string(self.role, "ArtifactPort.role")
+            if len(role) > 200:
+                raise ValueError("ArtifactPort.role dépasse 200 caractères.")
+            object.__setattr__(self, "role", role)
+
+        for field_name, maximum_length in (("media_types", 200), ("formats", 80)):
+            values = _strings(getattr(self, field_name))
+            if any(not 1 <= len(value) <= maximum_length for value in values):
+                raise ValueError(
+                    f"Chaque ArtifactPort.{field_name} doit contenir de 1 à "
+                    f"{maximum_length} caractères."
+                )
+            if len(set(values)) != len(values):
+                raise ValueError(f"ArtifactPort.{field_name} ne peut pas contenir de doublons.")
+            object.__setattr__(self, field_name, values)
+
         _require_boolean(self.optional, "ArtifactPort.optional")
         object.__setattr__(
             self,
@@ -479,6 +510,9 @@ class ArtifactPort:
     @classmethod
     def from_dict(cls, value: Mapping[str, Any]) -> "ArtifactPort":
         data = _closed_mapping(value, "ArtifactPort", _ARTIFACT_PORT_MAPPING_FIELDS)
+        for field_name in ("role", "media_types", "formats"):
+            if field_name in data and data[field_name] is None:
+                raise ValueError(f"ArtifactPort.{field_name} ne peut pas être null.")
         minimum = _optional_integer(data, "min_artifacts", minimum=1)
         maximum = data.get("max_artifacts")
         if maximum is not None:
@@ -487,8 +521,8 @@ class ArtifactPort:
             port_id=_require_string(data["port_id"], "ArtifactPort.port_id"),
             kinds=_strings(data["kinds"]),
             role=data.get("role"),
-            media_types=_strings(data.get("media_types", [])),
-            formats=_strings(data.get("formats", [])),
+            media_types=_strings(data.get("media_types", ())),
+            formats=_strings(data.get("formats", ())),
             min_artifacts=1 if minimum is None else minimum,
             max_artifacts=maximum,
             optional=data.get("optional", False),
