@@ -442,6 +442,23 @@ conversion implicite n'est effectuée. `Artifact.from_dict` continue d'appeler
 `Provenance.from_dict` sans modification et `Artifact.to_dict` garde son
 comportement existant. Le schéma et le stockage restent inchangés.
 
+### Mappings `metadata` et `extensions` d'`Artifact`
+
+`Artifact.__post_init__` et `Artifact.from_dict` partagent les helpers
+`_mapping` et `_namespaced_extensions` pour ces deux champs. En construction
+directe, comme au parsing, `metadata` doit être un `Mapping` avec des clés de
+type `str` exact; son contenu interne reste libre avec
+`additionalProperties: true` et n'est pas inspecté. `extensions` doit être un
+`Mapping` dont les noms de namespace suivent le motif défini par le schéma;
+chaque valeur doit être un `Mapping` à clés `str` exactes. Les helpers copient
+et canonicalisent les mappings, puis `Artifact.__post_init__` les affecte avec
+`object.__setattr__`. Les défauts vides restent valides; `None`, les mauvais
+conteneurs, namespaces ou objets d'extension provoquent `ValueError`. Les
+chemins valides de `from_dict` et la sérialisation de `to_dict` restent
+inchangés. Aucun schéma, stockage ou dépendance n'a changé. Cette revue est
+statique; readiness reste **NON ÉVALUÉE**, gate fermé, validation
+comportementale **`DEFERRED_USER`**.
+
 Les objets du contrat de transformation suivent la même frontière fermée,
 conformément à `src/owow/schemas/transform-contract.schema.json`. La racine
 accepte `schema_version`, `contract_id`, `version`, `plugin`, `direction`,
@@ -471,14 +488,17 @@ objets d'extension reste libre et n'est pas validé par un schéma propre à
 l'extension. `Artifact.metadata` et `PluginDescriptor.metadata` demeurent
 ouverts selon leur contrat propre : leurs parseurs exigent un mapping à clés
 texte, sans filtrer les noms ni valider le contenu interne. Les constructeurs
-directs restent inchangés pour ces métadonnées. Pour `TransformContract`, le
+directs de `PluginDescriptor` gardent leur comportement actuel. Pour `Artifact`,
+J126 applique maintenant les mêmes règles de conteneur et de clés au
+constructeur direct. Pour `TransformContract`, le
 constructeur direct partage désormais les règles de `_namespaced_extensions`
 avec `from_dict` : il rejette `None`, les clés de namespace mal formées, les
 valeurs non mapping et les clés internes non-string. Il copie et
 canonicalise le mapping sans inspecter le contenu des objets d'extension; le
 parseur reste inchangé. `TransformContract.to_dict` omet les extensions si le
-mapping est vide. La validation directe d'`Artifact` et les métadonnées de
-`Artifact`/`PluginDescriptor` sont hors de ce changement.
+mapping est vide. À l'issue de J119, la validation directe d'`Artifact` et de
+ses mappings `metadata`/`extensions` était hors périmètre; J126 est décrit
+ci-dessous.
 La règle JSON Schema de référence est
 [`additionalProperties`](https://json-schema.org/understanding-json-schema/reference/object)
 ; les parseurs OWOW doivent rester alignés avec les propriétés fermées, en

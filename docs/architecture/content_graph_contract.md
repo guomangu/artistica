@@ -125,6 +125,19 @@ coercition ni conversion implicite. `Artifact.from_dict` continue d'appeler
 Le schéma, le stockage, la DB, les migrations et les dépendances restent
 inchangés.
 
+J126 aligne `Artifact.__post_init__` avec `Artifact.from_dict` pour
+`metadata` et `extensions` en réutilisant exactement `_mapping` et
+`_namespaced_extensions`. Le constructeur direct rejette `None`, un conteneur
+qui n'est pas un `Mapping`, ou des clés qui ne sont pas des chaînes Python
+exactes; les valeurs vides par défaut restent valides. `metadata` est
+copié/canonicalisé comme mapping à clés texte, sans inspecter ni restreindre
+ses valeurs internes (`additionalProperties: true`). `extensions` est
+copié/canonicalisé après vérification des noms de namespace selon le motif
+existant, des valeurs qui doivent être des mappings et de leurs clés internes
+qui doivent être des chaînes exactes. Les structures invalides lèvent
+`ValueError`. Les chemins valides de `from_dict` et la sérialisation par
+`to_dict` restent inchangés; aucun schéma, stockage ou dépendance n'a changé.
+
 Les champs `sha256` et `size_bytes` sont facultatifs dans le schéma, mais
 recommandés pour l'intégrité, la comparaison et la reprise. Un hash correspond
 aux octets du contenu désigné par `uri`; il ne représente pas une similarité
@@ -187,9 +200,10 @@ le constructeur direct rejette `None`, les clés de namespace mal formées, les
 valeurs qui ne sont pas des mappings et les clés internes non textuelles. Il
 copie et canonicalise le mapping sans inspecter le contenu des objets
 d'extension. Le parseur reste inchangé et `TransformContract.to_dict` omet la
-map lorsqu'elle est vide. Ces changements ne couvrent pas la construction
-directe d'`Artifact`, ni `Artifact.metadata` ou `PluginDescriptor.metadata`;
-ces champs gardent leur contrat propre.
+map lorsqu'elle est vide. À l'issue de J119, la construction directe
+d'`Artifact` et ses mappings `metadata`/`extensions` restaient hors périmètre;
+J126 aligne maintenant ces deux mappings sur leurs helpers de parsing, comme
+décrit ci-dessous. `PluginDescriptor.metadata` garde son contrat propre.
 
 Les ports forment l'hyperarête. Tous les ports d'entrée non optionnels doivent
 être satisfaits; leurs bornes `min_artifacts`/`max_artifacts` fixent les
@@ -267,7 +281,10 @@ l'un de ces deux niveaux fait échouer le parsing. Le contenu de
 cette allowlist ne s'applique pas à ses clés internes. L'allowlist de champs
 reste propre au parsing; J122 aligne séparément les enums `owner` et
 `overwrite_policy` et leur règle croisée sur la construction directe comme sur
-`from_dict`, sans étendre cette allowlist au constructeur.
+`from_dict`, sans étendre cette allowlist au constructeur. J126 aligne aussi
+les mappings directs `Artifact.metadata` et `Artifact.extensions` sur les
+validateurs communs décrits plus bas; les valeurs internes de `metadata`
+restent libres.
 
 `PluginDescriptor.from_dict` ferme aussi son mapping de premier niveau aux
 champs sérialisés par `to_dict` : `plugin_id`, `version`, `capabilities`,
