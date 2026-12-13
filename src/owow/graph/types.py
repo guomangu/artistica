@@ -1034,6 +1034,13 @@ class TransformContract:
             _require_string(
                 self.parameter_schema_uri, "TransformContract.parameter_schema_uri"
             )
+        object.__setattr__(
+            self,
+            "extensions",
+            _namespaced_extensions(
+                self.extensions, "TransformContract.extensions"
+            ),
+        )
 
     @classmethod
     def from_dict(cls, value: Mapping[str, Any]) -> "TransformContract":
