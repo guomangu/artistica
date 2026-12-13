@@ -328,9 +328,10 @@ Le `FormatChecker` du prévol vérifie la syntaxe seulement. Pour ce champ,
 l'échec de format est rapporté comme `component_source_uri_invalid` (code `1`);
 il ne consulte pas DNS, ne résout ni ne contacte l'URI et n'atteste pas que la
 ressource existe. Installer l'extra optionnel `remote-preflight`, qui fournit
-le validateur URI utilisé par `FormatChecker`; si ce checker n'est pas
-disponible, le prévol échoue fermé au lieu d'accepter une chaîne sans contrôle
-de format.
+`rfc3986-validator` au `FormatChecker`. Si le checker URI manque ou est
+indisponible, le prévol échoue fermé avec `schema_validator_unavailable`
+(erreur CLI code `2`), distincte du blocker actionnable d'URI invalide (code
+`1`). Il ne saute jamais le contrôle de format.
 
 Cette syntaxe générique suit RFC 3986, section 4.3, où une URI absolue commence
 par un schéma suivi de `:`. CycloneDX 1.7 illustre également des références
@@ -417,7 +418,8 @@ python -m pip install '.[remote-preflight]'
 ```
 
 Si le validateur est absent ou si le schéma est absent ou invalide, le prévol
-bloque au lieu de sauter la validation.
+renvoie `schema_validator_unavailable` (erreur CLI code `2`) au lieu de sauter
+la validation.
 
 Le prévol contrôle la forme JSON, les identifiants uniques et références
 d'artefacts/composants/étapes, l'absence de cycle du DAG, l'égalité de
