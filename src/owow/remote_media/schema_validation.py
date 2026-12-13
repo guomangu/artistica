@@ -140,6 +140,7 @@ def _load_schema(schema_filename: str) -> Mapping[str, Any]:
             raw_schema.decode("utf-8", errors="strict"),
             object_pairs_hook=_unique_json_object,
             parse_constant=_reject_json_constant,
+            parse_float=Decimal,
         )
         if (
             not isinstance(schema, Mapping)
