@@ -327,6 +327,17 @@ exposé. Dans les deux cas, il inclut `launch_performed=false` et
 a passé ces contrôles; il ne vaut ni validation d'un devis live, ni
 approbation opérateur, ni permission de lancement.
 
+Pour préparer l'évaluation locale de session, J57 assemble un snapshot J54
+avec `remote-plan guard-snapshot --plan PLAN --observation OBS --policy POLICY
+--output SNAPSHOT`; les deux derniers JSON doivent correspondre aux sous-schémas
+J54 `observation` et `policy`. Cette commande relance elle-même J53 et prend
+`policy.max_quote_age_seconds` comme seul seuil de fraîcheur. Un prévol
+sémantiquement bloqué reste archivable si le contrôle de schéma du plan et le
+schéma du snapshot réussissent; le code `0` signifie uniquement que le fichier
+a été créé. Évaluer ensuite séparément avec
+`remote-plan budget-guard --snapshot SNAPSHOT`; les formats, erreurs et limites
+sont détaillés dans le [contrat de garde budgétaire](remote-media-budget-guard.md).
+
 Restent à effectuer et à confirmer séparément avant toute instance : devis
 live et revalidation auprès du fournisseur, sélection effective de l'offre,
 transfert des fichiers, lecture et traitement des médias, vérification de la
