@@ -661,6 +661,24 @@ class Requirements:
     notes: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
+        if type(self.capabilities) not in (list, tuple):
+            raise ValueError(
+                "Requirements.capabilities doit être une liste ou un tuple de chaînes."
+            )
+        if any(
+            type(capability) is not str
+            or not capability
+            or len(capability) > 160
+            for capability in self.capabilities
+        ):
+            raise ValueError(
+                "Requirements.capabilities contient une chaîne invalide."
+            )
+        if len(set(self.capabilities)) != len(self.capabilities):
+            raise ValueError(
+                "Requirements.capabilities ne peut pas contenir de doublons."
+            )
+        object.__setattr__(self, "capabilities", tuple(self.capabilities))
         if self.minimum_memory_mb is not None:
             object.__setattr__(
                 self,
@@ -680,7 +698,7 @@ class Requirements:
             return cls()
         data = _closed_mapping(value, "Requirements", _REQUIREMENTS_MAPPING_FIELDS)
         return cls(
-            capabilities=_strings(data.get("capabilities", [])),
+            capabilities=data.get("capabilities", []),
             packages=tuple(PluginRequirement.from_dict(item) for item in data.get("packages", ())),
             network=_require_string(
                 data.get("network", "not_required"), "Requirements.network"
