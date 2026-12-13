@@ -1005,6 +1005,19 @@ class TransformContract:
     extensions: Mapping[str, Any] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
+        expected_objects = (
+            ("plugin", PluginRef),
+            ("reversibility", Reversibility),
+            ("execution", ExecutionProfile),
+            ("requirements", Requirements),
+            ("cost_profile", CostProfile),
+        )
+        for field_name, expected_type in expected_objects:
+            if not isinstance(getattr(self, field_name), expected_type):
+                raise ValueError(
+                    f"TransformContract.{field_name} doit être une instance de "
+                    f"{expected_type.__name__}."
+                )
         _validate_transform_contract_header(
             self.schema_version,
             self.contract_id,
