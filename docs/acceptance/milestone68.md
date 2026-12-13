@@ -25,8 +25,8 @@ aucune résolution distante ni inspection de fichiers ou d’assets.
 - [ ] Des références de composant manquantes ou ambiguës restent bloquées par
   les contrôles d’identifiants/références et ne font jamais passer le contrôle
   `component_provenance`.
-- [ ] Des valeurs déclarées non vides permettent le contrôle
-  `component_provenance`; `NOASSERTION` est une déclaration explicite
+- [ ] Des valeurs déclarées non vides et valides selon le schéma permettent le
+  contrôle `component_provenance`; `NOASSERTION` est une déclaration explicite
   d’incertitude de licence, pas une validation ni un avis juridique.
 - [ ] Le statut `cache_status=verified` reste une attestation de présence et
   n’exempte pas le composant de ses champs de provenance.
@@ -67,7 +67,7 @@ aucune résolution distante ni inspection de fichiers ou d’assets.
 
 - [ ] **Différé :** chaque propriété de provenance absente, nulle, vide ou
   blanche d’un composant distant retourne `component_provenance_incomplete`;
-  des valeurs non vides font passer ce contrôle seul.
+  des valeurs non vides et valides selon le schéma font passer ce contrôle seul.
 - [ ] **Différé :** un composant seulement local/non référencé n’est pas bloqué;
   un composant remote `verified` incomplet est bloqué; les IDs manquants ou
   dupliqués ne marquent pas la provenance comme passée.
