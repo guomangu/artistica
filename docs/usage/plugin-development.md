@@ -57,6 +57,25 @@ explicite est invalide pour ces champs aussi. Les exigences de cardinalité,
 d'unicité et de contenu restent celles des schémas et validations métier déjà
 en place; ce contrôle n'ajoute pas de nouvelles limites.
 
+### Chaînes scalaires dans les mappings
+
+Les champs scalaires convertis auparavant en texte exigent maintenant une
+chaîne Python exacte. Un booléen (`false`/`true`), un nombre ou `null` est
+refusé au lieu d'être converti par `str(value)`. Une chaîne acceptée reste
+inchangée : elle n'est ni tronquée, ni nettoyée, ni normalisée. La règle
+couvre les champs de `Artifact`, `Provenance.origin`, `PluginRef`,
+`ArtifactPort.port_id`, `PluginRequirement.name`,
+`Requirements.network` et `gpu`, `Reversibility.loss_profile`,
+`ExecutionProfile.output_policy`, les identifiants, versions et direction de
+`TransformContract`, ainsi que les identifiants et versions de
+`PluginDescriptor`.
+
+La présence requise et les défauts existants restent inchangés; les défauts
+ne s'appliquent qu'en cas d'absence : `Provenance.origin` garde `unknown`, et
+`Requirements.network`/`gpu` gardent `not_required`. Les schémas gardent leurs
+types string et les contraintes métier existantes; aucune nouvelle validation
+de longueur ou de contenu n'est introduite.
+
 ### Booléens stricts
 
 Les champs booléens des schémas acceptent uniquement les booléens JSON `true` et

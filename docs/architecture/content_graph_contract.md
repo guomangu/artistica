@@ -123,6 +123,19 @@ refusé. Les contraintes existantes de schéma et de contrat sur cardinalité,
 unicité et contenu continuent de s'appliquer; le contrôle du type des tableaux
 n'ajoute pas de nouvelle limite.
 
+Les champs scalaires désérialisés comme chaînes exigent eux aussi une chaîne
+Python exacte dans un mapping. Les valeurs booléennes, numériques et `null`
+ne sont plus converties en texte; aucune chaîne valide n'est nettoyée,
+normalisée ou réécrite. Cela couvre les champs de `Artifact`,
+`Provenance.origin`, `PluginRef`, `ArtifactPort.port_id`,
+`PluginRequirement.name`, `Requirements.network`/`gpu`,
+`Reversibility.loss_profile`, `ExecutionProfile.output_policy`, les champs
+d'identité/version/direction de `TransformContract` et les identifiants/
+versions de `PluginDescriptor`. Les indexations requises et les défauts
+existants restent inchangés : `Provenance.origin` vaut `unknown`, et
+`Requirements.network`/`gpu` valent `not_required` seulement si ces champs sont
+absents. Les schémas et leurs types string ne changent pas.
+
 `requirements` décrit les capacités, `packages` optionnels ou obligatoires,
 besoins réseau et GPU (`not_required`, `optional`, `required`),
 `minimum_memory_mb` et des notes. `cost_profile` peut estimer
