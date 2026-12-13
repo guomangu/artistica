@@ -259,18 +259,44 @@ class ArtifactPort:
 
     def __post_init__(self) -> None:
         _require_boolean(self.optional, "ArtifactPort.optional")
+        object.__setattr__(
+            self,
+            "min_artifacts",
+            _integer_value(
+                self.min_artifacts,
+                "ArtifactPort.min_artifacts",
+                minimum=1,
+            ),
+        )
+        if self.max_artifacts is not None:
+            object.__setattr__(
+                self,
+                "max_artifacts",
+                _integer_value(
+                    self.max_artifacts,
+                    "ArtifactPort.max_artifacts",
+                    minimum=1,
+                ),
+            )
+            if self.max_artifacts < self.min_artifacts:
+                raise ValueError(
+                    "ArtifactPort.max_artifacts doit être supérieur ou égal à min_artifacts."
+                )
 
     @classmethod
     def from_dict(cls, value: Mapping[str, Any]) -> "ArtifactPort":
+        minimum = _optional_integer(value, "min_artifacts", minimum=1)
         maximum = value.get("max_artifacts")
+        if maximum is not None:
+            maximum = _integer_value(maximum, "ArtifactPort.max_artifacts", minimum=1)
         return cls(
             port_id=_require_string(value["port_id"], "ArtifactPort.port_id"),
             kinds=_strings(value["kinds"]),
             role=value.get("role"),
             media_types=_strings(value.get("media_types", [])),
             formats=_strings(value.get("formats", [])),
-            min_artifacts=int(value.get("min_artifacts", 1)),
-            max_artifacts=int(maximum) if maximum is not None else None,
+            min_artifacts=1 if minimum is None else minimum,
+            max_artifacts=maximum,
             optional=value.get("optional", False),
         )
 
