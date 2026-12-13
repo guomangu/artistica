@@ -165,6 +165,28 @@ def _strings(value: Any) -> tuple[str, ...]:
     return tuple(value)
 
 
+def _transform_contract_capabilities(value: Any) -> tuple[str, ...]:
+    if type(value) not in (list, tuple):
+        raise ValueError(
+            "TransformContract.capabilities doit être une liste ou un tuple de chaînes."
+        )
+    capabilities = tuple(value)
+    if any(
+        type(capability) is not str
+        or not capability
+        or len(capability) > 160
+        for capability in capabilities
+    ):
+        raise ValueError(
+            "TransformContract.capabilities contient une chaîne invalide."
+        )
+    if not capabilities:
+        raise ValueError("TransformContract.capabilities ne peut pas être vide.")
+    if len(set(capabilities)) != len(capabilities):
+        raise ValueError("TransformContract.capabilities ne peut pas contenir de doublons.")
+    return capabilities
+
+
 def _mapping(value: Any) -> dict[str, Any]:
     if not isinstance(value, Mapping):
         raise ValueError("La valeur doit être un objet de mapping.")
@@ -953,6 +975,11 @@ class TransformContract:
             self.version,
             self.direction,
         )
+        object.__setattr__(
+            self,
+            "capabilities",
+            _transform_contract_capabilities(self.capabilities),
+        )
         if self.description is not None:
             description = _require_string(
                 self.description, "TransformContract.description"
@@ -980,7 +1007,7 @@ class TransformContract:
             direction=data["direction"],
             inputs=tuple(ArtifactPort.from_dict(item) for item in data["inputs"]),
             outputs=tuple(ArtifactPort.from_dict(item) for item in data["outputs"]),
-            capabilities=_strings(data["capabilities"]),
+            capabilities=data["capabilities"],
             reversibility=Reversibility.from_dict(data["reversibility"]),
             execution=ExecutionProfile.from_dict(data["execution"]),
             description=data.get("description"),
