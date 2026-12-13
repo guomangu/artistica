@@ -715,6 +715,20 @@ class CostProfile:
     estimate_basis: str | None = None
 
     def __post_init__(self) -> None:
+        if self.currency is not None:
+            currency = _require_string(self.currency, "CostProfile.currency")
+            if re.fullmatch(r"[A-Z]{3}", currency) is None:
+                raise ValueError(
+                    "CostProfile.currency doit être un code de trois lettres majuscules."
+                )
+            object.__setattr__(self, "currency", currency)
+        if self.estimate_basis is not None:
+            estimate_basis = _require_string(
+                self.estimate_basis, "CostProfile.estimate_basis"
+            )
+            if len(estimate_basis) > 1000:
+                raise ValueError("CostProfile.estimate_basis dépasse 1000 caractères.")
+            object.__setattr__(self, "estimate_basis", estimate_basis)
         if self.estimated_seconds is not None:
             object.__setattr__(
                 self,
@@ -743,6 +757,9 @@ class CostProfile:
         if value is _UNSET:
             return cls()
         data = _closed_mapping(value, "CostProfile", _COST_PROFILE_MAPPING_FIELDS)
+        for field_name in ("currency", "estimate_basis"):
+            if field_name in data and data[field_name] is None:
+                raise ValueError(f"CostProfile.{field_name} ne peut pas être null.")
         return cls(
             estimated_seconds=_optional_nonnegative_number(
                 data, "estimated_seconds"
