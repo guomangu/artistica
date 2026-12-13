@@ -61,6 +61,13 @@ def _require_boolean(value: Any, field_name: str) -> None:
         raise ValueError(f"{field_name} doit être un booléen exact.")
 
 
+def _require_string(value: Any, field_name: str) -> str:
+    """Reject non-string values instead of coercing them during decoding."""
+    if type(value) is not str:
+        raise ValueError(f"{field_name} doit être une chaîne exacte.")
+    return value
+
+
 @dataclass(frozen=True, slots=True)
 class Provenance:
     origin: str = "unknown"
@@ -74,7 +81,7 @@ class Provenance:
     def from_dict(cls, value: Mapping[str, Any] | None) -> "Provenance":
         data = _mapping(value)
         return cls(
-            origin=str(data.get("origin", "unknown")),
+            origin=_require_string(data.get("origin", "unknown"), "Provenance.origin"),
             source_artifact_ids=_strings(data["source_artifact_ids"]),
             transform_run_id=data.get("transform_run_id"),
             source_uri=data.get("source_uri"),
@@ -118,16 +125,20 @@ class Artifact:
     @classmethod
     def from_dict(cls, value: Mapping[str, Any]) -> "Artifact":
         return cls(
-            schema_version=str(value["schema_version"]),
-            artifact_id=str(value["artifact_id"]),
-            kind=str(value["kind"]),
-            media_type=str(value["media_type"]),
-            format=str(value["format"]),
-            uri=str(value["uri"]),
-            owner=str(value["owner"]),
+            schema_version=_require_string(
+                value["schema_version"], "Artifact.schema_version"
+            ),
+            artifact_id=_require_string(value["artifact_id"], "Artifact.artifact_id"),
+            kind=_require_string(value["kind"], "Artifact.kind"),
+            media_type=_require_string(value["media_type"], "Artifact.media_type"),
+            format=_require_string(value["format"], "Artifact.format"),
+            uri=_require_string(value["uri"], "Artifact.uri"),
+            owner=_require_string(value["owner"], "Artifact.owner"),
             locked=value["locked"],
-            overwrite_policy=str(value["overwrite_policy"]),
-            created_at=str(value["created_at"]),
+            overwrite_policy=_require_string(
+                value["overwrite_policy"], "Artifact.overwrite_policy"
+            ),
+            created_at=_require_string(value["created_at"], "Artifact.created_at"),
             provenance=Provenance.from_dict(value["provenance"]),
             size_bytes=value.get("size_bytes"),
             sha256=value.get("sha256"),
@@ -169,8 +180,8 @@ class PluginRef:
     @classmethod
     def from_dict(cls, value: Mapping[str, Any]) -> "PluginRef":
         return cls(
-            plugin_id=str(value["plugin_id"]),
-            version=str(value["version"]),
+            plugin_id=_require_string(value["plugin_id"], "PluginRef.plugin_id"),
+            version=_require_string(value["version"], "PluginRef.version"),
             entrypoint=value.get("entrypoint"),
         )
 
@@ -199,7 +210,7 @@ class ArtifactPort:
     def from_dict(cls, value: Mapping[str, Any]) -> "ArtifactPort":
         maximum = value.get("max_artifacts")
         return cls(
-            port_id=str(value["port_id"]),
+            port_id=_require_string(value["port_id"], "ArtifactPort.port_id"),
             kinds=_strings(value["kinds"]),
             role=value.get("role"),
             media_types=_strings(value.get("media_types", [])),
@@ -240,7 +251,7 @@ class PluginRequirement:
     @classmethod
     def from_dict(cls, value: Mapping[str, Any]) -> "PluginRequirement":
         return cls(
-            name=str(value["name"]),
+            name=_require_string(value["name"], "PluginRequirement.name"),
             version_constraint=value.get("version_constraint"),
             optional=value.get("optional", False),
             purpose=value.get("purpose"),
@@ -270,8 +281,10 @@ class Requirements:
         return cls(
             capabilities=_strings(data.get("capabilities", [])),
             packages=tuple(PluginRequirement.from_dict(item) for item in data.get("packages", ())),
-            network=str(data.get("network", "not_required")),
-            gpu=str(data.get("gpu", "not_required")),
+            network=_require_string(
+                data.get("network", "not_required"), "Requirements.network"
+            ),
+            gpu=_require_string(data.get("gpu", "not_required"), "Requirements.gpu"),
             minimum_memory_mb=data.get("minimum_memory_mb"),
             notes=_strings(data.get("notes", [])),
         )
@@ -339,7 +352,9 @@ class Reversibility:
     def from_dict(cls, value: Mapping[str, Any]) -> "Reversibility":
         return cls(
             reversible=value["reversible"],
-            loss_profile=str(value["loss_profile"]),
+            loss_profile=_require_string(
+                value["loss_profile"], "Reversibility.loss_profile"
+            ),
             inverse_contract_id=value.get("inverse_contract_id"),
             losses=_strings(value.get("losses", [])),
             notes=value.get("notes"),
@@ -376,7 +391,9 @@ class ExecutionProfile:
     def from_dict(cls, value: Mapping[str, Any]) -> "ExecutionProfile":
         return cls(
             deterministic=value["deterministic"],
-            output_policy=str(value["output_policy"]),
+            output_policy=_require_string(
+                value["output_policy"], "ExecutionProfile.output_policy"
+            ),
             side_effects=value["side_effects"],
             cacheable=value.get("cacheable", False),
             timeout_seconds=value.get("timeout_seconds"),
@@ -415,11 +432,17 @@ class TransformContract:
     @classmethod
     def from_dict(cls, value: Mapping[str, Any]) -> "TransformContract":
         return cls(
-            schema_version=str(value["schema_version"]),
-            contract_id=str(value["contract_id"]),
-            version=str(value["version"]),
+            schema_version=_require_string(
+                value["schema_version"], "TransformContract.schema_version"
+            ),
+            contract_id=_require_string(
+                value["contract_id"], "TransformContract.contract_id"
+            ),
+            version=_require_string(value["version"], "TransformContract.version"),
             plugin=PluginRef.from_dict(value["plugin"]),
-            direction=str(value["direction"]),
+            direction=_require_string(
+                value["direction"], "TransformContract.direction"
+            ),
             inputs=tuple(ArtifactPort.from_dict(item) for item in value["inputs"]),
             outputs=tuple(ArtifactPort.from_dict(item) for item in value["outputs"]),
             capabilities=_strings(value["capabilities"]),
@@ -479,8 +502,8 @@ class PluginDescriptor:
     @classmethod
     def from_dict(cls, value: Mapping[str, Any]) -> "PluginDescriptor":
         return cls(
-            plugin_id=str(value["plugin_id"]),
-            version=str(value["version"]),
+            plugin_id=_require_string(value["plugin_id"], "PluginDescriptor.plugin_id"),
+            version=_require_string(value["version"], "PluginDescriptor.version"),
             capabilities=_strings(value.get("capabilities", [])),
             entrypoint=value.get("entrypoint"),
             enabled=value.get("enabled", True),
