@@ -33,9 +33,11 @@ owow --project PROJECT remote-plan budget-guard --snapshot PATH [--report PATH]
 - [x] Le code `1` est réservé aux recommandations
   `checkpoint_and_destroy` et `manual_intervention`; les scripts opérateur ne
   peuvent pas assimiler ce code à un feu vert.
-- [x] Le code `2` indique une erreur d’usage, de lecture/validation d’entrée
-  ou d’écriture du rapport. Un échec de génération ne peut pas produire un
-  code `0`.
+- [x] Le code `2` indique une erreur d’usage, de syntaxe/lecture JSON (clés
+  dupliquées et constantes non finies incluses) ou d’écriture du rapport. Un
+  snapshot lisible mais structurellement ou sémantiquement invalide reçoit la
+  recommandation `manual_intervention` et le code `1`. Un échec de génération
+  ne peut pas produire un code `0`.
 - [x] La sortie JSON décrit la décision et ses montants; elle n’ordonne pas
   `checkpoint`, `Destroy`, `Stop`, `Pause` ni une autre action.
 
