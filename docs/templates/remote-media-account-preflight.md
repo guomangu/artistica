@@ -2,9 +2,13 @@
 
 Cette fiche documente les observations opérateur avant un job distant et le
 rapprochement après celui-ci. Elle ne contacte pas le fournisseur et n'impose
-aucun plafond. Conserver une copie par job, par exemple sous
-`workspace/media/00_preparation/account_preflight.md`, puis compléter la
-section de clôture après `Destroy`.
+aucun plafond. Conserver une copie par job sous
+`../media/00_preparation/account_preflight.md` lorsque les commandes sont
+lancées depuis la racine du dépôt projet `/home/gamo/uniw/workspace/uniw`.
+Cela correspond au chemin canonique workspace-level
+`workspace/media/00_preparation/account_preflight.md` relatif à la racine hôte
+`/home/gamo/uniw`; les deux désignent le même emplacement physique. Compléter
+la section de clôture après `Destroy`.
 
 **Ne jamais saisir de numéro de carte, code de sécurité, clé API, mot de passe,
 jeton, clé privée ni donnée d'authentification.** Utiliser un alias de compte
