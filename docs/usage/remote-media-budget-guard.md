@@ -149,6 +149,10 @@ liste allowlistée des charges supplémentaires. L'observation J54 v1.1 doit
 porter `external_charges_reviewed=true` et confirmer par `charge_id` chaque
 charge planifiée sous `coverage=subtotal` ou `coverage=reserve` dans
 `external_charge_confirmations[]`, avec son `confirmed_spend_usd` cumulatif.
+La source de ces confirmations est le `observation.source_basis` global,
+commun à l’observation des compteurs et des charges; aucune source texte par
+charge n’est acceptée. `local_estimate` est refusé pour `continue`, comme pour
+les autres mesures.
 Une charge planifiée non encore payée doit être déclarée avec un montant
 confirmé explicite de zéro; une liste de confirmations vide n'est valide que
 si l'inventaire a été revu et qu'il n'y a aucune charge planifiée dans ces deux
@@ -165,7 +169,8 @@ charge non planifiée, manquante, dupliquée, inconnue, excessive ou non revue
 conduit à `manual_intervention`/code `1`. Le garde n'infère jamais que des
 frais inconnus sont nuls.
 
-Le rapport J55 contient un `external_charge_ledger[]` allowlisté par ID avec
+Le rapport J55 versionné `1.1.0`, validé par le schéma de sortie J56, contient
+un `external_charge_ledger[]` allowlisté par ID avec
 `category`, `coverage`, `planned_usd`, `confirmed_spend_usd` et
 `remaining_usd`. Une ligne `coverage=prior_confirmed_spend` reprend
 `amount_usd` en `planned_usd` et `confirmed_spend_usd`, avec
@@ -227,14 +232,14 @@ L'option `--report` écrit le même rapport dans un nouveau fichier local; une d
 existante est refusée sans écrasement. Une collision ou une erreur d'écriture
 renvoie le code `2` et ne doit pas être interprétée comme une recommandation
 favorable. Le document suit
-le schéma Draft 2020-12 version `1.0.0`,
+le schéma Draft 2020-12 version `1.1.0`,
 [`remote-media-session-budget-guard-report.schema.json`](../../src/owow/schemas/remote-media-session-budget-guard-report.schema.json).
 Il contient `schema_version` et les champs J54 allowlistés: `recommendation`,
 `reason_codes`, `spend_basis`, `prior_spend_basis`,
 `preflight_binding_basis`, `component_amounts_usd`, `amounts_usd`,
 `window_seconds`, `actual_spend_verified`, `cap_guarantee`,
-`provider_quote_fetched`, `launch_performed`, `checkpoint_performed` et
-`destroy_performed`.
+`provider_quote_fetched`, `launch_performed`, `checkpoint_performed`,
+`destroy_performed` et, en version `1.1.0`, `external_charge_ledger`.
 
 Codes de sortie :
 
@@ -277,16 +282,23 @@ devient pas une dépense confirmée parce que le calcul local est cohérent.
 ## Lier les données et vérifier leur fraîcheur
 
 `preflight_report` est une projection stricte des champs budgétaires du rapport
-J53 local, pas le rapport complet. Elle contient uniquement `status`
+J53 local, pas le rapport complet. L’allowlist contient `status`
 (`ready_for_operator_review` ou `blocked`), `launch_performed=false`,
-`provider_quote_fetched=false` et `recalculated_costs_usd`. N’ajouter aucun
-champ au-delà de cette allowlist. Une projection `blocked` mène à
-`manual_intervention`. Pour `ready_for_operator_review`, les montants requis
-sont les chaînes décimales non négatives `compute_instance`, `storage`,
-`ingress`, `egress`, `subtotal`, `reserve`, `estimated_total`,
-`prior_confirmed_spend`, `cumulative_estimate` et `hard_cap`; `human_review_max`
-est le seul montant facultatif. Recalculer avec une arithmétique décimale,
-jamais avec des flottants binaires. Les nombres JSON doivent être chargés avec
+`provider_quote_fetched=false`, `recalculated_costs_usd`,
+`external_cost_review` et `additional_charges`. Pour un plan `1.2.0`,
+`external_cost_review` et les charges déterministes sont projetés depuis le
+plan; `recalculated_costs_usd.external_charges` est requis pour un rapport
+prêt. Pour compatibilité, un rapport issu d’un plan ancien peut porter
+`external_cost_review=null` et `additional_charges=[]`; ces valeurs signalent
+l’absence d’inventaire J61 et ne veulent pas dire « aucun frais ». Ces anciens
+plans restent bloqués par J53. N’ajouter aucun champ au-delà de cette
+allowlist. Une projection `blocked` mène à `manual_intervention`. Pour
+`ready_for_operator_review`, les montants requis sont les chaînes décimales
+non négatives `compute_instance`, `storage`, `ingress`, `egress`,
+`external_charges` (plan `1.2.0`), `subtotal`, `reserve`, `estimated_total`,
+`prior_confirmed_spend`, `cumulative_estimate` et `hard_cap`;
+`human_review_max` est le seul montant facultatif. Recalculer avec une
+arithmétique décimale, jamais avec des flottants binaires. Les nombres JSON doivent être chargés avec
 `parse_float=Decimal` (les entiers restent des `int`), ou fournis comme `int`
 ou `Decimal`; le guard refuse toute valeur `float` binaire et échoue fermé afin
 de préserver l’exactitude des montants, compteurs et durées.
