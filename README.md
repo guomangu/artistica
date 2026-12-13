@@ -665,12 +665,23 @@ connue et couverte par `model_download_bytes`; `verified` reste une attestation
 opérateur sans vérification de cache ou de fichiers. Le contrôle ingress reste
 une couverture totale : il inclut les entrées, les modèles/outils/runtimes
 téléchargés, les retries et reprises. `model_download` est une sous-phase de
-`ingress_transfer`; ne pas additionner ses secondes une deuxième fois. Le
-contrôle `transfer_timing` compare les durées entrante et sortante aux planchers
-théoriques calculés depuis les TB décimaux et les Mbps directionnels déclarés
-dans le plan. Ces vitesses ne sont ni une offre live ni une garantie de
-performance; la borne est nécessaire mais non suffisante, et les durées doivent
-garder une marge réaliste pour les ralentissements. Le [runbook multimédia
+`ingress_transfer`; le prévol exige aussi
+`cost_plan.durations_hours.model_download <= cost_plan.durations_hours.ingress_transfer`.
+Une sous-phase plus longue ajoute le blocker actionnable
+`transfer_subphase_exceeds_ingress` (code `1`) et empêche le check
+`transfer_timing` de passer. Ne pas additionner ses secondes une deuxième fois
+dans l'ingress ou `instance_active`. La relation n'est vérifiée que si les deux
+durées sont présentes et valides. Si `model_download` ou `ingress_transfer`
+manque ou est invalide, les blockers de durée existants demeurent sans ajouter
+le blocker J71; le check J70
+`transfer_timing` peut toujours passer si ses deux directions satisfont leurs
+planchers, même si le prévol reste bloqué par cette durée. Le contrôle compare
+les durées entrante et sortante aux planchers théoriques calculés
+depuis les TB décimaux et les Mbps directionnels déclarés dans le plan. Les
+champs absents ou invalides gardent leurs blockers existants. Ces vitesses ne
+sont ni une offre live ni une garantie de performance; la borne est nécessaire
+mais non suffisante, et les durées doivent garder une marge réaliste pour les
+ralentissements. Le [runbook multimédia
 distant](docs/usage/remote-media-workflow.md#borne-de-durée-des-transferts-directionnels)
 détaille les formules et limites.
 Le contrôle `component_provenance` exige des valeurs non vides `version`,
