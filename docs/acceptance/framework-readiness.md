@@ -167,6 +167,15 @@ constructeur direct, `from_dict` et `TransformRegistry` sur le même enum exact 
 rejetés. Les sémantiques planner/runtime de J107 (blockers de policy et
 disponibilité GPU) restent inchangées; aucun comportement n'a été exécuté.
 
+J116 aligne statiquement le champ de premier niveau requis
+`TransformContract.capabilities` sur son schéma : une liste non vide de
+chaînes exactes de 1 à 160 caractères, sans doublons. Construction directe et
+`from_dict` conservent l'ordre et normalisent en tuple; l'omission, `null`, un
+type incorrect, une chaîne vide ou trop longue, et un doublon sont rejetés.
+`to_dict` émet une liste non vide. Ce champ reste distinct de
+`Requirements.capabilities`, facultatif et inchangé depuis J114; aucun schéma
+ou stockage n'a été modifié.
+
 La comparaison conceptuelle avec [Pluggy](https://pluggy.readthedocs.io/en/stable/)
 porte uniquement sur la distinction entre spécification et implémentation :
 Pluggy valide la correspondance des implémentations de hooks avec les
@@ -183,7 +192,7 @@ les champs textuels de coût; J114 aligne `Requirements.capabilities`; J115
 aligne `Requirements.network` et `Requirements.gpu`. Les autres écarts
 requièrent un travail correctif distinct. Aucune validation de handler ou de
 comportement de plugin n’a été effectuée; aucun plugin n’a été chargé.
-J105–J115 sont des revues statiques seulement : la ligne
+J105–J116 sont des revues statiques seulement : la ligne
 « Contrats de plugins » reste **Non évalué**, le gate n’est pas coché et toute
 validation comportementale reste **`DEFERRED_USER`**.
 
