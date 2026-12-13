@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://owow.local/schemas/remote-media-archive-manifest.schema.json",
   "title": "OWOW Remote Media Archive Manifest",
-  "description": "Version 1.0.0 describes the unsigned local archive manifest emitted by remote-plan archive-stage. JSON Schema covers its closed JSON shape; archive.py additionally validates file hashes and sizes, correspondence to the selected plan, equality of duplicated verification records, and exact artifact/checkpoint coverage. This manifest is local metadata, not a signature, attestation, or proof of authenticity.",
+  "description": "Version 1.0.0 describes the unsigned local archive manifest emitted by remote-plan archive-stage. JSON Schema covers its closed JSON shape; archive.py additionally validates file hashes and sizes, correspondence to the selected plan, equality of duplicated verification records, and exact artifact/checkpoint coverage. Each maxItems cap applies to one array only; archive.py also enforces a global maximum of 10,000 file records across all stage entries, which JSON Schema cannot express. This manifest is local metadata, not a signature, attestation, or proof of authenticity.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -22,7 +22,7 @@
       "uniqueItems": true,
       "maxItems": 10000,
       "items": { "$ref": "#/$defs/stageRecord" },
-      "description": "Stage entries are ordered by the job plan. Their plan membership and unique stage_id values are checked by archive.py. An empty list is the valid initial manifest state."
+      "description": "Stage entries are ordered by the job plan. Their plan membership and unique stage_id values are checked by archive.py. This maxItems cap bounds only the stages array; archive.py separately enforces a global maximum of 10,000 file records across the manifest. An empty list is the valid initial manifest state."
     }
   },
   "$defs": {
@@ -50,8 +50,8 @@
       "type": "string",
       "minLength": 1,
       "maxLength": 4096,
-      "pattern": "^(?!/)(?!.*//)(?!.*(?:^|/)(?:\\.|\\.\\.)(?:/|$))(?!.*:)(?!.*\\\\)(?!.*[\\u0000-\\u001f])(?!.*\/$).+$",
-      "description": "A path recorded by the local importer. archive.py enforces safe relative components (including a 255-byte UTF-8 component limit), rejects traversal, separators and control characters, and checks that destinations stay under the stage archive directory."
+      "pattern": "^(?!/)(?!\\\\)(?![A-Za-z]:[/\\\\]).+$",
+      "description": "The schema only rejects common absolute path forms, matching the inventory schema. archive.py performs the full runtime checks for relative components, traversal, separators, control characters, component byte length, filesystem races and containment under the stage archive directory."
     },
     "utcTimestamp": {
       "type": "string",
@@ -309,7 +309,7 @@
           "items": { "$ref": "#/$defs/fileRecord" }
         }
       },
-      "description": "Each stage record materializes the complete 22-field archive.manifest_fields contract. The duplicated files and copy_verification arrays, their parallel arrays, stage/plan identities, artifact/checkpoint coverage and artifact-to-file size/hash links are cross-field invariants checked by archive.py, not expressible as ordinary JSON Schema constraints."
+      "description": "Each stage record materializes the complete 22-field archive.manifest_fields contract. Per-array maxItems values are not a global count: in particular, the files and copy_verification arrays are separately bounded while archive.py caps file records across all stages at 10,000. The duplicated files and copy_verification arrays, their parallel arrays, stage/plan identities, artifact/checkpoint coverage and artifact-to-file size/hash links are cross-field invariants checked by archive.py, not expressible as ordinary JSON Schema constraints."
     }
   }
 }
