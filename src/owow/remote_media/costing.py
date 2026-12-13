@@ -449,8 +449,9 @@ def validate_cost_plan(plan: Mapping[str, Any]) -> CostValidationResult:
     record_amount("reserve", reserve)
     record_amount("prior_confirmed_spend", prior_spend)
     record_amount("hard_cap", hard_cap)
-    if not record_amount("external_charges", subtotal_external_charges):
-        add_blocker("numeric_overflow")
+    if is_external_cost_review_version:
+        if not record_amount("external_charges", subtotal_external_charges):
+            add_blocker("numeric_overflow")
     if not _bounded_result(reserve_external_charges):
         add_blocker("numeric_overflow")
     if prior_spend is not None and prior_spend < prior_external_charges:
