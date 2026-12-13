@@ -119,6 +119,30 @@ explicite est invalide pour ces champs aussi. Les exigences de cardinalité,
 d'unicité et de contenu restent celles des schémas et validations métier déjà
 en place; ce contrôle n'ajoute pas de nouvelles limites.
 
+### Identifiant, listes et rôle d'`ArtifactPort`
+
+Le parsing et la construction directe appliquent les contraintes suivantes
+aux champs d'`ArtifactPort` :
+
+| Champ | Contrainte | Omission dans un mapping | `null` explicite dans un mapping |
+| --- | --- | --- | --- |
+| `port_id` | Chaîne exacte requise de 1 à 120 caractères. | Invalide. | Invalide. |
+| `kinds` | Liste/tuple requis, non vide; chaînes exactes de 1 à 160 caractères, sans doublon. | Invalide. | Invalide. |
+| `media_types` | Liste/tuple facultatif; chaînes exactes de 1 à 200 caractères, sans doublon. Une liste vide est permise. | Valeur vide. | Invalide. |
+| `formats` | Liste/tuple facultatif; chaînes exactes de 1 à 80 caractères, sans doublon. Une liste vide est permise. | Valeur vide. | Invalide. |
+| `role` | Chaîne exacte facultative de 0 à 200 caractères; la chaîne vide est permise. | `None`. | Invalide. |
+
+Les chaînes `port_id`, `kinds`, `media_types`, `formats` et `role` sont
+validées directement sans conversion. `kinds` reste obligatoire aussi en
+construction directe. Les trois champs de tableau n'acceptent que des listes
+ou tuples contenant des chaînes exactes; leurs bornes et leur unicité sont
+vérifiées dans les deux modes. `role=None` en construction directe représente
+l'absence; une chaîne vide fournie est conservée. Dans `ArtifactPort.to_dict`,
+`kinds` est toujours présent; les listes vides de `media_types` et `formats`
+sont omises, tout en restant sémantiquement vides, et `role` est émis dès
+qu'il n'est pas `None`, y compris lorsqu'il vaut `""`. Les règles distinctes
+de cardinalité et de `optional` restent décrites ci-dessous.
+
 ### Cardinalités des ports
 
 `ArtifactPort.min_artifacts` est un entier mathématique d'au moins 1. Dans un
