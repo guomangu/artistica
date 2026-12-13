@@ -36,6 +36,26 @@ opération est un contrat autonome qui décrit notamment :
   explicitement déclarée, le cas échéant;
 - les dépendances facultatives, les modes de lecture et les plafonds de bytes.
 
+### Accès réseau et GPU optionnels
+
+`Requirements.network` et `Requirements.gpu` acceptent `not_required`,
+`optional` ou `required`. La valeur `optional` signifie que l'opération peut
+utiliser cette ressource; elle ne contourne pas la `ResourcePolicy` du projet.
+Si `allow_network=false` ou `allow_gpu=false`, le planificateur bloque les
+accès déclarés `optional` comme `required`, respectivement avec les blockers
+`network_not_allowed` et `gpu_not_allowed`. Le runtime utilise les mêmes codes
+et refuse l'accès interdit. `not_required` ne demande pas cet accès et reste
+inchangé. Pour `gpu=required`, le planificateur exige aussi une capacité
+explicitement déclarée `gpu` ou préfixée par `gpu.`; à défaut, le plan porte le
+blocker `gpu_unavailable`, comme au runtime. Ce contrôle vérifie la déclaration
+de capacité, pas la présence réelle d'un GPU. Il s'applique à `required` :
+quand `gpu=optional` et que la policy autorise l'accès, ce champ n'ajoute pas
+`gpu_unavailable` à lui seul parce que la capacité GPU manque; les capacités
+explicitement requises restent contrôlées séparément. `gpu=optional` reste
+bloqué si `allow_gpu=false`. L'opérateur voit
+ainsi la raison du refus dans le plan; OWOW ne lève pas la policy et ne rabat
+pas silencieusement `optional` sur `not_required`.
+
 ### Nombres de ressources et de coût
 
 Le parsing applique des types et minima précis aux quatre estimations

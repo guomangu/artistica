@@ -58,14 +58,24 @@ de `version_constraint` et `purpose` explicitement renseignées.
 `version_constraint` reste déclaratif et n’est pas appliqué au
 résultat de planification ni à la version des paquets installés.
 
-Cette correction ne suffit pas à satisfaire la condition. Les contraintes de
-version restent non appliquées; le chargement des manifestes n’effectue pas
-une validation complète par JSON Schema; planificateur et runtime divergent
-sur le caractère optionnel de `network`/`gpu`; les formats et capacités racine
-d’un manifeste ne sont pas rattachés aux opérations. Plusieurs contraintes
-JSON Schema ne sont pas réappliquées par les parseurs de
-`TransformContract`/le registre, notamment unicité, motifs de version et URI,
-longueurs et validations de types/null à tous les niveaux.
+Cette correction ne suffit pas à satisfaire la condition. La revue statique
+du patch J107 confirme que le planificateur bloque les accès `network`/`gpu` à
+la fois `optional` et `required` lorsque la policy les interdit; il expose les
+blockers `network_not_allowed`/`gpu_not_allowed`, comme le runtime. Pour
+`gpu=required`, il vérifie aussi la capacité déclarée `gpu` ou `gpu.*` et émet
+`gpu_unavailable` si elle manque. Ce dernier contrôle s’applique uniquement à
+`required`; quand la policy autorise `gpu=optional`, ce champ n’ajoute pas à lui
+seul `gpu_unavailable` en l’absence de capacité GPU déclarée. Les capacités
+explicitement requises restent contrôlées séparément. Ces contrôles statiques
+ne sondent pas le matériel et aucun plan/run n’a été exécuté pour vérifier le
+comportement.
+
+Les contraintes de version de `PluginRequirement` restent non appliquées; le
+chargement des manifestes n’effectue pas une validation complète par JSON
+Schema; les formats et capacités racine d’un manifeste ne sont pas rattachés
+aux opérations. Plusieurs contraintes JSON Schema ne sont pas réappliquées par
+les parseurs de `TransformContract`/le registre, notamment unicité, motifs de
+version et URI, longueurs et validations de types/null à tous les niveaux.
 
 La comparaison conceptuelle avec [Pluggy](https://pluggy.readthedocs.io/en/stable/)
 porte uniquement sur la distinction entre spécification et implémentation :
@@ -75,10 +85,12 @@ aux contrats de transformation OWOW, plus larges (ports, formats, ressources,
 pertes et coûts). La [licence MIT](https://github.com/pytest-dev/pluggy/blob/main/LICENSE)
 a été vérifiée; aucun code ni dépendance n’est repris.
 
-J106 corrige uniquement les champs `PluginRequirement` décrits ci-dessus; les
-autres écarts requièrent un travail correctif distinct. Aucune validation de
+J106 corrige les champs `PluginRequirement`; J107 aligne statiquement le
+blocage des accès optionnels interdits et de `gpu=required` sans capacité. Les
+autres écarts requièrent
+un travail correctif distinct. Aucune validation de
 handler ou de comportement de plugin n’a été effectuée; aucun plugin n’a été
-chargé. J105/J106 sont des revues statiques seulement : la ligne
+chargé. J105–J107 sont des revues statiques seulement : la ligne
 « Contrats de plugins » reste **Non évalué**, le gate n’est pas coché et toute
 validation comportementale reste **`DEFERRED_USER`**.
 
