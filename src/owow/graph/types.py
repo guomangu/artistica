@@ -187,6 +187,29 @@ def _transform_contract_capabilities(value: Any) -> tuple[str, ...]:
     return capabilities
 
 
+def _nonempty_port_items(value: Any, field_name: str) -> tuple[Any, ...]:
+    if type(value) not in (list, tuple):
+        raise ValueError(f"{field_name} doit être une liste ou un tuple de ports.")
+    items = tuple(value)
+    if not items:
+        raise ValueError(f"{field_name} ne peut pas être vide.")
+    return items
+
+
+def _transform_contract_ports(value: Any, field_name: str) -> tuple["ArtifactPort", ...]:
+    items = _nonempty_port_items(value, field_name)
+    if any(type(item) is not ArtifactPort for item in items):
+        raise ValueError(f"{field_name} doit contenir uniquement des ArtifactPort exacts.")
+    return items
+
+
+def _transform_contract_ports_from_dict(
+    value: Any, field_name: str
+) -> tuple["ArtifactPort", ...]:
+    items = _nonempty_port_items(value, field_name)
+    return tuple(ArtifactPort.from_dict(item) for item in items)
+
+
 def _mapping(value: Any) -> dict[str, Any]:
     if not isinstance(value, Mapping):
         raise ValueError("La valeur doit être un objet de mapping.")
@@ -988,6 +1011,14 @@ class TransformContract:
             self.version,
             self.direction,
         )
+        for field_name in ("inputs", "outputs"):
+            object.__setattr__(
+                self,
+                field_name,
+                _transform_contract_ports(
+                    getattr(self, field_name), f"TransformContract.{field_name}"
+                ),
+            )
         object.__setattr__(
             self,
             "capabilities",
@@ -1018,8 +1049,12 @@ class TransformContract:
             version=data["version"],
             plugin=PluginRef.from_dict(data["plugin"]),
             direction=data["direction"],
-            inputs=tuple(ArtifactPort.from_dict(item) for item in data["inputs"]),
-            outputs=tuple(ArtifactPort.from_dict(item) for item in data["outputs"]),
+            inputs=_transform_contract_ports_from_dict(
+                data.get("inputs", _UNSET), "TransformContract.inputs"
+            ),
+            outputs=_transform_contract_ports_from_dict(
+                data.get("outputs", _UNSET), "TransformContract.outputs"
+            ),
             capabilities=data["capabilities"],
             reversibility=Reversibility.from_dict(data["reversibility"]),
             execution=ExecutionProfile.from_dict(data["execution"]),
