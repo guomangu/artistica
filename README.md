@@ -641,6 +641,14 @@ leurs schémas embarqués Draft 2020-12. Elle requiert l'extra optionnel existan
 `remote-preflight` (`python -m pip install '.[remote-preflight]'` depuis le
 checkout), sans resolver réseau; elle ne contacte ni Vast.ai ni aucun service.
 Son `continue` n'autorise pas un lancement et ne garantit pas le plafond.
+Le prévol `remote-plan preflight` rend aussi son statut dans le code shell :
+`0` uniquement pour `ready_for_operator_review`, `1` pour un blocker sémantique
+à corriger, `2` pour une erreur d'argument, d'entrée JSON/schéma ou de
+validation locale. Son rapport filtré reste disponible pour une invocation
+valide; aucune erreur brute n'est exposée. `guard-snapshot` garde `0` pour la
+création du fichier et `2` pour une erreur; `budget-guard` conserve ses codes
+de recommandation. Les détails et le plafond du test média à 5,00 USD tout
+compris sont dans les guides opérateur et distant.
 La commande `remote-plan guard-snapshot` prévole une fois le plan avec
 `policy.max_quote_age_seconds`, puis assemble sans modifier les sources un
 snapshot J54 depuis le plan et deux fichiers JSON locaux d'observation et de

@@ -44,6 +44,33 @@ python -m owow --project PATH remote-plan guard-snapshot --plan PLAN --observati
 python -m owow --project PATH remote-plan budget-guard --snapshot PATH [--report PATH]
 ```
 
+### Codes de sortie du prévol distant
+
+`remote-plan preflight` conserve son rapport JSON filtré et ses codes de sortie
+font foi pour une invocation par script :
+
+| Code | Signification |
+| --- | --- |
+| `0` | Le rapport a `status=ready_for_operator_review`; tous les contrôles locaux sont passés. |
+| `1` | Le plan lisible et conforme au schéma est bloqué par un contrôle sémantique; une correction ou intervention est requise. |
+| `2` | Erreur d’argument, de lecture/JSON, plan non objet ou non conforme au schéma, schéma/validateur absent ou invalide, ou contrôleur de coût indisponible, corrompu ou incohérent. |
+
+Pour un appel dont les arguments sont valides et qui retourne un rapport J53,
+le rapport filtré est écrit sur stdout aussi bien en code `0`, `1` que `2`;
+son état reste `blocked` pour les cas d’erreur et seuls des codes et montants
+allowlistés sont exposés. Une erreur de syntaxe des arguments produit plutôt
+une erreur générique sur stderr avec code `2`, sans rapport de prévol. N'utilise
+donc pas le seul fait qu'un rapport JSON a été émis comme signal de réussite.
+Le code `1` signale un blocage exploitable, tandis que le code `2` signale que
+le prévol n'a pas pu valider de façon fiable l'entrée ou son infrastructure.
+
+Les codes des commandes voisines gardent un sens distinct : `guard-snapshot`
+retourne `0` lorsque le snapshot est créé, même si `preflight_status=blocked`,
+et `2` en cas d'erreur; `remote-plan budget-guard` utilise `0` pour
+`continue`, `1` pour `checkpoint_and_destroy` ou `manual_intervention`, et `2`
+pour une erreur. Consulte aussi le [runbook média distant](remote-media-workflow.md)
+pour l'ordre des étapes et les limites financières.
+
 `--project PATH` désigne le répertoire du projet. `init` est la commande de
 première initialisation; les autres commandes attendent un registre SQLite et
 un manifeste versionné. `init` accepte un nouveau chemin ou un dossier existant

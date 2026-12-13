@@ -131,6 +131,17 @@ plafond dur : les estimations locales ne prouvent pas la dépense réelle et
 aucun tarif live n'est vérifié. Le test futur du clip reste `BLOCKED` avec un
 plafond tout compris de **5,00 USD**.
 
+Le statut du prévol J53 est associé à un code shell distinct : `0` seulement
+pour `ready_for_operator_review`, `1` pour un plan conforme au schéma mais
+bloqué par un contrôle sémantique, `2` si l'entrée ou l'infrastructure locale
+ne permet pas une validation fiable. Un rapport J53 filtré est conservé sur
+stdout pour un appel valide, même en code `2`; les erreurs d'arguments utilisent
+un message générique sur stderr. `guard-snapshot` conserve `0` pour un fichier
+créé et `2` pour une erreur, sans refléter le statut du prévol dans son code.
+`budget-guard` garde ses codes `0=continue`, `1=action/intervention requise`,
+`2=erreur`. Voir [Utiliser OWOW](operator.md#codes-de-sortie-du-prévol-distant)
+pour la classification complète de J53.
+
 ## Commande CLI locale J55, validation runtime J56
 
 ```text
