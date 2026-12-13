@@ -82,6 +82,9 @@ manifeste. Les seuls champs admis sont `max_memory_mb` (entier JSON au moins
 positif ou nul), `currency` (trois lettres ASCII majuscules) et
 `route_priorities` (liste de 1 à 6 valeurs distinctes choisies dans les six
 priorités documentées dans [Lire un plan de transformations](graph-planning.md)).
+Sans `--policy-json`, le planificateur utilise la politique du manifeste; si
+l'option est présente, son objet remplace cette politique. Ainsi, `{}` explicite
+utilise les defaults du schéma au lieu d'hériter des valeurs du manifeste.
 Les clés inconnues, les chaînes représentant des nombres, les booléens là où
 un entier est requis, les nombres fractionnaires et les valeurs `null`
 explicites sont rejetés. Aucun type n'est coercé; une politique invalide est
