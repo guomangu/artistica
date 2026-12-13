@@ -79,6 +79,15 @@ ajoute un identifiant à chaque critère et ses liens `satisfies_criterion_ids`
 aux artefacts livrables. En 1.3.0, les liens absents ou ambigus bloquent aussi
 le check `deliverables`; le guide média décrit les blockers précis.
 
+Le prévol conserve le check `stage_checkpoints` et le blocker actionnable
+`checkpoint_path_collision` (code `1`). Il bloque deux checkpoints distincts
+au même chemin exact, ainsi qu'un checkpoint qui partagerait son chemin avec un
+artefact d'entrée ou de sortie. Les artefacts sans `local_path` sont ignorés.
+La comparaison ne résout ni ne normalise les chemins et n'inspecte pas le
+système de fichiers; un chemin de checkpoint qui est le dossier parent du
+chemin d'un artefact reste permis. La sûreté et le confinement archive sont
+contrôlés séparément.
+
 ## Cibles d'artefacts strictes
 
 `preview` et `plan` lisent `--target-json` comme un objet `artifactTarget` du
