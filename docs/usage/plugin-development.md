@@ -146,6 +146,17 @@ clé manque. Une valeur fournie pour `requirements` ou `cost_profile` doit être
 un mapping valide; `null` ne signifie pas « utiliser le défaut ». Les champs
 requis, les objets valides, le stockage et les schémas restent inchangés.
 
+Les clés des mappings `Artifact` et `Provenance` sont fermées aux propriétés
+déclarées par leur schéma : racine `Artifact` (`schema_version`, `artifact_id`,
+`kind`, `media_type`, `format`, `uri`, `size_bytes`, `sha256`, `owner`,
+`locked`, `overwrite_policy`, `created_at`, `metadata`, `provenance`,
+`extensions`) et `Artifact.provenance` (`origin`, `source_artifact_ids`,
+`transform_run_id`, `source_uri`, `imported_at`,
+`content_hash_algorithm`). Toute clé supplémentaire à ces niveaux est rejetée.
+Le contenu interne de `Artifact.metadata` demeure libre et peut contenir des
+clés spécifiques au format. Cette vérification ne change ni les schémas ou le
+stockage, ni la construction directe des dataclasses.
+
 Le prochain essai média garde un plafond cumulatif strict de **5,00 USD** tout
 compris, avec les dépenses antérieures, un devis de session et la réserve.
 
