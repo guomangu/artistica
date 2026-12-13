@@ -57,6 +57,14 @@ d'un chemin et pourrait dissimuler un dépassement du plafond. Ces contrôles ne
 changent ni les schémas ni la formule du planificateur. Le futur essai média
 reste soumis au budget cumulatif strict de **5,00 USD** tout compris.
 
+Les mêmes validations s'appliquent lorsque le code construit directement un
+`Requirements` ou un `CostProfile`, y compris si un `TransformContract` déjà
+construit est remis à `TransformRegistry.register`. Dans ces constructeurs
+Python, `None` reste accepté pour les champs numériques optionnels et signifie
+qu'ils sont absents. Pour un mapping, seule l'omission signifie absence; un
+`null` explicite reste invalide. Les flottants finis à valeur entière gardent
+la normalisation en `int` sur les trois champs integer.
+
 ### Tableaux de chaînes dans les mappings
 
 Les désérialiseurs n'interprètent pas une valeur scalaire comme un tableau :

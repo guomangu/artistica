@@ -178,6 +178,13 @@ externe négatif pourrait diminuer le coût cumulé d'un
 chemin et masquer un dépassement du plafond. Le schéma et la formule du
 planificateur ne changent pas.
 
+Les mêmes validations s'appliquent aux constructions directes de
+`Requirements` et `CostProfile`, y compris quand un `TransformContract` déjà
+construit est remis à `TransformRegistry.register`. Pour ces arguments Python,
+`None` reste permis sur les champs numériques optionnels et représente
+l'absence. Dans un mapping, seul le champ omis représente cette absence : un
+`null` explicite reste invalide.
+
 ### Booléens exacts et défauts
 
 Les propriétés de type `boolean` sont des booléens JSON exacts : seules les
