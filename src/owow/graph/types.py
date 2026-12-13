@@ -57,6 +57,10 @@ _REVERSIBILITY_LOSS_PROFILES = frozenset(
 )
 _EXECUTION_OUTPUT_POLICIES = frozenset({"new_artifact", "new_version"})
 _REQUIREMENT_ACCESS_LEVELS = frozenset({"not_required", "optional", "required"})
+_ARTIFACT_OWNERS = frozenset({"human", "framework", "plugin", "external"})
+_ARTIFACT_OVERWRITE_POLICIES = frozenset(
+    {"never", "new_artifact", "new_version"}
+)
 _ARTIFACT_MAPPING_FIELDS = frozenset(
     {
         "schema_version",
@@ -342,6 +346,23 @@ def _validate_requirement_access(value: Any, field_name: str) -> str:
     return requirement
 
 
+def _validate_artifact_owner_policy(
+    owner: Any, locked: Any, overwrite_policy: Any
+) -> None:
+    owner_value = _require_string(owner, "Artifact.owner")
+    policy_value = _require_string(overwrite_policy, "Artifact.overwrite_policy")
+    _require_boolean(locked, "Artifact.locked")
+    if owner_value not in _ARTIFACT_OWNERS:
+        raise ValueError("Artifact.owner contient une valeur inconnue.")
+    if policy_value not in _ARTIFACT_OVERWRITE_POLICIES:
+        raise ValueError("Artifact.overwrite_policy contient une valeur inconnue.")
+    if owner_value == "human":
+        if locked is not True:
+            raise ValueError("Un Artifact détenu par human doit être verrouillé.")
+        if policy_value != "never":
+            raise ValueError("Un Artifact détenu par human doit utiliser overwrite_policy=never.")
+
+
 def _require_sha256(value: Any, field_name: str) -> str:
     value = _require_string(value, field_name)
     if _SHA256_RE.fullmatch(value) is None:
@@ -452,7 +473,9 @@ class Artifact:
     extensions: Mapping[str, Any] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
-        _require_boolean(self.locked, "Artifact.locked")
+        _validate_artifact_owner_policy(
+            self.owner, self.locked, self.overwrite_policy
+        )
         if self.size_bytes is not None:
             object.__setattr__(
                 self,
@@ -478,11 +501,9 @@ class Artifact:
             media_type=_require_string(data["media_type"], "Artifact.media_type"),
             format=_require_string(data["format"], "Artifact.format"),
             uri=_require_string(data["uri"], "Artifact.uri"),
-            owner=_require_string(data["owner"], "Artifact.owner"),
+            owner=data["owner"],
             locked=data["locked"],
-            overwrite_policy=_require_string(
-                data["overwrite_policy"], "Artifact.overwrite_policy"
-            ),
+            overwrite_policy=data["overwrite_policy"],
             created_at=_require_string(data["created_at"], "Artifact.created_at"),
             provenance=Provenance.from_dict(data["provenance"]),
             size_bytes=_optional_integer(data, "size_bytes", minimum=0),
