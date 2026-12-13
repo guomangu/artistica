@@ -6,14 +6,14 @@ import json
 import math
 import re
 from datetime import datetime, timezone
-from decimal import Decimal
+from decimal import Decimal, DecimalException, localcontext
 from importlib import resources
 from typing import Any, Mapping
 
 _MAX_SCHEMA_BYTES = 1 * 1024 * 1024
 _ARCHIVE_DIRECTORY_RE = re.compile(r"^workspace/media/([0-9]{2})_([A-Za-z0-9][A-Za-z0-9_-]*)$")
 _CHECK_IDS = (
-    "json_schema", "identifiers", "references", "local_preparation", "component_downloads", "component_provenance", "dag", "provider", "resources", "archive", "timestamps", "costing",
+    "json_schema", "identifiers", "references", "local_preparation", "component_downloads", "component_provenance", "dag", "provider", "resources", "transfer_timing", "archive", "timestamps", "costing",
 )
 _MANIFEST_FIELDS = frozenset({
     "plan_id", "schema_version", "artifact_ids", "stage_id", "relative_paths", "sizes", "sha256",
@@ -60,6 +60,7 @@ PREFLIGHT_BLOCKER_CODES = frozenset({
     "artifact_dependency_invalid", "provider_reference_invalid", "provider_quote_reference_mismatch",
     "component_download_size_missing", "component_download_volume_underreported",
     "component_provenance_incomplete", "component_source_uri_invalid",
+    "transfer_duration_underestimated",
     "provider_offer_reference_mismatch", "resource_selection_invalid", "resource_requirement_unmet",
     "storage_allocation_invalid", "provider_quote_not_valid", "quote_timestamp_missing",
     "quote_timestamp_invalid", "quote_timestamp_order_invalid", "quote_timestamp_in_future",
@@ -668,6 +669,103 @@ def _resource_blockers(plan: Mapping[str, Any]) -> tuple[str, ...]:
     return tuple(sorted(blockers))
 
 
+def _bounded_transfer_decimal(value: Any) -> Decimal | None:
+    """Normalize exact, bounded JSON numeric operands without using floats."""
+
+    if type(value) is int:
+        try:
+            if len(str(abs(value))) > _COSTING_MAX_COEFFICIENT_DIGITS:
+                return None
+            number = Decimal(value)
+        except (DecimalException, ValueError):
+            return None
+    elif isinstance(value, Decimal):
+        number = value
+    else:
+        return None
+
+    if not number.is_finite():
+        return None
+    parts = number.as_tuple()
+    if len(parts.digits) > _COSTING_MAX_COEFFICIENT_DIGITS:
+        return None
+    if abs(parts.exponent) > _COSTING_MAX_ABS_EXPONENT:
+        return None
+    if number != 0 and abs(number.adjusted()) > _COSTING_MAX_ABS_EXPONENT:
+        return None
+    return number
+
+
+def _transfer_timing_blockers(plan: Mapping[str, Any]) -> tuple[tuple[str, ...], bool]:
+    """Check each transfer duration against its directional plan and host rate.
+
+    The comparison is an exact Decimal cross-multiplication of the hour floor:
+    hours * Mbps * 10^6 * 3600 >= TB * 10^12 * 8. This avoids rounded division.
+    ``model_download`` is already included in aggregate ingress bytes and is not
+    added as a second duration here.
+    """
+
+    # Do not mark the timing check passed when the plan's stage/provider/offer
+    # relationships are ambiguous. Existing reference checks report the cause.
+    if _references_valid(plan):
+        return (), False
+    provider_reference_blockers = set(_provider_blockers(plan)) & {
+        "provider_reference_invalid",
+        "provider_quote_reference_mismatch",
+        "provider_offer_reference_mismatch",
+    }
+    if provider_reference_blockers:
+        return (), False
+
+    cost_plan = plan["cost_plan"]
+    durations = cost_plan["durations_hours"]
+    volumes = cost_plan["volumes"]
+    selected_host = plan["resources"]["selected_host"]
+    blockers: set[str] = set()
+    valid_directions = 0
+    under_floor = False
+    directions = (
+        ("ingress_transfer", "ingress_tb", "ingress_mbps"),
+        ("egress_transfer", "egress_tb", "egress_mbps"),
+    )
+
+    for phase_key, volume_key, speed_key in directions:
+        phase_hours = _bounded_transfer_decimal(durations.get(phase_key))
+        volume_tb = _bounded_transfer_decimal(volumes.get(volume_key))
+        host_mbps = _bounded_transfer_decimal(selected_host.get(speed_key))
+
+        if phase_hours is None or phase_hours < 0:
+            blockers.add("duration_missing_or_invalid")
+            continue
+        if volume_tb is None or volume_tb < 0:
+            blockers.add("volume_missing_or_invalid")
+            continue
+        if host_mbps is None or host_mbps <= 0:
+            blockers.add("resource_selection_invalid")
+            continue
+
+        valid_directions += 1
+        try:
+            with localcontext() as context:
+                # Inputs are limited to 256 coefficient digits. 8,192 digits
+                # also matches the exact arithmetic bound used by costing.py.
+                context.prec = 8_192
+                available_bits = phase_hours * host_mbps * Decimal(1_000_000) * Decimal(3_600)
+                required_bits = volume_tb * Decimal(1_000_000_000_000) * Decimal(8)
+                if not available_bits.is_finite() or not required_bits.is_finite():
+                    blockers.add("numeric_overflow")
+                    valid_directions -= 1
+                elif available_bits < required_bits:
+                    blockers.add("transfer_duration_underestimated")
+                    under_floor = True
+        except DecimalException:
+            blockers.add("numeric_overflow")
+            valid_directions -= 1
+
+    passed = valid_directions == len(directions) and not under_floor and not blockers
+    return tuple(sorted(blockers)), passed
+
+
 def _cost_amount_text(value: Any) -> str | None:
     if not isinstance(value, Decimal) or not value.is_finite() or value < 0:
         return None
@@ -800,6 +898,11 @@ def preflight_plan(
         blockers.extend(resource_blockers)
     else:
         checks_passed.append("resources")
+
+    transfer_timing_blockers, transfer_timing_valid = _transfer_timing_blockers(plan)
+    blockers.extend(transfer_timing_blockers)
+    if transfer_timing_valid:
+        checks_passed.append("transfer_timing")
 
     archive_ok = _archive_valid(plan)
     if archive_ok:
