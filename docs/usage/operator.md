@@ -106,6 +106,19 @@ Les plans `1.1.0`/`1.2.0` gardent leur validation historique. `artifacts: []`
 reste permis dans un draft selon le schéma, sans lever les contrôles métier du
 prévol.
 
+En `schema_version=1.3.0`, les descriptions de `local_preparation` et les
+raisons de `stages[].checkpoints[]` doivent elles aussi contenir un caractère
+non blanc (`pattern: "\\S"`). Le texte de chaque `stages[].prompts[].text`
+doit être non vide (`minLength: 1`) et non blanc. Une chaîne vide de prompt ou
+une valeur uniquement blanche dans l'un de ces champs échoue à la validation du
+schéma et retourne le code `2`; aucun blocker ni check ID sémantique n'est
+ajouté. Les chaînes sont conservées sans trim ni normalisation, y compris leurs
+espaces périphériques lorsqu'elles contiennent aussi du texte. Les listes
+`local_preparation`, `checkpoints` et `prompts` peuvent rester vides selon le
+schéma; les règles sémantiques préexistantes sur la préparation locale et les
+checkpoints restent distinctes. Les contraintes ajoutées ne s'appliquent pas
+aux plans `1.1.0` et `1.2.0`.
+
 Le contrôle `component_provenance` ne porte que sur les composants référencés
 par des stages distants. Leur `name` doit être non blanc : le champ est requis
 par le schéma, donc son absence est une erreur de schéma/code `2`; un nom formé

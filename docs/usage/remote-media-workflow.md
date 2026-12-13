@@ -91,6 +91,21 @@ espaces périphériques d'une valeur valide sont conservés. Les règles histori
 de schéma `1.1.0`/`1.2.0` ne changent pas. `artifacts: []` est toujours permis
 par le schéma d'un draft; le prévol garde ses contrôles métier existants.
 
+En `schema_version=1.3.0`, les textes opérationnels suivent aussi une règle de
+non-blancheur : `local_preparation[].description` et
+`stages[].checkpoints[].reason` doivent contenir un caractère non blanc
+(`pattern: "\\S"`). Chaque `stages[].prompts[].text` doit être non vide
+(`minLength: 1`) et contenir un caractère non blanc. Une valeur vide de prompt
+ou une chaîne composée uniquement d'espaces échoue à la validation du schéma
+avec le code `2`; aucun blocker ni check ID ne change. Les textes ne sont pas
+rognés ni normalisés, donc leurs espaces périphériques sont préservés s'ils
+contiennent aussi un caractère non blanc. Les listes
+`local_preparation`, `stages[].checkpoints` et `stages[].prompts` peuvent rester
+vides selon le schéma; les exigences sémantiques préexistantes, notamment la
+préparation locale et la présence de checkpoints par stage, restent distinctes.
+Ces contraintes de non-blancheur et de longueur sont limitées à la version
+1.3.0; les formes `1.1.0` et `1.2.0` gardent leur validation historique.
+
 ### Déclarer les livrables à rapatrier
 
 Le prévol exige au moins un artefact de sortie avec `role="deliverable"`;
