@@ -294,6 +294,23 @@ requête au fournisseur, inspection du cache ou vérification du système de
 fichiers. Le prévol ne peut pas confirmer cette présence; la responsabilité de
 l'attestation reste à l'opérateur.
 
+### Provenance des composants distants
+
+Le contrôle `component_provenance` examine le même ensemble unique de composants
+référencés par au moins un stage distant. Chaque composant doit déclarer des
+valeurs non vides pour `version`, `license`, `source_uri` et `sha256`; une valeur
+absente, `null` ou blanche produit le blocker actionnable
+`component_provenance_incomplete`. Les composants utilisés seulement par les
+stages locaux, ou jamais référencés, restent hors de ce contrôle. La provenance
+reste obligatoire même si `cache_status=verified` exclut le téléchargement.
+
+Ces champs sont des déclarations opérateur, pas des résultats de vérification.
+Le prévol ne résout pas `source_uri`, n'inspecte aucun fichier ou cache, ne
+calcule pas le hash et ne le compare à aucun asset; il ne mène pas non plus de
+revue juridique de licence. `NOASSERTION` est une valeur non vide qui consigne
+l'incertitude sur la licence; elle ne valide ni ne clarifie les droits. Un hash
+syntaxiquement valide ne prouve pas l'identité de la ressource distante.
+
 Le prévol bloque aussi l'offre si les trois bornes disque ne sont pas
 satisfaites :
 
