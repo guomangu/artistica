@@ -967,3 +967,9 @@ validations comportementales restent **`DEFERRED_USER`**. La grille
 [J29](docs/acceptance/milestone29.md) suivent les profils PDF vectoriel et
 PDF annoté; la [grille J30](docs/acceptance/milestone30.md) suit le profil
 PDF vectoriel multipage.
+
+La [grille de maturité avant essai média](docs/acceptance/framework-readiness.md)
+relie les conditions de fin du cahier des charges aux preuves locales à examiner
+et définit le seuil requis avant d'ouvrir la phase d'essai concret. Elle ne
+déclare pas ce seuil atteint; les validations comportementales restent
+**`DEFERRED_USER`** jusque-là.
