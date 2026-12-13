@@ -118,6 +118,12 @@ sont `local_preparation`, `remote_setup`, `model_download`,
 `corrections`, `egress_transfer`, `finalization`, `instance_active` et
 `storage_create_to_destroy`. Elles décrivent les phases, mais ne s'ajoutent pas
 une seconde fois à la durée unique `instance_active` pour le calcul compute.
+Vast facture le compute à la seconde (source
+[Billing](https://github.com/vast-ai/docs/blob/main/guides/reference/billing.mdx)).
+Pour chiffrer `compute_instance`, arrondir la durée totale unique
+`instance_active` à la seconde supérieure avant de la convertir en heures et
+d'appliquer le taux; ne pas compter d'économie pour une fraction de seconde.
+La réserve ne doit pas non plus supposer de gain sur ces fractions.
 Le prévol valide sémantiquement que
 `cost_plan.durations_hours.review <= human_review.max_wait_hours`,
 `cost_plan.durations_hours.corrections <= human_review.correction_hours` et
@@ -146,11 +152,14 @@ cost_plan.volumes.egress_tb × 10^12 >= cost_plan.volumes.output_bytes
 ```
 
 `cost_plan.volumes.output_bytes` comprend tous les fichiers copiés vers le PC,
-y compris les résultats intermédiaires et checkpoints. Si la compression ou
-la déduplication change les octets transmis, calculer les volumes ingress et
-egress depuis une estimation explicite des octets réellement transférés et
-refléter cette estimation dans `cost_plan.volumes`; ne pas supposer de
-réduction ou de partage implicite.
+y compris les résultats intermédiaires et checkpoints. `ingress_tb` et
+`egress_tb` décrivent le total des octets envoyés/reçus pendant la session,
+y compris retries, reprises et transferts répétés; ils ne représentent pas
+seulement la taille des fichiers uniques. Si la compression ou la déduplication
+change les octets transmis, calculer les volumes ingress et egress depuis une
+estimation explicite des octets réellement transférés après transformation,
+retries compris, et refléter cette estimation dans `cost_plan.volumes`; ne pas
+supposer de réduction ou de partage implicite.
 
 Le prévol bloque aussi l'offre si les trois bornes disque ne sont pas
 satisfaites :
@@ -244,7 +253,10 @@ dépense antérieure plus ce total contre le plafond USD. Il vérifie les valeur
 requises et la cohérence des durées sans compter deux fois revue/corrections.
 Pour le trafic, il compare les TB décimaux déclarés aux octets ingress/egress
 estimés avec `1 TB = 10^12 bytes`; toute compression ou déduplication doit être
-représentée par les octets réellement transférés estimés explicitement.
+représentée par les octets réellement transférés estimés explicitement. Les
+totaux soumis doivent compter retries, reprises et transferts répétés; le
+prévol local ne peut pas vérifier les tentatives réellement effectuées pendant
+un transfert en exécution.
 Le rapport expose aussi `recalculated_costs_usd.human_review_max`, calculé
 comme le taux compute × `human_review.total_hours`; il le compare séparément à
 `human_review.budget_usd`. Ce sous-plafond n'est jamais ajouté une deuxième
