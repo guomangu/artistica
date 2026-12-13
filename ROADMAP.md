@@ -1,6 +1,6 @@
 # Roadmap Autonome — uniw
 
-_Dernière mise à jour : 2026-12-13T21:44:24+01:00_
+_Dernière mise à jour : 2026-12-13T21:46:54+01:00_
 
 - [x] **Jalon 1 — Architecture bidirectionnelle & contrats** (`DONE` — 2026-12-12T02:53:42+01:00)
   - Contrats du graphe bidirectionnel, exemples UX, grille d’acceptation statique et quatre schémas JSON intégrés. Revue statique propre; aucune exécution ni aucun test du projet.
@@ -440,3 +440,7 @@ _Dernière mise à jour : 2026-12-13T21:44:24+01:00_
   - J122 ferme le gap entre le schéma et Artifact direct/from_dict pour les enums owner/overwrite_policy et la contrainte owner=human => locked=true + overwrite_policy=never. Benchmark conceptuel Marshmallow validates_schema; MIT vérifiée, Python >=3.10, aucune dépendance/code repris. Score I=10,A=10,E=2,S=50. Revue statique seulement, readiness non évaluée et validations comportementales DEFERRED_USER.
 - [x] **Jalon 122 — aligner Artifact.owner et overwrite_policy sur le schéma** (`DONE` — 2026-12-13T21:44:24+01:00)
   - Intégré sur main au merge 41282c7 (backend b3b8e9a, frontend c610bb8, grille 0373427). Artifact direct et from_dict partagent les enums owner/overwrite_policy et la règle owner=human => locked=true + overwrite_policy=never; invalides rejetés par ValueError sans coercition. store.py et DB inchangés. Docs et grille statique intégrés. git diff --check 04f129c..HEAD et parsing artifact.schema.json propres; main et quatre worktrees propres/synchronisés. Aucun test/build/import/runtime/plugin/média/Vast/SSH/GPU exécuté. Readiness NON ÉVALUÉE, gate fermé, comportement DEFERRED_USER.
+- [ ] **Cycle d’amélioration continue — contraintes de base Artifact** (`IN_PROGRESS` — 2026-12-13T21:46:54+01:00)
+  - Audit après J122 : artifact.schema.json fixe schema_version=1.0.0, artifact_id 1–200, kind 1–160, media_type 1–200, format 1–80 et uri minLength=1; Artifact direct ne valide pas ces contraintes et from_dict vérifie surtout les types. Benchmark conceptuel Marshmallow validate.Length; MIT vérifiée, Python >=3.11 dans le pyproject actuel, aucune dépendance/code repris. Le JSON Schema officiel définit les bornes minLength/maxLength et la valeur const. Score I=8,A=10,E=2,S=40.
+- [ ] **Jalon 123 — aligner les champs obligatoires d’Artifact sur le schéma** (`IN_PROGRESS` — 2026-12-13T21:46:54+01:00)
+  - Critères : validator partagé direct/from_dict impose schema_version=1.0.0, artifact_id 1–200, kind 1–160, media_type 1–200, format 1–80, uri chaîne non vide; ValueError pour valeur invalide sans coercition. Hors périmètre : assert formats uri-reference/date-time, Provenance imbriquée, schéma/DB/migration/dépendance. Docs et grille statique; aucun test/build/import/runtime/plugin; readiness non évaluée, gate fermé, comportement DEFERRED_USER.
