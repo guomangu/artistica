@@ -80,11 +80,11 @@ destruction.
   si la projection incluant les incertitudes dépasse/atteint le plafond, la
   recommandation devient `checkpoint_and_destroy`; le garde ne déclenche pas
   cette action.
-- [ ] Toute incertitude sur quote, fraîcheur, compteurs, source, état ou erreur
+- [x] Toute incertitude sur quote, fraîcheur, compteurs, source, état ou erreur
   fournisseur est fail-closed vers `manual_intervention` (ou un blocker qui
   interdit `continue`). Aucune donnée API/observation indisponible ne peut
   être remplacée implicitement par zéro.
-- [ ] Une entrée `source_basis=local_estimate` ou l’absence d’une observation
+- [x] Une entrée `source_basis=local_estimate` ou l’absence d’une observation
   provider récente ne peut pas produire `continue`; elle mène à
   `manual_intervention` même si l’estimation locale est horodatée.
 - [x] Le rapport sépare les estimations locales, les compteurs éventuellement
@@ -122,7 +122,7 @@ destruction.
 
 ## Contrôles statiques et comportements différés
 
-- [ ] Le schéma, le code du contrôleur, le template et le runbook concordent sur
+- [x] Le schéma, le code du contrôleur, le template et le runbook concordent sur
   les noms/types/unités, les valeurs allowlistées et les conditions de
   recommandation.
 - [x] La revue du code confirme que le contrôleur est pur, déterministe,
