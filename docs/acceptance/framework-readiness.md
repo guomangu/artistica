@@ -244,8 +244,29 @@ respectent les limites 1–200, 1–160, 1–200 et 1–80 caractères pour les 
 identifiants/labels, tandis que `uri` doit être non vide. Les invalides lèvent
 `ValueError`, sans coercition ni normalisation. Le contrôle de format
 `uri-reference`, celui de `date-time` pour `created_at` et les champs imbriqués
-de `Provenance` sont explicitement hors périmètre et non validés implicitement.
-Schéma, stockage et dépendances restent inchangés.
+de `Provenance` étaient hors périmètre de J123. J124 couvre les validations
+ciblées de `Provenance` décrites ci-dessous, mais n'ajoute pas ces assertions
+de format ni de contrôle du type `Artifact.provenance`. Schéma, stockage et
+dépendances restent inchangés.
+
+J124 aligne statiquement `Provenance.__post_init__` et `from_dict`. Le schéma
+déclare `origin` et `source_artifact_ids` requis. `origin` est limité à
+`imported`, `generated`, `derived`, `unknown`; son défaut direct et l'omission
+dans `from_dict` gardent `unknown` par compatibilité, même si le schéma le
+marque requis. `source_artifact_ids` reste requis dans un mapping et accepte
+une liste ou un tuple de chaînes exactes de 1 à 200 caractères, uniques;
+vide reste valide, ordre conservé et tuple canonique. Si fourni,
+`transform_run_id` est une chaîne exacte de 1 à 200 caractères, tandis que
+`source_uri` et `imported_at` sont des chaînes exactes non vides. Aucun format
+`uri-reference`/`date-time` n'est vérifié. `content_hash_algorithm` absent ou
+`None` reste permis en construction directe; toute valeur fournie doit être
+exactement `sha256`. Dans un mapping, omission donne `None` et `null` explicite
+est rejeté pour `content_hash_algorithm`, `transform_run_id`, `source_uri` et
+`imported_at`. Les valeurs invalides lèvent `ValueError` sans coercition.
+Aucun contrôle du type `Artifact.provenance` n'est ajouté; aucun schéma,
+stockage, DB, migration ou
+dépendance n'a changé. Readiness demeure **NON ÉVALUÉE**, gate fermé et
+validation comportementale **`DEFERRED_USER`**.
 
 La comparaison conceptuelle avec [Pluggy](https://pluggy.readthedocs.io/en/stable/)
 porte uniquement sur la distinction entre spécification et implémentation :
