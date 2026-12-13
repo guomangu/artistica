@@ -596,20 +596,52 @@ class ResourcePolicy:
 @dataclass(frozen=True, slots=True)
 class ArtifactTarget:
     kind: str
-    media_type: str | None = None
-    format: str | None = None
-    role: str | None = None
-    required_capabilities: tuple[str, ...] = ()
+    media_type: str | None | _UnsetValue = field(default=_UNSET, repr=False)
+    format: str | None | _UnsetValue = field(default=_UNSET, repr=False)
+    role: str | None | _UnsetValue = field(default=_UNSET, repr=False)
+    required_capabilities: tuple[str, ...] | _UnsetValue = field(default=_UNSET, repr=False)
 
     @classmethod
     def from_dict(cls, value: Mapping[str, Any]) -> "ArtifactTarget":
-        return cls(
-            kind=str(value["kind"]),
-            media_type=value.get("media_type"),
-            format=value.get("format"),
-            role=value.get("role"),
-            required_capabilities=_strings(value.get("required_capabilities")),
-        )
+        if not isinstance(value, Mapping):
+            raise ValueError("La cible d'artefact doit être un objet.")
+        allowed = {"kind", "media_type", "format", "role", "required_capabilities"}
+        if any(type(key) is not str for key in value) or set(value) - allowed:
+            raise ValueError("La cible d'artefact contient des champs inconnus.")
+        if "kind" not in value:
+            raise ValueError("kind est obligatoire pour une cible d'artefact.")
+
+        kwargs: dict[str, Any] = {"kind": value["kind"]}
+        for key in ("media_type", "format", "role"):
+            if key in value:
+                kwargs[key] = value[key]
+        if "required_capabilities" in value:
+            capabilities = value["required_capabilities"]
+            if type(capabilities) is not list:
+                raise ValueError("required_capabilities doit être une liste de chaînes.")
+            kwargs["required_capabilities"] = tuple(capabilities)
+        return cls(**kwargs)
+
+    def __post_init__(self) -> None:
+        limits = {"kind": 160, "media_type": 200, "format": 80, "role": 160}
+        for name, maximum in limits.items():
+            value = getattr(self, name)
+            if name != "kind" and value is _UNSET:
+                object.__setattr__(self, name, None)
+                continue
+            if type(value) is not str or len(value) > maximum or (name != "role" and not value):
+                raise ValueError(f"{name} doit être une chaîne conforme à sa longueur autorisée.")
+
+        capabilities = self.required_capabilities
+        if capabilities is _UNSET:
+            object.__setattr__(self, "required_capabilities", ())
+            return
+        if type(capabilities) is not tuple:
+            raise ValueError("required_capabilities doit être un tuple de chaînes.")
+        if any(type(item) is not str or not item or len(item) > 160 for item in capabilities):
+            raise ValueError("required_capabilities contient une chaîne invalide.")
+        if len(set(capabilities)) != len(capabilities):
+            raise ValueError("required_capabilities ne peut pas contenir de doublons.")
 
     def to_dict(self) -> dict[str, Any]:
         result: dict[str, Any] = {"kind": self.kind}
