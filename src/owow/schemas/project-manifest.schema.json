@@ -97,6 +97,7 @@
         "currency": { "type": "string", "pattern": "^[A-Z]{3}$" },
         "route_priorities": {
           "type": "array",
+          "default": ["blockers", "external_cost", "duration"],
           "description": "Optional caller-selected lexicographic route ranking. Omission preserves the planner's historical blockers, external-cost, then duration ranking. The planner applies a deterministic structural tie-break after these fields.",
           "items": {
             "type": "string",
