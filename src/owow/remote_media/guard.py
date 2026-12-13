@@ -528,6 +528,11 @@ def _evaluate(snapshot: Any) -> dict[str, Any]:
 def evaluate_session_budget_guard(snapshot: Any) -> dict[str, Any]:
     """Return a deterministic recommendation from a single local snapshot.
 
+    Supply numeric fields as ``Decimal`` or ``int``; when decoding JSON, use
+    ``parse_float=Decimal``. Binary ``float`` values are rejected and fail
+    closed. Timestamps must be RFC 3339 values with at most six fractional
+    second digits; greater precision is rejected without truncation.
+
     No input observation is treated as verified spend, and no recommendation
     executes an action. Invalid or unexpected input fails closed without
     returning source strings, provider errors, paths, or plan content.
