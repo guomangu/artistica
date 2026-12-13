@@ -549,6 +549,20 @@ class OperatorService:
         except Exception:
             return blocked("preflight_unavailable")
 
+    @staticmethod
+    def evaluate_remote_budget_guard(snapshot_path: str | Path) -> dict[str, Any]:
+        """Evaluate one bounded local snapshot without project or provider effects."""
+        snapshot = _read_json(snapshot_path, maximum=_MAX_JSON_BYTES, reject_nonfinite=True)
+        from ..remote_media.guard import evaluate_session_budget_guard
+
+        result = evaluate_session_budget_guard(snapshot)
+        return {"schema_version": "1.0.0", **result}
+
+    @staticmethod
+    def write_local_report_no_clobber(report_path: str | Path, report: Mapping[str, Any]) -> None:
+        """Write a sanitized local report to a new file without replacing existing content."""
+        _write_json_no_clobber(report_path, report)
+
     def execute(
         self,
         plan_path: str | Path,

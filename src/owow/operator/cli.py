@@ -50,6 +50,12 @@ _SAFE_REPORT_KEYS = frozenset(
         "manifest_file", "output_count", "relative_path", "schema_version",
         "checks_passed", "blocker_codes", "launch_performed", "provider_quote_fetched",
         "recalculated_costs_usd",
+        "recommendation", "reason_codes", "spend_basis", "prior_spend_basis",
+        "preflight_binding_basis", "component_amounts_usd", "amounts_usd", "window_seconds",
+        "actual_spend_verified", "cap_guarantee", "checkpoint_performed", "destroy_performed",
+        "reported_usage", "planned_totals", "remaining_baseline", "overruns", "risk_window",
+        "reported_usage_total", "remaining_baseline_total", "reserve_consumed", "reserve_remaining",
+        "risk_window_total", "prior_confirmed_spend", "forecast_cumulative", "hard_cap",
         "cache_source_run_id", "cached_from_run_id", "cache_key_sha256", "cache_state",
         "plugin_code_sha256", "adapter_definition_sha256", "adapter_handler_sha256",
         "dependency_fingerprint_sha256", "runtime_version", "plugin_fingerprint_sha256",
@@ -80,6 +86,7 @@ _ENUM_KEYS = frozenset(
         "memory_enforcement", "cpu_estimate_status", "cpu_enforcement", "timeout_enforcement",
         "output_policy", "decision", "code", "version", "contract_version", "plugin_version",
         "runtime_version", "basis", "schema_version",
+        "recommendation", "spend_basis", "prior_spend_basis", "preflight_binding_basis", "cap_guarantee",
     }
 )
 _ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$")
@@ -89,9 +96,28 @@ _PACKAGE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+-]{0,159}$")
 _SHA_RE = re.compile(r"^[a-f0-9]{64}$")
 _PREFLIGHT_CODE_RE = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
 _DECIMAL_TEXT_RE = re.compile(r"^(?:0|[1-9][0-9]{0,63})(?:\.[0-9]{1,64})?$")
+_GUARD_AMOUNT_TEXT_RE = re.compile(r"^(?:0|[1-9][0-9]{0,64})(?:\.[0-9]{1,96})?$")
 _PREFLIGHT_COST_AMOUNT_KEYS = frozenset({
     "compute_instance", "storage", "ingress", "egress", "subtotal", "reserve", "estimated_total",
     "prior_confirmed_spend", "cumulative_estimate", "hard_cap", "human_review_max",
+})
+_GUARD_COMPONENT_GROUPS = frozenset({
+    "reported_usage", "planned_totals", "remaining_baseline", "overruns", "risk_window",
+})
+_GUARD_COMPONENT_KEYS = frozenset({"compute_instance", "storage", "ingress", "egress"})
+_GUARD_AMOUNT_KEYS = frozenset({
+    "reported_usage_total", "remaining_baseline_total", "reserve_consumed", "reserve_remaining",
+    "risk_window_total", "prior_confirmed_spend", "forecast_cumulative", "hard_cap",
+})
+_GUARD_REASON_CODES = frozenset({
+    "snapshot_invalid", "policy_invalid", "preflight_not_ready", "preflight_report_inconsistent",
+    "preflight_amounts_invalid", "preflight_amounts_inconsistent", "numeric_overflow",
+    "quote_snapshot_invalid", "preflight_binding_invalid", "quote_binding_mismatch", "quote_not_valid",
+    "quote_timestamp_invalid", "quote_timestamp_order_invalid", "quote_stale", "quote_rates_invalid",
+    "resource_capacity_invalid", "observation_invalid", "local_observation_not_provider_reported",
+    "provider_not_running", "provider_error_present", "observation_from_future", "observation_stale",
+    "usage_counter_invalid", "quote_expires_within_risk_window", "reserve_below_window_bound",
+    "forecast_at_or_above_hard_cap", "within_budget",
 })
 _PREFLIGHT_CHECK_IDS = frozenset({
     "json_schema", "identifiers", "references", "dag", "provider", "resources", "archive", "timestamps", "costing",
@@ -132,6 +158,34 @@ def _safe_report_value(value: Any, key: str | None = None) -> Any:
     """Project reports onto metadata-only allowlists before writing stdout."""
 
     if isinstance(value, Mapping):
+        if key == "component_amounts_usd":
+            return {
+                str(group): {
+                    str(component): amount
+                    for component, amount in values.items()
+                    if isinstance(component, str)
+                    and component in _GUARD_COMPONENT_KEYS
+                    and isinstance(amount, str)
+                    and len(amount) <= 512
+                    and _GUARD_AMOUNT_TEXT_RE.fullmatch(amount)
+                }
+                for group, values in value.items()
+                if isinstance(group, str) and group in _GUARD_COMPONENT_GROUPS and isinstance(values, Mapping)
+            }
+        if key == "amounts_usd":
+            return {
+                str(amount_key): (
+                    amount
+                    if isinstance(amount, str)
+                    and len(amount) <= 512
+                    and _GUARD_AMOUNT_TEXT_RE.fullmatch(amount)
+                    else None
+                )
+                for amount_key, amount in value.items()
+                if isinstance(amount_key, str)
+                and amount_key in _GUARD_AMOUNT_KEYS
+                and (amount is None or isinstance(amount, str))
+            }
         if key == "recalculated_costs_usd":
             return {
                 str(amount_key): amount
@@ -164,6 +218,13 @@ def _safe_report_value(value: Any, key: str | None = None) -> Any:
         return result
     if isinstance(value, str):
         return _safe_string(key, value)
+    if key == "window_seconds":
+        return value if type(value) is int and 0 <= value <= 7200 else None
+    if key in {
+        "actual_spend_verified", "provider_quote_fetched", "launch_performed",
+        "checkpoint_performed", "destroy_performed",
+    }:
+        return False if value is False else None
     if isinstance(value, float) and not math.isfinite(value):
         return None
     if isinstance(value, (int, float, bool)) or value is None:
@@ -180,6 +241,10 @@ def _safe_string(key: str | None, value: Any) -> str | None:
         return value if value in _PREFLIGHT_CHECK_IDS and _PREFLIGHT_CODE_RE.fullmatch(value) else None
     if key == "blocker_codes":
         return value if value in _PREFLIGHT_BLOCKER_CODES and _PREFLIGHT_CODE_RE.fullmatch(value) else None
+    if key == "recommendation":
+        return value if value in {"continue", "checkpoint_and_destroy", "manual_intervention"} else None
+    if key == "reason_codes":
+        return value if value in _GUARD_REASON_CODES and _PREFLIGHT_CODE_RE.fullmatch(value) else None
     if key in _ID_KEYS or key in {
         "artifact_ids", "source_artifact_ids", "sequence", "output_index",
     }:
@@ -324,6 +389,15 @@ def _parser() -> argparse.ArgumentParser:
         "--max-quote-age-seconds", required=True, type=_positive_integer,
         help="Âge maximal positif du devis en secondes.",
     )
+    remote_budget_guard = remote_plan_commands.add_parser(
+        "budget-guard",
+        help="Évaluer un snapshot local de budget; aucune action ni vérification provider n'est effectuée.",
+    )
+    remote_budget_guard.add_argument("--snapshot", required=True, type=Path, help="Snapshot JSON local borné.")
+    remote_budget_guard.add_argument(
+        "--report", type=Path,
+        help="Écrire le même rapport JSON dans un nouveau fichier local; une destination existante est refusée.",
+    )
     return parser
 
 
@@ -351,6 +425,8 @@ def _add_run_arguments(parser: argparse.ArgumentParser) -> None:
 
 
 def _dispatch(args: argparse.Namespace) -> dict[str, Any]:
+    if args.command == "remote-plan" and args.remote_plan_command == "budget-guard":
+        return OperatorService.evaluate_remote_budget_guard(args.snapshot)
     if args.command == "remote-plan" and args.remote_plan_command == "preflight":
         try:
             return OperatorService(args.project).preflight_remote_plan(args.plan, args.max_quote_age_seconds)
@@ -425,7 +501,17 @@ def main(argv: Sequence[str] | None = None) -> int:
         args = _parser().parse_args(argv)
         report = _dispatch(args)
         safe_report = _safe_report_value(report)
+        is_budget_guard = args.command == "remote-plan" and args.remote_plan_command == "budget-guard"
+        if is_budget_guard and args.report is not None:
+            OperatorService.write_local_report_no_clobber(args.report, safe_report)
         sys.stdout.write(json.dumps(safe_report, ensure_ascii=False, allow_nan=False, sort_keys=True, separators=(",", ":")) + "\n")
+        if is_budget_guard:
+            recommendation = safe_report.get("recommendation") if isinstance(safe_report, Mapping) else None
+            if recommendation == "continue":
+                return 0
+            if recommendation in {"checkpoint_and_destroy", "manual_intervention"}:
+                return 1
+            return 2
         return 0
     except Exception as exc:
         error = _safe_error(exc)
