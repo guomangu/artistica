@@ -670,6 +670,14 @@ automatiquement à un ID d'artefact. Un brouillon peut rester valide selon le
 schéma tout en étant bloqué au prévol; celui-ci ne vérifie pas l'existence des
 fichiers. Voir le [runbook multimédia distant](docs/usage/remote-media-workflow.md#déclarer-les-livrables-à-rapatrier).
 
+Chaque stage, local ou distant, doit aussi déclarer au moins un checkpoint :
+une liste `checkpoints` vide déclenche le blocker actionnable
+`stage_checkpoint_missing` et le check `stage_checkpoints` ne passe que si
+toutes les étapes ont un checkpoint. Aucun type d'étape n'est dispensé. Cette
+règle est sémantique, donc un draft peut rester valide selon le schéma mais être
+bloqué au prévol. Les chemins des checkpoints déclarés sont vérifiés séparément;
+le prévol ne confirme pas que les fichiers ont réellement été enregistrés.
+
 Le contrôle `component_downloads` compte une seule fois les composants acquis
 par les stages distants. `not_assumed`/`unknown` exigent une taille de transfert
 connue et couverte par `model_download_bytes`; `verified` reste une attestation
