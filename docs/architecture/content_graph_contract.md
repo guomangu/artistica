@@ -171,6 +171,13 @@ clé supplémentaire, coercition ou valeur `null` explicite n'est admise.
 caractères; l'omission signifie une liste vide. Le parseur JSON de
 `--target-json` et `--policy-json` rejette également les clés dupliquées et
 `NaN`/`Infinity` non standard, avec une erreur d'entrée sans repli permissif.
+Le normaliseur du manifeste borne également la longueur de chaque chaîne : les
+valeurs de `artifact_ids`, `checkpoint_ids` et `transform_run_ids` font au plus
+200 caractères; celles de `required_capabilities`, `excluded_plugins` et de
+chaque `desired_outputs.required_capabilities` font au plus 160 caractères.
+Ces limites portent sur les chaînes, pas sur le nombre d'éléments. Les chaînes
+vides ou les doublons restent refusés. Une valeur trop longue est rejetée sans
+troncature, conformément aux plafonds `maxLength` du schéma de manifeste.
 Dans le `cost_profile` d'un contrat, `external_cost_minor_units` peut être
 absent quand le coût n'est pas estimé; une valeur `0` explicite signifie que
 l'opération est évaluée comme gratuite.

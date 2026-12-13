@@ -91,6 +91,26 @@ non vides de 1 à 160 caractères, sans doublons. Son omission équivaut à une
 liste vide; un `null`, une chaîne à la place de la liste, un membre de type
 incorrect ou une capacité répétée est refusé.
 
+## Limites des listes du manifeste
+
+Le stockage applique aussi les plafonds `maxLength` du schéma à chaque chaîne
+des listes du manifeste : les valeurs de `artifact_ids`, `checkpoint_ids` et
+`transform_run_ids` peuvent compter au plus 200 caractères chacune. Les valeurs
+de `required_capabilities` et `excluded_plugins` peuvent compter au plus 160
+caractères chacune; la même limite de 160 s'applique aux valeurs de
+`required_capabilities` dans chaque entrée `desired_outputs`. Ces limites
+portent sur les chaînes, pas sur le nombre d'éléments de la liste. Les règles
+existantes restent applicables : les éléments doivent être des chaînes non
+vides et les listes concernées ne peuvent pas contenir de doublons.
+
+Une chaîne au-delà de sa limite rend le manifeste invalide : le stockage la
+rejette sans tronquer ni réécrire sa valeur. Les manifestes existants conformes
+à ces plafonds restent valides. Cette validation suit le contrat `maxLength`
+de JSON Schema Draft 2020-12
+([documentation](https://python-jsonschema.readthedocs.io/en/latest/validate/)).
+`jsonschema` sert ici de référence conceptuelle ([licence MIT](https://github.com/python-jsonschema/jsonschema/blob/main/pyproject.toml));
+OWOW ne copie pas son code et n'ajoute pas cette dépendance.
+
 Le parseur JSON partagé par `--target-json` et `--policy-json` rejette aussi
 les clés répétées dans un objet et les constantes non standard `NaN`,
 `Infinity` et `-Infinity`. L'erreur CLI reste concise et ne continue pas avec
