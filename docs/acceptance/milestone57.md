@@ -81,10 +81,11 @@ owow --project PROJECT remote-plan guard-snapshot \
   le nombre de chiffres, les exposants et la taille finale, et refuse les
   `float` ou types inattendus. Les chaînes sont échappées par le sérialiseur
   JSON; aucune substitution textuelle globale n’est utilisée.
-- [ ] La taille et la validité complètes du snapshot sont établies avant
-  l’ouverture de la destination. L’écriture crée uniquement un nouveau
-  fichier local sans écraser un fichier préexistant; les liens symboliques et
-  destinations ambiguës sont refusés conformément au contrat.
+- [ ] La destination doit être située dans des répertoires parents déjà
+  existants. La taille et la validité complètes du snapshot sont établies
+  avant l’ouverture de son fichier final. L’écriture utilise une création
+  exclusive (`O_EXCL`) sans suivi du lien final (`O_NOFOLLOW`) pour ne pas
+  écraser un fichier préexistant; les destinations ambiguës sont refusées.
 - [ ] Une entrée illisible/structurellement invalide, un défaut de
   schéma/validateur, une erreur de sérialisation ou une collision de
   destination n’écrit aucun snapshot final. Un prévol J53 sémantiquement
@@ -96,9 +97,12 @@ owow --project PROJECT remote-plan guard-snapshot \
   de contenu brut du plan, brief, prompts, URI, chemins source/destination,
   credentials, valeurs de l’observation/politique ni messages détaillés du
   validateur.
-- [ ] Les limites en cas de panne ou interruption lors de l’écriture sont
-  documentées sans promettre une atomicité ou un nettoyage plus fort que ce
-  que le code garantit réellement.
+- [ ] La limite de publication est explicite : le fichier final est visible
+  pendant l’écriture, l’écriture n’est pas atomique, et une interruption
+  brutale peut laisser un fichier partiel. Sur une erreur récupérable après
+  création, le nettoyage ne retire que le fichier dont l’identité inode
+  correspond à celui créé par cette opération; aucun nettoyage après crash
+  n’est promis.
 
 ## Portée locale, documentation et limites
 
