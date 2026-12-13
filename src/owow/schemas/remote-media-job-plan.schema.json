@@ -275,6 +275,43 @@
             "pattern": "\\S",
             "description": "In schema 1.3.0, the brief must contain at least one non-whitespace character. The original supplied text is preserved; no trimming or normalization is performed."
           },
+          "local_preparation": {
+            "items": {
+              "properties": {
+                "description": {
+                  "pattern": "\\S",
+                  "description": "In schema 1.3.0, each local preparation description must contain a non-whitespace character; the supplied text is not trimmed or normalized."
+                }
+              }
+            }
+          },
+          "stages": {
+            "items": {
+              "properties": {
+                "prompts": {
+                  "items": {
+                    "properties": {
+                      "text": {
+                        "minLength": 1,
+                        "pattern": "\\S",
+                        "description": "In schema 1.3.0, prompt text must contain a non-whitespace character; the supplied text is not trimmed or normalized."
+                      }
+                    }
+                  }
+                },
+                "checkpoints": {
+                  "items": {
+                    "properties": {
+                      "reason": {
+                        "pattern": "\\S",
+                        "description": "In schema 1.3.0, a checkpoint reason must contain a non-whitespace character; the supplied text is not trimmed or normalized."
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
           "deliverable_acceptance_criteria": {
             "items": { "$ref": "#/$defs/deliverableCriterion" }
           }
