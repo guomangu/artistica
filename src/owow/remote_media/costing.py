@@ -16,8 +16,10 @@ the wire volume, the plan must declare the actual transferred-byte totals.
 is the one complete Running duration used for compute cost; phase durations,
 including review/corrections, are each bounded individually by
 ``instance_active``; phases can overlap and must not be summed to infer the
-session duration. Storage duration from creation to destruction must be at
-least ``instance_active``. ``human_review_max`` is the compute
+session duration. The checker does not infer phase overlap or session runtime;
+the operator supplies a conservative ``instance_active`` estimate. Storage
+duration from creation to destruction must be at least ``instance_active``.
+``human_review_max`` is the compute
 sub-cap for ``human_review.total_hours``; it is already included in
 ``compute_instance`` through ``instance_active`` and must not be added again to
 subtotal or reserve.
@@ -207,8 +209,11 @@ def validate_cost_plan(plan: Mapping[str, Any]) -> CostValidationResult:
     cover the declared byte totals (1 TB = 10**12 bytes). The caller must
     ensure ``output_bytes`` includes all artifacts and checkpoints copied back
     to the local archive; if compression or deduplication is used, declare the
-    actual transferred bytes. It verifies the cumulative hard-cap inequality and human
-    review/correction bounds. ``human_review_max`` is compute rate multiplied by
+    actual transferred bytes. It requires a positive reserve, but validates
+    only positivity and arithmetic, not whether the buffer is sufficient for
+    real-world risk; no universal percentage is implied. It also verifies the
+    cumulative hard-cap inequality and review/correction bounds.
+    ``human_review_max`` is compute rate multiplied by
     ``human_review.total_hours``; it is checked against the review sub-budget,
     but already included in ``compute_instance`` and is never added again to
     subtotal or reserve. Local preparation is outside the remote session. Each
@@ -320,6 +325,8 @@ def validate_cost_plan(plan: Mapping[str, Any]) -> CostValidationResult:
     reserve = _get_number(
         cost_plan, "reserve_usd", "reserve_invalid", add_blocker
     )
+    if reserve is not None and reserve <= 0:
+        add_blocker("reserve_invalid")
     estimated_total = _get_number(
         cost_plan,
         "estimated_total_usd",

@@ -173,7 +173,7 @@
               },
               "hard_cap_usd": { "type": "number", "exclusiveMinimum": 0 },
               "subtotal_usd": { "type": "number", "minimum": 0 },
-              "reserve_usd": { "type": "number", "minimum": 0 },
+              "reserve_usd": { "type": "number", "exclusiveMinimum": 0 },
               "estimated_total_usd": { "type": "number", "minimum": 0 },
               "launch_gate": {
                 "properties": {
@@ -433,7 +433,7 @@
     "costPlan": {
       "type": "object",
       "additionalProperties": false,
-      "description": "provider_quote_id must equal provider_offer.quote_id. JSON Schema cannot validate that equality, quote freshness, cost arithmetic, phase-duration bounds, or storage duration coverage; semantic preflight must check them before launch.",
+      "description": "provider_quote_id must equal provider_offer.quote_id. A preflight-ready plan needs reserve_usd > 0. Schema and local preflight check reserve positivity and cost arithmetic only; they do not prove the reserve is sufficient for real-world risk, and no universal percentage is implied. JSON Schema cannot validate quote freshness, phase-duration bounds, or storage duration coverage; semantic preflight must check them before launch.",
       "required": ["provider_quote_id", "durations_hours", "volumes", "storage", "prior_confirmed_spend_usd", "line_items_usd", "subtotal_usd", "reserve_usd", "estimated_total_usd", "hard_cap_usd", "formula", "launch_gate"],
       "properties": {
         "provider_quote_id": { "$ref": "#/$defs/nullableString" },
@@ -455,7 +455,7 @@
             "instance_active": { "$ref": "#/$defs/nullableNumber" },
             "storage_create_to_destroy": { "$ref": "#/$defs/nullableNumber" }
           },
-          "description": "local_preparation finishes before remote instance/storage creation and is excluded from instance_active and compute. instance_active is the single duration of the remote instance in Running state, not just GPU kernel time; it includes waiting, setup, model downloads, transfers, review, corrections, processing, and finalization when they occur while Running. Semantic preflight requires each Running phase (remote_setup, model_download, ingress_transfer, gpu_active, remote_non_gpu_processing, review, corrections, egress_transfer, finalization) to be <= instance_active individually; phases may overlap and must not be summed to infer session duration. Review and corrections are subsets of instance_active; semantic preflight also enforces review <= human_review.max_wait_hours, corrections <= human_review.correction_hours, and review + corrections <= human_review.total_hours."
+          "description": "local_preparation finishes before remote instance/storage creation and is excluded from instance_active and compute. instance_active is the operator's conservative estimate of the full remote Running period, not just GPU kernel time; it includes waiting, setup, model downloads, transfers, review, corrections, processing, and finalization while Running. Semantic preflight compares each Running phase (remote_setup, model_download, ingress_transfer, gpu_active, remote_non_gpu_processing, review, corrections, egress_transfer, finalization) individually against instance_active and requires storage duration to cover it. It does not infer phase overlap or runtime from those phases; do not sum overlapping durations. Review and corrections are subsets of instance_active; semantic preflight also enforces review <= human_review.max_wait_hours, corrections <= human_review.correction_hours, and review + corrections <= human_review.total_hours."
         },
         "volumes": {
           "type": "object",
@@ -493,7 +493,10 @@
           }
         },
         "subtotal_usd": { "$ref": "#/$defs/nullableNumber" },
-        "reserve_usd": { "$ref": "#/$defs/nullableNumber" },
+        "reserve_usd": {
+          "$ref": "#/$defs/nullableNumber",
+          "description": "A positive amount is required for preflight_ready. The local checker verifies positivity and cost arithmetic, not whether the buffer is sufficient for actual risk; no universal percentage is implied."
+        },
         "estimated_total_usd": { "$ref": "#/$defs/nullableNumber" },
         "hard_cap_usd": { "oneOf": [{ "type": "null" }, { "type": "number", "exclusiveMinimum": 0 }] },
         "formula": {
