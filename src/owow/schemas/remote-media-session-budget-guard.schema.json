@@ -1,0 +1,308 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://owow.local/schemas/remote-media-session-budget-guard.schema.json",
+  "title": "OWOW Remote Media Session Budget Guard Input",
+  "description": "Strict provider-neutral local input projection for a session budget guard. All quote and usage observations are supplied locally and are not independently verified; the controller does not fetch a live offer, launch, or perform provider actions. Any action is a recommendation only, not authorization. The controller derives remaining reserve from the J53 reserve and observed cost overrun; this contract does not accept a separate reserve_remaining value. Estimates can omit future charges or billing differences, so no absolute hard-cap guarantee is provided. Do not include raw plans, prompts, media, paths, credentials, or raw provider error text.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "preflight_report",
+    "preflight_binding",
+    "quote_snapshot",
+    "observation",
+    "policy"
+  ],
+  "properties": {
+    "schema_version": { "const": "1.0.0" },
+    "preflight_report": { "$ref": "#/$defs/preflightReport" },
+    "preflight_binding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["plan_id", "quote_id"],
+      "properties": {
+        "plan_id": { "$ref": "#/$defs/identifier" },
+        "quote_id": { "$ref": "#/$defs/identifier" }
+      },
+      "description": "IDs copied by the operator from the exact J53-preflighted plan. The controller compares quote_id with quote_snapshot.quote_id, but this supplied binding is not cryptographic proof that the report came from that plan. IDs must not contain credentials or URLs."
+    },
+    "quote_snapshot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "provider_id",
+        "offer_id",
+        "quote_id",
+        "quote_status",
+        "currency",
+        "quoted_at",
+        "revalidated_at",
+        "valid_until",
+        "rates",
+        "resources"
+      ],
+      "properties": {
+        "provider_id": { "$ref": "#/$defs/identifier" },
+        "offer_id": { "$ref": "#/$defs/identifier" },
+        "quote_id": { "$ref": "#/$defs/identifier" },
+        "quote_status": {
+          "enum": ["pending", "valid", "stale", "missing"],
+          "description": "Operator-supplied normalized status; it is not checked against the live provider."
+        },
+        "currency": { "const": "USD" },
+        "quoted_at": { "$ref": "#/$defs/dateTimeWithOffset" },
+        "revalidated_at": { "$ref": "#/$defs/dateTimeWithOffset" },
+        "valid_until": { "$ref": "#/$defs/dateTimeWithOffset" },
+        "rates": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "compute_instance_usd_per_hour",
+            "storage_usd_per_gb_hour",
+            "ingress_usd_per_tb",
+            "egress_usd_per_tb"
+          ],
+          "properties": {
+            "compute_instance_usd_per_hour": { "$ref": "#/$defs/nonNegativeNumber" },
+            "storage_usd_per_gb_hour": { "$ref": "#/$defs/nonNegativeNumber" },
+            "ingress_usd_per_tb": { "$ref": "#/$defs/nonNegativeNumber" },
+            "egress_usd_per_tb": { "$ref": "#/$defs/nonNegativeNumber" }
+          },
+          "description": "Locally supplied USD prices per instance hour, decimal GB-hour, and decimal TB transferred; the controller does not verify the source or current price."
+        },
+        "resources": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["storage_allocation_gb", "ingress_mbps", "egress_mbps"],
+          "properties": {
+            "storage_allocation_gb": { "$ref": "#/$defs/nonNegativeNumber" },
+            "ingress_mbps": { "$ref": "#/$defs/nonNegativeNumber" },
+            "egress_mbps": { "$ref": "#/$defs/nonNegativeNumber" }
+          },
+          "description": "Locally supplied allocation and directional transfer rates; ingress_mbps and egress_mbps are provider-declared Mbps values and are not checked against a live offer."
+        }
+      },
+      "description": "Canonical normalized quote projection. USD/GB/TB units are decimal. Values and timestamps are supplied by the operator or another local source and cannot be verified by this controller."
+    },
+    "observation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "observed_at",
+        "provider_state",
+        "source_basis",
+        "compute_seconds",
+        "storage_gb_hours",
+        "ingress_tb",
+        "egress_tb",
+        "provider_error_state"
+      ],
+      "properties": {
+        "observed_at": { "$ref": "#/$defs/dateTimeWithOffset" },
+        "provider_state": {
+          "enum": [
+            "unknown",
+            "provisioning",
+            "running",
+            "stopping",
+            "stopped",
+            "destroying",
+            "destroyed",
+            "failed"
+          ],
+          "description": "Provider state normalized by the local source; raw provider text is not accepted."
+        },
+        "source_basis": {
+          "enum": [
+            "provider_estimate",
+            "provider_metered",
+            "invoice_reported",
+            "local_estimate"
+          ],
+          "description": "Explicit provenance class supplied locally; the controller does not verify that source."
+        },
+        "compute_seconds": { "$ref": "#/$defs/nonNegativeNumber" },
+        "storage_gb_hours": { "$ref": "#/$defs/nonNegativeNumber" },
+        "ingress_tb": { "$ref": "#/$defs/nonNegativeNumber" },
+        "egress_tb": { "$ref": "#/$defs/nonNegativeNumber" },
+        "provider_error_state": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["occurred", "code"],
+          "properties": {
+            "occurred": { "type": "boolean" },
+            "code": {
+              "enum": [
+                "none",
+                "unavailable",
+                "authorization_denied",
+                "rate_limited",
+                "timeout",
+                "not_found",
+                "invalid_response",
+                "unsupported",
+                "unknown"
+              ]
+            }
+          },
+          "allOf": [
+            {
+              "if": {
+                "properties": { "occurred": { "const": true } },
+                "required": ["occurred"]
+              },
+              "then": {
+                "properties": {
+                  "code": {
+                    "enum": [
+                      "unavailable",
+                      "authorization_denied",
+                      "rate_limited",
+                      "timeout",
+                      "not_found",
+                      "invalid_response",
+                      "unsupported",
+                      "unknown"
+                    ]
+                  }
+                }
+              }
+            },
+            {
+              "if": {
+                "properties": { "occurred": { "const": false } },
+                "required": ["occurred"]
+              },
+              "then": { "properties": { "code": { "const": "none" } } }
+            }
+          ],
+          "description": "Boolean plus allowlisted error code only. Never include a raw message, request, credential, or provider response body."
+        }
+      },
+      "description": "Timestamped cumulative usage snapshot supplied locally. Decimal TB means 10^12 bytes. The controller cannot verify that measurements are complete, current, or billable."
+    },
+    "policy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "evaluated_at",
+        "max_quote_age_seconds",
+        "max_observation_age_seconds",
+        "monitor_interval_seconds",
+        "destroy_delay_bound_seconds"
+      ],
+      "properties": {
+        "evaluated_at": { "$ref": "#/$defs/dateTimeWithOffset" },
+        "max_quote_age_seconds": { "type": "integer", "minimum": 0 },
+        "max_observation_age_seconds": { "type": "integer", "minimum": 0 },
+        "monitor_interval_seconds": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 3600,
+          "description": "Controller polling interval; the schema caps it at one hour."
+        },
+        "destroy_delay_bound_seconds": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 3600,
+          "description": "Positive upper-bound input from 1 to 3600 seconds. This contract value does not guarantee enough operational time for checkpointing, verified copy, or destruction; it is not a provider action or a guarantee of billing cut-off."
+        }
+      },
+      "description": "Operator-supplied evaluation time and age/monitoring policy. These thresholds guide a local recommendation and cannot guarantee that observed charges or provider billing stop at the bound."
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "preflight_report": {
+            "properties": { "status": { "const": "ready_for_operator_review" } },
+            "required": ["status"]
+          }
+        },
+        "required": ["preflight_report"]
+      },
+      "then": {
+        "properties": {
+          "preflight_report": {
+            "properties": {
+              "recalculated_costs_usd": {
+                "required": [
+                  "compute_instance",
+                  "storage",
+                  "ingress",
+                  "egress",
+                  "subtotal",
+                  "reserve",
+                  "estimated_total",
+                  "prior_confirmed_spend",
+                  "cumulative_estimate",
+                  "hard_cap"
+                ]
+              }
+            }
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "identifier": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$",
+      "description": "Opaque non-secret identifier, not a URL, path, or credential."
+    },
+    "dateTimeWithOffset": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,6})?(?:Z|[+-][0-9]{2}:[0-9]{2})$",
+      "description": "RFC 3339 date-time with an explicit UTC designator or numeric offset and at most six fractional-second digits, matching Python datetime precision."
+    },
+    "nonNegativeNumber": {
+      "type": "number",
+      "minimum": 0,
+      "description": "Finite nonnegative JSON number; units are stated at the containing field."
+    },
+    "nonNegativeDecimalText": {
+      "type": "string",
+      "pattern": "^(?:0|[1-9][0-9]{0,63})(?:\\.[0-9]{1,64})?$",
+      "description": "Nonnegative decimal text in the exact J53 preflight-report representation; strings preserve decimal amounts without binary-float conversion."
+    },
+    "preflightReport": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status",
+        "launch_performed",
+        "provider_quote_fetched",
+        "recalculated_costs_usd"
+      ],
+      "properties": {
+        "status": { "enum": ["ready_for_operator_review", "blocked"] },
+        "launch_performed": { "const": false },
+        "provider_quote_fetched": { "const": false },
+        "recalculated_costs_usd": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "compute_instance": { "$ref": "#/$defs/nonNegativeDecimalText" },
+            "storage": { "$ref": "#/$defs/nonNegativeDecimalText" },
+            "ingress": { "$ref": "#/$defs/nonNegativeDecimalText" },
+            "egress": { "$ref": "#/$defs/nonNegativeDecimalText" },
+            "subtotal": { "$ref": "#/$defs/nonNegativeDecimalText" },
+            "reserve": { "$ref": "#/$defs/nonNegativeDecimalText" },
+            "estimated_total": { "$ref": "#/$defs/nonNegativeDecimalText" },
+            "prior_confirmed_spend": { "$ref": "#/$defs/nonNegativeDecimalText" },
+            "cumulative_estimate": { "$ref": "#/$defs/nonNegativeDecimalText" },
+            "hard_cap": { "$ref": "#/$defs/nonNegativeDecimalText" },
+            "human_review_max": { "$ref": "#/$defs/nonNegativeDecimalText" }
+          },
+          "description": "Allowlisted projection of J53 recalculated USD values. A blocked report can be partial; a ready report must include every component, subtotal, reserve, estimate, prior spend, cumulative estimate, and hard cap. No unprojected J53 fields are accepted."
+        }
+      },
+      "description": "Minimal J53 report projection; it contains no prompts, paths, provider errors, or raw plan fields. A ready report is still only a local estimate, not live verification or launch authorization."
+    }
+  }
+}
