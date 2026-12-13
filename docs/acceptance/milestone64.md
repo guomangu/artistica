@@ -10,36 +10,36 @@ J64 n’analyse aucun média et n’autorise aucune exécution distante.
 
 ## Contrat et revue statique
 
-- [ ] `ArtifactTarget.from_dict` n’effectue aucune coercition: `kind` et les
+- [x] `ArtifactTarget.from_dict` n’effectue aucune coercition: `kind` et les
   champs fournis doivent avoir les types JSON exacts attendus; aucun `str()`,
   conversion ou filtrage silencieux ne transforme une entrée invalide.
-- [ ] L’objet cible accepte uniquement les clés définies par le contrat. Une
+- [x] L’objet cible accepte uniquement les clés définies par le contrat. Une
   clé inconnue, une valeur explicite `null` ou une valeur d’un type incorrect
   est rejetée; les champs facultatifs omis gardent leurs valeurs par défaut.
-- [ ] `kind` est obligatoire, non vide et respecte la longueur maximale du
+- [x] `kind` est obligatoire, non vide et respecte la longueur maximale du
   schéma. Les autres chaînes fournies respectent également les bornes du
   schéma; les champs omis ne sont pas assimilés à `null`.
-- [ ] `required_capabilities` est une liste JSON de chaînes non vides et
+- [x] `required_capabilities` est une liste JSON de chaînes non vides et
   bornées, sans doublons. Les types des éléments sont exacts et aucune
   coercition de liste, chaîne ou valeur n’est effectuée.
-- [ ] Les valeurs de `format` et `role` restent extensibles: toute chaîne
+- [x] Les valeurs de `format` et `role` restent extensibles: toute chaîne
   satisfaisant le type et les longueurs du contrat est acceptée, même si sa
   valeur n’est pas connue du cœur.
-- [ ] La construction directe d’un `ArtifactTarget` applique les mêmes
+- [x] La construction directe d’un `ArtifactTarget` applique les mêmes
   contraintes de type, valeurs nulles, longueurs et unicité que
   `from_dict`; elle ne permet pas de contourner le contrat.
-- [ ] Le parseur commun `_json_object` refuse les clés JSON dupliquées et les
+- [x] Le parseur commun `_json_object` refuse les clés JSON dupliquées et les
   constantes non standard `NaN`, `Infinity` et `-Infinity`. Cette règle
   s’applique à `--target-json` et `--policy-json`.
-- [ ] Les erreurs d’argument restent compréhensibles et ne révèlent pas le
+- [x] Les erreurs d’argument restent compréhensibles et ne révèlent pas le
   contenu brut de l’objet fourni. Aucune entrée invalide ne déclenche de
   fallback permissif.
-- [ ] Le schéma `artifactTarget`, `ArtifactTarget.from_dict`, la validation de
+- [x] Le schéma `artifactTarget`, `ArtifactTarget.from_dict`, la validation de
   construction directe et la documentation concordent sur clés, types,
   défauts à l’omission, nulls, longueurs et capacités uniques.
-- [ ] Le benchmark conceptuel cite le Strict Mode de Pydantic et sa licence MIT
+- [x] Le benchmark conceptuel cite le Strict Mode de Pydantic et sa licence MIT
   vérifiée; aucune dépendance ni portion de code n’est reprise.
-- [ ] La revue intégrée utilise seulement `git diff --check`, lecture statique et
+- [x] La revue intégrée utilise seulement `git diff --check`, lecture statique et
   parsing JSON/AST pertinents; elle ne revendique pas de résultat comportemental.
 
 ## Vérifications comportementales différées
