@@ -157,6 +157,33 @@ Le contenu interne de `Artifact.metadata` demeure libre et peut contenir des
 clés spécifiques au format. Cette vérification ne change ni les schémas ou le
 stockage, ni la construction directe des dataclasses.
 
+Les objets du contrat de transformation suivent la même frontière fermée,
+conformément à `src/owow/schemas/transform-contract.schema.json`. La racine
+accepte `schema_version`, `contract_id`, `version`, `plugin`, `direction`,
+`description`, `inputs`, `outputs`, `capabilities`, `requirements`,
+`cost_profile`, `reversibility`, `execution`, `parameter_schema_uri` et
+`extensions`. Les sous-objets acceptent uniquement leurs propriétés déclarées :
+`plugin` (`plugin_id`, `version`, `entrypoint`), chaque port (`port_id`, `role`,
+`kinds`, `media_types`, `formats`, `min_artifacts`, `max_artifacts`,
+`optional`), les prérequis (`capabilities`, `packages`, `network`, `gpu`,
+`minimum_memory_mb`, `notes`), chaque dépendance (`name`,
+`version_constraint`, `optional`, `purpose`), le coût (`estimated_seconds`,
+`peak_memory_mb`, `external_cost_minor_units`, `currency`, `estimate_basis`),
+la réversibilité (`reversible`, `inverse_contract_id`, `loss_profile`,
+`losses`, `notes`) et l'exécution (`deterministic`, `output_policy`,
+`side_effects`, `cacheable`, `timeout_seconds`). Une propriété inconnue à
+l'un de ces niveaux est une erreur de parsing; l'omettre ne la transforme pas
+en extension.
+
+Les seules zones dynamiques gardent leur contrat propre : `extensions` accepte
+des clés namespacées avec des valeurs objets; le contenu de
+`Artifact.metadata` est ouvert pour les métadonnées propres au format, et
+`PluginDescriptor.metadata` reste libre. Elles ne rendent pas les objets qui
+les contiennent extensibles. La règle JSON Schema de référence est
+[`additionalProperties`](https://json-schema.org/understanding-json-schema/reference/object)
+; les parseurs OWOW doivent rester alignés avec les propriétés fermées et les
+exceptions d'extension de leurs schémas.
+
 Le prochain essai média garde un plafond cumulatif strict de **5,00 USD** tout
 compris, avec les dépenses antérieures, un devis de session et la réserve.
 
