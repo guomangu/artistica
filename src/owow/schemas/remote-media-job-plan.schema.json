@@ -101,6 +101,12 @@
             "properties": {
               "selection_criteria": {
                 "properties": {
+                  "gpu_model_allowlist": {
+                    "type": "array",
+                    "uniqueItems": true,
+                    "items": { "type": "string", "minLength": 1, "pattern": "\\S" },
+                    "description": "An empty list permits any GPU model. Otherwise semantic preflight requires exact string equality with selected_host.gpu_model; it does not query the live offer."
+                  },
                   "min_gpu_count": { "type": "integer", "minimum": 1 },
                   "min_ingress_mbps": { "type": "number", "exclusiveMinimum": 0 },
                   "min_egress_mbps": { "type": "number", "exclusiveMinimum": 0 }
@@ -273,8 +279,14 @@
         "selection_criteria": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["min_gpu_count", "min_gpu_vram_gb", "min_ram_gb", "min_disk_gb", "min_network_mbps", "min_ingress_mbps", "min_egress_mbps", "min_reliability_score"],
+          "required": ["gpu_model_allowlist", "min_gpu_count", "min_gpu_vram_gb", "min_ram_gb", "min_disk_gb", "min_network_mbps", "min_ingress_mbps", "min_egress_mbps", "min_reliability_score"],
           "properties": {
+            "gpu_model_allowlist": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": { "type": "string", "minLength": 1, "pattern": "\\S" },
+              "description": "Empty means unrestricted GPU model choice. A non-empty list uses exact matching against selected_host.gpu_model in semantic preflight; this schema and local preflight do not query the live provider offer."
+            },
             "min_gpu_count": {
               "type": ["integer", "null"],
               "minimum": 1,
