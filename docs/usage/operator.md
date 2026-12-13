@@ -291,7 +291,8 @@ du projet et ne les copie pas.
     `policy.max_quote_age_seconds`, sans option de surcharge. Le fichier
     `--output` est créé localement avec création exclusive, sans écrasement ni
     suivi de symlink; ses répertoires parents doivent déjà exister et ne sont
-    pas créés. Le plan,
+    pas créés. Le code `0` intervient après synchronisation du contenu et du
+    répertoire parent. Le plan,
     l'observation et la politique sources ne sont pas modifiés. Les erreurs de
     lecture, de validateur, de projection ou de schéma, ainsi qu'une
     destination existante, échouent avec le code `2` sans créer de snapshot.
@@ -303,11 +304,18 @@ du projet et ne les copie pas.
     substitue jamais un seuil permissif. Le code `0` de `guard-snapshot`
     signifie seulement que le fichier a été créé, pas que le plan est prêt ou
     que J55 recommande `continue`. Aucun chemin ou contenu d'entrée n'est
-    renvoyé. Le fichier peut être visible pendant son écriture; après une
-    erreur, la commande tente de retirer le fichier créé si son identité
-    correspond toujours; l'erreur d'écriture renvoie le code `2`. Une
-    interruption brutale peut laisser un snapshot partiel : l'écriture n'est
-    pas atomique et le nettoyage après crash n'est pas garanti. Dans un prévol
+    renvoyé. Le writer crée un temporaire caché `.owow-snapshot-<32 hex chars>.tmp`
+    dans le parent existant (huit tentatives de nom au plus), écrit puis
+    synchronise son contenu et le publie par lien dur atomique sans écrasement.
+    Après vérification d'identité dev/inode, il synchronise le parent, retire le
+    temporaire si son identité correspond toujours et synchronise à nouveau le
+    parent. Avant publication, une erreur tente le nettoyage du temporaire par
+    identité. Un arrêt brutal ou un échec de nettoyage peut laisser un temporaire
+    orphelin. Toute erreur après publication, y compris un échec de fsync ou de
+    retrait du temporaire, renvoie le code `2` en conservant le snapshot final
+    complet et le temporaire s'il existe encore; vérifier la destination avant
+    de réessayer. La publication donne une visibilité atomique au nom final,
+    mais un échec de fsync ne garantit pas sa durabilité après panne. Dans un prévol
     bloqué, le snapshot conserve seulement le statut
     `blocked` et les montants allowlistés; il n'expose pas les codes de blocage
     J53. J55 doit être évalué séparément.
