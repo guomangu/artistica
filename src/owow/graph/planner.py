@@ -601,10 +601,33 @@ class TransformationPlanner:
         if optional_missing:
             warnings.append("Dépendances optionnelles absentes : " + ", ".join(optional_missing))
 
-        if contract.requirements.network == "required" and not policy.allow_network:
-            blockers.append(self._blocker("network_disallowed", "Le contrat exige un accès réseau désactivé par le projet.", contract))
-        if contract.requirements.gpu == "required" and not policy.allow_gpu:
-            blockers.append(self._blocker("gpu_disallowed", "Le contrat exige un accélérateur désactivé par le projet.", contract))
+        if contract.requirements.network in {"optional", "required"} and not policy.allow_network:
+            blockers.append(
+                self._blocker(
+                    "network_not_allowed",
+                    "Le contrat demande un accès réseau interdit par la politique du projet.",
+                    contract,
+                )
+            )
+        if contract.requirements.gpu in {"optional", "required"} and not policy.allow_gpu:
+            blockers.append(
+                self._blocker(
+                    "gpu_not_allowed",
+                    "Le contrat déclare un accès GPU interdit par la politique du projet.",
+                    contract,
+                )
+            )
+        if contract.requirements.gpu == "required" and not any(
+            capability == "gpu" or capability.startswith("gpu.")
+            for capability in available_capabilities
+        ):
+            blockers.append(
+                self._blocker(
+                    "gpu_unavailable",
+                    "Le contrat exige un GPU qui n'est pas déclaré disponible.",
+                    contract,
+                )
+            )
 
         memory = max(
             contract.requirements.minimum_memory_mb or 0,
