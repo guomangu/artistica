@@ -528,10 +528,10 @@ class ResourcePolicy:
         if "route_priorities" in data:
             priorities_value = data["route_priorities"]
             if (
-                not isinstance(priorities_value, list)
+                type(priorities_value) is not list
                 or not priorities_value
                 or len(priorities_value) > len(ROUTE_PRIORITY_METRICS)
-                or any(not isinstance(item, str) or item not in ROUTE_PRIORITY_METRICS for item in priorities_value)
+                or any(type(item) is not str or item not in ROUTE_PRIORITY_METRICS for item in priorities_value)
                 or len(set(priorities_value)) != len(priorities_value)
             ):
                 raise ValueError("La liste des priorités de route est invalide.")
@@ -556,13 +556,14 @@ class ResourcePolicy:
             raise ValueError("max_external_cost_minor_units doit être un entier positif ou nul.")
         if self.currency is _UNSET:
             object.__setattr__(self, "currency", None)
-        elif not isinstance(self.currency, str) or re.fullmatch(r"[A-Z]{3}", self.currency) is None:
+        elif type(self.currency) is not str or re.fullmatch(r"[A-Z]{3}", self.currency) is None:
             raise ValueError("currency doit être un code de trois lettres majuscules.")
         priorities = self.route_priorities
         if (
-            not isinstance(priorities, tuple)
+            type(priorities) is not tuple
             or not priorities
-            or any(not isinstance(item, str) or item not in ROUTE_PRIORITY_METRICS for item in priorities)
+            or len(priorities) > len(ROUTE_PRIORITY_METRICS)
+            or any(type(item) is not str or item not in ROUTE_PRIORITY_METRICS for item in priorities)
             or len(set(priorities)) != len(priorities)
         ):
             raise ValueError("La liste des priorités de route est invalide.")
