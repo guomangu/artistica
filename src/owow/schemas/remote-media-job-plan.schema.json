@@ -44,7 +44,8 @@
     "session_policy": { "$ref": "#/$defs/sessionPolicy" },
     "local_preparation": {
       "type": "array",
-      "items": { "$ref": "#/$defs/preparationTask" }
+      "items": { "$ref": "#/$defs/preparationTask" },
+      "description": "An empty list is allowed. Drafts may keep tasks planned; every task must be ready for preflight_ready. ready is an operator attestation that local preparation is complete, not a filesystem or artifact verification performed by this schema or the local preflight."
     },
     "resources": { "$ref": "#/$defs/resources" },
     "components": {
@@ -79,6 +80,14 @@
       "if": { "properties": { "status": { "const": "preflight_ready" } }, "required": ["status"] },
       "then": {
         "properties": {
+          "local_preparation": {
+            "items": {
+              "properties": {
+                "status": { "const": "ready" }
+              }
+            },
+            "description": "When status is preflight_ready, every listed local preparation task must be marked ready. This is an operator attestation only; no files are inspected. An empty list remains valid."
+          },
           "provider_offer": {
             "properties": {
               "quote_status": { "const": "valid" },
@@ -328,7 +337,10 @@
         "task_id": { "$ref": "#/$defs/id" },
         "kind": { "enum": ["script", "environment", "cpu_work", "transfer_prep", "other"] },
         "description": { "type": "string", "minLength": 1 },
-        "status": { "enum": ["planned", "ready"] },
+        "status": {
+          "enum": ["planned", "ready"],
+          "description": "planned means local work remains. ready is an operator attestation that the task is complete; it does not assert that this schema or preflight inspected the filesystem. A preflight_ready plan requires every task to be ready."
+        },
         "estimated_hours": { "$ref": "#/$defs/nullableNumber" },
         "output_artifact_ids": { "type": "array", "items": { "$ref": "#/$defs/id" }, "uniqueItems": true }
       }
