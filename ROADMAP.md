@@ -1,6 +1,6 @@
 # Roadmap Autonome — uniw
 
-_Dernière mise à jour : 2026-12-13T20:57:51+01:00_
+_Dernière mise à jour : 2026-12-13T20:58:50+01:00_
 
 - [x] **Jalon 1 — Architecture bidirectionnelle & contrats** (`DONE` — 2026-12-12T02:53:42+01:00)
   - Contrats du graphe bidirectionnel, exemples UX, grille d’acceptation statique et quatre schémas JSON intégrés. Revue statique propre; aucune exécution ni aucun test du projet.
@@ -408,3 +408,7 @@ _Dernière mise à jour : 2026-12-13T20:57:51+01:00_
   - J114 aligne Requirements.capabilities sur le schéma (chaînes exactes 1–160, uniques, vide/omission permis), normalise en tuple et conserve l’ordre. Benchmark conceptuel attrs.validators.deep_iterable + min_len/max_len; uniqueness reste explicite. MIT vérifiée, Python ≥3.10, aucune dépendance/code repris : https://attrs.org/en/stable/api.html ; https://github.com/python-attrs/attrs/blob/main/LICENSE ; https://github.com/python-attrs/attrs/blob/main/pyproject.toml. Score I=8,A=10,E=2,S=40.
 - [x] **Jalon 114 — aligner Requirements.capabilities sur son schéma** (`DONE` — 2026-12-13T20:57:51+01:00)
   - Intégré sur main au commit b66a4f0 : direct/from_dict appliquent types exacts, bornes 1–160, unicité et canonicalisation en tuple; vide/omission valides, None direct/null de mapping rejetés; to_dict émet toujours le tableau vide. Docs et grille statique intégrés. Audit DB : aucun schéma, migration ou dépendance modifié. Revue statique, parsing JSON et git diff --check d2049d5..HEAD propres. Aucun test/build/import/runtime/plugin/média/Vast/SSH/GPU exécuté. Worktrees propres/synchronisés; readiness NON ÉVALUÉE, gate fermé, comportement DEFERRED_USER.
+- [ ] **Cycle d’amélioration continue — validation des ressources** (`IN_PROGRESS` — 2026-12-13T20:58:50+01:00)
+  - Audit après J114 : Requirements.network/gpu utilisent une validation de chaîne exacte, mais ne vérifient leur enum que dans TransformRegistry; le modèle direct/from_dict peut donc produire un profil de ressource invalide avant son enregistrement. Benchmark conceptuel attrs.validators.in_ : vérifie l’appartenance à des valeurs permises à l’initialisation; MIT vérifiée, Python ≥3.10, aucune dépendance/code repris : https://attrs.org/en/stable/api.html ; https://github.com/python-attrs/attrs/blob/main/LICENSE ; https://github.com/python-attrs/attrs/blob/main/pyproject.toml. Score I=9,A=10,E=2,S=45.
+- [ ] **Jalon 115 — aligner Requirements.network et gpu sur leurs enums** (`IN_PROGRESS` — 2026-12-13T20:58:50+01:00)
+  - Critères : modèle direct/from_dict et TransformRegistry valident network et gpu comme chaînes exactes parmi not_required/optional/required; omission et defaults existants restent not_required; null/type/valeur inconnue rejetés. Partager la même règle entre modèle et registre; ne pas changer les décisions planner/runtime J107. Docs et grille statique. Aucun schema/DB/migration/dependency change; aucun test/build/import/runtime/plugin; readiness non évaluée, gate fermé, comportement DEFERRED_USER.
