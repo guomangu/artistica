@@ -8,7 +8,8 @@ format déclaré par un adaptateur. Il reste un brouillon tant que le prévol
 n'a pas validé l'offre, les dépendances, les chemins et le budget. Il ne lance
 aucune instance.
 
-Le contrat versionné expose `schema_version`, `plan_id` et `status` (`draft`,
+Le contrat versionné expose `schema_version` (1.1.0 dans le template),
+`plan_id` et `status` (`draft`,
 `preflight_ready` ou `blocked`), ainsi que `job_brief`,
 `deliverable_acceptance_criteria`, `provider_offer`, `session_policy`,
 `local_preparation`, `resources`, `components`, `artifacts`, `stages`,
@@ -43,8 +44,32 @@ prévol : JSON Schema valide la forme du document, mais ne peut pas prouver que
 les références existent ou que le graphe est acyclique.
 
 Résoudre les stages CPU locaux en premier. Choisir ensuite une offre qui
-satisfait simultanément VRAM, RAM, disque, débit réseau et fiabilité. Comparer
-le coût projeté complet, pas seulement le prix horaire du GPU. Enregistrer
+satisfait `resources.selection_criteria.min_gpu_count`, VRAM, RAM, disque,
+débits ingress/egress et fiabilité. `resources.selection_criteria.gpu_model_allowlist`
+est une liste de noms de modèles : vide, elle n'ajoute aucune restriction; non
+vide, `resources.selected_host.gpu_model` doit correspondre exactement à l'un
+des noms. Pour cibler un RTX 3090, `RTX_3090` peut servir d'identifiant de
+filtre dans la recherche d'offres, mais la allowlist doit copier exactement la
+chaîne `resources.selected_host.gpu_model` retournée par l'offre sélectionnée;
+ne pas substituer ou transformer le libellé du filtre. Le modèle annoncé
+reste une donnée d'offre du plan; le prévol local compare cette valeur, sans
+vérifier le matériel live.
+
+Déclarer `resources.selection_criteria.min_ingress_mbps` et
+`resources.selection_criteria.min_egress_mbps` comme débits minimaux entrant
+dans l'instance et sortant de l'instance. `resources.selected_host.ingress_mbps`
+et `resources.selected_host.egress_mbps` sont les débits directionnels
+déclarés par l'offre, en Mbps (mégabits par seconde, pas MB/s). L'endpoint
+OpenAPI Search Offers documente `inet_down` et `inet_up` en MB/s dans
+[`search_offers.yaml`](https://github.com/vast-ai/docs/blob/main/api-reference/openapi/yaml/search_offers.yaml) :
+convertir leurs valeurs en Mbps par `valeur × 8`; `inet_down` est l'ingress
+vers l'instance et `inet_up` l'egress depuis l'instance. Si une définition
+d'endpoint indique déjà Mbps, utiliser sa valeur directement. Confirmer unité
+et sens depuis la définition précise de l'endpoint et le détail de l'offre;
+bloquer et faire préciser si l'un des deux est ambigu. Le prévol compare
+localement les valeurs fournies à leurs minima; il ne consulte ni ne valide
+l'offre live. Comparer le coût projeté
+complet, pas seulement le prix horaire du GPU. Enregistrer
 l'identifiant de l'offre, le fournisseur, les spécifications et la date du
 devis dans `provider_offer` et `resources`. Les prix de Vast.ai sont ceux
 d'une place de marché et varient selon l'hôte et le moment; les taux du plan
@@ -61,6 +86,21 @@ USD s'appellent `compute_instance_usd_per_hour`,
 la fraîcheur temporelle réelle de la quote et l'arithmétique des coûts avant
 lancement; JSON Schema ne peut pas valider ces relations ou ces calculs. Le
 plan ne duplique ni les taux ni le statut de la quote.
+
+Pour normaliser une offre Vast, partir de son détail live et de la
+[spécification OpenAPI officielle](https://github.com/vast-ai/docs/blob/main/api-reference/openapi.yaml).
+Utiliser `dph_base` pour `compute_instance_usd_per_hour`. Ne jamais prendre
+`dph_total` comme taux compute puis lui ajouter stockage ou bandwidth : il sert
+seulement au rapprochement du total. Garder `storage_cost` ou
+`storage_total_cost` dans la ligne stockage et les convertir en
+`storage_usd_per_gb_hour` uniquement après confirmation de l'unité et de
+l'allocation concernées. `inet_down_cost` correspond au trafic entrant dans
+l'instance (`ingress`); `inet_up_cost` correspond au trafic sortant (`egress`).
+L'OpenAPI exprime ces coûts Internet en USD/GB tandis que le plan utilise le TB
+décimal : multiplier par 1000 pour obtenir des USD/TB. Confirmer unités et sens
+dans le détail d'offre live; en cas d'ambiguïté, bloquer la normalisation au
+lieu de deviner. Le prévol local n'atteste pas l'actualité de ces valeurs. Pour
+tout autre fournisseur, appliquer ses unités, sens et granularités documentés.
 
 Ne présumer ni que l'image Docker, le modèle ou ses poids sont déjà présents.
 Les images de base Vast.ai sont souvent mises en cache chez certains hôtes, ce
@@ -357,6 +397,8 @@ relevés à nouveau au moment du lancement.
 
 - [Pricing — modèle marketplace, compute, stockage et bandwidth](https://github.com/vast-ai/docs/blob/main/guides/instances/pricing.mdx)
 - [Billing — taux séparés et facturation par seconde/volume](https://github.com/vast-ai/docs/blob/main/guides/reference/billing.mdx)
+- [API OpenAPI — champs d'offre, coûts Internet et stockage](https://github.com/vast-ai/docs/blob/main/api-reference/openapi.yaml)
+- [Search Offers OpenAPI — débits `inet_down` et `inet_up` en MB/s](https://github.com/vast-ai/docs/blob/main/api-reference/openapi/yaml/search_offers.yaml)
 - [Managing Instances — états `Loading`, stop/destroy et FAQ sur le chargement Docker](https://github.com/vast-ai/docs/blob/main/guides/instances/manage-instances.mdx)
 - [Templates — images de base Vast.ai et cache fréquent, non garanti](https://github.com/vast-ai/docs/blob/main/guides/templates/introduction.mdx)
 - [Data Movement — copy, Cloud Sync, CLI, scp/sftp et tarifs de transfert](https://github.com/vast-ai/docs/blob/main/guides/instances/storage/data-movement.mdx)
