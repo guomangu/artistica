@@ -20,6 +20,7 @@ _PACKAGED_SCHEMAS = frozenset(
         "remote-media-session-budget-guard-report.schema.json",
         "remote-media-job-plan.schema.json",
         "remote-media-stage-import.schema.json",
+        "remote-media-archive-manifest.schema.json",
     }
 )
 _DRAFT_2020_12 = "https://json-schema.org/draft/2020-12/schema"
