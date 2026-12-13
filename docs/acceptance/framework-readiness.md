@@ -312,9 +312,25 @@ les collections d'entrées et sorties; J119 aligne la validation directe des
 extensions de `TransformContract`. Les autres écarts
 requièrent un travail correctif distinct. Aucune validation de handler ou de
 comportement de plugin n’a été effectuée; aucun plugin n’a été chargé.
-J105–J127 sont des revues statiques seulement : la ligne
+J105–J128 sont des revues statiques seulement : la ligne
 « Contrats de plugins » reste **Non évalué**, le gate n’est pas coché et toute
 validation comportementale reste **`DEFERRED_USER`**.
+
+J128 aligne statiquement `PluginDescriptor.__post_init__` et
+`PluginDescriptor.from_dict` sur les validations de type. `plugin_id` et
+`version` exigent une chaîne exacte, sans borne nouvelle (la chaîne vide reste
+permise); `capabilities` accepte une liste ou un tuple de chaînes exactes et
+est canonicalisé en tuple en conservant ordre, doublons et collection vide.
+`entrypoint` absent ou `None` reste accepté; sinon une chaîne exacte, même
+vide, est valide. `enabled` exige un booléen exact. `metadata` exige un
+`Mapping` à clés `str` exactes, copié/canonicalisé superficiellement par
+`_mapping` sans inspection des valeurs internes; l'omission garde le défaut,
+mais `null` est rejeté. Le parseur
+transmet les valeurs brutes et garde la même allowlist. `to_dict` conserve son
+comportement actuel, notamment l'omission d'un `entrypoint` vide. Aucun schéma
+dédié, changement DB, stockage ou dépendance n'est ajouté. Cette revue ne
+prouve aucun comportement à l'exécution : readiness reste **NON ÉVALUÉE**, le
+gate fermé et la validation comportementale **`DEFERRED_USER`**.
 
 Le contrôle statique ne démontre ni l’exécution correcte des conversions, ni la
 qualité des livrables, ni la compatibilité effective avec une machine donnée.
