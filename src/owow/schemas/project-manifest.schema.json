@@ -89,7 +89,7 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "max_memory_mb": { "type": "integer", "minimum": 128 },
+        "max_memory_mb": { "type": "integer", "minimum": 128, "default": 8192 },
         "max_cpu_threads": { "type": "integer", "minimum": 1, "maximum": 128 },
         "allow_network": { "type": "boolean", "default": false },
         "allow_gpu": { "type": "boolean", "default": false },
