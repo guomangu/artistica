@@ -57,6 +57,7 @@ _REVERSIBILITY_LOSS_PROFILES = frozenset(
 )
 _EXECUTION_OUTPUT_POLICIES = frozenset({"new_artifact", "new_version"})
 _REQUIREMENT_ACCESS_LEVELS = frozenset({"not_required", "optional", "required"})
+_PROVENANCE_ORIGINS = frozenset({"imported", "generated", "derived", "unknown"})
 _ARTIFACT_OWNERS = frozenset({"human", "framework", "plugin", "external"})
 _ARTIFACT_OVERWRITE_POLICIES = frozenset(
     {"never", "new_artifact", "new_version"}
@@ -446,6 +447,53 @@ def _optional_nonnegative_number(
     return _nonnegative_number_value(data[field_name], field_name)
 
 
+def _validate_provenance_fields(
+    origin: Any,
+    source_artifact_ids: Any,
+    transform_run_id: Any,
+    source_uri: Any,
+    imported_at: Any,
+    content_hash_algorithm: Any,
+) -> tuple[str, ...]:
+    """Validate Provenance's declared scalar fields and return canonical IDs."""
+    origin_value = _require_string(origin, "Provenance.origin")
+    if origin_value not in _PROVENANCE_ORIGINS:
+        raise ValueError("Provenance.origin est invalide.")
+
+    source_ids = _strings(source_artifact_ids)
+    if any(not 1 <= len(item) <= 200 for item in source_ids):
+        raise ValueError(
+            "Chaque Provenance.source_artifact_ids doit contenir de 1 à 200 caractères."
+        )
+    if len(set(source_ids)) != len(source_ids):
+        raise ValueError("Provenance.source_artifact_ids ne peut pas contenir de doublons.")
+
+    if transform_run_id is not None:
+        run_id = _require_string(transform_run_id, "Provenance.transform_run_id")
+        if not 1 <= len(run_id) <= 200:
+            raise ValueError(
+                "Provenance.transform_run_id doit contenir de 1 à 200 caractères."
+            )
+
+    for field_name, value in (
+        ("source_uri", source_uri),
+        ("imported_at", imported_at),
+    ):
+        if value is not None and not _require_string(
+            value, f"Provenance.{field_name}"
+        ):
+            raise ValueError(f"Provenance.{field_name} ne peut pas être vide.")
+
+    if content_hash_algorithm is not None:
+        algorithm = _require_string(
+            content_hash_algorithm, "Provenance.content_hash_algorithm"
+        )
+        if algorithm != "sha256":
+            raise ValueError("Provenance.content_hash_algorithm doit être sha256.")
+
+    return source_ids
+
+
 @dataclass(frozen=True, slots=True)
 class Provenance:
     origin: str = "unknown"
@@ -455,14 +503,38 @@ class Provenance:
     imported_at: str | None = None
     content_hash_algorithm: str | None = None
 
+    def __post_init__(self) -> None:
+        object.__setattr__(
+            self,
+            "source_artifact_ids",
+            _validate_provenance_fields(
+                self.origin,
+                self.source_artifact_ids,
+                self.transform_run_id,
+                self.source_uri,
+                self.imported_at,
+                self.content_hash_algorithm,
+            ),
+        )
+
     @classmethod
     def from_dict(cls, value: Mapping[str, Any]) -> "Provenance":
         data = _mapping(value)
         if set(data).difference(_PROVENANCE_MAPPING_FIELDS):
             raise ValueError("Artifact.provenance contient un champ inconnu.")
+        if "source_artifact_ids" not in data:
+            raise ValueError("Provenance.source_artifact_ids est obligatoire.")
+        for field_name in (
+            "transform_run_id",
+            "source_uri",
+            "imported_at",
+            "content_hash_algorithm",
+        ):
+            if field_name in data and data[field_name] is None:
+                raise ValueError(f"Provenance.{field_name} ne peut pas être null.")
         return cls(
-            origin=_require_string(data.get("origin", "unknown"), "Provenance.origin"),
-            source_artifact_ids=_strings(data["source_artifact_ids"]),
+            origin=data.get("origin", "unknown"),
+            source_artifact_ids=data["source_artifact_ids"],
             transform_run_id=data.get("transform_run_id"),
             source_uri=data.get("source_uri"),
             imported_at=data.get("imported_at"),
