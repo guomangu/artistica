@@ -14,6 +14,7 @@ Revue statique seulement; aucun comportement n’est exécuté ni attesté.
 ## État
 
 - [x] Revue statique intégrée du modèle et des documents terminée; aucun comportement n’est attesté.
+- [x] `git diff --check 04f129c..HEAD` après intégration principale : propre.
 - [x] Readiness **NON ÉVALUÉE**; gate fermé.
 - [ ] **`DEFERRED_USER`** : validation comportementale reportée; aucun test n’est exécuté dans ce jalon.
 - [x] Aucun test, build, import ou runtime OWOW/plugin lancé.
