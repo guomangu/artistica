@@ -102,6 +102,20 @@ et omet `entrypoint` seulement lorsque sa valeur est `None`. Les chaînes vides
 sont invalides. Les écarts de validation imbriquée décrits ci-dessus restent
 ouverts; cette correction ne satisfait donc pas la condition.
 
+J110 aligne statiquement le parsing et la construction directe d'`ArtifactPort`
+sur les bornes du schéma : `port_id` est une chaîne exacte de 1 à 120
+caractères; `kinds` est requis, non vide, composé de chaînes de 1 à 160
+caractères sans doublon; `media_types` accepte des chaînes de 1 à 200
+caractères et `formats` de 1 à 80, avec unicité dans chaque tableau. Les deux
+derniers tableaux peuvent être vides. `role` accepte une chaîne exacte de 0 à
+200 caractères, donc la chaîne vide est permise. Les mappings rejettent les
+`null` explicites pour ces champs; l'omission de `role` donne `None` et les
+tableaux optionnels vides. `to_dict` conserve `role: ""`, omet les tableaux
+optionnels vides tout en préservant leur sens vide, et émet toujours `kinds`.
+Les sémantiques de cardinalité `min_artifacts`/`max_artifacts` et du booléen
+`optional` restent distinctes et inchangées. Les autres écarts imbriqués
+demeurent ouverts; la condition n'est pas satisfaite.
+
 La comparaison conceptuelle avec [Pluggy](https://pluggy.readthedocs.io/en/stable/)
 porte uniquement sur la distinction entre spécification et implémentation :
 Pluggy valide la correspondance des implémentations de hooks avec les
@@ -112,11 +126,11 @@ a été vérifiée; aucun code ni dépendance n’est repris.
 
 J106 corrige les champs `PluginRequirement`; J107 aligne statiquement les
 blockers network/GPU; J108 aligne les champs d’en-tête; J109 aligne les
-bornes de `PluginRef`. Les autres écarts
+bornes de `PluginRef`; J110 aligne les champs de port. Les autres écarts
 requièrent
 un travail correctif distinct. Aucune validation de
 handler ou de comportement de plugin n’a été effectuée; aucun plugin n’a été
-chargé. J105–J109 sont des revues statiques seulement : la ligne
+chargé. J105–J110 sont des revues statiques seulement : la ligne
 « Contrats de plugins » reste **Non évalué**, le gate n’est pas coché et toute
 validation comportementale reste **`DEFERRED_USER`**.
 
