@@ -412,8 +412,9 @@ coercition ou normalisation n'est effectuée.
 La validation n'affirme pas le format `uri-reference` de `uri` ni le format
 `date-time` de `created_at`. J123 ne validait pas non plus les champs imbriqués
 de `Provenance`; J124 les aligne maintenant selon les règles ciblées ci-dessous,
-sans ajouter ces contrôles de format ni de vérification du type
-`Artifact.provenance`. Le schéma et le stockage restent inchangés.
+sans ajouter ces contrôles de format. À l'issue de J124, le type de
+`Artifact.provenance` n'était pas encore vérifié; J125 ajoute la règle directe
+décrite ci-dessous. Le schéma et le stockage restent inchangés.
 
 ### Champs de `Provenance`
 
@@ -433,8 +434,13 @@ Lorsqu'ils sont fournis, ils doivent être des chaînes exactes; le premier a de
 absent ou `None` dans la construction directe; toute valeur fournie doit être
 exactement `sha256`. Dans un mapping, son omission donne `None`; un `null`
 explicite est rejeté pour les quatre champs facultatifs de `Provenance`.
-Les valeurs invalides lèvent `ValueError` sans coercition. Aucun contrôle du
-type `Artifact.provenance` n'est ajouté; le schéma et le stockage restent inchangés.
+Les valeurs invalides lèvent `ValueError` sans coercition. En construction
+directe, `Artifact.__post_init__` exige que `provenance` soit une instance de
+`Provenance` (`isinstance`, donc sous-classes admises). Un mapping, `None` ou
+un autre type déclenche `ValueError` avant l'utilisation de l'artefact; aucune
+conversion implicite n'est effectuée. `Artifact.from_dict` continue d'appeler
+`Provenance.from_dict` sans modification et `Artifact.to_dict` garde son
+comportement existant. Le schéma et le stockage restent inchangés.
 
 Les objets du contrat de transformation suivent la même frontière fermée,
 conformément à `src/owow/schemas/transform-contract.schema.json`. La racine

@@ -95,8 +95,9 @@ Cette validation ne contrôle pas les annotations de format JSON Schema
 `uri-reference` pour `uri` ni `date-time` pour `created_at`. Elle ne réévalue
 pas non plus les champs imbriqués de `Provenance` dans le périmètre de J123;
 J124 ajoute ci-dessous des validations ciblées pour ces champs sans évaluer
-`uri-reference` ou `date-time` et sans ajouter de contrôle du type
-`Artifact.provenance`. Le schéma et le stockage restent inchangés.
+`uri-reference` ou `date-time`. À l'issue de J124, le type de
+`Artifact.provenance` n'était pas contrôlé. J125 ajoute la validation directe
+décrite ci-dessous. Le schéma et le stockage restent inchangés.
 
 `Provenance.__post_init__` et `Provenance.from_dict` partagent les mêmes
 validations. Le schéma déclare `origin` et `source_artifact_ids` requis.
@@ -116,8 +117,13 @@ construction directe; toute valeur fournie doit être exactement `sha256`.
 Dans un mapping, l'omission garde `None`, tandis qu'un `null` explicite est
 refusé pour `content_hash_algorithm`, `transform_run_id`, `source_uri` et
 `imported_at`. Les valeurs invalides lèvent `ValueError`, sans coercition.
-Aucun contrôle du type de `Artifact.provenance` n'est ajouté; le schéma et le
-stockage restent inchangés.
+J125 exige, dans `Artifact.__post_init__`, que `provenance` soit une instance
+de `Provenance` (`isinstance` : les sous-classes sont admises). Un mapping,
+`None` ou une valeur d'un autre type est rejeté tôt par `ValueError`, sans
+coercition ni conversion implicite. `Artifact.from_dict` continue d'appeler
+`Provenance.from_dict`; ce parseur et `Artifact.to_dict` restent inchangés.
+Le schéma, le stockage, la DB, les migrations et les dépendances restent
+inchangés.
 
 Les champs `sha256` et `size_bytes` sont facultatifs dans le schéma, mais
 recommandés pour l'intégrité, la comparaison et la reprise. Un hash correspond
