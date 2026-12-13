@@ -636,8 +636,11 @@ d'un travail multimédia distant sont décrits dans le
 [runbook multimédia distant](docs/usage/remote-media-workflow.md); ce plan
 n'autorise pas de lancement à lui seul. La commande locale
 [`remote-plan budget-guard`](docs/usage/operator.md#évaluer-la-garde-budgétaire-locale)
-évalue un snapshot J54 et ne contacte ni Vast.ai ni aucun service; son
-`continue` n'autorise pas un lancement et ne garantit pas le plafond.
+évalue un snapshot J54 et valide localement le snapshot et le rapport contre
+leurs schémas embarqués Draft 2020-12. Elle requiert l'extra optionnel existant
+`remote-preflight` (`python -m pip install '.[remote-preflight]'` depuis le
+checkout), sans resolver réseau; elle ne contacte ni Vast.ai ni aucun service.
+Son `continue` n'autorise pas un lancement et ne garantit pas le plafond.
 
 Pour créer un premier projet, utilise `python -m owow --project ./mon-projet init`
 depuis le checkout, ou `owow --project ./mon-projet init` après installation.

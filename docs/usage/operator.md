@@ -260,16 +260,27 @@ du projet et ne les copie pas.
     distante avec le contrôleur J54. `--snapshot` désigne un fichier JSON local
     régulier, borné et strict; un chemin relatif est résolu depuis le répertoire
     courant. Le parseur rejette les clés dupliquées et les valeurs non finies,
-    et conserve la précision décimale JSON. La commande ne contacte aucun
+    et conserve la précision décimale JSON. Elle valide le snapshot J54 et le
+    rapport assaini contre leurs schémas Draft 2020-12 embarqués, avec
+    références internes uniquement et sans resolver réseau. Cette validation
+    nécessite l'extra optionnel déjà utilisé par `remote-plan preflight` :
+    `python -m pip install '.[remote-preflight]'` depuis le checkout. Sans
+    cet extra, ou si un schéma est absent/invalide, contient une référence
+    externe, ou si le rapport ne respecte pas son schéma, la commande échoue
+    génériquement avec le code `2`, sans rapport sur stdout ni fichier créé.
+    Un JSON lisible mais invalide selon le schéma d'entrée devient
+    `manual_intervention`/code `1`; son rapport doit encore passer le schéma de
+    sortie avant publication. Une erreur de syntaxe ou de lecture JSON reste le
+    code `2`. La commande ne contacte aucun
     réseau, endpoint, API ou fournisseur, ne charge pas de plugin, ne lit aucun
     média et n'effectue ni checkpoint, ni transfert, ni arrêt, ni destruction.
     Elle ne modifie pas le snapshot.
 
 ## Évaluer la garde budgétaire locale
 
-Sans `--report`, le rapport JSON assaini est écrit sur stdout. Avec
-`--report PATH`, il est aussi écrit dans un nouveau fichier local; son chemin
-relatif est résolu depuis le répertoire courant et un chemin déjà existant est
+Après validation du schéma de sortie, le rapport JSON assaini est écrit sur
+stdout. Avec `--report PATH`, il est aussi écrit dans un nouveau fichier
+local; son chemin relatif est résolu depuis le répertoire courant et un chemin déjà existant est
 refusé sans écrasement. Le rapport suit le schéma versionné
 [`remote-media-session-budget-guard-report.schema.json`](../../src/owow/schemas/remote-media-session-budget-guard-report.schema.json)
 et expose uniquement les champs autorisés du contrôleur. Il ne contient pas
