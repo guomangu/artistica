@@ -393,7 +393,14 @@ objets d'extension reste libre et n'est pas validé par un schéma propre à
 l'extension. `Artifact.metadata` et `PluginDescriptor.metadata` demeurent
 ouverts selon leur contrat propre : leurs parseurs exigent un mapping à clés
 texte, sans filtrer les noms ni valider le contenu interne. Les constructeurs
-directs restent inchangés.
+directs restent inchangés pour ces métadonnées. Pour `TransformContract`, le
+constructeur direct partage désormais les règles de `_namespaced_extensions`
+avec `from_dict` : il rejette `None`, les clés de namespace mal formées, les
+valeurs non mapping et les clés internes non-string. Il copie et
+canonicalise le mapping sans inspecter le contenu des objets d'extension; le
+parseur reste inchangé. `TransformContract.to_dict` omet les extensions si le
+mapping est vide. La validation directe d'`Artifact` et les métadonnées de
+`Artifact`/`PluginDescriptor` sont hors de ce changement.
 La règle JSON Schema de référence est
 [`additionalProperties`](https://json-schema.org/understanding-json-schema/reference/object)
 ; les parseurs OWOW doivent rester alignés avec les propriétés fermées, en

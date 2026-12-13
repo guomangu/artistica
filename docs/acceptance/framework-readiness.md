@@ -200,6 +200,15 @@ normalisés en tuples. Aucune unicité n'est ajoutée, les règles de port ne
 changent pas et le refus non-vide existant du registre reste cohérent. Aucun
 schéma ou stockage n'a été modifié.
 
+J119 aligne statiquement le constructeur direct de `TransformContract` sur le
+helper de mapping partagé par celui-ci et `from_dict`. Il rejette `None`, une
+clé de namespace mal formée, une valeur non mapping ou une clé interne
+non-string, puis copie/canonicalise le mapping. Le contenu des objets
+d'extension reste libre et n'est pas inspecté; `from_dict` ne change pas et
+`to_dict` omet les extensions vides. La construction directe d'`Artifact` et
+`Artifact.metadata`/`PluginDescriptor.metadata` sont hors périmètre. Aucun
+schéma ou stockage n'a changé.
+
 La comparaison conceptuelle avec [Pluggy](https://pluggy.readthedocs.io/en/stable/)
 porte uniquement sur la distinction entre spécification et implémentation :
 Pluggy valide la correspondance des implémentations de hooks avec les
@@ -215,10 +224,11 @@ de réversibilité; J112 aligne `ExecutionProfile.output_policy`; J113 aligne
 les champs textuels de coût; J114 aligne `Requirements.capabilities`; J115
 aligne `Requirements.network` et `Requirements.gpu`; J116 aligne les
 capacités racine du contrat; J117 aligne le conteneur de paquets; J118 aligne
-les collections d'entrées et sorties. Les autres écarts
+les collections d'entrées et sorties; J119 aligne la validation directe des
+extensions de `TransformContract`. Les autres écarts
 requièrent un travail correctif distinct. Aucune validation de handler ou de
 comportement de plugin n’a été effectuée; aucun plugin n’a été chargé.
-J105–J118 sont des revues statiques seulement : la ligne
+J105–J119 sont des revues statiques seulement : la ligne
 « Contrats de plugins » reste **Non évalué**, le gate n’est pas coché et toute
 validation comportementale reste **`DEFERRED_USER`**.
 
