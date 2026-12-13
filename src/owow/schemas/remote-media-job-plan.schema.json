@@ -260,6 +260,10 @@
       "if": { "properties": { "schema_version": { "const": "1.3.0" } }, "required": ["schema_version"] },
       "then": {
         "properties": {
+          "job_brief": {
+            "pattern": "\\S",
+            "description": "In schema 1.3.0, the brief must contain at least one non-whitespace character. The original supplied text is preserved; no trimming or normalization is performed."
+          },
           "deliverable_acceptance_criteria": {
             "items": { "$ref": "#/$defs/deliverableCriterion" }
           }
