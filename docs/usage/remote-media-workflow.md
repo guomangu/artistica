@@ -942,6 +942,8 @@ cible existante est réutilisée uniquement si les octets vérifiés sont
 identiques; un contenu différent bloque. Une collision entre cible d'artefact
 et cible de checkpoint n'est permise que si le chemin relatif source exact est
 également identique; leurs références sont alors fusionnées dans le manifeste.
+Un dossier de checkpoint vide, comme tout sous-dossier vide dans son arbre, est
+refusé puisqu'il ne fournit aucun fichier à vérifier et archiver.
 
 Le manifeste partagé se trouve à `workspace/media/<archive.manifest_file>`
 relatif à `<workspace-root>` et porte une entrée par stage. Il contient les
@@ -952,6 +954,39 @@ d'importateur valide du même plan, sinon l'import bloque. Une relance du même
 stage et des mêmes octets met à jour son entrée de façon idempotente. En cas
 d'échec partiel, seuls les temporaires ou les inodes créés par cet appel sont
 retirés; les copies déjà vérifiées restent disponibles pour relancer le stage.
+
+Chaque entrée de stage conserve les 22 valeurs requises par
+`archive.manifest_fields` : identifiants plan/stage/artefacts, chemins relatifs,
+tailles, SHA-256, types et formats média, paramètres et prompts, versions et
+licences des composants utilisés, checkpoints, heure de création de
+l'enregistrement d'archive, snapshot de l'offre/du devis et vérification de la
+copie. `created_at` indique quand l'entrée locale du manifeste est écrite; ce
+n'est pas l'heure de fin du calcul distant. Les logs sont recensés seulement
+parmi les artefacts de sortie déclarés dont `kind` vaut exactement `log` ou
+`log_file`; déclare les autres logs comme artefacts ou inclus-les dans un
+checkpoint. Les paramètres et prompts du plan sont conservés dans le manifeste,
+donc n'y place jamais de secret, jeton ou identifiant d'accès.
+
+L'import crée ou conserve `workspace/media/.owow-archive.lock`, un fichier
+interne caché aux permissions privées utilisé pour sérialiser les imports. Il
+ne fait pas partie des sorties média et ne doit pas être supprimé pendant un
+import.
+
+Une revalidation du seul devis garde le même `plan_id`, le même manifeste et
+les enregistrements déjà archivés : le fingerprint de stage exclut les données
+de coût et de devis, et une reprise identique conserve le snapshot du devis
+initialement consigné pour ce stage. Si les prompts, paramètres, composants ou
+sorties du stage changent, prépare une nouvelle révision avec un nouveau
+`plan_id`, un `archive.manifest_file` distinct et des chemins `local_path` /
+répertoires d'étape versionnés. Recalcule les descendants touchés et référence
+les nouveaux artefacts; ne modifie pas les anciennes copies vérifiées. Une
+étape de correction ajoutée doit avoir son propre `stage_id`.
+
+Si le système de fichiers ne permet pas de confirmer l'opération atomique du
+manifeste, le rapport est `status=indeterminate`, le code CLI est `2` et aucun
+hash de manifeste n'est confirmé. Des copies vérifiées peuvent déjà exister;
+inspecte le manifeste local et relance la même commande si l'entrée du stage
+n'y figure pas. Ne traite pas `indeterminate` comme un succès.
 
 Cette copie locale ne valide pas un devis, le compte fournisseur, la qualité
 des médias ou l'achèvement du rush. Pour J129, documentation et code ne sont

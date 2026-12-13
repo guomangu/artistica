@@ -110,6 +110,7 @@ destinations restent confinées dans `stage.archive_directory`, qui est déjà l
 chemin canonique complet du plan, par exemple `workspace/media/02_analysis`
 depuis `<workspace-root>`, soit `../media/02_analysis` depuis le CWD checkout.
 Ne préfixe pas une seconde fois `workspace/media/`.
+Un dossier de checkpoint vide, y compris un sous-dossier vide, est refusé.
 
 Les chemins absolus, traversants, symboliques, spéciaux ou ambigus sont
 refusés, ainsi que toute collision entre un chemin source et une destination.
@@ -132,6 +133,30 @@ sinon l'opération bloque. Une entrée de stage valide peut être mise à jour
 atomiquement et idempotemment. En cas d'échec partiel, seuls les temporaires et
 fichiers créés par l'appel peuvent être retirés; les copies déjà vérifiées sont
 gardées pour une reprise.
+
+L'entrée de stage du manifeste conserve les 22 champs exigés par
+`archive.manifest_fields`, dont paramètres/prompts, types/formats, références de
+checkpoint, composants avec versions/licences, snapshot de devis et preuves de
+copie. `created_at` est l'heure d'écriture de l'entrée locale, pas la fin du
+calcul. Les paramètres et prompts sont enregistrés tels qu'ils figurent dans le
+plan : n'y mets jamais de secrets. `logs` ne contient que les artefacts de sortie
+explicitement déclarés avec `kind` exactement `log` ou `log_file`; ajoute les
+autres logs comme artefacts ou dans un checkpoint.
+
+La commande conserve le verrou interne caché
+`workspace/media/.owow-archive.lock` en mode privé; ne le supprime pas pendant
+un import. Une revalidation du seul devis peut garder le même `plan_id` et le
+même manifeste : le fingerprint n'inclut ni fournisseur ni coût et une relance
+identique conserve l'ancien snapshot de devis du stage. Une modification de
+prompts, paramètres, composants ou sorties exige une nouvelle révision avec un
+`plan_id`, un `manifest_file` et des chemins d'archive versionnés distincts;
+les anciennes copies ne sont jamais écrasées. Une nouvelle étape de correction
+utilise un `stage_id` propre.
+
+Si l'appel atomique au manifeste ne peut pas être confirmé, le rapport porte
+`status=indeterminate`, sans hash confirmé, et la commande retourne le code `2`.
+Vérifie alors le manifeste et relance la commande seulement si le stage n'y est
+pas enregistré; ne traite pas ce statut comme un succès.
 
 Ces garanties sont documentées et relues statiquement pour J129; aucune
 invocation de la commande ni validation comportementale n'a été effectuée.

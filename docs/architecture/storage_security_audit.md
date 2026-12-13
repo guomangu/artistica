@@ -97,6 +97,25 @@ destination et chemins non confinés sont refusés. Cette organisation n'est
 pas une transaction tout-ou-rien couvrant toutes les sorties : elle préserve
 une reprise idempotente et ne publie pas un manifeste de succès incomplet.
 
+L'entrée d'archive matérialise les champs requis par `archive.manifest_fields`,
+notamment les paramètres/prompts, les artefacts avec types/formats, les
+checkpoints, les versions/licences des composants, le snapshot de devis,
+`created_at` (heure d'écriture du manifeste local) et `copy_verification`. Le
+champ `logs` ne liste que les sorties déclarées dont `kind` vaut exactement
+`log` ou `log_file`; les autres journaux doivent être déclarés comme artefacts
+ou inclus dans un checkpoint. Les dossiers de checkpoint vides ou contenant un
+sous-dossier vide sont refusés. Le verrou interne persistant
+`workspace/media/.owow-archive.lock` reste caché et privé.
+
+Le fingerprint d'un stage exclut le fournisseur et le devis : une simple
+revalidation conserve donc le `plan_id`, le manifeste et les étapes archivées,
+avec leur snapshot de devis initial. Une modification des paramètres, prompts,
+composants ou sorties demande un nouveau `plan_id`, un `manifest_file` distinct
+et des chemins d'archive versionnés; une étape de correction ajoutée reçoit un
+`stage_id` distinct. Le statut CLI `indeterminate` (code `2`) indique qu'une
+publication atomique du manifeste n'a pas pu être confirmée et ne fournit pas
+de SHA-256 confirmé.
+
 Ces garanties sont examinées en lecture statique pour J129. Elles ne démontrent
 pas le comportement contre des courses filesystem en exécution; la commande,
 les copies et la reprise restent à valider ultérieurement.

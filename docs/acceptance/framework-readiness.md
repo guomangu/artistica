@@ -361,6 +361,24 @@ statiques : aucune commande n'a été exécutée et aucun parcours de copie n'a 
 validé. La readiness globale reste **NON ÉVALUÉE**, le gate fermé et les
 tests/runtime **`DEFERRED_USER`**.
 
+L'entrée de stage inclut les 22 champs déclarés dans `archive.manifest_fields`,
+dont les chemins, tailles, hashes, types/formats, paramètres/prompts,
+checkpoints, versions/licences des composants, logs explicitement représentés,
+snapshot du devis et vérification de copie. `created_at` est l'heure d'écriture
+de cette entrée locale. Les logs listés sont uniquement les sorties dont
+`kind` vaut exactement `log` ou `log_file`; les dossiers de checkpoint vides ou
+avec sous-dossiers vides sont refusés. `workspace/media/.owow-archive.lock` est
+un fichier interne persistant caché, conservé en mode privé.
+
+Le fingerprint de stage exclut fournisseur et devis : revalider seulement le
+devis conserve les sorties et le snapshot de devis déjà archivé. Un changement
+de paramètres, prompts, composants ou sorties demande un nouveau `plan_id`, un
+`archive.manifest_file` unique et des chemins d'archive versionnés afin de ne
+pas écraser les résultats antérieurs; une étape de correction ajoutée utilise
+un `stage_id` distinct. `status=indeterminate` retourne le code CLI `2` sans
+hash de manifeste confirmé; l'opérateur doit vérifier le manifeste et ne pas
+traiter ce résultat comme un succès.
+
 Le contrôle statique ne démontre ni l’exécution correcte des conversions, ni la
 qualité des livrables, ni la compatibilité effective avec une machine donnée.
 Le socle doit aussi rester conforme aux exigences transversales du cahier des
