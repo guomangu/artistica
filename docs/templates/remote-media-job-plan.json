@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.0.0",
+  "schema_version": "1.1.0",
   "plan_id": "remote-media-draft-001",
   "status": "draft",
   "job_brief": "Replace this with the requested transformation or analysis, its intended audience, and the quality target. The workflow accepts arbitrary media, document, and data artifacts; provider or host uptime is not guaranteed.",
@@ -72,10 +72,13 @@
   ],
   "resources": {
     "selection_criteria": {
+      "min_gpu_count": null,
+      "gpu_model_allowlist": [],
       "min_gpu_vram_gb": null,
       "min_ram_gb": null,
       "min_disk_gb": null,
-      "min_network_mbps": null,
+      "min_ingress_mbps": null,
+      "min_egress_mbps": null,
       "min_reliability_score": null
     },
     "selected_host": {
@@ -85,7 +88,8 @@
       "gpu_vram_gb": null,
       "ram_gb": null,
       "disk_gb": null,
-      "network_mbps": null,
+      "ingress_mbps": null,
+      "egress_mbps": null,
       "reliability_score": null
     },
     "selection_basis": {
@@ -321,9 +325,12 @@
       "blockers": [
         "Set the job-specific hard cap.",
         "Record prior confirmed spend for this job.",
-        "Select a host whose GPU VRAM, RAM, disk, network, and reliability meet the job requirements.",
+        "Select a host whose GPU count/model, VRAM, RAM, disk, directional network rates, reliability, and total cost meet the job requirements.",
+        "An empty resources.selection_criteria.gpu_model_allowlist adds no model restriction; a non-empty list requires an exact match to resources.selected_host.gpu_model. RTX_3090 may be a search filter, but copy the selected offer's exact gpu_model string into the allowlist without substituting or normalizing the filter label; local comparison does not verify the live offer.",
+        "Check resources.selected_host.gpu_count >= resources.selection_criteria.min_gpu_count, resources.selected_host.ingress_mbps >= resources.selection_criteria.min_ingress_mbps, and resources.selected_host.egress_mbps >= resources.selection_criteria.min_egress_mbps. Plan rates are Mbps: Vast Search Offers OpenAPI inet_down/inet_up values are MB/s and convert by multiplying by 8 (down=ingress, up=egress); use another endpoint's declared Mbps directly. Confirm direction and units from the specific endpoint and selected offer, block ambiguity, and treat all host values as unverified offer declarations rather than live-validated facts.",
         "Check resources.selected_host.disk_gb >= resources.selection_criteria.min_disk_gb, cost_plan.storage.allocation_gb >= resources.selection_criteria.min_disk_gb, and cost_plan.storage.allocation_gb <= resources.selected_host.disk_gb; block launch when any disk value is missing or a bound fails.",
         "Record a current quote with all compute, storage, ingress, and egress rates, then revalidate it immediately before launch.",
+        "Normalize live Vast details using the detailed selected offer and official OpenAPI (https://github.com/vast-ai/docs/blob/main/api-reference/openapi.yaml; Search Offers: https://github.com/vast-ai/docs/blob/main/api-reference/openapi/yaml/search_offers.yaml): dph_base is compute; never treat dph_total as compute before adding storage/bandwidth (use it only to reconcile totals); storage_cost or storage_total_cost feeds storage only after confirming units and allocation; inet_down_cost is ingress and inet_up_cost is egress. OpenAPI internet costs are USD/GB while the plan uses decimal USD/TB, so multiply by 1000. For Search Offers inet_down/inet_up throughput, convert documented MB/s to plan Mbps by multiplying by 8; use Mbps as-is only where the specific endpoint declares Mbps. The detailed live offer is authoritative for units/direction; block unresolved ambiguity. Other providers use their own documented units and granularity. Local preflight does not validate live offer data.",
         "Set cost_plan.provider_quote_id equal to provider_offer.quote_id and semantically validate that the referenced quote belongs to this provider offer.",
         "Estimate setup, model download, transfer, processing, bounded review and corrections, finalization, allocated storage, and storage duration.",
         "Compute Vast is billed by whole seconds: round cost_plan.durations_hours.instance_active up to the next billable second before converting it to hours; neither this estimate nor reserve_usd may assume sub-second savings.",
