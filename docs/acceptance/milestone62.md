@@ -49,7 +49,7 @@ une garantie de dépense réelle.
 - [x] Si la politique est sérialisée dans un manifeste, le schéma strict
   accepte le champ optionnel avec les mêmes enums, l’unicité et les limites que
   le parseur; les manifestes historiques sans ce champ restent valides.
-- [ ] Pour un manifeste persisté, `ProjectStore` accepte `resource_policy.route_priorities`
+- [x] Pour un manifeste persisté, `ProjectStore` accepte `resource_policy.route_priorities`
   avec exactement les six enums, une liste non vide de 1 à 6 valeurs uniques et
   des types stricts; il refuse valeurs nulles, inconnues ou mal typées, tout en
   conservant la compatibilité des manifestes historiques où le champ est omis.
