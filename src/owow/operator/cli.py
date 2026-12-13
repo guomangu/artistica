@@ -19,6 +19,7 @@ _SAFE_REPORT_KEYS = frozenset(
         "status", "project_id", "adapter_id", "version", "plugin_id", "plugin_version",
         "contract_id", "contract_version", "operation_id", "direction", "sequence",
         "steps", "plan", "plan_sha256", "plan_written", "source_artifact_ids",
+        "selection_priorities",
         "artifact_id", "artifact_ids", "kind", "kind_options", "media_type",
         "media_type_options", "format", "format_options", "port_id", "role",
         "source_contract_id", "required_capabilities", "capabilities", "formats",
@@ -286,6 +287,10 @@ def _safe_string(key: str | None, value: Any) -> str | None:
         return None
     if key == "status" and value in {"ready_for_operator_review", "blocked"}:
         return value
+    if key == "selection_priorities":
+        return value if value in {
+            "blockers", "preservation", "external_cost", "duration", "peak_memory", "steps",
+        } else None
     if key in _DIGEST_KEYS:
         return value if _SHA_RE.fullmatch(value) else None
     if key == "checks_passed":

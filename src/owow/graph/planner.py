@@ -11,7 +11,6 @@ import heapq
 import hashlib
 import itertools
 import json
-from collections import deque
 from dataclasses import dataclass
 from typing import Any, Iterable, Mapping, Sequence
 
@@ -82,11 +81,13 @@ class TransformationPlanner:
         available_packages: Iterable[str] = (),
         excluded_plugins: Iterable[str] = (),
     ) -> PlanResult:
-        """Return the least-blocked, then least-cost declared path.
+        """Return the best declared path under a lexicographic priority order.
 
         Required ports must all be satisfiable before their hyperedge can be
         added. Optional ports are matched when present but do not prevent
         planning. Every operation is oriented as declared in its contract.
+        ``resource_policy.route_priorities`` selects the metric order; its
+        default preserves the historical blockers/cost/duration ordering.
         """
 
         artifacts = tuple(self._to_ref(item) for item in source_artifacts)
@@ -117,14 +118,17 @@ class TransformationPlanner:
             estimated_seconds=0.0,
         )
         sequence = itertools.count()
-        queue: list[tuple[int, int, float, int, _SearchState]] = []
-        heapq.heappush(queue, (0, 0, 0.0, next(sequence), initial))
+        queue: list[tuple[tuple[Any, ...], int, _SearchState]] = []
+        heapq.heappush(
+            queue,
+            (self._route_priority_key(initial, policy.route_priorities), next(sequence), initial),
+        )
         seen: set[tuple[Any, ...]] = set()
         diagnostics: list[PlanBlocker] = []
         visited = 0
 
         while queue and visited < self.max_states:
-            _, _, _, _, state = heapq.heappop(queue)
+            _, _, state = heapq.heappop(queue)
             visited += 1
             signature = self._state_key(state)
             if signature in seen:
@@ -142,7 +146,13 @@ class TransformationPlanner:
                             details={"missing_capabilities": missing},
                         )
                     )
-                result = self._result(state, desired, artifacts, blockers)
+                result = self._result(
+                    state,
+                    desired,
+                    artifacts,
+                    blockers,
+                    selection_priorities=policy.route_priorities,
+                )
                 if result.status == "ready":
                     return result
                 diagnostics.extend(blockers)
@@ -223,13 +233,10 @@ class TransformationPlanner:
                     external_cost_currency_valid=cost_currency_valid,
                     estimated_seconds=state.estimated_seconds + (contract.cost_profile.estimated_seconds or 0.0),
                 )
-                blocker_count = len(next_state.blockers)
                 heapq.heappush(
                     queue,
                     (
-                        blocker_count,
-                        next_state.external_cost,
-                        next_state.estimated_seconds,
+                        self._route_priority_key(next_state, policy.route_priorities),
                         next(sequence),
                         next_state,
                     ),
@@ -250,8 +257,8 @@ class TransformationPlanner:
                 diagnostics.append(self._no_path_blocker(desired))
 
         # If at least one structurally promising path reached a target but was
-        # blocked, preserve that path for the operator.  We search until all
-        # reachable states have been considered, then choose its lowest score.
+        # blocked, preserve that path for the operator. Search and fallback use
+        # the same caller-selected lexicographic comparison.
         blocked_candidates = self._find_blocked_candidate(
             artifacts,
             desired,
@@ -268,6 +275,7 @@ class TransformationPlanner:
                 artifacts,
                 blocked_candidates.blockers,
                 status="blocked",
+                selection_priorities=policy.route_priorities,
             )
         return PlanResult(
             status="blocked",
@@ -276,6 +284,7 @@ class TransformationPlanner:
             blockers=tuple(diagnostics),
             warnings=(),
             source_artifact_ids=tuple(item.artifact_id for item in artifacts),
+            selection_priorities=policy.route_priorities,
         )
 
     @staticmethod
@@ -741,6 +750,7 @@ class TransformationPlanner:
         blockers: Sequence[PlanBlocker],
         *,
         status: str | None = None,
+        selection_priorities: tuple[str, ...],
     ) -> PlanResult:
         unique = TransformationPlanner._dedupe_blockers(blockers)
         return PlanResult(
@@ -750,7 +760,93 @@ class TransformationPlanner:
             blockers=tuple(unique),
             warnings=state.warnings,
             source_artifact_ids=tuple(item.artifact_id for item in sources),
+            selection_priorities=selection_priorities,
         )
+
+    @staticmethod
+    def _route_priority_key(
+        state: _SearchState,
+        priorities: Sequence[str],
+    ) -> tuple[Any, ...]:
+        """Build caller-ordered metrics and a stable, registration-free tie-break."""
+        primary: list[Any] = []
+        for metric in priorities:
+            if metric == "blockers":
+                primary.append(len(state.blockers))
+            elif metric == "preservation":
+                loss_ranks = {"none": 0, "known_loss": 1, "lossy": 2, "unknown": 3}
+                ranks = [loss_ranks.get(step.reversibility.loss_profile, 3) for step in state.steps]
+                primary.append(
+                    (
+                        sum(not step.reversibility.reversible for step in state.steps),
+                        max(ranks, default=0),
+                        sum(ranks),
+                        sum(len(step.reversibility.losses) for step in state.steps),
+                    )
+                )
+            elif metric == "external_cost":
+                # Unknown/incomparable costs sort after declared comparable
+                # amounts; incomparable amounts are not summed or interpreted
+                # as free and fall through to the stable structural tie-break.
+                primary.append(
+                    (0, state.external_cost)
+                    if state.external_cost_currency_valid
+                    else (1, 0)
+                )
+            elif metric == "duration":
+                primary.append(state.estimated_seconds)
+            elif metric == "peak_memory":
+                primary.append(
+                    max(
+                        (
+                            max(
+                                step.requirements.minimum_memory_mb or 0,
+                                step.cost_profile.peak_memory_mb or 0,
+                            )
+                            for step in state.steps
+                        ),
+                        default=0,
+                    )
+                )
+            elif metric == "steps":
+                primary.append(len(state.steps))
+
+        route_signature = tuple(
+            (
+                step.contract_id,
+                step.contract_version,
+                step.plugin_id,
+                step.plugin_version,
+                tuple(
+                    sorted(
+                        (match.port_id, tuple(sorted(match.artifact_ids)))
+                        for match in step.input_matches
+                    )
+                ),
+            )
+            for step in state.steps
+        )
+        available_signature = tuple(
+            sorted(
+                (
+                    item.artifact_id,
+                    item.kind,
+                    item.kind_options,
+                    item.media_type,
+                    item.media_type_options,
+                    item.format,
+                    item.format_options,
+                )
+                for item in state.available
+            )
+        )
+        blocker_signature = tuple(
+            sorted(
+                (item.code, item.contract_id or "", item.plugin_id or "", item.message)
+                for item in state.blockers
+            )
+        )
+        return tuple(primary) + ((route_signature, available_signature, blocker_signature),)
 
     @staticmethod
     def _dedupe_blockers(values: Sequence[PlanBlocker]) -> list[PlanBlocker]:
@@ -803,27 +899,27 @@ class TransformationPlanner:
         packages: frozenset[str],
         excluded: frozenset[str],
     ) -> _SearchState | None:
-        """Find the shallowest target plan, including operations that are blocked."""
-        queue = deque(
-            [
-                _SearchState(
-                    available=sources,
-                    steps=(),
-                    applied_operations=frozenset(),
-                    step_capabilities=frozenset(),
-                    blockers=(),
-                    warnings=(),
-                    external_cost=0,
-                    external_cost_currency_valid=True,
-                    estimated_seconds=0.0,
-                )
-            ]
+        """Find the best target plan, including operations that are blocked."""
+        initial = _SearchState(
+            available=sources,
+            steps=(),
+            applied_operations=frozenset(),
+            step_capabilities=frozenset(),
+            blockers=(),
+            warnings=(),
+            external_cost=0,
+            external_cost_currency_valid=True,
+            estimated_seconds=0.0,
         )
+        sequence = itertools.count()
+        queue: list[tuple[tuple[Any, ...], int, _SearchState]] = [
+            (self._route_priority_key(initial, policy.route_priorities), next(sequence), initial)
+        ]
         seen: set[tuple[Any, ...]] = set()
         candidates: list[_SearchState] = []
         visited = 0
         while queue and visited < self.max_states:
-            state = queue.popleft()
+            _, _, state = heapq.heappop(queue)
             visited += 1
             key = self._state_key(state)
             if key in seen:
@@ -851,10 +947,7 @@ class TransformationPlanner:
                     state.external_cost_currency_valid,
                     state.estimated_seconds,
                 )
-                if candidate.blockers:
-                    candidates.append(candidate)
-                else:
-                    return candidate
+                candidates.append(candidate)
             if len(state.steps) >= self.max_steps:
                 continue
             for contract in self.registry.all():
@@ -904,22 +997,28 @@ class TransformationPlanner:
                     blockers=tuple(blockers),
                     warnings=tuple(warnings),
                 )
-                queue.append(
-                    _SearchState(
-                        available=state.available + tuple(self._as_ref(item) for item in outputs),
-                        steps=state.steps + (step,),
-                        applied_operations=state.applied_operations | {application_key},
-                        step_capabilities=state.step_capabilities | frozenset(contract.capabilities),
-                        blockers=state.blockers + tuple(blockers),
-                        warnings=state.warnings + tuple(warnings),
-                        external_cost=next_external_cost,
-                        external_cost_currency_valid=cost_currency_valid,
-                        estimated_seconds=state.estimated_seconds + (contract.cost_profile.estimated_seconds or 0.0),
-                    )
+                next_state = _SearchState(
+                    available=state.available + tuple(self._as_ref(item) for item in outputs),
+                    steps=state.steps + (step,),
+                    applied_operations=state.applied_operations | {application_key},
+                    step_capabilities=state.step_capabilities | frozenset(contract.capabilities),
+                    blockers=state.blockers + tuple(blockers),
+                    warnings=state.warnings + tuple(warnings),
+                    external_cost=next_external_cost,
+                    external_cost_currency_valid=cost_currency_valid,
+                    estimated_seconds=state.estimated_seconds + (contract.cost_profile.estimated_seconds or 0.0),
+                )
+                heapq.heappush(
+                    queue,
+                    (
+                        self._route_priority_key(next_state, policy.route_priorities),
+                        next(sequence),
+                        next_state,
+                    ),
                 )
         if not candidates:
             return None
-        return min(candidates, key=lambda item: (len(item.blockers), len(item.steps), item.external_cost, item.estimated_seconds))
+        return min(candidates, key=lambda item: self._route_priority_key(item, policy.route_priorities))
 
 
 def plan_transformations(
