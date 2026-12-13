@@ -41,6 +41,10 @@ opération est un contrat autonome qui décrit notamment :
 `Requirements.network` et `Requirements.gpu` acceptent `not_required`,
 `optional` ou `required`. La valeur `optional` signifie que l'opération peut
 utiliser cette ressource; elle ne contourne pas la `ResourcePolicy` du projet.
+Le constructeur direct et `Requirements.from_dict` appliquent le même
+validateur d'énumération : seules ces trois chaînes exactes sont valides.
+L'omission conserve le défaut `not_required`; `null`, les autres types et les
+valeurs inconnues sont rejetés. `TransformRegistry` réutilise cette règle.
 Si `allow_network=false` ou `allow_gpu=false`, le planificateur bloque les
 accès déclarés `optional` comme `required`, respectivement avec les blockers
 `network_not_allowed` et `gpu_not_allowed`. Le runtime utilise les mêmes codes

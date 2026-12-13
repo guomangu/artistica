@@ -160,6 +160,13 @@ vide. `TransformContract.capabilities` et les autres champs de `Requirements`
 jalon et restent inchangés. Cette revue statique ne lève aucun autre écart
 imbriqué.
 
+J115 aligne statiquement `Requirements.network` et `Requirements.gpu` dans le
+constructeur direct, `from_dict` et `TransformRegistry` sur le même enum exact :
+`not_required`, `optional` ou `required`. L'omission garde le défaut
+`not_required`; `null`, les types incorrects et les valeurs inconnues sont
+rejetés. Les sémantiques planner/runtime de J107 (blockers de policy et
+disponibilité GPU) restent inchangées; aucun comportement n'a été exécuté.
+
 La comparaison conceptuelle avec [Pluggy](https://pluggy.readthedocs.io/en/stable/)
 porte uniquement sur la distinction entre spécification et implémentation :
 Pluggy valide la correspondance des implémentations de hooks avec les
@@ -172,12 +179,11 @@ J106 corrige les champs `PluginRequirement`; J107 aligne statiquement les
 blockers network/GPU; J108 aligne les champs d’en-tête; J109 aligne les
 bornes de `PluginRef`; J110 aligne les champs de port; J111 aligne les champs
 de réversibilité; J112 aligne `ExecutionProfile.output_policy`; J113 aligne
-les champs textuels de coût; J114 aligne `Requirements.capabilities`. Les
-autres écarts
-requièrent
-un travail correctif distinct. Aucune validation de
-handler ou de comportement de plugin n’a été effectuée; aucun plugin n’a été
-chargé. J105–J114 sont des revues statiques seulement : la ligne
+les champs textuels de coût; J114 aligne `Requirements.capabilities`; J115
+aligne `Requirements.network` et `Requirements.gpu`. Les autres écarts
+requièrent un travail correctif distinct. Aucune validation de handler ou de
+comportement de plugin n’a été effectuée; aucun plugin n’a été chargé.
+J105–J115 sont des revues statiques seulement : la ligne
 « Contrats de plugins » reste **Non évalué**, le gate n’est pas coché et toute
 validation comportementale reste **`DEFERRED_USER`**.
 
