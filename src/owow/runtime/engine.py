@@ -58,7 +58,10 @@ from .models import (
     ExecutionResult,
     ExecutionStepResult,
     RuntimeLimits,
+    _snapshot_execution_request,
 )
+
+_EMPTY_PARAMETERS_SHA256 = "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
 
 
 class _Blocked(Exception):
@@ -459,12 +462,8 @@ class RuntimeEngine:
             # ExecutionRequest normally snapshots these values at construction.
             # Take a final local snapshot in case its mutable containers changed
             # before execution; every hash and handler then sees this same copy.
-            request = ExecutionRequest(
-                plan=request.plan,
-                parameters_by_step=request.parameters_by_step,
-                approvals=request.approvals,
-                resume=request.resume,
-                resource_policy=request.resource_policy,
+            request, parameter_hashes_by_sequence = _snapshot_execution_request(
+                request
             )
         except Exception as exc:
             raise _Blocked(
@@ -554,12 +553,8 @@ class RuntimeEngine:
             policy = self._resource_policy(request)
         resolved_steps = self._resolve_steps(steps_data, policy)
         parameter_hashes = self._parameter_hashes(
-            steps_data, request.parameters_by_step
+            steps_data, parameter_hashes_by_sequence
         )
-        parameter_hashes_by_sequence = {
-            int(item["sequence"]): str(item["sha256"])
-            for item in parameter_hashes
-        }
         unactivated = [
             step
             for step in resolved_steps
@@ -1291,10 +1286,10 @@ class RuntimeEngine:
     def _parameter_hashes(
         self,
         steps: Sequence[Mapping[str, Any]],
-        parameters_by_step: Mapping[int, Mapping[str, Any]],
+        parameter_hashes_by_sequence: dict[int, str],
     ) -> list[dict[str, Any]]:
         known_sequences = {int(step.get("sequence", index)) for index, step in enumerate(steps)}
-        extra = set(parameters_by_step).difference(known_sequences)
+        extra = set(parameter_hashes_by_sequence).difference(known_sequences)
         if extra:
             raise _Blocked(
                 "unknown_step_parameters",
@@ -1304,14 +1299,14 @@ class RuntimeEngine:
         records = []
         for index, step in enumerate(steps):
             sequence = int(step.get("sequence", index))
-            params = parameters_by_step.get(sequence, {})
-            try:
-                digest = sha256_json(params)
-            except (TypeError, ValueError) as exc:
+            digest = parameter_hashes_by_sequence.setdefault(
+                sequence, _EMPTY_PARAMETERS_SHA256
+            )
+            if not isinstance(digest, str) or len(digest) != 64:
                 raise _Blocked(
                     "invalid_parameters",
                     "Les paramètres d'une étape ne sont pas JSON normalisables.",
-                ) from exc
+                )
             records.append({"sequence": sequence, "sha256": digest})
         return records
 

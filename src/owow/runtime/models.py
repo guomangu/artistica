@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 from dataclasses import dataclass, field
 from typing import Any, Mapping
 
@@ -22,11 +23,12 @@ from .envelope import (
 
 
 def _snapshot_parameters_by_step(
-    value: Any, budget: EnvelopeBudget
-) -> dict[int, dict[str, Any]]:
+    value: Any, budget: EnvelopeBudget, *, capture_digests: bool = False
+) -> tuple[dict[int, dict[str, Any]], dict[int, str]]:
     if type(value) is not dict:
         raise EnvelopeValidationError("parameters_by_step must be a built-in dict")
     result: dict[int, dict[str, Any]] = {}
+    digests: dict[int, str] = {}
     active = {id(value)}
     budget.consume_node(0)
     try:
@@ -40,11 +42,15 @@ def _snapshot_parameters_by_step(
             snapshot = snapshot_json_value(
                 parameters, budget, depth=2, active=active
             )
-            canonical_json_bytes_bounded(snapshot, budget=budget)
+            canonical_payload = canonical_json_bytes_bounded(
+                snapshot, budget=budget
+            )
             result[sequence] = snapshot
+            if capture_digests:
+                digests[sequence] = hashlib.sha256(canonical_payload).hexdigest()
     finally:
         active.remove(id(value))
-    return result
+    return result, digests
 
 
 def _snapshot_approval_mapping(
@@ -168,7 +174,7 @@ class ExecutionRequest:
             raise ValueError("resume doit être booléen.")
         budget = EnvelopeBudget()
         try:
-            parameters = _snapshot_parameters_by_step(
+            parameters, _ = _snapshot_parameters_by_step(
                 self.parameters_by_step, budget
             )
             approvals = _snapshot_approval_mapping(self.approvals, budget)
@@ -180,6 +186,36 @@ class ExecutionRequest:
         object.__setattr__(self, "parameters_by_step", parameters)
         object.__setattr__(self, "approvals", approvals)
         object.__setattr__(self, "resource_policy", resource_policy)
+
+
+def _snapshot_execution_request(
+    request: ExecutionRequest,
+) -> tuple[ExecutionRequest, dict[int, str]]:
+    """Rebuild caller-owned request fields and capture parameter hashes once."""
+
+    if not isinstance(request.resume, bool):
+        raise ValueError("resume doit être booléen.")
+    budget = EnvelopeBudget()
+    try:
+        parameters, parameter_sha256_by_step = _snapshot_parameters_by_step(
+            request.parameters_by_step, budget, capture_digests=True
+        )
+        approvals = _snapshot_approval_mapping(request.approvals, budget)
+        resource_policy = _snapshot_resource_policy(request.resource_policy, budget)
+    except Exception:
+        raise ValueError(
+            "Les données de la requête dépassent les limites autorisées ou sont invalides."
+        ) from None
+
+    # Bypass __init__/__post_init__: the bounded components above are already
+    # detached, and invoking the constructor would canonicalize them a second time.
+    snapshot = object.__new__(ExecutionRequest)
+    object.__setattr__(snapshot, "plan", request.plan)
+    object.__setattr__(snapshot, "parameters_by_step", parameters)
+    object.__setattr__(snapshot, "approvals", approvals)
+    object.__setattr__(snapshot, "resume", request.resume)
+    object.__setattr__(snapshot, "resource_policy", resource_policy)
+    return snapshot, parameter_sha256_by_step
 
 
 @dataclass(frozen=True, slots=True)
