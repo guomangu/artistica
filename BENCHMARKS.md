@@ -761,10 +761,15 @@ contrat.
 ## Rapprochement déclaratif des transferts avec les volumes du plan (J178)
 
 J178 ajoute une comparaison locale entre les lignes soumises d'un inventaire
-J177 et le plan de job lié. Les montants binaires flottants ne conviennent pas
-à une comparaison de plafonds en octets : le handler utilise une arithmétique
-`Decimal` exacte sur les valeurs décimales déclarées du plan. Ce mécanisme ne
-calcule aucun prix, ne consulte aucune offre et ne mesure pas de transfert.
+J177 et le plan de job lié. Le handler conserve le volume décimal du plan et
+effectue la comparaison par produits entiers exacts, sans flottant binaire,
+contexte d'arrondi ou calcul de prix. Les champs décimaux du plan gardent les
+bornes de `costing` : coefficient d'au plus 256 chiffres,
+`abs(exponent) <= 1000` et `abs(adjusted) <= 1000`. Ce mécanisme ne consulte
+aucune offre et ne mesure pas de transfert.
+Le plan est limité à 8 MiB, profondeur 32, 100 000 nœuds et 8 MiB de texte
+UTF-8 cumulé; l'inventaire conserve les caps J176 de 1 MiB et ses limites
+existantes.
 
 En v1.1, le contrôle ingress compare
 `ingress_wire_bytes_estimated + model_download_bytes` à
@@ -773,8 +778,10 @@ de transfert soumises ne sont pas une preuve de l'acquisition des modèles. Il
 ne faut pas ajouter ce sous-total une seconde fois au volume ingress du plan.
 Le contrôle egress compare `egress_wire_bytes_estimated` à
 `egress_tb × 10^12`. Les contrôles sont `not_evaluated` si une valeur requise
-manque ou si le plan et ses quotes ne sont pas tous liés. Les valeurs sont
-issues uniquement des lignes déclarées; elles ne prouvent ni l'exhaustivité,
+manque ou si le plan et ses deux quotes ne sont pas tous `matched`; un
+un mismatch reste un statut de liaison et ne peut pas produire `covered`. Les
+valeurs sont issues uniquement des lignes déclarées; elles ne prouvent ni
+l'exhaustivité,
 ni les octets transmis/facturés. Le handler ne peut pas démontrer qu'une ligne
 soumise ne contient pas déjà ces mêmes octets de modèle; le résultat ne
 garantit donc pas l'absence de recouvrement. Aucun benchmark externe ou
