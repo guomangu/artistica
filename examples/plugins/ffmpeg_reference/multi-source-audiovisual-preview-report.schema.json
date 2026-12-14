@@ -199,6 +199,14 @@
         },
         "field_order": {
           "const": "progressive"
+        },
+        "display_rotation_degrees": {
+          "const": 0,
+          "description": "Only zero display rotation is accepted; unknown side data or nonzero/malformed rotate tag is rejected and FFmpeg -noautorotate is used."
+        },
+        "sample_aspect_ratio": {
+          "const": "1:1",
+          "description": "Exact ffprobe sample_aspect_ratio; N/A and non-square sources are rejected before setsar=1."
         }
       },
       "required": [
@@ -214,10 +222,12 @@
         "color_transfer",
         "color_space",
         "color_range",
-        "field_order"
+        "field_order",
+        "display_rotation_degrees",
+        "sample_aspect_ratio"
       ],
       "additionalProperties": false,
-      "description": "Measured per-source stream metadata; only explicit BT.709 SDR, progressive YUV 8-bit pixel formats are admitted. yuvj variants require full pc range. Pairing/hash/time_base checks are handler invariants.",
+      "description": "Measured per-source stream metadata; only explicit BT.709 SDR, progressive, square-pixel, unrotated YUV 8-bit sources are admitted. yuvj variants require full pc range. Pairing/hash/time_base checks are handler invariants.",
       "allOf": [
         {
           "if": {
@@ -366,7 +376,8 @@
             "null"
           ],
           "minimum": 0,
-          "maximum": 127
+          "maximum": 127,
+          "description": "Leading gap uses index 0; between-gap uses the following montage row index; trailing gap uses null."
         },
         "start_frame": {
           "type": "integer",
@@ -397,7 +408,7 @@
         "color"
       ],
       "additionalProperties": false,
-      "description": "Non-empty placeholder span derived from quantized absolute scene boundaries; before_entry_index identifies the following scene, or is null for a trailing gap."
+      "description": "Non-empty placeholder span derived from quantized absolute scene boundaries. Handler enforces position/index semantics and the exact explicit color."
     },
     "audio": {
       "type": "object",
@@ -416,8 +427,9 @@
         },
         "pcm_sample_rate_hz": {
           "type": "integer",
-          "minimum": 1,
-          "maximum": 192000
+          "minimum": 8000,
+          "maximum": 192000,
+          "description": "J153 sub-profile accepts normalized J145 PCM rates 8000–192000 Hz; duration uses exact PCM frames/rate."
         },
         "channels": {
           "type": "integer",
@@ -454,6 +466,12 @@
         "duration_delta_vs_transcript": {
           "$ref": "#/$defs/rational",
           "description": "Exact reduced seconds difference from PCM frames/sample_rate; handler limits absolute duration delta to one selected output frame."
+        },
+        "declared_source_duration_seconds": {
+          "type": "string",
+          "maxLength": 32,
+          "pattern": "^(?:0|[1-9][0-9]*)(?:\\.[0-9]*[1-9])?$",
+          "description": "J145 normalization-report source_duration_seconds copied as rounded informational metadata only; never used for duration arithmetic."
         }
       },
       "required": [
@@ -468,10 +486,11 @@
         "exact_duration_numerator",
         "exact_duration_denominator",
         "transcript_duration_ms",
-        "duration_delta_vs_transcript"
+        "duration_delta_vs_transcript",
+        "declared_source_duration_seconds"
       ],
       "additionalProperties": false,
-      "description": "Duration authority is exact WAV PCM frame count / sample rate; J145 source_duration_seconds is rounded and is not used for frame timing. Handler binds WAV/report and checks cross-field frame/byte/rate relationships."
+      "description": "The WAV PCM frame_count/sample_rate remains the exact duration authority. declared_source_duration_seconds is copied from J145 but rounded and informational only; this J153 operation restricts input sample rates to 8000–192000 Hz."
     },
     "output": {
       "type": "object",
@@ -510,13 +529,13 @@
         },
         "width_px": {
           "type": "integer",
-          "minimum": 2,
+          "minimum": 160,
           "maximum": 1920,
           "multipleOf": 2
         },
         "height_px": {
           "type": "integer",
-          "minimum": 2,
+          "minimum": 90,
           "maximum": 1080,
           "multipleOf": 2
         },
@@ -580,9 +599,32 @@
         },
         "audio_input_sample_rate_hz": {
           "type": "integer",
-          "minimum": 1,
+          "minimum": 8000,
           "maximum": 192000,
-          "description": "Measured exact source PCM WAV sample rate before explicit resampling to 48000 Hz."
+          "description": "Measured exact source PCM WAV sample rate before explicit resampling; J153 accepts 8000–192000 Hz."
+        },
+        "profile_id": {
+          "const": "owow-av-mpeg4-q5-yuv420p-bt709-sdr-aac128-v1"
+        },
+        "fit_mode": {
+          "const": "contain"
+        },
+        "gap_color": {
+          "type": "string",
+          "pattern": "^#[0-9A-F]{6}$",
+          "description": "Explicit canonical RGB placeholder color even when gaps=[]."
+        },
+        "muxed_audio_minus_input_delta": {
+          "$ref": "#/$defs/rational",
+          "description": "Exact reduced rational seconds difference between muxed AAC stream duration and input PCM duration."
+        },
+        "filter_graph_input_mode": {
+          "type": "string",
+          "enum": [
+            "filter_complex_script",
+            "slash_filter_complex"
+          ],
+          "description": "Selected from the preflight capability output; no encode retry."
         }
       },
       "required": [
@@ -611,10 +653,15 @@
         "audio_duration_ts",
         "audio_time_base",
         "video_minus_input_audio_delta",
-        "video_minus_muxed_audio_delta"
+        "video_minus_muxed_audio_delta",
+        "profile_id",
+        "fit_mode",
+        "gap_color",
+        "muxed_audio_minus_input_delta",
+        "filter_graph_input_mode"
       ],
       "additionalProperties": false,
-      "description": "Measured output facts. Handler requires requested profile/codecs/streams, frame count and duration relations, reduced fps rational, source audio sample rate/channels and exact reduced rational A/V deltas/tolerance."
+      "description": "Measured output facts and chosen profile/gap color. Handler verifies requested profile/codecs/streams, frame count and duration relations, sample rates/channels, exact rational deltas/tolerances, hashes and atomic output. profile_id/fit_mode/gap_color/filter_graph_input_mode are recorded even when gaps=[]; JSON Schema does not prove cross-artifact semantics."
     }
   }
 }
