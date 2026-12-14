@@ -605,6 +605,7 @@ Le plugin de référence est fourni sous
 | `audio.analyze.aac-adts-window-to-pcm16-wav` | `audio` (AAC ADTS standalone), paramètres `start_ms`, `duration_ms`, `sample_rate`, `channels` → `wav` (PCM16 J12) | Décode une seule fenêtre bornée, sans sélectionner automatiquement le format ni tronquer silencieusement la sortie. |
 | `audio.analyze.aac-adts-loudness-r128` | `audio` (un AAC ADTS mono ou stéréo) → `report` (`analysis_report`, `application/json`, `owow-aac-adts-loudness-r128-report-v1`) | Mesure les champs `input_*` de `loudnorm`, sans produire d'audio normalisé. |
 | `audio.process.aac-adts-r128-normalize-linear` | `audio` (AAC ADTS) + `analysis_report` (rapport R128 v1.1) + cibles explicites → `wav` (PCM16) + `normalization_report` (JSON) | Applique un gain linéaire selon des mesures liées à la source; refuse tout fallback dynamique ou vrai pic de sortie au-dessus de la cible. |
+| `video.synthesize.j156-fragmented-mp4-to-faststart-mp4` | `video` (MP4 de revue J156) + `report` (rapport J156) + approbation hash-bound → `video` (MP4 non fragmenté `faststart`) + `report` de provenance | Exige l'approbation explicite liée aux deux hashes exacts; remuxe les flux vidéo/AAC en copie, contrôle le conteneur et publie une nouvelle sortie. Aucun fallback. |
 | `video.synthesize.webvtt-to-mp4` | `video` (MP4) + `captions` (WebVTT) → `video` (MP4) | Copie l'unique vidéo source et tous ses flux audio mappés; ajoute les cues en piste `mov_text`; ne crée ni ne comprend du texte. |
 | `video.analyze.mp4-subtitles-to-webvtt` | `video` (MP4), paramètre explicite `subtitle_stream_index` → `captions` (`text.subtitle_track`, `text/vtt`, `webvtt`) | Extrait un flux textuel `mov_text` choisi; refuse les flux bitmap, codecs non déclarés et indices absents. |
 | `video.synthesize.webvtt-to-burned-mp4` | `captions` (WebVTT strict) → `video` (MP4) | Crée une vidéo noire silencieuse de 640 × 360 à 24 fps, grave les cues avec `subtitles`/libass et ajoute une piste réextractible `mov_text`; aucune création sémantique. |
@@ -1454,6 +1455,29 @@ invocation. Un codec vidéo incompatible échoue à cet encodage avant
 publication, sans retry/fallback. Les détails
 de provenance et les limites sont dans le [guide J155/J156](lipsync-correction.md#j156--muxage-audiovisuel-local); tous les résultats réels restent
 **`DEFERRED_USER`**.
+
+### Empaquetage faststart de l'aperçu J156 (J157)
+
+`video.synthesize.j156-fragmented-mp4-to-faststart-mp4` consomme le MP4 J156
+et son rapport avec un objet `approval` requis contenant `approved: true` et
+les SHA-256 exacts des deux entrées. L'opération hash les octets et compare
+l'approbation avant tout sous-processus; aucune valeur par défaut ni signature
+implicite n'est acceptée. Elle émet un MP4 neuf non fragmenté
+(`container_profile: "mp4_faststart"`) et un rapport
+`owow-j157-faststart-package-report-v1` conforme au
+[schéma J157](../../examples/plugins/ffmpeg_reference/j157-faststart-package-report.schema.json).
+
+Après validation du MP4 J156 `fragmented_mp4_review`, de ses flux uniques
+vidéo/AAC et de leurs temps/compteurs, le handler remuxe avec des `-map`
+explicites et copie les deux codecs sans filtre ni réencodage. Le fichier
+candidat est un nouveau temporaire seekable, jamais un pipe, pour permettre la
+seconde passe `faststart`; la publication attend la validation ffprobe et
+structurelle (`moov` avant `mdat`, aucun `moof`). Sources immuables, erreur
+fermée sans fallback ou artefact partiel. Le rapport lie les hashes et
+consigne les limites de préservation de métadonnées. Le profil de sortie ne
+garantit pas la compatibilité universelle des lecteurs; voir le
+[guide J157](lipsync-correction.md#j157--mp4-faststart-approuve) pour les caps
+et limites, qui restent **`DEFERRED_USER`** côté comportement réel.
 
 ## Plugin de conversion SRT ↔ WebVTT (J21, facultatif)
 

@@ -591,11 +591,36 @@ pas de GPU.
 
 Sources primaires conceptuelles consultées le **2026-12-14** : [options CLI FFmpeg](https://ffmpeg.org/ffmpeg.html) (`-map`, copie de flux et décalage d'entrée), [filtres `atrim` et `adelay`](https://ffmpeg.org/ffmpeg-filters.html#atrim), [muxeur MP4](https://ffmpeg.org/ffmpeg-formats.html#mov_002fmp4_002fismv), [licences FFmpeg](https://ffmpeg.org/legal.html).
 
+## Empaqueter l'aperçu J156 en MP4 `faststart` après approbation (J157)
+
+J157 compare deux propriétés du muxeur MP4 : un fMP4 de revue n'est pas
+automatiquement un MP4 conventionnel adapté à tous les lecteurs, et le mode
+`faststart` déplace l'atome d'index `moov` vers le début du fichier lors d'une
+seconde passe. La documentation FFmpeg précise que `faststart` ne fonctionne
+pas avec les sorties fragmentées. Le flux source doit donc être remuxé vers un
+fichier temporaire neuf et seekable, puis contrôlé avant publication; `pipe:1`
+ne convient pas à cette seconde passe. Le handler J157 exige une approbation
+explicite portant les SHA-256 exacts du MP4 J156 et de son rapport, puis mappe
+explicitement les flux vidéo et AAC et les copie sans filtre ni réencodage.
+
+Le rapport hash-bound documente l'approbation, les identités de flux, les
+compteurs/temps comparés, l'ordre `moov` avant `mdat`, l'absence de `moof` et
+les pertes de métadonnées éventuelles. Un échec de compatibilité codec/conteneur
+ou de validation n'entraîne aucun fallback ni artefact partiel. Un MP4 non
+fragmenté avec `moov` au début améliore le mode d'accès, sans certifier la
+lecture par tous les appareils; c'est un remux de revue, pas une garantie de
+master final. Les limites de taille, de durée, de captures et de délai sont
+définies dans le manifeste et le guide J157. Aucun code ni dépendance FFmpeg
+n'est repris.
+
+Sources primaires conceptuelles consultées le **2026-12-14** : [options CLI FFmpeg](https://ffmpeg.org/ffmpeg.html) (`-map`, `-c copy`), [muxeur MP4 : `faststart` et fragmentation](https://ffmpeg.org/ffmpeg-formats.html#mov_002fmp4_002fismv). FFmpeg est sous LGPL par défaut; des composants optionnels peuvent être GPL selon le build.
+
 ## Réutilisation
 
 Ces benchmarks ont été examinés pour comparer des idées uniquement. **Aucun
 code source, fichier de spécification, schéma ou dépendance de DVC, in-toto,
-SLSA, Whisper, JSON Schema, FFmpeg `volume`/`loudnorm`/`scdet`/`concat`/`fps`, OpenTimelineIO ou RFC 6902 n’a été
+SLSA, Whisper, JSON Schema, FFmpeg `volume`/`loudnorm`/`scdet`/`concat`/`fps`/
+`stream-copy`/`faststart`, OpenTimelineIO ou RFC 6902 n’a été
 repris dans OWOW. Aucun code, actif, dépendance, modèle ou poids de VocaLiST,
 MuseTalk, LatentSync ou Wav2Lip n'est repris. Les
 liens et licences ci-dessus servent à identifier les sources consultées; ils

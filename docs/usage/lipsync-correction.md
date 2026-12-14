@@ -290,3 +290,79 @@ et les obligations de licence varient selon le build; le projet FFmpeg est
 LGPL par défaut et peut inclure des composants optionnels GPL. Voir
 [FFmpeg CLI](https://ffmpeg.org/ffmpeg.html), [filtres audio](https://ffmpeg.org/ffmpeg-filters.html)
 et [format MP4](https://ffmpeg.org/ffmpeg-formats.html).
+
+## J157 — MP4 `faststart` approuvé
+
+`video.synthesize.j156-fragmented-mp4-to-faststart-mp4` est une opération
+locale facultative qui transforme l'emballage du MP4 audiovisuel de revue J156
+sans réencoder ses flux. Elle consomme le MP4 J156 et son rapport J156, puis
+produit un nouveau MP4 et le rapport fermé
+`owow-j157-faststart-package-report-v1` décrit par le
+[schéma J157](../../examples/plugins/ffmpeg_reference/j157-faststart-package-report.schema.json).
+Le MP4 source doit être déclaré `fragmented_mp4_review` et correspondre au
+rapport; il doit contenir exactement les flux vidéo et AAC attendus. Les
+hashes SHA-256 sont calculés sur les octets exacts et doivent concorder avec
+les deux fichiers indiqués par l'approbation.
+
+Chaque appel exige `approval: {"approved": true, "video_sha256": "…",
+"report_sha256": "…"}`. Il n'y a pas d'approbation par défaut. Le handler
+compare ces valeurs aux hashes des entrées avant d'appeler ffprobe ou ffmpeg;
+une différence ou une valeur manquante arrête l'opération. Cette donnée lie
+l'accord explicite de l'appelant à ces fichiers, mais elle n'est pas une
+signature ni une preuve cryptographique de l'identité de la personne. Le
+remuxage ne commence pas automatiquement à la suite de J156.
+
+Le muxage sélectionne seulement les flux vidéo/AAC vérifiés avec des `-map`
+explicites et `-c:v copy -c:a copy`. Aucun filtre, décodage/réencodage ou
+fallback n'est permis. `faststart` nécessite que le muxeur puisse revenir sur
+un fichier seekable pour sa seconde passe : J157 écrit dans un nouveau fichier
+temporaire absent, avec protection contre l'écrasement (`-n`), jamais dans un
+pipe. Avant publication, il vérifie le rapport et les flux de sortie, les PTS,
+durées et compteurs, puis parcourt la structure MP4. Le rapport fermé consigne
+pour la source `fragmented_structure` (`moov_before_moof`, `moof_present`,
+`mdat_present`) et pour la sortie `faststart` (`moov_before_mdat`,
+`moof_absent`); chaque conteneur doit décrire les deux flux attendus et aucun
+autre flux. Les sources restent inchangées; un échec ne publie ni MP4 ni
+rapport partiel. Une incompatibilité de codec ou de conteneur échoue clairement
+sans conversion alternative.
+
+| Limite J157 | Plafond |
+| --- | ---: |
+| MP4 J156 d'entrée | 272 MiB |
+| Rapport J156 d'entrée | 4 MiB |
+| Total des entrées | 276 MiB |
+| MP4 candidat de sortie | 272 MiB |
+| Rapport de sortie | 4 MiB |
+| Sorties combinées | 276 MiB |
+| Staging média (source + fichier MP4 candidat; rapports exclus) | 544 MiB |
+| Buffers JSON (rapport d'entrée et rapport dérivé) | 8 MiB |
+| Durée / frames vidéo | 300 s / 9 000 frames |
+| Processus enfants | ≤6 : source ffprobe, listings `-muxers`, `-h muxer=mp4`, `-version`, remux, sortie ffprobe |
+| Captures combinées | ≤4 MiB |
+| Chaque listing de capacités | ≤512 KiB |
+| Chaque sortie ffprobe | ≤256 KiB |
+| stderr du remux | ≤1 MiB |
+| Threads / deadline coopérative | 1 / 600 s |
+
+La deadline coopérative ne peut pas interrompre toutes les lectures système déjà
+bloquées. Le rapport fixe `metadata_policy` à
+`container_tags_chapters_not_preserved_reader_compatibility_not_universal` :
+les tags et chapitres de conteneur ne sont pas conservés. Il rapporte
+`stream_count: 2` et `other_stream_count: 0` pour les flux vidéo/AAC. Seuls les
+flux mappés et leurs propriétés vérifiées sont garantis par le contrat. Le
+prévol borne `-muxers`,
+`-h muxer=mp4` et `-version`; ces listings ne garantissent pas la compatibilité
+effective du codec vidéo copié, vérifiée par l'unique remux. Le MP4
+résultant est non fragmenté avec `container_profile: "mp4_faststart"`, mais
+cela ne garantit pas la compatibilité avec tous les lecteurs, ni un master
+final. Le remuxage copie les paquets sans perte de génération supplémentaire
+des flux encodés; les métadonnées de conteneur non explicitement prises en
+charge peuvent différer. Les capacités et codecs dépendent du build FFmpeg; un
+échec au prévol ou au remux ne déclenche ni retry ni fallback. Aucune
+installation ou interaction Vast.ai n'est effectuée.
+
+La validation comportementale de l'approbation, des lecteurs et des conteneurs
+réels reste **`DEFERRED_USER`**. Les références FFmpeg sont conceptuelles :
+[options CLI et copie de flux](https://ffmpeg.org/ffmpeg.html) et
+[muxeur MP4 `faststart`/fragmentation](https://ffmpeg.org/ffmpeg-formats.html#mov_002fmp4_002fismv),
+consultés le **2026-12-14**. Aucun code ni dépendance n'est repris.

@@ -611,6 +611,20 @@ Le contrat et les validations comportementales restent à vérifier; la
 validation réelle de l'encodage et du muxage demeure **`DEFERRED_USER`**. Voir
 le [guide J155/J156](docs/usage/lipsync-correction.md#j156--muxage-audiovisuel-local).
 
+J157 ajoute `video.synthesize.j156-fragmented-mp4-to-faststart-mp4`, une
+opération locale facultative pour empaqueter cet aperçu fragmenté après une
+approbation explicite liée au SHA-256 exact du MP4 J156 et de son rapport.
+Après validation de l'approbation et des flux, elle copie les paquets vidéo et
+AAC vers un nouveau MP4 non fragmenté avec `faststart`; elle ne filtre ni ne
+réencode les flux. La sortie temporaire est un fichier seekable neuf, jamais
+`pipe:1`, car `faststart` nécessite une seconde passe et ne s'applique pas au
+fMP4. Le rapport fermé lie l'approbation, les hashes et les contrôles
+structurels (`moov` avant `mdat`, aucun `moof`, plus ffprobe). Les sources
+restent intactes, l'incompatibilité échoue sans fallback et la compatibilité
+avec tous les lecteurs n'est pas garantie. Les limites et la validation
+comportementale **`DEFERRED_USER`** sont décrites dans le
+[guide J156/J157](docs/usage/lipsync-correction.md#j157--mp4-faststart-approuve).
+
 Le plugin facultatif `examples/plugins/karaoke_reference/` ajoute le pont J22
 `timeline_sync.json` v2 → cues karaoké canoniques → ASS, ainsi que l'extraction
 ASS → cues sur le seul profil ASS qu'il génère. `\kf` porte une durée entière
