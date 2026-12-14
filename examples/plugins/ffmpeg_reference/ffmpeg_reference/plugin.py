@@ -22,6 +22,7 @@ import threading
 import time
 import zlib
 from decimal import Decimal, InvalidOperation
+from math import gcd
 from pathlib import Path
 from typing import Any, Iterable, Iterator, Mapping, Sequence
 
@@ -44,6 +45,7 @@ OP_MUX_WEBVTT = "video.synthesize.webvtt-to-mp4"
 OP_EXTRACT_WEBVTT = "video.analyze.mp4-subtitles-to-webvtt"
 OP_BURN_WEBVTT = "video.synthesize.webvtt-to-burned-mp4"
 OP_EXTRACT_FRAME_SEQUENCE = "video.analyze.mp4-to-png-sequence"
+OP_ANALYZE_SCENE_CUTS = "video.analyze.mp4-scene-cuts"
 
 _MAX_FRAMES = 120
 _MAX_FRAME_BYTES = 32 * 1024 * 1024
@@ -93,6 +95,16 @@ _FRAME_SEQUENCE_COUNT = 120
 _FRAME_SEQUENCE_WINDOW_MS = 5_000
 _FRAME_SEQUENCE_FPS = 24
 _FRAME_SEQUENCE_TEMP_BYTES = _MAX_VIDEO_INPUT_BYTES + _MAX_SEQUENCE_BYTES
+_SCENE_CUT_TIMEOUT_SECONDS = 600.0
+_SCENE_CUT_CAPTURE_BYTES = 1024 * 1024
+_SCENE_CUT_REPORT_BYTES = 512 * 1024
+_SCENE_CUT_CANDIDATES_MAX = 4096
+_SCENE_CUT_DECIMAL = re.compile(r"(?:0|[1-9][0-9]*)(?:\.[0-9]+)?\Z")
+_SCENE_CUT_TIME_BASE = re.compile(r"([1-9][0-9]{0,11})/([1-9][0-9]{0,11})\Z")
+_SCENE_CUT_EVENT_LINE = re.compile(
+    r"^\[Parsed_scdet_0 @ [^\]\r\n]{1,128}\] lavfi\.scd\.score: "
+    r"([0-9][0-9.]{0,31}), lavfi\.scd\.time: ([0-9][0-9.]{0,31})$"
+)
 _WEBVTT_TIMESTAMP = re.compile(r"([0-9]{2}):([0-5][0-9]):([0-5][0-9])\.([0-9]{3})\Z")
 
 _PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
@@ -129,6 +141,7 @@ def handlers() -> Mapping[str, AdapterHandler]:
         OP_EXTRACT_WEBVTT: _extract_webvtt_handler,
         OP_BURN_WEBVTT: _burn_webvtt_handler,
         OP_EXTRACT_FRAME_SEQUENCE: _extract_frame_sequence_handler,
+        OP_ANALYZE_SCENE_CUTS: _analyze_scene_cuts_handler,
     }
 
 
@@ -462,10 +475,18 @@ def _copy_png_sequence(
     return len(readers), total_bytes, expected_size[0] * expected_size[1]
 
 
-def _copy_video_input(reader: AdapterInput, path: Path, deadline: float) -> int:
+def _copy_video_input(
+    reader: AdapterInput,
+    path: Path,
+    deadline: float,
+    *,
+    hasher: Any | None = None,
+) -> int:
     header = _read_exact(reader, 12)
     if header[4:8] not in _MP4_BRANDS:
         raise FFmpegAdapterError("L'entrée n'a pas une signature de conteneur MP4 reconnue.")
+    if hasher is not None:
+        hasher.update(header)
     total = len(header)
     try:
         with path.open("xb") as target:
@@ -478,6 +499,8 @@ def _copy_video_input(reader: AdapterInput, path: Path, deadline: float) -> int:
                 total += len(chunk)
                 if total > _MAX_VIDEO_INPUT_BYTES:
                     raise FFmpegAdapterError("La vidéo d'entrée dépasse 128 Mio.")
+                if hasher is not None:
+                    hasher.update(chunk)
                 target.write(chunk)
     except OSError as exc:
         raise FFmpegAdapterError("La vidéo ne peut pas être préparée dans le stockage temporaire.") from exc
@@ -972,6 +995,290 @@ def _analyze_handler(
         "metadata": state._stream(state.metadata(ffprobe)),
         "sampled_frame": state._stream(state.sampled_frame(ffmpeg)),
     }
+
+
+def _validate_scene_cut_parameters(parameters: Mapping[str, Any]) -> tuple[int, int]:
+    expected = {"video_stream_index", "threshold_milli"}
+    if not isinstance(parameters, Mapping) or set(parameters) != expected:
+        raise FFmpegAdapterError(
+            "L'analyse de scènes exige exactement video_stream_index et threshold_milli explicites."
+        )
+    stream_index = parameters["video_stream_index"]
+    threshold_milli = parameters["threshold_milli"]
+    if (
+        type(stream_index) is not int or not 0 <= stream_index < _MAX_STREAMS
+        or type(threshold_milli) is not int or not 0 <= threshold_milli <= 100_000
+    ):
+        raise FFmpegAdapterError(
+            "L'index de flux doit être un entier de 0 à 7 et threshold_milli un entier de 0 à 100000."
+        )
+    return stream_index, threshold_milli
+
+
+def _scene_cut_decimal(value: Any, *, label: str, maximum: Decimal) -> Decimal:
+    if (
+        type(value) is not str
+        or not 1 <= len(value) <= 32
+        or _SCENE_CUT_DECIMAL.fullmatch(value) is None
+    ):
+        raise FFmpegAdapterError(f"{label} doit être une chaîne décimale finie au format strict.")
+    try:
+        result = Decimal(value)
+    except InvalidOperation as exc:
+        raise FFmpegAdapterError(f"{label} n'est pas une décimale valide.") from exc
+    if not result.is_finite() or result < 0 or result > maximum:
+        raise FFmpegAdapterError(f"{label} doit être comprise entre 0 et {maximum}.")
+    return result
+
+
+def _canonical_scene_decimal(value: Decimal) -> str:
+    encoded = format(value, "f")
+    if "." in encoded:
+        encoded = encoded.rstrip("0").rstrip(".")
+    return encoded or "0"
+
+
+def _canonical_scene_time_base(value: Any) -> str:
+    if type(value) is not str or len(value) > 27:
+        raise FFmpegAdapterError("ffprobe n'a pas fourni un time_base rationnel borné.")
+    match = _SCENE_CUT_TIME_BASE.fullmatch(value)
+    if match is None:
+        raise FFmpegAdapterError("Le time_base du flux choisi n'est pas un rationnel positif strict.")
+    numerator, denominator = int(match.group(1)), int(match.group(2))
+    common = gcd(numerator, denominator)
+    if common <= 0:
+        raise FFmpegAdapterError("Le time_base du flux choisi est invalide.")
+    return f"{numerator // common}/{denominator // common}"
+
+
+def _scene_cut_source_properties(
+    raw: bytes,
+    *,
+    selected_index: int,
+) -> tuple[Decimal, str]:
+    value = _strict_ffprobe_json(raw)
+    format_value = value.get("format")
+    streams = value.get("streams")
+    if not isinstance(format_value, Mapping) or not isinstance(streams, list):
+        raise FFmpegAdapterError("ffprobe n'a pas fourni le conteneur MP4 et ses flux.")
+    if not 1 <= len(streams) <= _MAX_STREAMS:
+        raise FFmpegAdapterError("Le MP4 doit contenir de 1 à 8 flux.")
+
+    format_name = _bounded_text(format_value.get("format_name"), 128)
+    if format_name is None or "mp4" not in format_name.split(","):
+        raise FFmpegAdapterError("ffprobe n'a pas reconnu un conteneur MP4 pris en charge.")
+    tags = format_value.get("tags")
+    if not isinstance(tags, Mapping):
+        raise FFmpegAdapterError("ffprobe n'a pas fourni les marques du conteneur MP4.")
+    major_brand = _bounded_text(tags.get("major_brand"), 4)
+    compatible_value = tags.get("compatible_brands", "")
+    compatible_brands = _bounded_text(compatible_value, 128) if compatible_value else ""
+    if major_brand is None or len(major_brand) != 4 or major_brand == "qt  ":
+        raise FFmpegAdapterError("Le conteneur QuickTime MOV ou une marque MP4 non reconnue est refusé.")
+    if compatible_brands and "," in compatible_brands:
+        brand_values = {brand for brand in compatible_brands.split(",") if len(brand) == 4}
+    else:
+        brand_values = {
+            compatible_brands[offset:offset + 4]
+            for offset in range(0, len(compatible_brands) - 3, 4)
+        }
+    if major_brand not in _ISO_MP4_BRANDS and not (brand_values & _ISO_MP4_BRANDS):
+        raise FFmpegAdapterError("La marque du conteneur n'appartient pas au profil ISO MP4 accepté.")
+
+    format_duration = _scene_cut_decimal(
+        format_value.get("duration"),
+        label="La durée du conteneur MP4",
+        maximum=_MAX_VIDEO_DURATION,
+    )
+    if format_duration <= 0:
+        raise FFmpegAdapterError("La durée du conteneur MP4 doit être positive.")
+
+    indexes: set[int] = set()
+    selected_stream: Mapping[str, Any] | None = None
+    for stream in streams:
+        if not isinstance(stream, Mapping):
+            raise FFmpegAdapterError("ffprobe a fourni une description de flux invalide.")
+        index = stream.get("index")
+        codec_type = _bounded_text(stream.get("codec_type"), 32)
+        if (
+            type(index) is not int or not 0 <= index < _MAX_STREAMS
+            or index in indexes or codec_type is None
+        ):
+            raise FFmpegAdapterError("ffprobe a fourni un index global ou un type de flux invalide.")
+        indexes.add(index)
+        if index == selected_index:
+            if codec_type != "video":
+                raise FFmpegAdapterError("video_stream_index doit désigner un flux vidéo global.")
+            selected_stream = stream
+    if selected_stream is None:
+        raise FFmpegAdapterError("video_stream_index ne désigne aucun flux MP4 présent.")
+
+    stream_duration = _scene_cut_decimal(
+        selected_stream.get("duration"),
+        label="La durée du flux vidéo choisi",
+        maximum=_MAX_VIDEO_DURATION,
+    )
+    if stream_duration <= 0:
+        raise FFmpegAdapterError("La durée du flux vidéo choisi doit être positive.")
+    duration = min(format_duration, stream_duration)
+    time_base = _canonical_scene_time_base(selected_stream.get("time_base"))
+    return duration, time_base
+
+
+def _scene_cut_score_milli(value: str) -> int:
+    score = _scene_cut_decimal(value, label="Le score scdet", maximum=Decimal("100"))
+    sign, digits, exponent = score.as_tuple()
+    coefficient = int("".join(str(digit) for digit in digits) or "0")
+    scaled_exponent = exponent + 3
+    if scaled_exponent >= 0:
+        scaled = coefficient * (10 ** scaled_exponent)
+    else:
+        divisor = 10 ** (-scaled_exponent)
+        scaled, remainder = divmod(coefficient, divisor)
+        if remainder:
+            raise FFmpegAdapterError("Le score scdet ne peut pas être représenté exactement en milli-unités.")
+    if sign or not 0 <= scaled <= 100_000:
+        raise FFmpegAdapterError("Le score scdet dépasse la plage 0–100.")
+    return scaled
+
+
+def _scene_cut_events(
+    raw: bytes,
+    *,
+    duration: Decimal,
+    threshold_milli: int,
+) -> list[dict[str, Any]]:
+    if not raw or len(raw) > _SCENE_CUT_CAPTURE_BYTES:
+        raise FFmpegAdapterError("La capture scdet est vide ou dépasse 1 Mio.")
+    if not raw.endswith(b"\n"):
+        raise FFmpegAdapterError("La capture FFmpeg se termine par une ligne tronquée.")
+    try:
+        text = raw.decode("utf-8", errors="strict")
+    except UnicodeDecodeError as exc:
+        raise FFmpegAdapterError("La capture FFmpeg n'est pas un texte UTF-8 valide.") from exc
+
+    candidates: list[dict[str, Any]] = []
+    previous_timestamp: Decimal | None = None
+    for line in text.splitlines():
+        if "lavfi.scd." not in line:
+            continue
+        match = _SCENE_CUT_EVENT_LINE.fullmatch(line)
+        if match is None:
+            raise FFmpegAdapterError("Une ligne événement scdet est ambiguë, répétée ou tronquée.")
+        score_milli = _scene_cut_score_milli(match.group(1))
+        if score_milli < threshold_milli:
+            raise FFmpegAdapterError("Un événement scdet est inférieur au seuil déclaré.")
+        timestamp = _scene_cut_decimal(
+            match.group(2),
+            label="Le timestamp scdet",
+            maximum=_MAX_VIDEO_DURATION,
+        )
+        if timestamp >= duration:
+            raise FFmpegAdapterError("Un timestamp scdet dépasse la durée du flux vidéo.")
+        if previous_timestamp is not None and timestamp <= previous_timestamp:
+            raise FFmpegAdapterError("Les événements scdet ne sont pas strictement ordonnés et uniques.")
+        if len(candidates) >= _SCENE_CUT_CANDIDATES_MAX:
+            raise FFmpegAdapterError("La vidéo dépasse la limite de 4096 candidats de scène.")
+        candidates.append({
+            "timestamp_seconds": _canonical_scene_decimal(timestamp),
+            "score_milli": score_milli,
+        })
+        previous_timestamp = timestamp
+    return candidates
+
+
+def _analyze_scene_cuts_handler(
+    inputs: Mapping[str, Sequence[AdapterInput]],
+    parameters: Mapping[str, Any],
+    context: ExecutionContext,
+) -> Mapping[str, Iterable[bytes]]:
+    """Return bounded, hash-bound scdet scene markers without derived media."""
+    del context
+    stream_index, threshold_milli = _validate_scene_cut_parameters(parameters)
+    ports = _exact_ports(inputs, {"video"})
+    if len(ports["video"]) != 1:
+        raise FFmpegAdapterError("L'analyse de scènes exige exactement un MP4 source.")
+
+    deadline = time.monotonic() + _SCENE_CUT_TIMEOUT_SECONDS
+    ffprobe = _resolve_binary("ffprobe")
+    ffmpeg = _resolve_binary("ffmpeg")
+    with tempfile.TemporaryDirectory(prefix="owow-ffmpeg-scene-cuts-") as temp_dir:
+        directory = Path(temp_dir)
+        video_path = directory / "input.mp4"
+        source_hasher = hashlib.sha256()
+        source_bytes = _copy_video_input(
+            ports["video"][0],
+            video_path,
+            deadline,
+            hasher=source_hasher,
+        )
+        if source_bytes <= 12:
+            raise FFmpegAdapterError("Le MP4 source est vide ou trop court pour son conteneur.")
+
+        probe_arguments = [
+            "-nostdin", "-v", "error", "-xerror",
+            "-protocol_whitelist", "file,pipe", "-threads", "1",
+            "-show_entries",
+            "format=format_name,duration:format_tags=major_brand,compatible_brands:stream=index,codec_type,time_base,duration",
+            "-show_format", "-show_streams", "-of", "json", str(video_path),
+        ]
+        raw_probe = b"".join(
+            _stream_stdout(
+                ffprobe,
+                probe_arguments,
+                cwd=temp_dir,
+                deadline=deadline,
+                max_bytes=_MAX_METADATA_BYTES,
+            )
+        )
+        duration, time_base = _scene_cut_source_properties(raw_probe, selected_index=stream_index)
+
+        threshold_whole, threshold_fraction = divmod(threshold_milli, 1000)
+        threshold_text = f"{threshold_whole}.{threshold_fraction:03d}"
+        ffmpeg_arguments = [
+            "-nostdin", "-hide_banner", "-loglevel", "info", "-nostats", "-xerror",
+            "-protocol_whitelist", "file,pipe", "-threads", "1", "-filter_threads", "1",
+            "-i", str(video_path), "-map", f"0:{stream_index}",
+            "-an", "-sn", "-dn", "-vf", f"scdet=threshold={threshold_text}:metadata=1",
+            "-f", "null", "-",
+        ]
+        captured = b"".join(
+            _stream_stdout(
+                ffmpeg,
+                ffmpeg_arguments,
+                cwd=temp_dir,
+                deadline=deadline,
+                max_bytes=_SCENE_CUT_CAPTURE_BYTES,
+                capture_stderr=True,
+            )
+        )
+        candidates = _scene_cut_events(
+            captured,
+            duration=duration,
+            threshold_milli=threshold_milli,
+        )
+        report = {
+            "schema_version": "1.0.0",
+            "source_sha256": source_hasher.hexdigest(),
+            "source_duration_seconds": _canonical_scene_decimal(duration),
+            "video_stream_index": stream_index,
+            "time_base": time_base,
+            "threshold_milli": threshold_milli,
+            "candidates": candidates,
+        }
+        try:
+            serialized = json.dumps(
+                report,
+                ensure_ascii=True,
+                allow_nan=False,
+                separators=(",", ":"),
+            ).encode("utf-8", errors="strict")
+        except (TypeError, ValueError, UnicodeEncodeError, RecursionError) as exc:
+            raise FFmpegAdapterError("Le rapport scdet ne peut pas être encodé en JSON UTF-8.") from exc
+        if len(serialized) > _SCENE_CUT_REPORT_BYTES:
+            raise FFmpegAdapterError("Le rapport scdet dépasse 512 Kio.")
+        _remaining(deadline)
+        return {"report": (serialized,)}
 
 
 def _validate_frame_window(parameters: Mapping[str, Any]) -> int:
