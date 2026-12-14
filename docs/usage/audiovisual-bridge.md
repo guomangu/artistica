@@ -12,6 +12,7 @@ disponibles si le plugin n'est pas explicitement activé.
 | `audio.analyze.mp4-stream-to-pcm16-wav` | `video` (MP4) → `wav` (WAV PCM16 strict J12) | Extrait un flux audio choisi par son index global explicite, puis le convertit au `sample_rate` et au nombre de `channels` demandés. |
 | `audio.analyze.aac-adts-window-to-pcm16-wav` | `audio` (AAC ADTS standalone) → `wav` (WAV PCM16 strict J12) | Décode une fenêtre définie par `start_ms` et `duration_ms`; `sample_rate` et `channels` sont fournis explicitement. |
 | `audio.analyze.aac-adts-loudness-r128` | Un `audio.recording` AAC ADTS mono ou stéréo → `report` JSON `analysis_report` | Mesure les valeurs d'entrée R128, sans sortie audio. |
+| `audio.process.aac-adts-r128-normalize-linear` | AAC ADTS + rapport R128 v1.1 + cibles explicites → WAV PCM16 + rapport JSON de normalisation | Applique une normalisation linéaire mesurée; refuse le fallback dynamique et un vrai pic supérieur à la cible. |
 
 ## Séquence PNG avec audio vers MP4
 
@@ -200,6 +201,51 @@ préférence musicale ou une conformité de mastering; il ne normalise ni ne
 corrige le son. FFmpeg indique que `loudnorm` peut suréchantillonner à 192 kHz
 pour la mesure de true peak en mode dynamique. Ici, toute sortie du filtre est
 jetée. Tous les comportements réels restent **`DEFERRED_USER`**.
+
+## Normalisation linéaire depuis un rapport R128 (Jalon 145)
+
+`audio.process.aac-adts-r128-normalize-linear` prend un unique AAC ADTS
+mono/stéréo et son rapport `owow-aac-adts-loudness-r128-report-v1` produit
+par J144 (`schema_version: "1.1.0"`). Le handler vérifie le SHA-256 des octets
+AAC exacts, la durée et les canaux du rapport avant d'utiliser ses mesures.
+Les rapports historiques v1.0.0, les hash périmés et les métriques absentes,
+nulles, non finies ou incohérentes sont refusés.
+
+Les paramètres sont tous obligatoires, entiers et sans champ supplémentaire :
+
+| Paramètre | Plage | Unité |
+| --- | ---: | --- |
+| `target_i_centi_lufs` | -7000 à -500 | centi-LUFS |
+| `target_lra_centi_lu` | 100 à 5000 | centi-LU |
+| `target_tp_centi_dbtp` | -900 à 0 | centi-dBTP |
+
+Ces valeurs sont converties exactement en décimales pour les options
+`I`, `LRA` et `TP`; les valeurs R128 d'entrée alimentent respectivement
+`measured_I`, `measured_LRA`, `measured_TP` et `measured_thresh`. La commande
+fixe `linear=true` et `dual_mono=false`. Un résultat n'est accepté que si
+`normalization_type` vaut `linear`, si les statistiques requises sont
+cohérentes et si `output_tp` ne dépasse pas la cible. Un fallback dynamique,
+un rapport FFmpeg absent/incomplet ou une sortie WAV invalide échoue sans
+publier d'artefact.
+
+La sortie est un nouveau WAV PCM16 qui conserve la fréquence et les canaux de
+la source. La source et le rapport R128 ne sont jamais modifiés; le WAV est
+entièrement écrit en temporaire, validé et haché avant retour, sans réencodage
+AAC ni sortie partielle.
+Le WAV ne dépasse pas 128 Mio, ni le volume PCM calculé depuis la durée, le
+taux et les canaux si ce plafond est plus strict. Une deadline globale de
+600 s et un thread au plus sont déclarés. Le rapport
+`owow-aac-adts-r128-normalization-report-v1` porte `schema_version: "1.0.0"`
+et garde les empreintes SHA-256 de la source, du rapport d'analyse et du WAV,
+les cibles et les statistiques FFmpeg; son schéma JSON fermé est livré dans
+le plugin. Les caps ne confinent pas durement le CPU ou le RSS des processus
+FFmpeg.
+
+Le décodage AAC et la conversion PCM16 perdent de l'information, mais aucun
+AAC n'est réencodé. `linear=true` applique un gain constant et refuse le
+fallback dynamique; l'opération n'est pas un mastering perceptuel et n'ajoute
+ni contenu ni dynamique au signal. Les comportements réels restent
+**`DEFERRED_USER`**.
 
 ## Prérequis, consentement et limites
 
