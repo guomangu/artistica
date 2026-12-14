@@ -1,6 +1,6 @@
 # Roadmap Autonome — uniw
 
-_Dernière mise à jour : 2026-12-14T22:09:07+01:00_
+_Dernière mise à jour : 2026-12-14T22:11:33+01:00_
 
 - [x] **Jalon 1 — Architecture bidirectionnelle & contrats** (`DONE` — 2026-12-12T02:53:42+01:00)
   - Contrats du graphe bidirectionnel, exemples UX, grille d’acceptation statique et quatre schémas JSON intégrés. Revue statique propre; aucune exécution ni aucun test du projet.
@@ -738,3 +738,8 @@ _Dernière mise à jour : 2026-12-14T22:09:07+01:00_
   - Clôturé après l’audit J181 : les durées v1.1 étaient calculées sans relier chaque vitesse/quote de ligne au snapshot local. J182 ajoute ces bindings et refuse les calculs incohérents sans prétendre vérifier la fraîcheur ou l’offre actuelle. I=8,A=10,E=4,S=20.
 - [x] **Jalon 182 — bloquer les estimations dont le devis local ne correspond pas au snapshot** (`DONE` — 2026-12-14T22:09:07+01:00)
   - Intégré sur main au merge commit 3ceeed0 (backend 4cc4ed2; docs 92d1348; merges b5accb2/3ceeed0; DB sans changement). Six fichiers dans quatre dossiers. Les rapports v1.1 filtrés exposent offer_quote_binding_status et direction_speed_binding_status; les durées ne sont calculées que si les deux sont matched, avec comparaison numérique exacte. Mismatch/not_evaluated garde les durées nulles et la copie --output-inventory efface les anciennes valeurs. Aucun ID/vitesse/chemin brut n'est exposé. v1.0 conserve exactement sa forme report-only; aucun schéma/persistance/dépendance, prix/readiness, vérification live ou autorisation ajoutés; launch_authorized=false. Revue indépendante statique PASS, git diff --check et AST sans import PASS. Aucun test/build/import/runtime/média/API/provider/Vast/SSH/réseau/modèle/téléchargement/GPU; validation comportementale DEFERRED_USER. Services inactifs, 0 run actif, quatre worktrees propres/synchronisés sur 3ceeed0. MCP de merge absent; merges Git ordinaires effectués après préflight propre.
+
+- [ ] **Cycle d’amélioration continue — lier les lignes au devis pendant le rapprochement** (`IN_PROGRESS` — 2026-12-14T22:11:33+01:00)
+  - Audit après J182 : `reconcile-transfer-inventory` lie l'identifiant de devis de l'inventaire au plan, mais ne vérifie pas `transfer_items[*].offer_quote_id`; les contrôles de volume/delta peuvent donc être `covered` pour une direction dont les lignes déclarent un devis divergent. J183 ajoute les bindings de ligne sans étendre le rapport aux IDs bruts. I=9,A=10,E=6,S=15.
+- [ ] **Jalon 183 — lier les quotes des lignes avant de rapprocher les volumes** (`IN_PROGRESS` — 2026-12-14T22:11:33+01:00)
+  - Dans le rapprochement v1.1, publier des bindings de quote filtrés par ligne et direction; une direction ne produit volume/delta que si ses bindings de ligne sont tous `matched`, en plus des bindings plan/snapshot existants. Un `mismatch`/`not_evaluated` reste local au champ/direction et n'est pas `covered`. v1.0 inchangé; aucun schéma/persistance/prix/readiness/autorisation. Revue statique seulement, validation comportementale `DEFERRED_USER`.
