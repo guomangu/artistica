@@ -6,6 +6,7 @@
     "png",
     "mp4",
     "json",
+    "aac",
     "wav",
     "webvtt"
   ],
@@ -18,7 +19,8 @@
     "video.mux.subtitles.webvtt",
     "video.extract.subtitles.webvtt",
     "video.extract.frame-sequence",
-    "video.render.burned-subtitles.webvtt"
+    "video.render.burned-subtitles.webvtt",
+    "audio.extract.aac-adts-window-pcm16-wav"
   ],
   "entrypoint": "ffmpeg_reference.plugin:handlers",
   "description": "Plugin local facultatif. Il assemble des PNG bornés en MP4, inspecte un MP4, extrait des PNG, ajoute des pistes WAV PCM16 ou WebVTT, extrait des flux audio/sous-titres, et peut graver des cues WebVTT sur un fond noir uniforme silencieux. Le rendu texte-vers-vidéo ne génère aucun contenu sémantique; les formats webvtt et kind text.subtitle_track restent des artefacts textuels explicites. Aucun binaire n'est fourni, installé ou lancé par la découverte du manifeste.",
@@ -650,6 +652,189 @@
             "output_wave_profile": "classic-riff-wave-pcm-format-tag-1-fmt16-data",
             "cache_disabled_reason": "La version, les codecs et la configuration système de FFmpeg/ffprobe ne sont pas fingerprintés par le cache OWOW.",
             "enforcement_notes": "L'index de stream et les paramètres sont validés strictement; ffprobe doit confirmer une unique piste audio correspondante et une durée connue ≤30 s. La sortie entière est vérifiée et bornée avant d'être exposée. Aucun limiteur RSS/CPU ou sandbox du processus externe n'est fourni."
+          }
+        }
+      }
+    },
+    {
+      "operation_id": "audio.analyze.aac-adts-window-to-pcm16-wav",
+      "implementation_available": true,
+      "direction": "analyze",
+      "formats": [
+        "aac",
+        "wav"
+      ],
+      "capabilities": [
+        "audio.extract.aac-adts-window-pcm16-wav"
+      ],
+      "description": "Décode une fenêtre bornée d’un flux AAC ADTS autonome vers un WAV PCM16 J12; les bornes, la fréquence et les canaux sont explicites.",
+      "input_mode": "stream",
+      "contract": {
+        "schema_version": "1.0.0",
+        "contract_id": "audio.analyze.aac-adts-window-to-pcm16-wav",
+        "version": "1.0.0",
+        "plugin": {
+          "plugin_id": "owow.media.ffmpeg-reference",
+          "version": "0.1.0",
+          "entrypoint": "ffmpeg_reference.plugin:handlers"
+        },
+        "direction": "analyze",
+        "description": "Vérifie un fichier AAC ADTS autonome et décode uniquement la fenêtre explicitement demandée en PCM16 WAV. Le démultiplexage, le décodage, le rééchantillonnage, le changement de canaux et la quantification PCM16 peuvent modifier l’information; le fichier source reste distinct et immuable.",
+        "inputs": [
+          {
+            "port_id": "audio",
+            "role": "standalone_raw_aac_adts_stream",
+            "kinds": [
+              "audio.recording"
+            ],
+            "media_types": [
+              "audio/aac"
+            ],
+            "formats": [
+              "aac"
+            ],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          }
+        ],
+        "outputs": [
+          {
+            "port_id": "wav",
+            "role": "selected_window_as_canonical_pcm16_wav",
+            "kinds": [
+              "audio.recording"
+            ],
+            "media_types": [
+              "audio/wav"
+            ],
+            "formats": [
+              "wav"
+            ],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          }
+        ],
+        "capabilities": [
+          "audio.extract.aac-adts-window-pcm16-wav"
+        ],
+        "requirements": {
+          "network": "not_required",
+          "gpu": "not_required",
+          "minimum_memory_mb": 512,
+          "notes": [
+            "Prérequis système facultatifs : ffprobe et ffmpeg préinstallés, avec démultiplexeur AAC ADTS et décodeur AAC disponibles. Les binaires ne sont vérifiés qu’à l’entrée du handler après consentement plugin et approbation par opération; planification et découverte ne les exécutent pas.",
+            "Les quatre paramètres obligatoires sont exactement start_ms (entier de 0 à 300 000), duration_ms (entier de 1 à 30 000), sample_rate (entier de 8 000 à 48 000 Hz) et channels (1 ou 2); aucun flux, fenêtre, cadence ou canal n’est choisi implicitement. Il n’y a aucun arrondi temporel : start_ms * sample_rate et duration_ms * sample_rate doivent chacun être divisibles par 1 000, sinon les paramètres sont refusés (p. ex. pas de 10 ms à 44,1 kHz, pas de 1 ms à 48 kHz).",
+            "Le format accepté est un flux AAC brut ADTS autonome, démultiplexé comme AAC par ffprobe. Un média_type ou suffixe .aac n’atteste pas du contenu; les conteneurs M4A/MP4 ne sont pas pris en charge par cette opération et doivent suivre une opération adaptée. ffprobe doit confirmer le format aac, exactement un flux d’index 0 de type audio et le codec AAC; un flux absent, ambigu, invalide ou non-AAC ADTS est refusé.",
+            "Le flux doit avoir une durée finie, positive et ≤300 s, une fréquence source de 1 à 192 000 Hz et 1 à 8 canaux. Une fenêtre hors durée ou supérieure à 30 s est refusée; chaque appel ne produit qu’un WAV correspondant exactement au nombre entier de frames demandé, sans arrondi, troncature ni prolongement silencieux.",
+            "L’entrée AAC est limitée à 128 MiB. Le WAV est RIFF/WAVE PCM entier tag 1, 16 bits, mono ou stéréo, avec la fréquence cible; la sortie reste ≤8 MiB et ≤5 760 000 octets PCM. Une sortie vide, incomplète ou hors limite échoue sans artefact.",
+            "L’opération utilise au plus un thread, protocoles locaux file/pipe uniquement, un timeout de 60 s et au plus 160 MiB de disque temporaire; ces limites ne sont pas un confinement RSS/CPU du processus externe.",
+            "Le décodage compressé, le rééchantillonnage, le changement de canaux et la conversion PCM16 peuvent modifier les samples. Les tags AAC et leur encodage d’origine ne sont pas restitués; la source originale demeure un artefact séparé.",
+            "Une piste admise de plusieurs minutes peut être couverte par plusieurs étapes de plan distinctes : chaque appel déclare son propre start_ms et duration_ms, publie un WAV indépendant de 30 s maximum, et peut être repris/corrigé sans régénérer les autres fenêtres. Le plan doit expliciter des fenêtres contiguës qui couvrent la plage voulue; cette opération ne produit jamais une sortie multi-fichier implicite."
+          ]
+        },
+        "cost_profile": {
+          "estimated_seconds": 60,
+          "peak_memory_mb": 1024,
+          "external_cost_minor_units": 0,
+          "currency": "EUR",
+          "estimate_basis": "Estimation locale non mesurée pour un AAC ADTS autonome ≤128 MiB et ≤300 s, une fenêtre ≤30 s, un thread et une sortie PCM16 plafonnée à 5 760 000 octets; RSS/CPU non confinés."
+        },
+        "reversibility": {
+          "reversible": false,
+          "loss_profile": "lossy",
+          "losses": [
+            "Le démultiplexage et le décodage AAC vers PCM16 ne restituent pas les bytes codés d’origine.",
+            "Le rééchantillonnage, le changement de canaux et la quantification PCM16 peuvent modifier ou combiner des échantillons.",
+            "Les tags, le codec AAC et le contexte temporel hors de la fenêtre sélectionnée ne sont pas portés par le WAV."
+          ],
+          "notes": "Le WAV PCM16 ne permet pas de reconstruire le flux AAC original; le fichier source immuable est conservé comme artefact distinct."
+        },
+        "execution": {
+          "deterministic": false,
+          "output_policy": "new_artifact",
+          "side_effects": false,
+          "cacheable": false,
+          "timeout_seconds": 60
+        },
+        "extensions": {
+          "owow.adapter": {
+            "input_mode": "stream"
+          },
+          "owow.execution": {
+            "requires_human_approval": true
+          },
+          "owow.ffmpeg": {
+            "parameters": {
+              "required": [
+                "start_ms",
+                "duration_ms",
+                "sample_rate",
+                "channels"
+              ],
+              "additional_properties": false,
+              "start_ms": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 300000,
+                "meaning": "Offset in milliseconds from the start of the AAC ADTS stream."
+              },
+              "duration_ms": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 30000
+              },
+              "sample_rate": {
+                "type": "integer",
+                "minimum": 8000,
+                "maximum": 48000
+              },
+              "channels": {
+                "type": "integer",
+                "enum": [
+                  1,
+                  2
+                ]
+              }
+            },
+            "system_binaries": [
+              {
+                "command": "ffprobe",
+                "purpose": "validate that the standalone input is one finite AAC ADTS audio stream",
+                "checked_at_handler_entry_before_subprocess": true
+              },
+              {
+                "command": "ffmpeg",
+                "purpose": "decode and resample only the explicitly requested time window to PCM16",
+                "checked_at_handler_entry_before_subprocess": true
+              }
+            ],
+            "resource_limits": {
+              "max_input_bytes": 134217728,
+              "max_audio_duration_seconds": 300,
+              "max_window_duration_ms": 30000,
+              "require_finite_audio_stream_duration": true,
+              "source_audio_sample_rate_hz_minimum": 1,
+              "source_audio_sample_rate_hz_maximum": 192000,
+              "source_audio_channels_minimum": 1,
+              "source_audio_channels_maximum": 8,
+              "target_sample_rate_hz_minimum": 8000,
+              "target_sample_rate_hz_maximum": 48000,
+              "target_channels_allowed": [
+                1,
+                2
+              ],
+              "maximum_pcm_bytes": 5760000,
+              "maximum_wav_bytes": 8388608,
+              "metadata_json_bytes_maximum": 1048576,
+              "maximum_threads": 1,
+              "operation_timeout_seconds": 60,
+              "temporary_disk_bytes_maximum": 167772160
+            },
+            "output_wave_profile": "classic-riff-wave-pcm-format-tag-1-fmt16-data",
+            "cache_disabled_reason": "La version, les codecs et la configuration système de FFmpeg/ffprobe ne sont pas fingerprintés par le cache OWOW.",
+            "enforcement_notes": "Le handler vérifie le flux AAC ADTS, sa durée, la fenêtre et les paramètres stricts; les limites temporelles sont alignées exactement aux frames cible (pas de ms/sample_rate non entier accepté). Il borne le PCM et le WAV puis exige exactement le nombre de frames attendu avant de les exposer. Aucun limiteur RSS/CPU ou sandbox du processus externe n’est fourni."
           }
         }
       }
