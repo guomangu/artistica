@@ -1,6 +1,6 @@
 # Roadmap Autonome — uniw
 
-_Dernière mise à jour : 2026-12-14T15:41:40+01:00_
+_Dernière mise à jour : 2026-12-14T15:45:42+01:00_
 
 - [x] **Jalon 1 — Architecture bidirectionnelle & contrats** (`DONE` — 2026-12-12T02:53:42+01:00)
   - Contrats du graphe bidirectionnel, exemples UX, grille d’acceptation statique et quatre schémas JSON intégrés. Revue statique propre; aucune exécution ni aucun test du projet.
@@ -664,8 +664,7 @@ _Dernière mise à jour : 2026-12-14T15:41:40+01:00_
 - [x] **Jalon 167 — réutiliser les étapes déjà normalisées du plan** (`DONE` — 2026-12-14T15:39:23+01:00)
   - Intégré sur `main` au merge commit `aee6c7b` (backend `08242f7`, grille `a7c5e96`). `steps_data` réutilise désormais les mappings normalisés après canonicalisation, et les consommateurs statiques lisent les données sans mutation. Deux fichiers dans deux dossiers. `git diff --check`, AST sans import et revue indépendante PASS statique. Aucun test/build/import/installation/runtime/CLI/média/provider/Vast/SSH/réseau/modèle/téléchargement/GPU. Les quatre worktrees sont propres/synchronisés; aucun démon/run actif. La maturité reste Non évalué, gate fermé et comportement `DEFERRED_USER`; budget futur clip 5,00 USD.
 
-
-- [ ] **Cycle d’amélioration continue — réutiliser la représentation canonique pour le digest d’un plan refusé** (`IN_PROGRESS` — 2026-12-14T15:41:40+01:00)
-  - L’audit statique de `RuntimeEngine._execute` constate qu’un plan non `ready` est canonisé en `plan_bytes`, puis de nouveau sérialisé par `sha256_json(plan)` pour calculer son empreinte. Pour un plan invalide au niveau métier mais JSON valide, ces octets existants suffisent déjà au digest. I=5,A=10,E=1,S=50; aucune dépendance/recherche externe.
-- [ ] **Jalon 168 — hacher les octets déjà canonisés des plans non prêts** (`IN_PROGRESS` — 2026-12-14T15:41:40+01:00)
-  - Dans la branche `status != ready`, calculer l’empreinte sur les `plan_bytes` déjà produits par `canonical_json_bytes`; préserver le digest SHA-256 exact, le rapport `not_started` et tous les autres chemins. Vérification statique uniquement; aucun runtime/test exécuté, comportement `DEFERRED_USER`.
+- [x] **Cycle d’amélioration continue — réutiliser la représentation canonique pour le digest d’un plan refusé** (`DONE` — 2026-12-14T15:45:42+01:00)
+  - La branche non prête calcule maintenant son SHA-256 directement depuis les octets déjà produits par la canonisation du plan, sans sérialisation identique supplémentaire. I=5,A=10,E=1,S=50; aucune dépendance/recherche externe. Revue indépendante PASS statique.
+- [x] **Jalon 168 — hacher les octets déjà canonisés des plans non prêts** (`DONE` — 2026-12-14T15:45:42+01:00)
+  - Intégré sur `main` au merge commit `58af000` (backend `d2375e2`, grille `c44baaf`). Le digest de la branche `status != ready` est `hashlib.sha256(plan_bytes).hexdigest()`, identique par définition à `sha256_json(plan)`; retours et autres branches inchangés. Deux fichiers dans deux dossiers. `git diff --check`, AST sans import et revue indépendante PASS statique. Aucun test/build/import/installation/runtime/CLI/média/provider/Vast/SSH/réseau/modèle/téléchargement/GPU. Worktrees propres/synchronisés; aucun démon/run. Readiness Non évalué, gate fermé, `DEFERRED_USER`; budget futur clip 5,00 USD.
