@@ -151,6 +151,24 @@ la portée du mot-clé et ne reprend aucun code du site de référence.
 
 Source primaire : [référence JSON Schema sur les tableaux et `maxItems`](https://json-schema.org/understanding-json-schema/reference/array). Consultée le **2026-12-14**.
 
+## `jsonschema` Python — valider le schéma et l'instance (J158)
+
+La documentation de `Draft202012Validator.check_schema` distingue la validité
+du schéma contre son méta-schéma de la validation de données :
+`Validator.iter_errors(instance)` parcourt ensuite les violations de
+l'instance. J158 applique cette séparation au manifeste local : le contrôle
+Draft 2020-12 confirme sa forme fermée, puis `archive.py` conserve ses propres
+invariants de plan, de stage, de hash et de filesystem. Les erreurs internes
+restent masquées derrière une erreur générique et une indisponibilité bloque
+l'archive.
+
+`jsonschema` est déjà fourni par l'extra optionnel `remote-preflight`; J158
+n'ajoute ni dépendance ni code de bibliothèque. Le package upstream déclare la
+licence MIT. Cette comparaison est conceptuelle : OWOW ne copie pas de code,
+de dépendance ni de schéma de `jsonschema`.
+
+Sources primaires : [protocole Validator, `check_schema` et `iter_errors`](https://python-jsonschema.readthedocs.io/en/stable/validate/), [métadonnées de licence upstream](https://github.com/python-jsonschema/jsonschema/blob/main/pyproject.toml) et [texte MIT du projet](https://github.com/python-jsonschema/jsonschema/blob/main/COPYING). Consultées le **2026-12-14**.
+
 ## RFC 6902 — précondition `test` et remplacement `replace`
 
 ### Concepts retenus

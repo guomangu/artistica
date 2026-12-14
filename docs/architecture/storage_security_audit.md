@@ -163,11 +163,20 @@ artefact, sa cible, taille, hash, média et format; liens entre checkpoint,
 `local_path` et fichiers copiés; recalcul du fingerprint; ni hash des octets
 présents sur le disque. Les quote fields consignent les valeurs de plan lors de
 l'archive, sans validation de fraîcheur de devis. Un schéma valide est donc une
-validation de structure seulement. J132 ajoute le schéma versionné à l'allowlist
-de `schema_validation.py`, afin qu'un appel explicite au validateur local puisse
-contrôler cette structure. Cela ne branche pas JSON Schema dans la commande
-`archive-stage` : ses contrôles sémantiques et filesystem restent dans
-`archive.py` et ne sont pas remplacés par la validation structurelle.
+validation de structure seulement. J132 a ajouté le schéma versionné à
+l'allowlist de `schema_validation.py`; J158 branche maintenant le validateur
+local dans `archive-stage` pour le manifeste lu et celui fusionné : le manifeste
+existant est validé avant un retour idempotent, et le candidat fusionné avant sa
+publication atomique. Dans les deux chemins, cette vérification reste un
+complément de `_validate_manifest_and_files` et des contrôles filesystem de
+`archive.py`.
+
+Le validateur utilise l'extra déjà optionnel `.[remote-preflight]`. Si
+l'instance ne respecte pas le schéma, si le schéma local est invalide ou si le
+validateur/la dépendance est indisponible, l'import échoue fermé avec une
+erreur d'archive générique; aucun diagnostic interne n'est divulgué et aucun
+manifeste de succès n'est publié. Cette intégration ne crée pas de dépendance
+obligatoire ni de nouvelle version du schéma.
 
 Le manifeste local n'est pas signé et ne démontre pas l'authenticité ou
 l'origine des fichiers : les hashes prouvent uniquement l'égalité d'octets
