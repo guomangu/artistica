@@ -282,6 +282,24 @@ Le comportement documenté sert de repère; aucun code FFmpeg n'est repris.
 
 Références primaires consultées le 2026-12-14 : [filtre FFmpeg `select`](https://ffmpeg.org/ffmpeg-filters.html#select), [évaluation des expressions FFmpeg](https://ffmpeg.org/ffmpeg-utils.html#Expression-Evaluation), [API AVExpr Doxygen](https://ffmpeg.org/doxygen/trunk/eval_8h.html), [options CLI FFmpeg `-ss`, `-seek_timestamp`, `-copyts` et accurate seek](https://ffmpeg.org/ffmpeg.html). Le filtre et les codecs disponibles ainsi que la licence applicable dépendent du build FFmpeg local.
 
+## OpenTimelineIO — plages de clips et références média (J149)
+
+OpenTimelineIO sert de comparaison pour la prochaine étape : son API et son
+format d’interchange décrivent l’ordre des éléments, les plages source des
+clips et les références vers des médias externes; le conteneur ne transporte
+pas les médias. Cette séparation illustre l’intérêt d’un plan éditorial
+révisable distinct du rendu. Le modèle `RationalTime` sérialise toutefois
+`value` et `rate` comme nombres `double`; il ne doit donc pas remplacer les PTS
+entiers signés et le `time_base` qui attestent les frames OWOW. J149 gardera un
+catalogue OWOW exact, sans dépendance OpenTimelineIO ni reprise de code. Le
+projet est publié sous Apache-2.0.
+
+Sources primaires consultées le 2026-12-14 : [dépôt et aperçu du modèle
+OpenTimelineIO](https://github.com/AcademySoftwareFoundation/OpenTimelineIO),
+[plages temporelles et `source_range`](https://github.com/AcademySoftwareFoundation/OpenTimelineIO/blob/main/docs/tutorials/time-ranges.md),
+[schéma sérialisé `RationalTime`](https://github.com/AcademySoftwareFoundation/OpenTimelineIO/blob/main/docs/tutorials/otio-serialized-schema.md),
+[licence Apache-2.0](https://github.com/AcademySoftwareFoundation/OpenTimelineIO/blob/main/LICENSE.txt).
+
 ## Réutilisation
 
 Ces benchmarks ont été examinés pour comparer des idées uniquement. **Aucun
