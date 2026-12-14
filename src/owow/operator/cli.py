@@ -63,6 +63,8 @@ _SAFE_REPORT_KEYS = frozenset(
         "inventory_schema_valid", "plan_schema_valid", "plan_id_status",
         "provider_offer_quote_status", "cost_plan_provider_quote_status",
         "ingress_volume_status", "egress_volume_status", "reconciliation_scope",
+        "ingress_wire_bytes_delta", "ingress_wire_bytes_delta_status",
+        "egress_wire_bytes_delta", "egress_wire_bytes_delta_status",
         "recommendation", "reason_codes", "spend_basis", "prior_spend_basis",
         "preflight_binding_basis", "component_amounts_usd", "amounts_usd", "window_seconds",
         "preflight_status",
@@ -310,6 +312,8 @@ def _safe_report_value(value: Any, key: str | None = None) -> Any:
         "egress_payload_bytes", "egress_wire_bytes_estimated", "egress_wire_bytes_observed",
     }:
         return value if type(value) is int and 0 <= value <= (1 << 63) - 1 else None
+    if key in {"ingress_wire_bytes_delta", "egress_wire_bytes_delta"}:
+        return value if value is None or (type(value) is int and -(1 << 63) <= value <= (1 << 63) - 1) else None
     if key == "window_seconds":
         return value if type(value) is int and 0 <= value <= 7200 else None
     if key in {
@@ -349,6 +353,10 @@ def _safe_string(key: str | None, value: Any) -> str | None:
         return value if value in {"matched", "mismatch", "not_evaluated"} else None
     if key in {"ingress_volume_status", "egress_volume_status"}:
         return value if value in {"covered", "not_covered", "not_evaluated"} else None
+    if key in {"ingress_wire_bytes_delta_status", "egress_wire_bytes_delta_status"}:
+        return value if value in {
+            "observed_above_estimate", "matched", "observed_below_estimate", "not_evaluated",
+        } else None
     if key == "reconciliation_scope":
         return value if value == "submitted_rows_only" else None
     if key in {"budget_readiness", "remote_verification"}:
@@ -846,6 +854,16 @@ def main(argv: Sequence[str] | None = None) -> int:
                 value = safe_report.get(key)
                 return "true" if value is True else "false" if value is False else "not_evaluated"
 
+            def rendered_delta_value(key: str) -> str:
+                value = safe_report.get(key)
+                return str(value) if type(value) is int and -(1 << 63) <= value <= (1 << 63) - 1 else "unknown"
+
+            def rendered_delta_status(key: str) -> str:
+                value = safe_report.get(key)
+                return value if value in {
+                    "observed_above_estimate", "matched", "observed_below_estimate", "not_evaluated",
+                } else "not_evaluated"
+
             lines = [
                 "OWOW — rapprochement local de l’inventaire des transferts",
                 f"status : {safe_report.get('status')}",
@@ -856,6 +874,10 @@ def main(argv: Sequence[str] | None = None) -> int:
                 f"cost_plan_provider_quote_status : {safe_report.get('cost_plan_provider_quote_status', 'not_evaluated')}",
                 f"ingress_volume_status : {safe_report.get('ingress_volume_status', 'not_evaluated')}",
                 f"egress_volume_status : {safe_report.get('egress_volume_status', 'not_evaluated')}",
+                f"ingress_wire_bytes_delta : {rendered_delta_value('ingress_wire_bytes_delta')}",
+                f"ingress_wire_bytes_delta_status : {rendered_delta_status('ingress_wire_bytes_delta_status')}",
+                f"egress_wire_bytes_delta : {rendered_delta_value('egress_wire_bytes_delta')}",
+                f"egress_wire_bytes_delta_status : {rendered_delta_status('egress_wire_bytes_delta_status')}",
                 f"reconciliation_scope : {safe_report.get('reconciliation_scope', 'submitted_rows_only')}",
                 f"budget_readiness : {safe_report.get('budget_readiness', 'not_evaluated')}",
                 f"launch_authorized : {'false' if safe_report.get('launch_authorized') is False else 'not_evaluated'}",
