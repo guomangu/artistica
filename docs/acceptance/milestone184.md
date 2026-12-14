@@ -29,7 +29,8 @@
 - [ ] Le calcul des coûts et le `budget-guard` continuent d'utiliser
   `provider_offer.rates`. Les bindings ne sont ni facture ni preuve d'offre ou
   de taux actuels/disponibles.
-- [ ] La sortie d'inventaire v1.0 conserve exactement sa forme historique et
+- [ ] Le rapport de réconciliation pour un inventaire v1.0 conserve exactement
+  sa forme historique et
   ne reçoit aucun champ ou calcul J184. Aucun schéma, persistance, dépendance,
   calcul de prix ou autre comportement J183 n'est modifié.
 - [ ] README, guide opérateur et runbook sont cohérents avec ce contrat.
