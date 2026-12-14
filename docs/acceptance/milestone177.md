@@ -26,7 +26,8 @@
 - [x] Le rapport expose `byte_totals_basis=declared_v1_1` pour la nouvelle
   interprétation ou `legacy_unqualified_v1_0` pour l'ancien `byte_count`, afin
   que le consommateur n'attribue pas la nouvelle sémantique aux données 1.0.
-- [x] Revue indépendante statique : PASS après correction des deux écarts
+- [ ] Revue indépendante statique : à confirmer sur le snapshot final après
+  correction des deux écarts
   documentaires; aucun comportemental n'a été exécuté.
 
 ## Limites
