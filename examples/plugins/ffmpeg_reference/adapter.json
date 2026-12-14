@@ -8,7 +8,8 @@
     "json",
     "aac",
     "wav",
-    "webvtt"
+    "webvtt",
+    "owow-aac-adts-loudness-r128-report-v1"
   ],
   "capabilities": [
     "video.encode.image-sequence",
@@ -20,10 +21,11 @@
     "video.extract.subtitles.webvtt",
     "video.extract.frame-sequence",
     "video.render.burned-subtitles.webvtt",
-    "audio.extract.aac-adts-window-pcm16-wav"
+    "audio.extract.aac-adts-window-pcm16-wav",
+    "audio.analyze.aac-adts-loudness-r128"
   ],
   "entrypoint": "ffmpeg_reference.plugin:handlers",
-  "description": "Plugin local facultatif. Il assemble des PNG bornés en MP4, inspecte un MP4, extrait des PNG, ajoute des pistes WAV PCM16 ou WebVTT, extrait des flux audio/sous-titres, et peut graver des cues WebVTT sur un fond noir uniforme silencieux. Le rendu texte-vers-vidéo ne génère aucun contenu sémantique; les formats webvtt et kind text.subtitle_track restent des artefacts textuels explicites. Aucun binaire n'est fourni, installé ou lancé par la découverte du manifeste.",
+  "description": "Plugin local facultatif. Il assemble des PNG bornés en MP4, inspecte un MP4, extrait des PNG, ajoute des pistes WAV PCM16 ou WebVTT, extrait des flux audio/sous-titres, analyse la loudness R128 d'un AAC ADTS mono sans produire d'audio modifié, et peut graver des cues WebVTT sur un fond noir uniforme silencieux. Le rendu texte-vers-vidéo ne génère aucun contenu sémantique; les formats webvtt et kind text.subtitle_track restent des artefacts textuels explicites. Aucun binaire n'est fourni, installé ou lancé par la découverte du manifeste.",
   "operations": [
     {
       "operation_id": "video.synthesize.png-sequence-to-mp4",
@@ -1561,6 +1563,210 @@
             "font_fallback_policy": "system-local-fallback; glyph appearance is environment-dependent and no coverage guarantee is made",
             "cache_disabled_reason": "FFmpeg, libass, codecs, local font provider and their versions/fingerprints are not captured by the OWOW cache.",
             "enforcement_notes": "Preflight only occurs at explicit handler invocation. The handler validates nonempty cues and requires each cue to cover at least one rendered frame PTS: ceil(start_ms*24/1000) must be strictly less than ceil(end_ms*24/1000); zero-frame cues are rejected before any subprocess. It stages all bounded input/output, validates MP4 structure and ffprobe output before returning any artifact bytes. No partial MP4 is exposed. External process CPU/RSS is not sandboxed. This additional frame-coverage restriction applies only to burned rendering; existing J14 WebVTT mux/extraction operations are unchanged."
+          }
+        }
+      }
+    },
+    {
+      "operation_id": "audio.analyze.aac-adts-loudness-r128",
+      "implementation_available": true,
+      "direction": "analyze",
+      "formats": [
+        "aac",
+        "owow-aac-adts-loudness-r128-report-v1"
+      ],
+      "capabilities": [
+        "audio.analyze.aac-adts-loudness-r128"
+      ],
+      "description": "Mesure quatre métriques d'entrée R128 d'un unique fichier AAC ADTS mono et publie seulement un rapport JSON borné. Aucun audio n'est modifié ou produit.",
+      "input_mode": "stream",
+      "max_input_bytes": 134217728,
+      "contract": {
+        "schema_version": "1.0.0",
+        "contract_id": "audio.analyze.aac-adts-loudness-r128",
+        "version": "1.0.0",
+        "plugin": {
+          "plugin_id": "owow.media.ffmpeg-reference",
+          "version": "0.1.0",
+          "entrypoint": "ffmpeg_reference.plugin:handlers"
+        },
+        "direction": "analyze",
+        "description": "Valide un flux AAC ADTS autonome mono avec ffprobe, exécute localement FFmpeg loudnorm en sortie null, puis conserve dans un nouveau JSON uniquement input_i, input_lra, input_tp et input_thresh. La source audio reste un artefact séparé et immuable.",
+        "inputs": [
+          {
+            "port_id": "audio",
+            "role": "standalone_mono_aac_adts_recording",
+            "kinds": [
+              "audio.recording"
+            ],
+            "media_types": [
+              "audio/aac"
+            ],
+            "formats": [
+              "aac"
+            ],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          }
+        ],
+        "outputs": [
+          {
+            "port_id": "report",
+            "role": "aac_adts_loudness_r128_measurement_report",
+            "kinds": [
+              "analysis_report"
+            ],
+            "media_types": [
+              "application/json"
+            ],
+            "formats": [
+              "owow-aac-adts-loudness-r128-report-v1"
+            ],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          }
+        ],
+        "capabilities": [
+          "audio.analyze.aac-adts-loudness-r128"
+        ],
+        "requirements": {
+          "network": "not_required",
+          "gpu": "not_required",
+          "minimum_memory_mb": 512,
+          "notes": [
+            "Prérequis système facultatifs fournis par l'opérateur: ffprobe et ffmpeg préinstallés avec le démultiplexeur AAC ADTS, le décodeur AAC et le filtre loudnorm. Aucun binaire, filtre, package, codec ou modèle n'est installé ou téléchargé automatiquement; la découverte et la planification ne lancent aucun processus.",
+            "L'entrée est un seul fichier local AAC ADTS autonome, limité à 128 MiB. ffprobe doit confirmer format_name=aac, exactement un flux index 0 de type audio et codec AAC, channels=1, ainsi qu'une durée finie, positive et au plus 300 secondes. Les conteneurs M4A/MP4, les flux absents, multiples, stéréo, ambigus ou non mesurables sont refusés.",
+            "Le handler exécute FFmpeg avec loudnorm=print_format=json, un thread et une sortie null. Il ne crée ni ne publie de flux audio, et ne modifie pas l'artefact source. Le rapport contient uniquement les quatre métriques d'entrée input_i, input_lra, input_tp et input_thresh, encodées en entiers à l'échelle 1/100 de leur unité (metric_unit=centi_db); chaque valeur non mesurable explicitement signalée par -inf ou N/A devient null. Une chaîne numérique finie est convertie avec Decimal × 100 seulement si le résultat est entier exact; aucun flottant ni arrondi n'est utilisé. Toute autre valeur non finie, précision non exacte, clé manquante ou forme inattendue est refusée.",
+            "La durée source est une chaîne décimale canonique en base 10, sans exposant, signe plus, zéros initiaux ou fraction terminale en zéros; le handler vérifie 0 < durée <= 300 s. Le schéma Draft 2020-12 fermé décrit la forme des champs, les types, la syntaxe locale et les plages; la relation à la source, la précision exacte, l'interprétation de null, la durée numérique et les caps d'exécution restent contrôlés par l'opération.",
+            "Les métadonnées JSON ffprobe sont plafonnées à 1 MiB; la sortie combinée stdout/stderr FFmpeg (qui transporte les statistiques loudnorm) est plafonnée à 64 KiB; le JSON final est plafonné à 4 KiB. Rapport absent, répété, ambigu, tronqué ou invalide, dépassement de capacité, délai expiré ou code de processus non nul: échec fermé et aucun rapport partiel.",
+            "Un budget de délai global explicite de 600 s couvre le staging, ffprobe, FFmpeg et la publication; la source temporaire est plafonnée à 128 MiB et seul un thread est demandé. Ces limites de taille/délai n'isolent pas le processus natif et ne garantissent pas un plafond dur CPU/RSS.",
+            "Une mesure R128 décrit des métriques acoustiques selon cette implémentation; elle ne juge pas la qualité subjective, ne décide pas d'une correction et ne promet pas un mastering. Le filtre loudnorm peut suréchantillonner à 192 kHz pour le true peak en mode dynamique; cette opération jette tout audio filtré et n'écrit aucun média."
+          ]
+        },
+        "cost_profile": {
+          "estimated_seconds": 600,
+          "peak_memory_mb": 1024,
+          "external_cost_minor_units": 0,
+          "currency": "EUR",
+          "estimate_basis": "Budget de délai explicite de 600 s pour un AAC ADTS mono local de 128 MiB maximum et 300 s maximum, un thread, une sortie de processus limitée à 64 KiB et un rapport de 4 KiB; estimation non mesurée, RSS/CPU non confinés."
+        },
+        "reversibility": {
+          "reversible": false,
+          "loss_profile": "known_loss",
+          "losses": [
+            "Le rapport conserve seulement quatre mesures d'entrée; il ne permet pas de reconstruire les échantillons, le flux AAC ou les autres métadonnées audio."
+          ],
+          "notes": "Le fichier AAC ADTS source reste intact et distinct; aucun audio dérivé n'est émis."
+        },
+        "execution": {
+          "deterministic": false,
+          "output_policy": "new_artifact",
+          "side_effects": false,
+          "cacheable": false,
+          "timeout_seconds": 600
+        },
+        "extensions": {
+          "owow.adapter": {
+            "input_mode": "stream",
+            "max_input_bytes": 134217728
+          },
+          "owow.execution": {
+            "requires_human_approval": true,
+            "parameters": {
+              "required": [],
+              "additional_properties": false
+            }
+          },
+          "owow.ffmpeg": {
+            "system_binaries": [
+              {
+                "command": "ffprobe",
+                "purpose": "validate one bounded raw AAC ADTS audio stream, mono channels and finite duration",
+                "checked_at_handler_entry_before_subprocess": true
+              },
+              {
+                "command": "ffmpeg",
+                "purpose": "measure loudnorm input statistics to a null sink without producing audio",
+                "checked_at_handler_entry_before_subprocess": true
+              }
+            ],
+            "parameters": {
+              "required": [],
+              "additional_properties": false
+            },
+            "input_profile": "one-local-standalone-aac-adts-stream-index-0-codec-aac-mono",
+            "analysis_filter": "loudnorm=print_format=json",
+            "ffmpeg_output_sink": "null",
+            "audio_output_created": false,
+            "report_format": "owow-aac-adts-loudness-r128-report-v1",
+            "report_schema_version": "1.0.0",
+            "report_schema_path": "aac-adts-loudness-r128-report.schema.json",
+            "report_schema_scope": "closed structural keys/types/constants/local ranges and canonical decimal-string syntax only; source duration, source relationship, exact conversion, null correspondence, process success and output-size constraints are enforced by the handler",
+            "report_maximum_bytes": 4096,
+            "report_fields": [
+              "schema_version",
+              "source_duration_seconds",
+              "metric_unit",
+              "metrics"
+            ],
+            "source_duration_decimal_representation": "canonical base-10 decimal string without exponent, plus sign, leading zeroes, or trailing fractional zeroes",
+            "source_duration_decimal_maximum_characters": 32,
+            "metric_unit": "centi_db",
+            "metric_scale": 100,
+            "metric_fields": [
+              "input_i",
+              "input_lra",
+              "input_tp",
+              "input_thresh"
+            ],
+            "metric_integer_ranges": {
+              "input_i": [
+                -10000,
+                10000
+              ],
+              "input_lra": [
+                0,
+                10000
+              ],
+              "input_tp": [
+                -10000,
+                10000
+              ],
+              "input_thresh": [
+                -10000,
+                10000
+              ]
+            },
+            "metric_decimal_conversion": "parse finite decimal strings with Decimal, multiply by 100 and require an exact integer; do not round or use binary float",
+            "non_measurable_ffmpeg_values_to_null": [
+              "-inf",
+              "N/A"
+            ],
+            "other_non_finite_measurements": "reject",
+            "resource_limits": {
+              "maximum_input_bytes": 134217728,
+              "minimum_duration_seconds_exclusive": 0,
+              "maximum_duration_seconds": 300,
+              "require_exactly_one_stream": true,
+              "required_stream_index": 0,
+              "required_codec_name": "aac",
+              "required_format_name": "aac",
+              "required_channels": 1,
+              "ffprobe_json_bytes_maximum": 1048576,
+              "ffmpeg_combined_stdout_stderr_bytes_maximum": 65536,
+              "maximum_report_bytes": 4096,
+              "maximum_threads": 1,
+              "operation_timeout_seconds": 600,
+              "temporary_disk_bytes_maximum": 134217728,
+              "allowed_protocols": [
+                "file",
+                "pipe"
+              ]
+            },
+            "cache_disabled_reason": "Les exécutables FFmpeg/ffprobe, versions, codecs, filtre loudnorm et leur configuration système ne sont pas fingerprintés par le cache OWOW.",
+            "enforcement_notes": "Le handler résout les binaires seulement à l'invocation explicite. Il borne le staging, valide ADTS/AAC mono et durée via ffprobe, puis borne la sortie combinée FFmpeg; un parseur strict doit trouver exactement un rapport JSON complet, sans ambiguïté ni troncature, avant sérialisation JSON bornée. Échec de processus, délai, caps, absence ou ambiguïté n'émet aucun rapport partiel. L'analyse n'écrit aucun média et laisse la source inchangée; CPU/RSS natifs ne sont pas confinés."
           }
         }
       }

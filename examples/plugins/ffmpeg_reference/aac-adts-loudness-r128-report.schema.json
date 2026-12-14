@@ -1,0 +1,77 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:owow:schema:aac-adts-loudness-r128-report:v1",
+  "title": "OWOW AAC ADTS loudness R128 report v1",
+  "description": "Closed structural schema for a bounded FFmpeg loudnorm R128 report. It checks the fixed report shape, version, metric encoding, local metric ranges, and canonical decimal-string syntax. The handler validates the AAC ADTS source, mono stream, finite positive duration <= 300 seconds, exact Decimal-to-centi-unit conversions, correspondence of null metrics to explicit non-measurable FFmpeg values, subprocess/report caps, and complete process success; JSON Schema does not assert those source- and process-dependent invariants or prove audio quality.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": "1.0.0"
+    },
+    "source_duration_seconds": {
+      "type": "string",
+      "maxLength": 32,
+      "pattern": "^(?:0|[1-9][0-9]*)(?:\\.[0-9]*[1-9])?$",
+      "description": "Canonical finite base-10 decimal without exponent, plus sign, leading zeroes, or trailing fractional zeroes. The handler additionally enforces 0 < duration <= 300 seconds."
+    },
+    "metric_unit": {
+      "const": "centi_db",
+      "description": "Integer metric values use an exact scale of 100 units; input_lra is expressed in centi-LU, while loudness levels and true peak use centi-dB units."
+    },
+    "metrics": {
+      "type": "object",
+      "properties": {
+        "input_i": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": -10000,
+          "maximum": 10000,
+          "description": "Integrated input loudness in centi-LUFS, or null when FFmpeg reports an explicit non-measurable value."
+        },
+        "input_lra": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 10000,
+          "description": "Input loudness range in centi-LU, or null when FFmpeg reports an explicit non-measurable value."
+        },
+        "input_tp": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": -10000,
+          "maximum": 10000,
+          "description": "Input true peak in centi-dBTP, or null when FFmpeg reports an explicit non-measurable value."
+        },
+        "input_thresh": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": -10000,
+          "maximum": 10000,
+          "description": "Input gating threshold in centi-LUFS, or null when FFmpeg reports an explicit non-measurable value."
+        }
+      },
+      "required": [
+        "input_i",
+        "input_lra",
+        "input_tp",
+        "input_thresh"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "schema_version",
+    "source_duration_seconds",
+    "metric_unit",
+    "metrics"
+  ],
+  "additionalProperties": false
+}
