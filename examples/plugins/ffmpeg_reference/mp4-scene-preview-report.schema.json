@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:owow:schema:mp4-scene-preview-report:v1",
   "title": "OWOW MP4 selected scene preview report v1",
-  "description": "Closed structural schema for frames extracted from explicitly selected J147 scene candidates. The handler enforces hashes against exact source/report bytes, source stream and time_base equality, strictly ordered candidate indexes, exact PTS membership, AVExpr precision bounds, output ordering, valid PNG bytes and atomic publication.",
+  "description": "Closed structural schema for frames extracted from explicitly selected J147 scene candidates. J147 timestamp_seconds remains display-only and is not required to equal the exact PTS*time_base rational. The handler enforces hashes against exact source/report bytes, source stream and time_base equality, strictly ordered candidate indexes, exact PTS membership, AVExpr precision bounds, output ordering, valid PNG bytes, per-side dimensions and aggregate pixel area, and atomic publication.",
   "type": "object",
   "properties": {
     "schema_version": {
@@ -68,12 +68,14 @@
           "width_px": {
             "type": "integer",
             "minimum": 1,
-            "maximum": 1920
+            "maximum": 1920,
+            "description": "Pixel width; source is limited to 1920 × 1080, while output dimensions can be rotated. The handler enforces area <= 2,073,600 pixels."
           },
           "height_px": {
             "type": "integer",
             "minimum": 1,
-            "maximum": 1080
+            "maximum": 1920,
+            "description": "Pixel height; source is limited to 1920 × 1080, while output dimensions can be rotated. The handler enforces area <= 2,073,600 pixels."
           }
         },
         "required": [
