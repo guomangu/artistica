@@ -2,11 +2,15 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:owow:schema:mp4-scene-cuts-report:v1",
   "title": "OWOW MP4 scene-cut candidate report v1",
-  "description": "Closed structural schema for a bounded scdet candidate report. The handler validates source_sha256 against exact input bytes, source duration, selected global video stream and source time_base, threshold and candidate score relation, timestamp finiteness, duration bounds and strict monotonicity. timestamp_seconds preserves exactly the decimal event time emitted by lavfi.scd.time; time_base is reported separately as source stream metadata. JSON Schema does not enforce these cross-field or process-dependent relationships.",
+  "description": "Closed structural schema for bounded scdet reports. Historical schema_version 1.0.0 has timestamp_seconds and score_milli; producer schema_version 1.1.0 also requires exact signed-int64 pts on every candidate. The handler validates source_sha256 against exact input bytes, selected global stream, filter-chain/source time_base equality, scdet/showinfo event pairing, and PTS order/range. JSON Schema does not enforce these process-dependent relationships.",
   "type": "object",
   "properties": {
     "schema_version": {
-      "const": "1.0.0"
+      "enum": [
+        "1.0.0",
+        "1.1.0"
+      ],
+      "description": "1.0.0 is the historical report shape; 1.1.0 adds mandatory exact PTS per candidate."
     },
     "source_sha256": {
       "type": "string",
@@ -47,14 +51,20 @@
           "timestamp_seconds": {
             "type": "string",
             "maxLength": 32,
-            "pattern": "^(?:0|[1-9][0-9]*)(?:\\.[0-9]*[1-9])?$",
-            "description": "Canonical decimal representation preserving exactly the scdet event time; the handler checks finite duration bounds and strict timestamp order. time_base is reported separately from this event value."
+            "pattern": "^(?:(?:0|[1-9][0-9]*)(?:\\.[0-9]*[1-9])?|-((?:[1-9][0-9]*)(?:\\.[0-9]*[1-9])?|0\\.[0-9]*[1-9]))$",
+            "description": "Canonical decimal display value preserving exactly the scdet event time. May be signed in v1.1 when source timestamps are preserved; v1.0 retains its historical nonnegative grammar. PTS plus time_base is the exact positioning authority."
           },
           "score_milli": {
             "type": "integer",
             "minimum": 0,
             "maximum": 100000,
             "description": "Exact integer scdet score in thousandths; threshold relation is checked by handler."
+          },
+          "pts": {
+            "type": "integer",
+            "minimum": -9223372036854775808,
+            "maximum": 9223372036854775807,
+            "description": "Exact signed-int64 presentation timestamp in units of the reported source video time_base; negative timestamps are valid with source timestamps preserved. Required for schema_version 1.1.0 and forbidden in historical 1.0.0 reports."
           }
         },
         "required": [
@@ -73,6 +83,61 @@
     "time_base",
     "threshold_milli",
     "candidates"
+  ],
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "schema_version": {
+            "const": "1.0.0"
+          }
+        },
+        "required": [
+          "schema_version"
+        ]
+      },
+      "then": {
+        "properties": {
+          "candidates": {
+            "items": {
+              "properties": {
+                "timestamp_seconds": {
+                  "pattern": "^(?:0|[1-9][0-9]*)(?:\\.[0-9]*[1-9])?$"
+                }
+              },
+              "not": {
+                "required": [
+                  "pts"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "schema_version": {
+            "const": "1.1.0"
+          }
+        },
+        "required": [
+          "schema_version"
+        ]
+      },
+      "then": {
+        "properties": {
+          "candidates": {
+            "items": {
+              "required": [
+                "pts"
+              ]
+            }
+          }
+        }
+      }
+    }
   ],
   "additionalProperties": false
 }
