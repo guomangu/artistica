@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:owow:schema:mp4-scene-cuts-report:v1",
   "title": "OWOW MP4 scene-cut candidate report v1",
-  "description": "Closed structural schema for a bounded scdet candidate report. The handler validates source_sha256 against exact input bytes, source duration, selected global video stream and time_base, threshold and candidate score relation, timestamp monotonicity and relation to source frames/duration. JSON Schema does not enforce these cross-field or process-dependent relationships.",
+  "description": "Closed structural schema for a bounded scdet candidate report. The handler validates source_sha256 against exact input bytes, source duration, selected global video stream and source time_base, threshold and candidate score relation, timestamp finiteness, duration bounds and strict monotonicity. timestamp_seconds preserves exactly the decimal event time emitted by lavfi.scd.time; time_base is reported separately as source stream metadata. JSON Schema does not enforce these cross-field or process-dependent relationships.",
   "type": "object",
   "properties": {
     "schema_version": {
@@ -29,7 +29,7 @@
       "type": "string",
       "maxLength": 32,
       "pattern": "^[1-9][0-9]*/[1-9][0-9]*$",
-      "description": "Canonical positive rational numerator/denominator for the selected video stream."
+      "description": "Positive rational numerator/denominator reported separately from the scdet event timestamp, for the selected source video stream."
     },
     "threshold_milli": {
       "type": "integer",
@@ -48,7 +48,7 @@
             "type": "string",
             "maxLength": 32,
             "pattern": "^(?:0|[1-9][0-9]*)(?:\\.[0-9]*[1-9])?$",
-            "description": "Canonical exact decimal seconds; timestamp order and frame/time_base correspondence are handler checks."
+            "description": "Canonical decimal representation preserving exactly the scdet event time; the handler checks finite duration bounds and strict timestamp order. time_base is reported separately from this event value."
           },
           "score_milli": {
             "type": "integer",
