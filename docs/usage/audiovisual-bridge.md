@@ -337,6 +337,54 @@ d’affichage; cette précision ne garantit pas de retrouver la même frame. La
 fenêtre doit aussi tenir dans la durée. Les comportements réels restent
 **`DEFERRED_USER`**.
 
+## Aperçus des coupes explicitement choisies (Jalon 148)
+
+`video.analyze.mp4-selected-scene-previews` extrait un lot d'images de revue
+à partir d'un MP4 et d'un rapport de coupes J147 `1.1.0`. L'utilisateur
+fournit obligatoirement `candidate_indexes`, une liste d'au moins un et au
+plus 32 indexes zéro-based dans `candidates`, en ordre strictement croissant,
+sans répétition. Un index absent ou mal formé fait échouer l'étape; aucune
+coupe n'est sélectionnée automatiquement. Les PTS viennent uniquement du
+rapport choisi, jamais d'un timestamp libre.
+
+Avant le décodage, le handler compare le SHA-256 des octets MP4 exacts, l'index
+global du flux vidéo et le `time_base` du rapport à ceux mesurés sur le MP4
+courant. Il vérifie aussi la relation exacte entre `timestamp_seconds` et
+`pts × time_base`. La sélection FFmpeg `select` évalue son expression avec des
+`double`; seuls les PTS entiers dans [-2^53, 2^53] sont donc acceptés, puis
+chaque PTS showinfo est comparé aux valeurs demandées. `-copyts` conserve les
+timestamps source; une différence de `time_base`, une frame manquante,
+supplémentaire, réordonnée ou une image PNG invalide échoue sans batch final.
+Le traitement ne décode ni ne publie de flux audio ou de sous-titres.
+
+Le résultat est un PNG par index demandé, dans le même ordre, et un rapport
+fermé `owow-mp4-scene-preview-report-v1` conforme au
+[schéma du rapport](../../examples/plugins/ffmpeg_reference/mp4-scene-preview-report.schema.json).
+Le rapport lie le hash source et le hash du rapport J147 aux indexes, PTS,
+`time_base`, hashes SHA-256 et dimensions des PNG. La source reste intacte;
+les sorties ne sont retournées qu'après la validation complète du lot.
+
+| Limite | Valeur maximale |
+| --- | ---: |
+| MP4 source / staging du plugin | 128 / 256 Mio |
+| Durée du conteneur et du flux choisi | 300 s |
+| Flux source | 8 |
+| Largeur / hauteur des aperçus | 1920 × 1080 |
+| Index de candidats demandés | 32 |
+| PNG individuel / PNG cumulés | 16 / 128 Mio |
+| Rapport final | 256 Kio |
+| Threads et échéance globale | 1 thread, 600 s |
+
+La limite 1920 × 1080 reprend le profil vidéo existant pour borner le coût du
+décodage et la taille des images. L'aperçu expose seulement les frames
+ponctuelles choisies; ce n'est ni une sélection sémantique, ni un storyboard,
+ni une validation de plans. Les changements lumineux, les flashs et le
+mouvement peuvent rendre les candidats scdet peu pertinents. L'utilisateur
+doit examiner les images et choisir la suite du montage. La disponibilité des
+codecs et la licence dépendent du build FFmpeg local; aucun outil ou modèle
+n'est installé automatiquement. Les comportements réels restent
+**`DEFERRED_USER`**. Voir aussi le [guide des aperçus vidéo](video-frame-extraction.md#aperçus-de-coupes-choisies-jalon-148).
+
 ## Prérequis, consentement et limites
 
 Les opérations utilisent `ffmpeg` et `ffprobe` déjà installés localement par

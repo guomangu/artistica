@@ -598,6 +598,7 @@ Le plugin de référence est fourni sous
 | `video.analyze.metadata-and-frame` | Port `video` (MP4) → `metadata` (JSON), puis `sampled_frame` (PNG) | Extrait des métadonnées et une frame au milieu; sans transcription, OCR ni analyse sémantique. |
 | `video.analyze.mp4-to-png-sequence` | `video` (MP4), paramètre explicite `window_start_ms` → `frames` (exactement 120 PNG ordonnés) | Échantillonne une fenêtre complète de cinq secondes à 24 fps; la séquence est compatible avec les entrées J9/J13. |
 | `video.analyze.mp4-scene-cuts` | `video` (MP4), paramètres explicites `video_stream_index` et `threshold_milli` → `report` JSON | Produit un rapport v1.1 avec PTS exacts par candidat; le schéma garde la lecture v1.0.0. Aucun thumbnail ni média dérivé. |
+| `video.analyze.mp4-selected-scene-previews` | `video` (MP4) + `scene_report` (J147 v1.1), `candidate_indexes` explicites → `frames` (PNG ordonnés) + `report` de provenance | Extrait les seuls candidats explicitement choisis, vérifie les PTS exacts, la source et chaque image; aucun choix automatique. |
 | `video.synthesize.png-sequence-wav-to-mp4` | `frames` (1–120 PNG) + `audio` (WAV PCM16 J12) → `video` (MP4) | Muxage explicite d'une séquence à 24 fps et d'une piste AAC; exige une durée exacte compatible. |
 | `audio.analyze.mp4-stream-to-pcm16-wav` | `video` (MP4), paramètres explicites `audio_stream_index`, `sample_rate`, `channels` → `wav` (WAV PCM16 J12) | Extrait uniquement le flux audio indexé; refuse le flux absent et la piste complète de plus de 30 s. |
 | `audio.analyze.aac-adts-window-to-pcm16-wav` | `audio` (AAC ADTS standalone), paramètres `start_ms`, `duration_ms`, `sample_rate`, `channels` → `wav` (PCM16 J12) | Décode une seule fenêtre bornée, sans sélectionner automatiquement le format ni tronquer silencieusement la sortie. |
@@ -676,6 +677,50 @@ signé jusqu’à 20 caractères; l’enveloppe JSON garde une marge. Les lignes
 événement scdet/showinfo sont bornées à 256 octets chacune, soit au plus 2 Mio
 pour 4 096 paires; le cap total de capture inclut aussi configuration et
 diagnostics FFmpeg.
+
+### Aperçus de candidats sélectionnés (Jalon 148)
+
+`video.analyze.mp4-selected-scene-previews` consomme exactement un MP4 et un
+rapport scène J147 dont `schema_version` vaut `1.1.0`. Le paramètre obligatoire
+`candidate_indexes` est une liste de 1 à 32 entiers exacts, sans booléens,
+strictement croissants et distincts. Les indexes sont zéro-based dans le
+tableau `candidates`; l'ordre fourni devient l'ordre des images. L'opération
+refuse les timestamps saisis librement et ne choisit aucun candidat à la place
+de l'utilisateur.
+
+Le handler vérifie le SHA-256 exact du MP4, l'index global du flux vidéo et le
+`time_base` actuels contre le rapport, ainsi que l'égalité décimale
+`timestamp_seconds == pts × time_base` pour les candidats demandés. Puisque
+l'évaluateur d'expressions de FFmpeg (`select`) utilise `double`, tout PTS
+hors [-2^53, 2^53] est refusé avant le décodage. `-copyts` garde l'origine
+temporelle source; le `time_base` de `showinfo`, le PTS de chaque frame et la
+cardinalité/l'ordre des PNG sont vérifiés. Les sources MP4 et rapport restent
+intactes, audio et sous-titres ne sont pas émis, et aucune sortie n'est
+retournée si l'ensemble des images échoue à la validation.
+
+La sortie `frames` contient un PNG par index demandé. Le rapport fermé
+`owow-mp4-scene-preview-report-v1` lie `source_sha256` et
+`scene_report_sha256`, le `time_base` au niveau supérieur, puis chaque index,
+PTS, `image_sha256`, `width_px` et `height_px`. La forme JSON est décrite par
+[`mp4-scene-preview-report.schema.json`](../../examples/plugins/ffmpeg_reference/mp4-scene-preview-report.schema.json);
+les égalités de hash, PTS, flux et ordre relèvent du handler.
+
+| Cap de preview | Maximum |
+| --- | ---: |
+| MP4 source / staging du plugin | 128 / 256 Mio |
+| Durée du conteneur et du flux choisi | 300 s |
+| Nombre de flux | 8 |
+| Largeur / hauteur | 1920 × 1080 |
+| Candidats et PNG | 32 candidats; 16 Mio par PNG, 128 Mio au total |
+| Rapport final | 256 Kio |
+| Processus | 1 thread, échéance 600 s, logs bornés, protocoles `file`/`pipe` |
+
+1920 × 1080 reprend le profil des autres opérations vidéo et garde bornées
+les images décodées; la résolution plus élevée de certains MP4 est refusée
+pour cette preview. Un candidat scdet signale une différence visuelle, pas une
+coupe narrative : flashs et mouvements rapides peuvent être de faux positifs.
+Le rapport n'encode ni qualité subjective ni décision de montage. La
+validation comportementale reste **`DEFERRED_USER`**.
 
 L'extraction J16 exige un MP4 du profil accepté par le handler, limité à
 128 Mio, 300 secondes, huit flux et 1920 × 1080; il faut exactement un flux
