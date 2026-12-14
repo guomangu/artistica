@@ -119,6 +119,20 @@ destruction.
 - [x] Le flux de session prévu reste continu: aucune Pause/Stop entre les
   étapes; les seules actions envisagées par ce garde sont une recommandation
   de continuer, d’intervenir manuellement ou de sauvegarder puis détruire.
+- [x] Distinction de facturation revue pour J174: modèles/outils et composants
+  job `kind=container` téléchargés dans le conteneur après `Running` comptent
+  comme ingress par volume et comme temps compute actif; leur sous-phase ne
+  s’ajoute pas une seconde fois. Ce n’est pas le pull de l’image de base hôte.
+- [x] Le pull de l’image Docker gérée par le fournisseur pendant `Loading`
+  reste non attribué faute de ligne/source/payer établis. Il n’est déclaré ni
+  gratuit ni automatiquement comme ingress utilisateur; le CLI hors ligne ne
+  détecte pas ce coût. Aucune déduction `Loading` ne réduit le total ou le
+  plafond de 5,00 USD; ambiguïté non couverte = gate bloqué ou réserve
+  conservative.
+- [x] Le stockage est estimé depuis la création de l’allocation jusqu’à
+  confirmation de `Destroy`, y compris quand l’instance est arrêtée; tous les
+  volumes ingress/egress sont comptés selon les octets et tarifs de l’offre.
+  Le rush reste continu, sans Pause/Stop; le total n’est pas supposé nul.
 
 ## Contrôles statiques et comportements différés
 
@@ -145,10 +159,13 @@ destruction.
 
 ## Références officielles
 
+- [x] Portée documentaire J174 revue le **2026-12-14**; ces références ne
+  donnent aucun accès API et ne remplacent pas une quote applicable.
 - [x] [Vast.ai Pricing](https://github.com/vast-ai/docs/blob/main/guides/instances/pricing.mdx): tarifs de marché variables, compute à la seconde, stockage et
   bandwidth facturés séparément; le stockage continue tant que l’instance
   existe et sa destruction termine cette facturation.
 - [x] [Vast.ai Billing](https://github.com/vast-ai/docs/blob/main/guides/reference/billing.mdx): granularités et états de facturation; les informations affichées
   peuvent être actualisées avec retard et le trafic est facturé à l’usage.
+- [x] [Vast.ai Managing Instances](https://github.com/vast-ai/docs/blob/main/guides/instances/manage-instances.mdx): `Loading` télécharge l’image Docker selon la documentation, mais la FAQ « not charged » ne précise pas la ligne, source ou payeur; elle ne justifie aucune déduction globale.
 - [x] [Vast.ai OpenAPI](https://github.com/vast-ai/docs/blob/main/api-reference/openapi.yaml): contrat public des offres; ce garde ne fait aucun appel à ces
   endpoints et consomme seulement une quote normalisée fournie localement.

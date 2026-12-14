@@ -446,22 +446,26 @@ passent leurs planchers, alors que le rapport global demeure bloqué. Ces
 vérifications utilisent les débits déclarés du plan; elles ne consultent aucune
 offre live ni ne mesurent le réseau.
 
-`ingress_transfer` couvre les transferts entrants de l'opérateur vers
-l'instance et les téléchargements de modèles, outils ou runtimes expressément
-prévus par le job, lorsqu'ils sont tarifés à l'utilisateur par l'offre, ainsi
-que les retries et reprises. `model_download_bytes` est déjà inclus dans
-`ingress_tb`; ne pas ajouter les mêmes octets une seconde fois. `model_download`
-est une sous-phase de cet ingress; son temps peut chevaucher d'autres activités
-et ne doit pas être ajouté une seconde fois au temps d'ingress ou à
-`instance_active`. De même, ne pas sommer les durées directionnelles pour
-reconstituer la durée active lorsque les transferts se chevauchent.
+`ingress_transfer` couvre les octets reçus par l'instance depuis l'opérateur
+ou téléchargés par le job dans le conteneur pendant le rush (modèles, outils,
+runtimes), ainsi que les retries et reprises, selon les taux de l'offre. Le
+téléchargement d'un modèle une fois l'instance `Running` est une sous-phase
+`model_download` de l'ingress et occupe aussi du temps `instance_active`; il ne
+faut pas ajouter ses octets ou sa durée une seconde fois. Cette activité
+continue sans action Pause/Stop entre les étapes. `model_download_bytes` est
+déjà inclus dans `ingress_tb`. De même, ne pas sommer les durées directionnelles
+pour reconstituer la durée active lorsque des transferts se chevauchent. Les
+transferts utilisateur entrant/sortant sont comptés selon tous les octets réels
+et les tarifs applicables, sans remise liée à l'état de l'instance.
 
-Le téléchargement d'une image Docker gérée par le fournisseur pendant
-`Loading` n'est pas attribué automatiquement à `ingress_tb`: les sources
-citées ne déterminent ni sa source, ni son payeur, ni sa ligne de facturation.
-Ne le déclarez ni facturé au job ni gratuit. L'opérateur doit clarifier son
-traitement, laisser le gate bloqué ou couvrir prudemment l'exposition avant
-qu'un prévol hors ligne puisse autoriser le lancement.
+Le pull d'une image Docker gérée par le fournisseur pendant `Loading` est une
+catégorie différente des téléchargements de modèles effectués depuis le
+conteneur pendant le rush. Les sources citées n'établissent ni si le pull
+Docker relève d'un transfert utilisateur ni à qui et sur quelle ligne il est
+facturé. Ne l'attribuez pas automatiquement à l'ingress utilisateur, mais ne le
+déclarez pas gratuit non plus. Le budget, les transferts de l'utilisateur et
+la durée de stockage restent comptés; l'ambiguïté du pull doit être clarifiée
+ou couverte par une réserve conservative avant toute autorisation de lancement.
 
 Cette borne de débit idéal est nécessaire, mais elle ne garantit ni le débit
 atteint ni la durée réelle : latence, contention, protocoles, reprises et autres
@@ -477,6 +481,15 @@ Le contrôle local `component_downloads` considère l'ensemble unique des
 fois, conformément à `download_once_per_session=true`. Les composants utilisés
 seulement par des stages locaux, ou jamais référencés par un stage, ne sont pas
 comptés dans ce contrôle.
+
+Un composant déclaré `kind=container` est une image explicitement acquise par
+le job dans le conteneur après `Running`; lorsqu'elle doit être téléchargée,
+sa taille figure dans `model_download_bytes`/`ingress_tb` et son temps dans la
+session active. Ce composant du job n'est pas le pull de l'image Docker de base
+gérée par l'hôte Vast pendant `Loading`, qui reste d'attribution financière
+ambiguë. Le template fournit un exemple de composant `kind=container` référencé
+par un stage distant pour illustrer le premier cas; l'opérateur doit remplacer
+ou retirer ce placeholder selon l'offre et le job réels.
 
 Pour chaque composant distant dont `cache_status` vaut `not_assumed` ou
 `unknown`, l'acquisition reste possible. `download_size_bytes` doit alors
@@ -587,30 +600,23 @@ revalidation absente ou un dépassement apparaître dans
 `cost_plan.launch_gate.blockers` avec `launch_allowed=false`; la forme JSON
 seule ne valide ni fraîcheur de quote, ni arithmétique, ni respect du plafond.
 
-La documentation Vast.ai sépare compute actif/connecté (facturé à la seconde),
-stockage et bandwidth (compté selon les octets transférés et les tarifs
-applicables). Estimer le stockage conservativement depuis la création de
-l'allocation jusqu'à la confirmation de `Destroy`, même si l'instance est
-arrêtée entre-temps. Compter les transferts opérateur→instance et
-instance→opérateur (entrées, modèles téléchargés une fois `Running`, résultats)
-selon les tarifs ingress/egress de l'offre, sans remise liée à l'état.
+La [documentation de facturation Vast.ai](https://github.com/vast-ai/docs/blob/main/guides/reference/billing.mdx), consultée le **2026-12-14**, distingue le compute des instances actives/connectées facturé à la seconde, le stockage selon l'allocation et sa durée, et l'ingress/egress selon le volume d'octets et les tarifs applicables. La [page Pricing](https://github.com/vast-ai/docs/blob/main/guides/instances/pricing.mdx) indique que le stockage reste facturable tant que l'instance existe. Estimer ce stockage depuis la création de l'allocation jusqu'à la confirmation de `Destroy`, même si l'instance est arrêtée entre-temps. Compter tous les transferts opérateur→instance et instance→opérateur selon le volume d'octets et les taux ingress/egress de l'offre, sans remise liée à l'état. Les modèles et outils téléchargés dans le conteneur après `Running` sont des transferts du job : compter leurs octets en ingress et leur temps dans `instance_active`/compute. Ce temps peut chevaucher d'autres activités; ne l'ajouter qu'une fois.
 
-La portée de `Loading` n'est pas résolue par les textes cités : la FAQ de
-gestion indique « not charged » sans nommer la ligne de facturation; la page
-Managing Instances rattache une déclaration de non-facturation au
-téléchargement de l'image Docker. Ces pages n'établissent ni la source ni le
-payeur de ce transfert, ni la ligne concernée : n'affirmez donc pas qu'il est
-facturé à l'utilisateur ou gratuit par catégorie. Elles ne permettent pas non
-plus de conclure que tout l'état `Loading` est gratuit ni que compute,
-stockage et bandwidth y sont exonérés. Ne retranchez aucune économie `Loading`
-du prévisionnel, du plafond global de **5,00 USD** ou de la réserve. Le CLI de
-prévol hors ligne ne détecte pas automatiquement cet état ni sa ligne de coût.
-Tant que l'opérateur n'a pas clarifié l'exposition, il garde le gate bloqué ou
-inclut une couverture conservative dans les durées et montants ou la réserve
-avant que le prévol hors ligne puisse autoriser. Si l'intervalle `Loading`
-n'est pas attribuable avec certitude, provisionnez sa durée compute au taux
-applicable ou traitez cette exposition comme un risque réservé; ne le traitez
-pas comme une période gratuite.
+Le pull d'une image Docker gérée par le fournisseur pendant `Loading` est
+distinct des téléchargements de modèles dans le conteneur une fois le rush
+lancé. La [FAQ de Managing Instances](https://github.com/vast-ai/docs/blob/main/guides/instances/manage-instances.mdx), consultée le **2026-12-14**, indique « not charged » sans préciser la ligne; la même page rattache une déclaration de non-facturation au téléchargement de l'image Docker. Elle n'établit ni la source/payer de ce pull, ni sa ligne; ne l'attribuez donc pas automatiquement à l'ingress de l'utilisateur et ne déclarez pas qu'il est gratuit. Ces textes ne permettent pas non plus de conclure que tout l'état `Loading` exonère compute, stockage et bandwidth.
+
+Ne retranchez aucune économie supposée de `Loading` du prévisionnel, de la
+réserve ou du plafond global de **5,00 USD**, et ne présumez jamais un coût
+total nul. Le CLI de prévol hors ligne ne détecte pas automatiquement cet état
+ni sa ligne de coût. Tant que l'opérateur n'a pas une clarification ou une
+quote applicable, il garde le gate bloqué ou couvre cette exposition par des
+durées et montants ou une réserve conservative avant d'autoriser. Si une durée
+`Loading` non attribuable peut toucher le compute actif/connecté, provisionnez
+le coût au taux applicable ou traitez-le comme un risque réservé. La session
+planifiée reste continue : ne pas utiliser Pause/Stop entre les étapes ou
+pendant les téléchargements; conserver assez de réserve jusqu'à la fin du rush
+et la confirmation de `Destroy`.
 
 Choisir le transfert après comparaison des offres de copie locale/Vast,
 Cloud Sync, `scp`/`sftp` ou `rsync`, des débits observés/estimés et des tarifs

@@ -637,6 +637,51 @@ n'est repris.
 
 Sources primaires conceptuelles consultées le **2026-12-14** : [options CLI FFmpeg](https://ffmpeg.org/ffmpeg.html) (`-map`, `-c copy`), [muxeur MP4 : `faststart` et fragmentation](https://ffmpeg.org/ffmpeg-formats.html#mov_002fmp4_002fismv). FFmpeg est sous LGPL par défaut; des composants optionnels peuvent être GPL selon le build.
 
+## Vast.ai — portée de `Loading` et coûts de rush (J174)
+
+### Repères retenus
+
+La documentation de facturation Vast.ai sépare le compute des instances
+actives/connectées (à la seconde), le stockage selon l'allocation et sa durée,
+et l'ingress/egress selon le volume d'octets et les tarifs de l'offre. Le
+stockage doit être budgété de la création de l'allocation jusqu'à la
+confirmation de `Destroy`, y compris si l'instance est arrêtée. Un modèle ou
+outil téléchargé dans le conteneur après `Running` constitue un transfert du
+job : ses octets sont comptés en ingress et son temps fait partie du compute
+`instance_active`. Son temps peut chevaucher d'autres activités et ne doit pas
+être ajouté deux fois.
+Le contrat OWOW compte aussi les composants distants référencés avec
+`kind=container` comme acquisitions explicites du job après `Running`; ils
+entrent dans le plancher `model_download_bytes`/`ingress_tb`. Ce champ ne désigne
+pas le pull de l'image Docker de base gérée par l'hôte pendant `Loading`.
+
+`Loading` est une autre catégorie. La documentation *Managing Instances*
+décrit le téléchargement d'image Docker gérée par le fournisseur pendant cet
+état et y rattache une déclaration de non-facturation; la FAQ répond aussi
+« not charged » sans nommer la ligne. Ces sources ne déterminent ni la source
+et le payeur du pull Docker ni la ligne de facturation précise. Ne l'attribuer
+automatiquement ni à l'ingress de l'utilisateur ni à un coût nul. Elles ne
+prouvent pas que l'ensemble de `Loading` exonère compute, stockage et bandwidth.
+
+Le runbook conserve donc tout le budget cumulatif de **5,00 USD**, ne déduit
+aucune économie présumée de `Loading`, et bloque le gate ou couvre l'incertitude
+par une réserve conservative jusqu'à clarification ou quote applicable. Le
+rush prévu reste continu, sans Pause/Stop; le CLI local ne détecte pas
+automatiquement l'état `Loading` ni sa ligne. Ces repères documentaires ne
+prouvent pas les montants réellement facturés pour une offre.
+
+### Limites et non-applicabilité
+
+Ces sources décrivent la politique produit générale et ne permettent pas
+d'attribuer le trafic d'un pull d'image géré par l'hôte au compte de l'opérateur.
+Les frais de modèle, d'outil, de runtime et de résultats transférés par
+l'utilisateur doivent néanmoins être comptés selon les octets et les taux de
+l'offre; le stockage et le compute suivent leur propre fenêtre facturable.
+OWOW ne fait ni appel API Vast.ai ni lancement d'instance, ne mesure aucun
+transfert réel et ne conclut jamais que `Loading` est globalement gratuit.
+
+Sources officielles consultées le **2026-12-14** : [Vast.ai Pricing](https://github.com/vast-ai/docs/blob/main/guides/instances/pricing.mdx), [Vast.ai Billing](https://github.com/vast-ai/docs/blob/main/guides/reference/billing.mdx), [Vast.ai Managing Instances — états `Loading` et FAQ Docker](https://github.com/vast-ai/docs/blob/main/guides/instances/manage-instances.mdx) et [Vast.ai Data Movement — transferts et tarifs](https://github.com/vast-ai/docs/blob/main/guides/instances/storage/data-movement.mdx).
+
 ## Réutilisation
 
 Ces benchmarks ont été examinés pour comparer des idées uniquement. **Aucun

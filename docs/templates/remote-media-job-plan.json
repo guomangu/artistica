@@ -128,6 +128,19 @@
       "cache_status": "not_assumed",
       "download_once_per_session": true,
       "keep_warm": true
+    },
+    {
+      "component_id": "job-container-image",
+      "kind": "container",
+      "name": "job-owned-image-download-after-running",
+      "version": null,
+      "license": null,
+      "source_uri": null,
+      "sha256": null,
+      "download_size_bytes": null,
+      "cache_status": "not_assumed",
+      "download_once_per_session": true,
+      "keep_warm": true
     }
   ],
   "artifacts": [
@@ -231,7 +244,7 @@
       "execution": { "mode": "remote", "provider_id": "vast.ai" },
       "input_artifact_ids": ["source-1"],
       "output_artifact_ids": ["analysis-output-1"],
-      "component_ids": ["model-to-select", "tool-to-select"],
+      "component_ids": ["model-to-select", "tool-to-select", "job-container-image"],
       "parameters": { "profile": "select_after_local_preflight" },
       "prompts": [],
       "checkpoints": [
@@ -249,7 +262,7 @@
       "execution": { "mode": "remote", "provider_id": "vast.ai" },
       "input_artifact_ids": ["source-1", "analysis-output-1"],
       "output_artifact_ids": ["generated-output-1"],
-      "component_ids": ["model-to-select", "tool-to-select"],
+      "component_ids": ["model-to-select", "tool-to-select", "job-container-image"],
       "parameters": { "quality_profile": "define_for_job" },
       "prompts": [],
       "checkpoints": [
@@ -267,7 +280,7 @@
       "execution": { "mode": "remote", "provider_id": "vast.ai" },
       "input_artifact_ids": ["generated-output-1"],
       "output_artifact_ids": ["reviewed-output-1"],
-      "component_ids": ["model-to-select", "tool-to-select"],
+      "component_ids": ["model-to-select", "tool-to-select", "job-container-image"],
       "parameters": { "max_review_rounds": 2, "review_timebox_hours": 0.5, "correction_timebox_hours": 0.25 },
       "prompts": [],
       "checkpoints": [
