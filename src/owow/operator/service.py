@@ -513,6 +513,31 @@ def _reconciliation_volume_status(
     )
 
 
+def _reconciliation_wire_bytes_delta(
+    observed_total: int | None,
+    estimated_total: int | None,
+) -> tuple[int | None, str]:
+    """Compare complete directional wire totals with exact signed arithmetic."""
+
+    maximum = _MAX_TRANSFER_INVENTORY_INTEGER
+    if (
+        type(observed_total) is not int
+        or type(estimated_total) is not int
+        or not 0 <= observed_total <= maximum
+        or not 0 <= estimated_total <= maximum
+    ):
+        return None, "not_evaluated"
+
+    delta = observed_total - estimated_total
+    if not -(1 << 63) <= delta <= maximum:
+        return None, "not_evaluated"
+    if delta > 0:
+        return delta, "observed_above_estimate"
+    if delta < 0:
+        return delta, "observed_below_estimate"
+    return delta, "matched"
+
+
 def _remote_transfer_reconciliation_report(
     *,
     status: str,
@@ -524,6 +549,10 @@ def _remote_transfer_reconciliation_report(
     cost_plan_provider_quote_status: str = "not_evaluated",
     ingress_volume_status: str = "not_evaluated",
     egress_volume_status: str = "not_evaluated",
+    ingress_wire_bytes_delta: int | None = None,
+    ingress_wire_bytes_delta_status: str = "not_evaluated",
+    egress_wire_bytes_delta: int | None = None,
+    egress_wire_bytes_delta_status: str = "not_evaluated",
 ) -> dict[str, Any]:
     report: dict[str, Any] = {
         "status": status,
@@ -534,6 +563,10 @@ def _remote_transfer_reconciliation_report(
         "cost_plan_provider_quote_status": cost_plan_provider_quote_status,
         "ingress_volume_status": ingress_volume_status,
         "egress_volume_status": egress_volume_status,
+        "ingress_wire_bytes_delta": ingress_wire_bytes_delta,
+        "ingress_wire_bytes_delta_status": ingress_wire_bytes_delta_status,
+        "egress_wire_bytes_delta": egress_wire_bytes_delta,
+        "egress_wire_bytes_delta_status": egress_wire_bytes_delta_status,
         "reconciliation_scope": "submitted_rows_only",
         "budget_readiness": "not_evaluated",
         "launch_authorized": False,
@@ -1437,6 +1470,10 @@ class OperatorService:
 
         ingress_volume_status = "not_evaluated"
         egress_volume_status = "not_evaluated"
+        ingress_wire_bytes_delta: int | None = None
+        ingress_wire_bytes_delta_status = "not_evaluated"
+        egress_wire_bytes_delta: int | None = None
+        egress_wire_bytes_delta_status = "not_evaluated"
         bindings_match = all(
             value == "matched"
             for value in (
@@ -1458,6 +1495,14 @@ class OperatorService:
                     cost_plan_provider_quote_status=cost_plan_provider_quote_status,
                 )
             byte_totals, _ = byte_totals_result
+            ingress_wire_bytes_delta, ingress_wire_bytes_delta_status = _reconciliation_wire_bytes_delta(
+                byte_totals.get("ingress_wire_bytes_observed"),
+                byte_totals.get("ingress_wire_bytes_estimated"),
+            )
+            egress_wire_bytes_delta, egress_wire_bytes_delta_status = _reconciliation_wire_bytes_delta(
+                byte_totals.get("egress_wire_bytes_observed"),
+                byte_totals.get("egress_wire_bytes_estimated"),
+            )
             plan_volumes = volumes if isinstance(volumes, Mapping) else {}
             ingress_volume_status = _reconciliation_volume_status(
                 inventory_wire_bytes=byte_totals.get("ingress_wire_bytes_estimated"),
@@ -1489,6 +1534,10 @@ class OperatorService:
                     if egress_volume_status != "numeric_out_of_bounds"
                     else "not_evaluated"
                 ),
+                ingress_wire_bytes_delta=ingress_wire_bytes_delta,
+                ingress_wire_bytes_delta_status=ingress_wire_bytes_delta_status,
+                egress_wire_bytes_delta=egress_wire_bytes_delta,
+                egress_wire_bytes_delta_status=egress_wire_bytes_delta_status,
             )
 
         return _remote_transfer_reconciliation_report(
@@ -1500,6 +1549,10 @@ class OperatorService:
             cost_plan_provider_quote_status=cost_plan_provider_quote_status,
             ingress_volume_status=ingress_volume_status,
             egress_volume_status=egress_volume_status,
+            ingress_wire_bytes_delta=ingress_wire_bytes_delta,
+            ingress_wire_bytes_delta_status=ingress_wire_bytes_delta_status,
+            egress_wire_bytes_delta=egress_wire_bytes_delta,
+            egress_wire_bytes_delta_status=egress_wire_bytes_delta_status,
         )
 
     @staticmethod
