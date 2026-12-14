@@ -60,6 +60,9 @@ _SAFE_REPORT_KEYS = frozenset(
         "launch_authorized", "schema_version", "byte_totals_basis",
         "ingress_payload_bytes", "ingress_wire_bytes_estimated", "ingress_wire_bytes_observed",
         "egress_payload_bytes", "egress_wire_bytes_estimated", "egress_wire_bytes_observed",
+        "calculation_scope", "transfer_estimates", "item_index", "ideal_seconds_ceiling",
+        "ideal_seconds_status", "estimated_seconds_with_margin_ceiling",
+        "estimated_seconds_with_margin_status",
         "inventory_schema_valid", "plan_schema_valid", "plan_id_status",
         "provider_offer_quote_status", "cost_plan_provider_quote_status",
         "ingress_volume_status", "egress_volume_status", "reconciliation_scope",
@@ -299,6 +302,51 @@ def _safe_report_value(value: Any, key: str | None = None) -> Any:
             if isinstance(child_key, str) and child_key in _SAFE_REPORT_KEYS
         }
     if isinstance(value, (list, tuple)):
+        if key == "transfer_estimates":
+            allowed_fields = {
+                "item_index", "direction", "ideal_seconds_ceiling", "ideal_seconds_status",
+                "estimated_seconds_with_margin_ceiling", "estimated_seconds_with_margin_status",
+            }
+            safe_rows: list[dict[str, Any]] = []
+            for row in value:
+                if not isinstance(row, Mapping) or set(row) != allowed_fields:
+                    continue
+                item_index = row.get("item_index")
+                direction = row.get("direction")
+                ideal = row.get("ideal_seconds_ceiling")
+                ideal_status = row.get("ideal_seconds_status")
+                margined = row.get("estimated_seconds_with_margin_ceiling")
+                margined_status = row.get("estimated_seconds_with_margin_status")
+                if (
+                    type(item_index) is not int or not 1 <= item_index <= 4_096
+                    or not isinstance(direction, str) or direction not in {"ingress", "egress"}
+                    or not isinstance(ideal_status, str)
+                    or ideal_status not in {"estimated", "not_evaluated"}
+                    or not isinstance(margined_status, str)
+                    or margined_status not in {"estimated", "not_evaluated"}
+                    or (
+                        ideal_status == "estimated"
+                        and (type(ideal) is not int or not 0 <= ideal <= (1 << 63) - 1)
+                    )
+                    or (ideal_status == "not_evaluated" and ideal is not None)
+                    or (
+                        margined_status == "estimated"
+                        and (type(margined) is not int or not 0 <= margined <= (1 << 63) - 1)
+                    )
+                    or (margined_status == "not_evaluated" and margined is not None)
+                ):
+                    continue
+                safe_rows.append(
+                    {
+                        "item_index": item_index,
+                        "direction": direction,
+                        "ideal_seconds_ceiling": ideal,
+                        "ideal_seconds_status": ideal_status,
+                        "estimated_seconds_with_margin_ceiling": margined,
+                        "estimated_seconds_with_margin_status": margined_status,
+                    }
+                )
+            return safe_rows
         result = []
         for item in value:
             safe_item = _safe_report_value(item, key)
@@ -312,6 +360,10 @@ def _safe_report_value(value: Any, key: str | None = None) -> Any:
         "egress_payload_bytes", "egress_wire_bytes_estimated", "egress_wire_bytes_observed",
     }:
         return value if type(value) is int and 0 <= value <= (1 << 63) - 1 else None
+    if key == "item_index":
+        return value if type(value) is int and 1 <= value <= 4_096 else None
+    if key in {"ideal_seconds_ceiling", "estimated_seconds_with_margin_ceiling"}:
+        return value if value is None or (type(value) is int and 0 <= value <= (1 << 63) - 1) else None
     if key in {"ingress_wire_bytes_delta", "egress_wire_bytes_delta"}:
         return value if value is None or (type(value) is int and -((1 << 63) - 1) <= value <= (1 << 63) - 1) else None
     if key == "window_seconds":
@@ -349,6 +401,8 @@ def _safe_string(key: str | None, value: Any) -> str | None:
         return value if value in {"ready_for_operator_review", "blocked"} else None
     if key == "byte_totals_basis":
         return value if value in {"declared_v1_1", "legacy_unqualified_v1_0"} else None
+    if key in {"ideal_seconds_status", "estimated_seconds_with_margin_status"}:
+        return value if value in {"estimated", "not_evaluated"} else None
     if key in {"plan_id_status", "provider_offer_quote_status", "cost_plan_provider_quote_status"}:
         return value if value in {"matched", "mismatch", "not_evaluated"} else None
     if key in {"ingress_volume_status", "egress_volume_status"}:
@@ -359,6 +413,8 @@ def _safe_string(key: str | None, value: Any) -> str | None:
         } else None
     if key == "reconciliation_scope":
         return value if value == "submitted_rows_only" else None
+    if key == "calculation_scope":
+        return value if value == "submitted_rows_only" else None
     if key in {"budget_readiness", "remote_verification"}:
         return value if value == "not_evaluated" else None
     if key == "validation_code":
@@ -366,7 +422,7 @@ def _safe_string(key: str | None, value: Any) -> str | None:
             "schema_valid", "schema_invalid", "schema_validator_unavailable",
             "input_invalid", "limits_exceeded", "duplicate_identifier",
             "chosen_method_not_candidate", "byte_value_invalid", "aggregate_bytes_overflow",
-            "numeric_out_of_bounds",
+            "numeric_out_of_bounds", "calculation_report", "duration_out_of_bounds",
         } else None
     if key == "reason_codes":
         return value if value in _GUARD_REASON_CODES and _PREFLIGHT_CODE_RE.fullmatch(value) else None
@@ -667,6 +723,18 @@ def _parser() -> argparse.ArgumentParser:
         "--inventory", required=True, type=Path,
         help="Fichier JSON local d’inventaire; validation structurelle seulement.",
     )
+    remote_estimate_transfer_times = remote_plan_commands.add_parser(
+        "estimate-transfer-times",
+        help="Estimer localement les durées déclarées de transfert; aucun accès réseau ni readiness.",
+    )
+    remote_estimate_transfer_times.add_argument(
+        "--inventory", required=True, type=Path,
+        help="Fichier JSON local borné d’inventaire de transferts.",
+    )
+    remote_estimate_transfer_times.add_argument(
+        "--report", type=Path,
+        help="Écrire le rapport allowlisté dans un nouveau fichier local; une destination existante est refusée.",
+    )
     remote_reconcile_transfer_inventory = remote_plan_commands.add_parser(
         "reconcile-transfer-inventory",
         help="Rapprocher localement les déclarations d’un inventaire et d’un plan, sans ouvrir de chemin d’artefact.",
@@ -727,6 +795,8 @@ def _add_run_arguments(parser: argparse.ArgumentParser) -> None:
 def _dispatch(args: argparse.Namespace) -> dict[str, Any]:
     if args.command == "remote-plan" and args.remote_plan_command == "validate-transfer-inventory":
         return OperatorService.validate_remote_transfer_inventory(args.inventory)
+    if args.command == "remote-plan" and args.remote_plan_command == "estimate-transfer-times":
+        return OperatorService.estimate_remote_transfer_times(args.inventory)
     if args.command == "remote-plan" and args.remote_plan_command == "reconcile-transfer-inventory":
         return OperatorService.reconcile_remote_transfer_inventory(args.inventory, args.plan)
     if args.command == "remote-plan" and args.remote_plan_command == "budget-guard":
@@ -832,6 +902,10 @@ def main(argv: Sequence[str] | None = None) -> int:
             args.command == "remote-plan"
             and args.remote_plan_command == "reconcile-transfer-inventory"
         )
+        is_transfer_time_estimation = (
+            args.command == "remote-plan"
+            and args.remote_plan_command == "estimate-transfer-times"
+        )
         if (
             is_transfer_inventory
             and isinstance(report, Mapping)
@@ -848,6 +922,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             OperatorService.validate_remote_budget_guard_report(safe_report)
         if is_budget_guard and args.report is not None:
             # Keep the optional file artifact independent from stdout format.
+            OperatorService.write_local_report_no_clobber(args.report, safe_report)
+        if is_transfer_time_estimation and args.report is not None:
             OperatorService.write_local_report_no_clobber(args.report, safe_report)
         if is_transfer_reconciliation and args.output_format == "text":
             def rendered_boolean(key: str) -> str:
@@ -922,6 +998,40 @@ def main(argv: Sequence[str] | None = None) -> int:
             if isinstance(validation_code, str):
                 lines.append(f"validation_code : {validation_code}")
             stdout_report = "\n".join(lines) + "\n"
+        elif is_transfer_time_estimation and args.output_format == "text":
+            lines = [
+                "OWOW — estimation locale des durées de transfert",
+                f"status : {safe_report.get('status')}",
+                f"calculation_scope : {safe_report.get('calculation_scope', 'not_evaluated')}",
+                f"budget_readiness : {safe_report.get('budget_readiness', 'not_evaluated')}",
+                "launch_authorized : false",
+            ]
+            schema_version = safe_report.get("schema_version")
+            if isinstance(schema_version, str):
+                lines.insert(1, f"schema_version : {schema_version}")
+            for row in safe_report.get("transfer_estimates", []):
+                lines.extend(
+                    [
+                        f"item_index : {row['item_index']}",
+                        f"direction : {row['direction']}",
+                        f"ideal_seconds_ceiling : {row['ideal_seconds_ceiling'] if row['ideal_seconds_ceiling'] is not None else 'null'}",
+                        f"ideal_seconds_status : {row['ideal_seconds_status']}",
+                        "estimated_seconds_with_margin_ceiling : "
+                        + (
+                            str(row["estimated_seconds_with_margin_ceiling"])
+                            if row["estimated_seconds_with_margin_ceiling"] is not None
+                            else "null"
+                        ),
+                        f"estimated_seconds_with_margin_status : {row['estimated_seconds_with_margin_status']}",
+                    ]
+                )
+            validation_code = safe_report.get("validation_code")
+            if isinstance(validation_code, str):
+                lines.append(f"validation_code : {validation_code}")
+            lines.append(
+                "Durées calculées à partir des valeurs déclarées; aucune latence, concurrence ou charge fournisseur n’est modélisée."
+            )
+            stdout_report = "\n".join(lines) + "\n"
         elif args.output_format == "text":
             # Import only on explicit request. The formatter receives the
             # already-filtered report, never the service's raw result.
@@ -960,6 +1070,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         if is_transfer_inventory:
             return 0 if safe_report.get("inventory_valid") is True else 2
         if is_transfer_reconciliation:
+            return 0 if safe_report.get("status") == "validated" else 2
+        if is_transfer_time_estimation:
             return 0 if safe_report.get("status") == "validated" else 2
         if args.command in {"run", "resume"}:
             return _execution_exit_code(safe_report)

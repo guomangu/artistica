@@ -397,6 +397,70 @@ def _transfer_inventory_directional_byte_totals(
     return totals, "declared_v1_1"
 
 
+def _ceil_positive_ratio(numerator: int, denominator: int) -> int:
+    """Return the ceiling of a non-negative rational without rounding first."""
+
+    return (numerator + denominator - 1) // denominator
+
+
+def _bounded_inventory_integer(value: Any) -> int | None:
+    """Read a schema-validated non-negative integer, preserving JSON decimals."""
+
+    if value is None:
+        return None
+    if type(value) is int:
+        integer = value
+    elif isinstance(value, Decimal) and value.is_finite():
+        try:
+            if value != value.to_integral_value():
+                return None
+            integer = int(value)
+        except (ArithmeticError, ValueError, OverflowError):
+            return None
+    else:
+        return None
+    if not 0 <= integer <= _MAX_TRANSFER_INVENTORY_INTEGER:
+        return None
+    return integer
+
+
+def _bounded_inventory_decimal(value: Any, *, positive: bool = False) -> Decimal | None:
+    """Convert a bounded schema number to an exact Decimal, never a float."""
+
+    if type(value) is int:
+        result = Decimal(value)
+    elif isinstance(value, Decimal) and value.is_finite():
+        result = value
+    else:
+        return None
+    if result < 0 or (positive and result <= 0):
+        return None
+    return result
+
+
+def _transfer_time_estimate_report(
+    *,
+    status: str,
+    validation_code: str,
+    schema_version: str | None = None,
+    transfer_estimates: Sequence[Mapping[str, Any]] | None = None,
+) -> dict[str, Any]:
+    """Build the narrowly scoped public report for local duration estimates."""
+
+    report: dict[str, Any] = {
+        "status": status,
+        "calculation_scope": "submitted_rows_only",
+        "budget_readiness": "not_evaluated",
+        "launch_authorized": False,
+        "validation_code": validation_code,
+    }
+    if schema_version is not None:
+        report["schema_version"] = schema_version
+    if transfer_estimates is not None:
+        report["transfer_estimates"] = list(transfer_estimates)
+    return report
+
+
 def _transfer_inventory_invariant_error_code(instance: Mapping[str, Any]) -> str | None:
     items = instance.get("transfer_items")
     if type(items) is not list:
@@ -1333,6 +1397,156 @@ class OperatorService:
             schema_version=schema_version,
             byte_totals_basis=byte_totals_basis,
             byte_totals=byte_totals,
+        )
+
+    @staticmethod
+    def estimate_remote_transfer_times(inventory_path: str | Path) -> dict[str, Any]:
+        """Estimate conservative transfer durations from a local inventory.
+
+        Only the existing local inventory schemas are accepted. Version 1.0
+        remains recognizable, but its unqualified ``byte_count`` is never
+        interpreted. Version 1.1 calculations use only the operator-declared
+        wire-byte estimate, declared directional speed, and margin. This is a
+        calculation report, not a readiness or launch decision.
+        """
+
+        try:
+            inventory = _read_json(
+                inventory_path,
+                maximum=_MAX_JSON_BYTES,
+                reject_nonfinite=True,
+            )
+        except Exception:
+            return _transfer_time_estimate_report(
+                status="blocked", validation_code="input_invalid"
+            )
+
+        try:
+            _validate_transfer_inventory_bounds(inventory)
+        except Exception:
+            return _transfer_time_estimate_report(
+                status="blocked", validation_code="limits_exceeded"
+            )
+
+        schema_version = (
+            inventory.get("schema_version")
+            if type(inventory) is dict and type(inventory.get("schema_version")) is str
+            else None
+        )
+        schema_name = {
+            "1.0.0": "remote-media-transfer-inventory.schema.json",
+            "1.1.0": "remote-media-transfer-inventory-v1.1.schema.json",
+        }.get(schema_version)
+        if schema_name is None:
+            return _transfer_time_estimate_report(
+                status="blocked", validation_code="schema_invalid"
+            )
+
+        try:
+            from ..remote_media.schema_validation import validate_local_schema_instance
+
+            schema_valid = validate_local_schema_instance(schema_name, inventory)
+        except Exception:
+            return _transfer_time_estimate_report(
+                status="blocked",
+                schema_version=schema_version,
+                validation_code="schema_validator_unavailable",
+            )
+        if schema_valid is not True or not isinstance(inventory, Mapping):
+            return _transfer_time_estimate_report(
+                status="blocked",
+                schema_version=schema_version,
+                validation_code="schema_invalid",
+            )
+
+        invariant_error = _transfer_inventory_invariant_error_code(inventory)
+        if invariant_error is not None:
+            return _transfer_time_estimate_report(
+                status="blocked",
+                schema_version=schema_version,
+                validation_code=invariant_error,
+            )
+
+        transfer_items = inventory.get("transfer_items")
+        if type(transfer_items) is not list:
+            return _transfer_time_estimate_report(
+                status="blocked",
+                schema_version=schema_version,
+                validation_code="schema_invalid",
+            )
+
+        estimates: list[dict[str, Any]] = []
+        maximum_duration = _MAX_TRANSFER_INVENTORY_INTEGER
+        for item_index, item in enumerate(transfer_items, start=1):
+            # Closed schema validation above ensures this exact local shape.
+            direction = item["direction"]
+            ideal_seconds: int | None = None
+            margined_seconds: int | None = None
+            ideal_status = "not_evaluated"
+            margined_status = "not_evaluated"
+
+            if schema_version == "1.1.0":
+                wire_bytes = _bounded_inventory_integer(item.get("wire_bytes_estimated"))
+                speed = _bounded_inventory_decimal(
+                    item.get("declared_direction_speed_mbps"), positive=True
+                )
+                estimate = item.get("estimate")
+                margin = (
+                    _bounded_inventory_decimal(estimate.get("margin_percent"))
+                    if isinstance(estimate, Mapping)
+                    else None
+                )
+
+                if wire_bytes is not None and speed is not None:
+                    speed_numerator, speed_denominator = speed.as_integer_ratio()
+                    ideal_numerator = wire_bytes * 8 * speed_denominator
+                    ideal_denominator = speed_numerator * 1_000_000
+                    ideal_result = _ceil_positive_ratio(ideal_numerator, ideal_denominator)
+                    if ideal_result > maximum_duration:
+                        return _transfer_time_estimate_report(
+                            status="blocked",
+                            schema_version=schema_version,
+                            validation_code="duration_out_of_bounds",
+                        )
+                    ideal_seconds = ideal_result
+                    ideal_status = "estimated"
+
+                    if margin is not None:
+                        margin_numerator, margin_denominator = margin.as_integer_ratio()
+                        margined_numerator = ideal_numerator * (
+                            100 * margin_denominator + margin_numerator
+                        )
+                        margined_denominator = (
+                            ideal_denominator * 100 * margin_denominator
+                        )
+                        margined_result = _ceil_positive_ratio(
+                            margined_numerator, margined_denominator
+                        )
+                        if margined_result > maximum_duration:
+                            return _transfer_time_estimate_report(
+                                status="blocked",
+                                schema_version=schema_version,
+                                validation_code="duration_out_of_bounds",
+                            )
+                        margined_seconds = margined_result
+                        margined_status = "estimated"
+
+            estimates.append(
+                {
+                    "item_index": item_index,
+                    "direction": direction,
+                    "ideal_seconds_ceiling": ideal_seconds,
+                    "ideal_seconds_status": ideal_status,
+                    "estimated_seconds_with_margin_ceiling": margined_seconds,
+                    "estimated_seconds_with_margin_status": margined_status,
+                }
+            )
+
+        return _transfer_time_estimate_report(
+            status="validated",
+            schema_version=schema_version,
+            validation_code="calculation_report",
+            transfer_estimates=estimates,
         )
 
     @staticmethod
