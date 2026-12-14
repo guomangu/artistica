@@ -767,6 +767,42 @@ Voir le [guide du pont SRT ↔ WebVTT](subtitle-bridge.md) pour la grammaire,
 les limites, les formes canoniques et les pertes. Aucun test fonctionnel ou
 fichier média n'a été exécuté; les validations restent **`DEFERRED_USER`**.
 
+## Transcript audio JSON → WebVTT (J137, facultatif)
+
+Le plugin subtitle accepte un document correctible `owow-audio-transcript-v1`
+(`application/json`, version `schema_version` 1.0.0) puis le projette vers un
+artefact `text.subtitle_track` WebVTT. Sa forme de base est publiée dans le
+[schéma JSON Schema Draft 2020-12 du plugin](../../examples/plugins/subtitle_reference/audio-transcript.schema.json).
+Le document déclare `duration_ms` et contient zéro à 4096 segments; chaque
+segment porte `start_ms`, `end_ms` et `text`, et peut garder `words`,
+`speaker_id` et `confidence_ppm`. Chaque mot possède ses temps et son texte,
+ainsi qu'une confiance facultative en parties par million.
+
+| Contrat | Entrée → sortie | Paramètre obligatoire |
+| --- | --- | --- |
+| `text.convert.audio-transcript-to-webvtt` | Un artefact `data.transcript` (`application/json`, format `owow-audio-transcript-v1`) → un artefact `text.subtitle_track` (`text/vtt`, format `webvtt`) | `granularity`: exactement `segment` ou `word` |
+
+Le contrat ne définit aucune valeur par défaut pour `granularity`. Le mode
+`segment` écrit un cue par segment et n'exporte ni `speaker_id`, ni
+`confidence_ppm`, ni les données de mots; le mode `word` écrit un cue par mot
+et refuse un segment sans mot. Le JSON source éditable est conservé comme
+artefact distinct; le WebVTT est une sortie dérivée et ne remplace jamais sa
+source. La conversion ne génère ni ne corrige les paroles ou les temps.
+
+Les sémantiques entre champs sont vérifiées par l'opération : clés ou
+structures inconnues, contrôles et markup non pris en charge sont refusés; les temps sont
+des entiers millisecondes non booléens, `start_ms < end_ms`, bornés par la
+durée finie, et les cues exportés doivent être ordonnés et non chevauchants.
+En mode `word`, les mots doivent également être ordonnés, sans chevauchement
+et contenus dans leur segment. Le JSON d'entrée est limité à 1 Mio, l'export à
+4096 cues, chaque texte de cue à 16 Kio UTF-8 et le WebVTT à 8 Mio. Un `&`
+littéral devient `&amp;` comme dans le pont SRT → WebVTT. Ces contrôles
+opérationnels complètent le schéma; le schéma de base n'exprime pas les
+contraintes temporelles entre éléments.
+
+Voir le [guide du transcript et de l'export](subtitle-bridge.md).
+Les validations comportementales de J137 restent **`DEFERRED_USER`**.
+
 ## Plugin karaoké ASS (J22, facultatif)
 
 `examples/plugins/karaoke_reference/` ajoute trois conversions locales en
