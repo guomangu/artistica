@@ -664,6 +664,44 @@ vérifier octets et SHA-256 avant `Destroy`; conserver les checkpoints locaux.
 Le plafond cumulatif reste **5,00 USD**, avec une réserve couvrant les lignes
 et incertitudes applicables.
 
+## Valider la forme de l'inventaire de transferts (J176)
+
+La commande facultative ci-dessous vérifie localement la structure de
+`remote-media-transfer-inventory.json` contre le schéma versionné; son global
+`--output-format {json,text}` est facultatif et JSON reste le défaut :
+
+```sh
+PROJECT=./workspace/mon-projet
+TRANSFER_INVENTORY="$PROJECT/remote-media-transfer-inventory.json"
+owow --project "$PROJECT" remote-plan validate-transfer-inventory \
+  --inventory "$TRANSFER_INVENTORY"
+```
+
+Le fichier fourni est limité à 1 MiB; le parser borne aussi la profondeur à
+32, le graphe à 100 000 nœuds, chaque chaîne à 16 KiB UTF-8 et chaque objet à
+128 propriétés. Le texte UTF-8 cumulé est limité à 1 MiB, chaque tableau à
+4 096 éléments, les nombres à 64 chiffres/exposant et les entiers à 64 bits.
+Le JSON Schema local contrôle les clés, types, ranges et limites par collection
+ou champ qu'il déclare, y compris les candidats permis par direction et type
+d'instance; le
+handler ajoute les limites de lecture/parsing, profondeur/nœuds, nombres,
+budget global et unicité des identifiants. Le contrôle requiert
+l'extra optionnel `remote-preflight` pour `jsonschema`; le noyau ne gagne aucune
+dépendance obligatoire. Si le schéma ou le validateur local est indisponible,
+la commande échoue fermé.
+
+Seul le fichier d'inventaire et le schéma local sont lus. Les chemins d'artefacts
+et checkpoints inscrits dans la fiche ne sont ni ouverts, ni statés, ni hachés;
+aucun fichier n'est modifié. Le rapport distingue `schema_valid` (`true`,
+`false` ou `null` si l'évaluation est impossible) de `inventory_valid` (schéma
+et unicités handler valides), `budget_readiness=not_evaluated` et
+`remote_verification=not_evaluated`, et garde toujours
+`launch_authorized=false`; seul `inventory_valid=true` rend le code 0, sinon
+le code est 2. Un résultat de forme valide ne
+calcule aucun devis, ne confirme aucun transfert ni coût et ne donne aucune
+autorisation de lancement. Les décisions de budget, capacité d'offre,
+vérification distante et lancement restent des étapes séparées et humaines.
+
 ## Prévol financier du compte fournisseur
 
 Le calcul de `cost_plan` et son plafond concernent le job déclaré; ils ne
