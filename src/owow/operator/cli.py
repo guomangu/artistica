@@ -57,7 +57,9 @@ _SAFE_REPORT_KEYS = frozenset(
         "planned_usd", "confirmed_spend_usd", "remaining_usd",
         "plan_id", "stage_id",
         "schema_valid", "inventory_valid", "validation_code", "budget_readiness", "remote_verification",
-        "launch_authorized",
+        "launch_authorized", "schema_version", "byte_totals_basis",
+        "ingress_payload_bytes", "ingress_wire_bytes_estimated", "ingress_wire_bytes_observed",
+        "egress_payload_bytes", "egress_wire_bytes_estimated", "egress_wire_bytes_observed",
         "recommendation", "reason_codes", "spend_basis", "prior_spend_basis",
         "preflight_binding_basis", "component_amounts_usd", "amounts_usd", "window_seconds",
         "preflight_status",
@@ -96,7 +98,7 @@ _ENUM_KEYS = frozenset(
         "output_policy", "decision", "code", "version", "contract_version", "plugin_version",
         "runtime_version", "basis", "schema_version",
         "recommendation", "spend_basis", "prior_spend_basis", "preflight_binding_basis", "cap_guarantee",
-        "preflight_status",
+        "preflight_status", "byte_totals_basis",
     }
 )
 _OPERATOR_REPORT_STATUSES = frozenset(
@@ -300,6 +302,11 @@ def _safe_report_value(value: Any, key: str | None = None) -> Any:
         return result
     if isinstance(value, str):
         return _safe_string(key, value)
+    if key in {
+        "ingress_payload_bytes", "ingress_wire_bytes_estimated", "ingress_wire_bytes_observed",
+        "egress_payload_bytes", "egress_wire_bytes_estimated", "egress_wire_bytes_observed",
+    }:
+        return value if type(value) is int and 0 <= value <= (1 << 63) - 1 else None
     if key == "window_seconds":
         return value if type(value) is int and 0 <= value <= 7200 else None
     if key in {
@@ -339,7 +346,7 @@ def _safe_string(key: str | None, value: Any) -> str | None:
         return value if value in {
             "schema_valid", "schema_invalid", "schema_validator_unavailable",
             "input_invalid", "limits_exceeded", "duplicate_identifier",
-            "chosen_method_not_candidate",
+            "chosen_method_not_candidate", "byte_value_invalid", "aggregate_bytes_overflow",
         } else None
     if key == "reason_codes":
         return value if value in _GUARD_REASON_CODES and _PREFLIGHT_CODE_RE.fullmatch(value) else None
@@ -811,6 +818,20 @@ def main(argv: Sequence[str] | None = None) -> int:
                 "remote_verification : not_evaluated",
                 "launch_authorized : false",
             ]
+            schema_version = safe_report.get("schema_version")
+            if isinstance(schema_version, str):
+                lines.insert(1, f"schema_version : {schema_version}")
+            byte_totals_basis = safe_report.get("byte_totals_basis")
+            if isinstance(byte_totals_basis, str):
+                lines.append(f"byte_totals_basis : {byte_totals_basis}")
+                for field in (
+                    "ingress_payload_bytes", "ingress_wire_bytes_estimated", "ingress_wire_bytes_observed",
+                    "egress_payload_bytes", "egress_wire_bytes_estimated", "egress_wire_bytes_observed",
+                ):
+                    amount = safe_report.get(field)
+                    rendered = str(amount) if type(amount) is int else "unknown"
+                    lines.append(f"{field} : {rendered}")
+                lines.append("Totals are declared planning values, not measured traffic or an invoice.")
             if isinstance(validation_code, str):
                 lines.append(f"validation_code : {validation_code}")
             stdout_report = "\n".join(lines) + "\n"

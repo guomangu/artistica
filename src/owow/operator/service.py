@@ -242,8 +242,12 @@ def _transfer_inventory_validation_report(
     schema_valid: bool | None,
     inventory_valid: bool,
     validation_code: str,
+    *,
+    schema_version: str | None = None,
+    byte_totals_basis: str | None = None,
+    byte_totals: Mapping[str, int | None] | None = None,
 ) -> dict[str, Any]:
-    return {
+    report: dict[str, Any] = {
         "status": "validated" if inventory_valid else "blocked",
         "schema_valid": schema_valid,
         "inventory_valid": inventory_valid,
@@ -252,6 +256,81 @@ def _transfer_inventory_validation_report(
         "remote_verification": "not_evaluated",
         "launch_authorized": False,
     }
+    if schema_version is not None:
+        report["schema_version"] = schema_version
+    if byte_totals_basis is not None:
+        report["byte_totals_basis"] = byte_totals_basis
+    if byte_totals is not None:
+        report.update(byte_totals)
+    return report
+
+
+_TRANSFER_BYTE_TOTAL_FIELDS = (
+    "payload_bytes",
+    "wire_bytes_estimated",
+    "wire_bytes_observed",
+)
+
+
+def _transfer_inventory_directional_byte_totals(
+    instance: Mapping[str, Any],
+    schema_version: str,
+) -> tuple[dict[str, int | None], str] | str:
+    """Return exact declared totals only for the version with qualified fields.
+
+    Schema v1.0's `byte_count` is deliberately not assigned a meaning here.
+    Wire values in v1.1 describe all declared attempts, including partial and
+    resumed transfers; retry/resumption counters are never added to bytes.
+    """
+
+    totals: dict[str, int | None] = {
+        f"{direction}_{field}": None
+        for direction in ("ingress", "egress")
+        for field in _TRANSFER_BYTE_TOTAL_FIELDS
+    }
+    if schema_version == "1.0.0":
+        return totals, "legacy_unqualified_v1_0"
+    if schema_version != "1.1.0":
+        return "byte_value_invalid"
+
+    items = instance.get("transfer_items")
+    if type(items) is not list:
+        return "byte_value_invalid"
+    maximum = _MAX_TRANSFER_INVENTORY_INTEGER
+
+    for direction in ("ingress", "egress"):
+        rows = [item for item in items if type(item) is dict and item.get("direction") == direction]
+        if not rows:
+            continue
+        for field in _TRANSFER_BYTE_TOTAL_FIELDS:
+            values: list[int] = []
+            known = True
+            for row in rows:
+                value = row.get(field)
+                if value is None:
+                    known = False
+                    break
+                if type(value) is int:
+                    integer = value
+                elif isinstance(value, Decimal) and value.is_finite():
+                    try:
+                        if value != value.to_integral_value():
+                            return "byte_value_invalid"
+                        integer = int(value)
+                    except (ArithmeticError, ValueError, OverflowError):
+                        return "byte_value_invalid"
+                else:
+                    return "byte_value_invalid"
+                if integer < 0 or integer > maximum:
+                    return "byte_value_invalid"
+                values.append(integer)
+            if known:
+                total = sum(values)
+                if total > maximum:
+                    return "aggregate_bytes_overflow"
+                totals[f"{direction}_{field}"] = total
+
+    return totals, "declared_v1_1"
 
 
 def _transfer_inventory_invariant_error_code(instance: Mapping[str, Any]) -> str | None:
@@ -988,24 +1067,60 @@ class OperatorService:
         except Exception:
             return _transfer_inventory_validation_report(None, False, "limits_exceeded")
 
+        schema_version = (
+            inventory.get("schema_version")
+            if type(inventory) is dict and type(inventory.get("schema_version")) is str
+            else None
+        )
+        schema_by_version = {
+            "1.0.0": "remote-media-transfer-inventory.schema.json",
+            "1.1.0": "remote-media-transfer-inventory-v1.1.schema.json",
+        }
+        schema_name = schema_by_version.get(schema_version)
+        if schema_name is None:
+            return _transfer_inventory_validation_report(
+                False, False, "schema_invalid", schema_version=schema_version
+            )
+
         try:
             from ..remote_media.schema_validation import validate_local_schema_instance
 
             schema_valid = validate_local_schema_instance(
-                "remote-media-transfer-inventory.schema.json",
+                schema_name,
                 inventory,
             )
         except Exception:
-            return _transfer_inventory_validation_report(None, False, "schema_validator_unavailable")
+            return _transfer_inventory_validation_report(
+                None, False, "schema_validator_unavailable", schema_version=schema_version
+            )
 
         if schema_valid is not True:
-            return _transfer_inventory_validation_report(False, False, "schema_invalid")
+            return _transfer_inventory_validation_report(
+                False, False, "schema_invalid", schema_version=schema_version
+            )
         if not isinstance(inventory, Mapping):
-            return _transfer_inventory_validation_report(False, False, "schema_invalid")
+            return _transfer_inventory_validation_report(
+                False, False, "schema_invalid", schema_version=schema_version
+            )
         invariant_error = _transfer_inventory_invariant_error_code(inventory)
         if invariant_error is not None:
-            return _transfer_inventory_validation_report(True, False, invariant_error)
-        return _transfer_inventory_validation_report(True, True, "schema_valid")
+            return _transfer_inventory_validation_report(
+                True, False, invariant_error, schema_version=schema_version
+            )
+        byte_totals_result = _transfer_inventory_directional_byte_totals(inventory, schema_version)
+        if isinstance(byte_totals_result, str):
+            return _transfer_inventory_validation_report(
+                True, False, byte_totals_result, schema_version=schema_version
+            )
+        byte_totals, byte_totals_basis = byte_totals_result
+        return _transfer_inventory_validation_report(
+            True,
+            True,
+            "schema_valid",
+            schema_version=schema_version,
+            byte_totals_basis=byte_totals_basis,
+            byte_totals=byte_totals,
+        )
 
     @staticmethod
     def create_remote_budget_guard_snapshot(
