@@ -25,7 +25,7 @@
       "type": "number",
       "minimum": 0.01,
       "maximum": 5,
-      "description": "USD ceiling for this inventory; global cumulative budget is at most 5.00 USD. The handler reconciles all transfer and job charges against this cap."
+      "description": "Declared USD ceiling for this inventory, capped at 5.00 USD. This field is recorded as operator input; schema and handler do not reconcile aggregate transfer or job charges against it or authorize launch."
     },
     "instance_kind": {
       "enum": ["docker", "vm", "replace-with-vm-or-docker"],
@@ -37,7 +37,7 @@
       "type": "array",
       "maxItems": 4096,
       "items": { "$ref": "#/$defs/transferItem" },
-      "description": "One row per artifact, stage, and direction. Duplicate identities and global byte totals are checked by the handler."
+      "description": "Operator-entered rows for artifact, stage, and direction. Schema bounds the collection; the handler checks duplicate transfer_id and (stage_id, artifact_id, direction) identities, but does not calculate aggregate byte totals or budgets."
     },
     "notes": {
       "type": "array",
@@ -276,7 +276,7 @@
           "maxItems": 5,
           "uniqueItems": true,
           "items": { "$ref": "#/$defs/method" },
-          "description": "Closed candidates are suggestive only. Schema conditionals forbid incompatible direction and VM/Docker combinations. Handler validation also requires the chosen method to appear in this list and checks offer-specific availability/evidence. There is deliberately no PC-to-VM vastai_copy method, no vastai_rsync or docker cp method, and no SSH direct egress method."
+          "description": "Closed candidates are suggestive only. Schema conditionals forbid incompatible direction and VM/Docker combinations. If chosen_method is non-null, the handler checks that it appears in this list; it does not check offer-specific availability or evidence. There is deliberately no PC-to-VM vastai_copy method, no vastai_rsync or docker cp method, and no SSH direct egress method."
         },
         "chosen_method": {
           "oneOf": [
