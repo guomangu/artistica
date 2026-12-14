@@ -2040,7 +2040,7 @@
       "capabilities": [
         "video.analyze.scene-cuts"
       ],
-      "description": "Relève les événements candidats de coupe détectés par FFmpeg scdet dans un flux vidéo explicitement sélectionné. Les résultats sont des repères visuels bas niveau; ils ne décrivent pas le contenu sémantique et aucun thumbnail ni média dérivé n’est produit.",
+      "description": "Relève les événements candidats de coupe détectés par FFmpeg scdet dans un flux vidéo explicitement sélectionné. Le rapport producteur v1.1 ajoute le PTS entier exact de chaque candidat tout en gardant les rapports v1.0 lisibles. Les résultats sont des repères visuels bas niveau; aucun thumbnail ni média dérivé n’est produit.",
       "input_mode": "stream",
       "max_input_bytes": 134217728,
       "max_output_bytes": 524288,
@@ -2054,7 +2054,7 @@
           "entrypoint": "ffmpeg_reference.plugin:handlers"
         },
         "direction": "analyze",
-        "description": "Analyse le flux vidéo désigné par son index global ffprobe et produit uniquement un rapport JSON versionné borné. `timestamp_seconds` préserve exactement le décimal de l’événement scdet; le `time_base` rationnel source est rapporté séparément, et le handler vérifie durée et ordre. L’utilisateur choisit ou corrige les repères avant de les réutiliser avec l’opération existante d’extraction de frames.",
+        "description": "Analyse le flux vidéo désigné par son index global ffprobe et produit uniquement un rapport JSON versionné borné. `timestamp_seconds` reste la valeur décimale d’affichage de scdet; `pts` est le repère entier signé exact en unités du `time_base` source vérifié. Le schéma reste compatible avec les rapports historiques v1.0. L’utilisateur choisit ou corrige les repères avant extraction de frames.",
         "inputs": [
           {
             "port_id": "video",
@@ -2102,8 +2102,8 @@
             "ffprobe et ffmpeg sont des prérequis locaux fournis par l’opérateur. Aucun binaire, filtre, package ou modèle n’est installé ou téléchargé automatiquement; la disponibilité de scdet dépend de la build FFmpeg.",
             "Le handler vérifie le conteneur MP4, la durée finie, le nombre maximal de flux et l’existence d’un flux vidéo portant l’index global explicite avant de lancer scdet.",
             "Un rapport de scène fournit des repères visuels bas niveau; flashes, mouvements de caméra, changements rapides et transitions peuvent créer de faux positifs. Il n’effectue aucune compréhension sémantique. L’utilisateur examine, choisit ou corrige les repères.",
-            "Les timestamps sont des chaînes décimales canoniques qui préservent exactement la valeur de `lavfi.scd.time`; le `time_base` rationnel du flux source est rapporté séparément. Le handler valide durée et ordre strict des événements ainsi que les scores et le seuil.",
-            "Une absence de filtre/outils, un rapport ambigu, répété ou tronqué, un timestamp non monotone, trop de candidats ou toute limite dépassée fait échouer l’opération sans rapport partiel. Les limites de temps/CPU/RSS du processus natif restent best effort."
+            "Le producteur émet `schema_version` 1.1.0 avec le champ `pts` signé int64 pour chaque candidat; le schéma accepte aussi les rapports historiques 1.0.0, dont les candidats n’ont pas ce champ. `timestamp_seconds` reste le décimal d’affichage de scdet; `pts` en unités du `time_base` source est l’autorité exacte de positionnement.",
+            "FFmpeg préserve les timestamps sources avec `-copyts`, sans `-start_at_zero`, puis chaîne `scdet=sc_pass=1` à `showinfo=checksum=0`. Le handler exige exactement une configuration `showinfo config in time_base` égale au time_base du flux source, et apparie les lignes événement scdet aux frames showinfo par cardinalité et ordre. Chaque ligne reconnue est plafonnée à 256 octets; 4096 paires tiennent dans 2 Mio, les autres diagnostics (configuration comprise) dans 1 Mio, pour une capture totale plafonnée à 3 Mio. PTS absent, invalide/NOPTS, hors int64, discordant, répété ou non strictement ordonné, journaux ambigus/tronqués ou limite dépassée font échouer toute l’opération sans rapport partiel. Les limites natives CPU/RSS restent best effort."
           ]
         },
         "cost_profile": {
@@ -2165,13 +2165,18 @@
               },
               {
                 "command": "ffmpeg",
-                "purpose": "run the preinstalled scdet filter on the explicit video stream and capture bounded event diagnostics only",
+                "purpose": "run scdet with sc_pass=1 followed by showinfo on the explicit video stream, preserving source timestamps and capturing bounded paired diagnostics",
                 "checked_at_handler_entry_before_subprocess": true
               }
             ],
             "report_format": "owow-mp4-scene-cuts-report-v1",
-            "report_schema_version": "1.0.0",
+            "report_schema_version": "1.1.0",
+            "supported_report_schema_versions": [
+              "1.0.0",
+              "1.1.0"
+            ],
             "report_schema_path": "mp4-scene-cuts-report.schema.json",
+            "report_schema_scope": "closed structural keys/types/ranges with conditional compatibility: historical v1.0 forbids candidate pts and keeps its nonnegative timestamp grammar; v1.1 requires signed-int64 pts and permits signed display timestamps. Source/filter-pad time_base equality, scdet/showinfo pairing, and PTS validity/order are handler invariants",
             "report_maximum_bytes": 524288,
             "report_fields": [
               "schema_version",
@@ -2182,10 +2187,21 @@
               "threshold_milli",
               "candidates"
             ],
-            "timestamp_representation": "canonical_decimal_seconds_string_preserving_exact_scdet_event_decimal; source_time_base_reported_separately",
+            "candidate_fields": [
+              "timestamp_seconds",
+              "score_milli",
+              "pts"
+            ],
+            "timestamp_representation": "canonical_decimal_seconds_display_preserving_scdet_event_value; signed_in_v1.1_when_copyts_source_time_is_negative",
+            "candidate_pts_field": "pts",
+            "candidate_pts_representation": "signed_int64_in_exact_source_video_time_base_units",
             "candidate_score_representation": "exact_integer_milli_score_without_rounding",
-            "threshold_filter": "scdet=threshold=<threshold_milli formatted exactly as decimal with 3 fractional digits>:metadata=1",
+            "filter_chain": "scdet=threshold=<threshold_milli formatted exactly as decimal with 3 fractional digits>:metadata=1:sc_pass=1,showinfo=checksum=0",
             "stream_selection": "explicit_global_video_stream_index_only",
+            "input_timestamp_mode": "-copyts_preserves_source_timestamps; -start_at_zero_not_used",
+            "showinfo_time_base_validation": "exactly_one_showinfo_config_in_time_base_must_equal_the_ffprobe_selected_source_video_time_base",
+            "scdet_showinfo_pairing": "candidate_event_and_showinfo_frame_counts_must_match; pair corresponding records by order; fail closed on missing, extra or ambiguous records",
+            "candidate_report_worst_case": "4096 candidate objects with 32-character display timestamp, 6-digit score and 20-character signed-int64 PTS produce at most 430353 compact JSON bytes including the complete report envelope (420.3 KiB), below the 524288-byte report cap",
             "no_media_output": true,
             "resource_limits": {
               "source_mp4_bytes_maximum": 134217728,
@@ -2195,7 +2211,11 @@
               "selected_stream_index_minimum": 0,
               "selected_stream_index_maximum": 7,
               "ffprobe_json_bytes_maximum": 1048576,
-              "ffmpeg_captured_output_bytes_maximum": 1048576,
+              "ffmpeg_captured_output_bytes_maximum": 3145728,
+              "scdet_event_line_bytes_maximum": 256,
+              "showinfo_frame_line_bytes_maximum": 256,
+              "showinfo_config_line_bytes_maximum": 256,
+              "other_ffmpeg_diagnostics_including_config_bytes_maximum": 1048576,
               "scene_cut_candidates_maximum": 4096,
               "report_json_bytes_maximum": 524288,
               "maximum_threads": 1,
@@ -2207,7 +2227,7 @@
               ]
             },
             "cache_disabled_reason": "Les versions/configurations FFmpeg/ffprobe, démultiplexeur MP4, décodeur vidéo et disponibilité/configuration du filtre scdet ne sont pas fingerprintés par le cache OWOW.",
-            "enforcement_notes": "Le handler calcule source_sha256 sur les octets source exacts lors du staging, puis vérifie la durée, le flux vidéo global et son time_base. Il ne parse que les lignes événement scdet, vérifie les timestamps exacts, finis, bornés et strictement ordonnés ainsi que les scores/seuils et la limite cumulative de 4096 candidats. Le rapport fermé UTF-8 est retourné seulement après validation complète; aucune frame, miniature ou vidéo n’est produite."
+            "enforcement_notes": "Le producteur émet schema_version 1.1.0 avec PTS signé int64 par candidat; le schéma accepte aussi les rapports historiques 1.0.0. Le handler calcule source_sha256 sur les octets source exacts lors du staging, préserve les timestamps sources avec -copyts, chaîne scdet=sc_pass=1 à showinfo, valide l’égalité du time_base du pad au time_base ffprobe source, puis exige cardinalité et ordre identiques des logs d’événement et de frames. PTS absent/NOPTS/invalide/hors int64, discordant, répété ou désordonné, logs manquants/ambigus/tronqués, discordance de compte ou dépassement échouent sans rapport partiel. Le rapport fermé UTF-8 est retourné après validation; aucune frame, miniature ou vidéo dérivée n’est produite."
           }
         }
       }
