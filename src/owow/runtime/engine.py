@@ -320,7 +320,7 @@ def _preflight_plan_value(
             if (
                 not allow_plan_dataclass
                 or not is_dataclass(value)
-                or not callable(getattr(value, "to_dict", None))
+                or not callable(getattr(type(value), "to_dict", None))
             ):
                 raise _PlanNormalizationFailure("unsupported plan object")
             for field in fields(value):
@@ -336,8 +336,6 @@ def _preflight_plan_value(
         finally:
             active.remove(identity)
 
-    if callable(getattr(value, "to_dict", None)):
-        raise _PlanNormalizationFailure("unsupported plan serializer")
     raise _PlanNormalizationFailure("plan contains a non-JSON value")
 
 
@@ -400,8 +398,6 @@ def _plain(
         finally:
             active.remove(identity)
 
-    if callable(getattr(value, "to_dict", None)):
-        raise _PlanNormalizationFailure("unsupported plan serializer")
     raise _PlanNormalizationFailure("plan contains a non-JSON value")
 
 
