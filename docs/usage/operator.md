@@ -317,6 +317,32 @@ et `2` en cas d'erreur; `remote-plan budget-guard` utilise `0` pour
 pour une erreur. Consulte aussi le [runbook média distant](remote-media-workflow.md)
 pour l'ordre des étapes et les limites financières.
 
+### Vérifier les taux de l'offre déclarée (J184)
+
+Dans la réconciliation locale, la sortie v1.1 ajoute
+`provider_offer_ingress_rate_binding_status` et
+`provider_offer_egress_rate_binding_status`. Ils comparent respectivement les
+taux ingress/egress de `selected_offer_snapshot.rates_usd` à ceux de
+`provider_offer.rates`. Le champ `transfer_item_rate_bindings` donne, pour
+chaque ligne soumise, seulement son `item_index` (1-based), sa `direction` et
+`applicable_rate_binding_status`; ce dernier compare
+`applicable_rate_usd_per_tb` au taux snapshot correspondant à la direction.
+
+Les statuts possibles sont `matched`, `mismatch` et `not_evaluated`. La
+comparaison est exacte en `Decimal`/entiers, sans float, et zéro reste une
+valeur valide. Une valeur requise explicitement `null` est
+`not_evaluated`; une propriété requise omise ou mal typée entraîne
+`schema_invalid` avant tout statut de binding. Les rapports filtrés texte et
+JSON n'exposent ni taux bruts, ni IDs, ni chemins. Ces champs n'existent que
+dans le rapport v1.1; la forme historique v1.0 est inchangée.
+
+Un mismatch de taux reste un statut d'intégrité déclarative. Il ne change ni
+les rapprochements de volume/delta J183 ni le statut global, et n'effectue
+aucun calcul de prix, readiness ou autorisation; `launch_authorized=false`
+demeure. Le plan de coût et `budget-guard` continuent de calculer depuis
+`provider_offer.rates`. Ces comparaisons ne sont ni une facture ni une preuve
+de taux ou d'offre disponibles en direct.
+
 ## Estimer la durée des transferts déclarés (J180/J181/J182)
 
 `remote-plan estimate-transfer-times --inventory FILE` lit localement
