@@ -42,6 +42,7 @@ python -m owow --project PATH export-run --run-id ID --output-dir PATH
 python -m owow --project PATH remote-plan preflight --plan PLAN --max-quote-age-seconds N [--max-total-usd AMOUNT]
 python -m owow --project PATH remote-plan validate-transfer-inventory --inventory FILE
 python -m owow --project PATH remote-plan reconcile-transfer-inventory --inventory FILE --plan FILE
+python -m owow --project PATH remote-plan estimate-transfer-times --inventory FILE [--report FILE]
 python -m owow --project PATH remote-plan guard-snapshot --plan PLAN --observation OBS --policy POLICY --output SNAPSHOT [--max-total-usd AMOUNT]
 python -m owow --project PATH remote-plan budget-guard --snapshot PATH [--report PATH]
 python -m owow --project PATH remote-plan archive-stage --plan PLAN --stage-id ID --source-dir PATH --inventory FILE --workspace-root PATH --max-total-bytes N
@@ -292,6 +293,52 @@ et `2` en cas d'erreur; `remote-plan budget-guard` utilise `0` pour
 `continue`, `1` pour `checkpoint_and_destroy` ou `manual_intervention`, et `2`
 pour une erreur. Consulte aussi le [runbook média distant](remote-media-workflow.md)
 pour l'ordre des étapes et les limites financières.
+
+## Estimer la durée des transferts déclarés (J180)
+
+`remote-plan estimate-transfer-times --inventory FILE [--report FILE]` lit
+localement l'inventaire de transferts et produit une estimation par ligne. La
+commande ne contacte ni fournisseur ni instance, n'ouvre aucun chemin déclaré
+dans les lignes et ne modifie pas l'inventaire. Le rapport facultatif est créé
+uniquement si son chemin n'existe pas déjà; une cible existante n'est jamais
+remplacée.
+
+```text
+owow --project PATH [--output-format json|text] remote-plan estimate-transfer-times --inventory FILE [--report FILE]
+```
+
+Chaque ligne du rapport est repérée par son index commençant à 1 et sa
+direction (`ingress` ou `egress`). Elle ne contient ni identifiant d'artefact,
+ni identifiant de stage, ni chemin. Les valeurs de secondes sont des entiers
+nullable accompagnés chacune d'un état `estimated` ou `not_evaluated`.
+
+Pour le format d'inventaire 1.1, le calcul utilise les octets
+`wire_bytes_estimated` de la ligne et le débit déclaré correspondant à sa
+direction dans `declared_direction_speed_mbps`. Il n'utilise jamais
+`observed_speed_mbps` à la place du débit déclaré. En notant `bytes` le total
+wire déclaré, `Mbps` le débit directionnel déclaré et `margin` le pourcentage
+de marge déclaré, les secondes idéales et avec marge sont calculées par
+arithmétique exacte :
+
+```text
+ideal_seconds = ceil(bytes * 8 / (Mbps * 1_000_000))
+with_margin_seconds = ceil(bytes * 8 * (100 + margin) / (Mbps * 1_000_000 * 100))
+```
+
+La marge est appliquée au ratio idéal avant l'unique arrondi supérieur; elle
+n'est pas ajoutée après avoir arrondi les secondes idéales. Une marge de 0 %
+est valide. Une taille connue égale à zéro donne une durée de 0 seconde. Toute
+valeur requise absente ou `null` reste inconnue : les secondes concernées sont
+`null` et leur statut `not_evaluated`, jamais zéro. Pour l'inventaire 1.0,
+`byte_count` reste non qualifié; aucune durée n'en est déduite et les champs de
+durée restent `null`/`not_evaluated`.
+
+Les secondes sont bornées par `INT64_MAX`; un résultat calculé hors de cette
+borne bloque le rapport avec un motif générique, sans exposer de valeur brute.
+`status=validated` signifie uniquement qu'un rapport local a été produit. Il
+n'atteste ni une disponibilité, ni une readiness, ni un débit réellement atteint
+ou une durée garantie. `launch_authorized` reste toujours `false`; cette
+estimation n'autorise aucun lancement et ne remplace aucun prévol.
 
 ### Archiver les fichiers locaux d'un stage distant
 

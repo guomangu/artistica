@@ -865,6 +865,46 @@ confirme pas la readiness financière. `budget_readiness` reste
 `not_evaluated`; `launch_authorized` reste `false`. Cette comparaison ne
 remplace pas `remote-plan preflight` et n'autorise aucun lancement.
 
+## Estimer les durées des lignes de transfert (J180)
+
+Depuis le checkout local, produire une estimation consultable avant toute
+opération distante :
+
+```sh
+PROJECT=./workspace/mon-projet
+TRANSFER_INVENTORY="$PROJECT/remote-media-transfer-inventory.json"
+owow --project "$PROJECT" remote-plan estimate-transfer-times \
+  --inventory "$TRANSFER_INVENTORY" \
+  --report "$PROJECT/transfer-time-report.json"
+```
+
+`--report` est facultatif. Lorsqu'il est fourni, la destination doit être
+absente; le rapport n'écrase aucun fichier. La commande lit l'inventaire et ses
+valeurs déclarées seulement : elle ne modifie pas la source, ne consulte aucun
+fournisseur ou instance et n'ouvre, ne vérifie ni ne hache les chemins locaux
+ou distants inscrits dans les lignes.
+
+Pour chaque ligne, le rapport expose un index commençant à 1, sa direction et
+les champs de durée en secondes entières nullables avec leurs statuts
+`estimated` ou `not_evaluated`; il ne révèle aucun ID ni chemin. En version
+1.1, l'estimation idéale repose sur `wire_bytes_estimated` divisé par le débit
+`declared_direction_speed_mbps` associé à la direction. Le calcul exact est
+`ceil(bytes × 8 / (Mbps × 10^6))`. La durée avec marge utilise
+`ceil(bytes × 8 × (100 + margin) / (Mbps × 10^6 × 100))` : la marge est incluse
+avant l'arrondi supérieur. Le champ `observed_speed_mbps` n'est pas utilisé
+comme remplacement du débit déclaré. Une marge de 0 % est valide; une taille
+connue de zéro produit 0 seconde. Toute donnée requise absente ou `null` reste
+inconnue et donne `null` avec `not_evaluated`, jamais une valeur zéro implicite.
+
+En version 1.0, `byte_count` reste non qualifié : aucune durée n'en est déduite
+et le résultat garde `null`/`not_evaluated`. Une durée entière calculée qui
+dépasse `INT64_MAX` bloque le rapport par une erreur générique; aucune valeur
+brute n'est exposée. `status=validated` signifie seulement qu'un rapport a été
+produit. Cela ne valide ni le débit réellement atteint, ni la durée réelle, ni
+la readiness financière, et ne constitue aucune autorisation de lancement;
+`launch_authorized` reste `false`. Aucune promesse de débit ou de performance
+n'est faite.
+
 ## Prévol financier du compte fournisseur
 
 Le calcul de `cost_plan` et son plafond concernent le job déclaré; ils ne
