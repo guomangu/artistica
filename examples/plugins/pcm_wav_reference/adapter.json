@@ -5,15 +5,17 @@
   "formats": [
     "json",
     "pcm-s16le",
-    "wav"
+    "wav",
+    "owow-pcm16-signal-report-v1"
   ],
   "capabilities": [
     "audio.pcm16.synthesize.score",
     "audio.pcm16.analyze.wav",
-    "audio.pcm16.synthesize.canonical-wav"
+    "audio.pcm16.synthesize.canonical-wav",
+    "audio.pcm16.analyze.signal-report"
   ],
   "entrypoint": "pcm_wav_reference.plugin:handlers",
-  "description": "Plugin facultatif en bibliothèque standard pour générer des cues carrés simples depuis un JSON strict, extraire exactement les échantillons d'un WAV PCM16 strict et les réassembler dans un WAV canonique. Il ne lit pas le son, n'utilise aucun périphérique et n'interprète aucune prose.",
+  "description": "Plugin facultatif en bibliothèque standard pour générer des cues carrés simples depuis un JSON strict, extraire exactement les échantillons d’un WAV PCM16 strict, analyser ses niveaux d’échantillons et réassembler des samples dans un WAV canonique. Aucun son n’est joué ni interprété sémantiquement.",
   "operations": [
     {
       "operation_id": "audio.synthesize.score-json-to-pcm16-wav",
@@ -325,6 +327,189 @@
               "extra or reordered chunks",
               "trailing bytes"
             ]
+          }
+        }
+      }
+    },
+    {
+      "operation_id": "audio.analyze.pcm16-wav-signal-report",
+      "implementation_available": true,
+      "direction": "analyze",
+      "formats": [
+        "wav",
+        "owow-pcm16-signal-report-v1"
+      ],
+      "capabilities": [
+        "audio.pcm16.analyze.signal-report"
+      ],
+      "description": "Mesure les niveaux de samples PCM16 par canal et par seconde dans un WAV J12 strict; elle ne modifie pas le signal.",
+      "input_mode": "bounded-buffer",
+      "max_input_bytes": 8388608,
+      "contract": {
+        "schema_version": "1.0.0",
+        "contract_id": "audio.analyze.pcm16-wav-signal-report",
+        "version": "1.0.0",
+        "plugin": {
+          "plugin_id": "owow.audio.pcm-wav-reference",
+          "version": "0.1.0",
+          "entrypoint": "pcm_wav_reference.plugin:handlers"
+        },
+        "direction": "analyze",
+        "description": "Vérifie le profil WAV PCM16 J12 puis calcule des statistiques exactes d’amplitude dans le domaine des échantillons, séparément par canal et par tranches fixes d’une seconde. Ne décode, ne filtre, ne lit et ne modifie aucun son.",
+        "inputs": [
+          {
+            "port_id": "wav",
+            "role": "strict_pcm16_wave_recording",
+            "kinds": [
+              "audio.recording"
+            ],
+            "media_types": [
+              "audio/wav"
+            ],
+            "formats": [
+              "wav"
+            ],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          }
+        ],
+        "outputs": [
+          {
+            "port_id": "report",
+            "role": "pcm16_sample_domain_signal_report",
+            "kinds": [
+              "analysis_report"
+            ],
+            "media_types": [
+              "application/json"
+            ],
+            "formats": [
+              "owow-pcm16-signal-report-v1"
+            ],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          }
+        ],
+        "capabilities": [
+          "audio.pcm16.analyze.signal-report"
+        ],
+        "requirements": {
+          "network": "not_required",
+          "gpu": "not_required",
+          "minimum_memory_mb": 128,
+          "notes": [
+            "Python 3.10+ standard library only. Input must satisfy the strict J12 RIFF/WAVE PCM format-tag-1, 16-bit, mono/stereo profile; WAV ≤8 MiB, PCM ≤5 760 000 bytes and duration ≤30 seconds.",
+            "One bounded-buffer WAV produces exactly one JSON analysis_report, format owow-pcm16-signal-report-v1, with schema_version 1.0.0 and profile owow.pcm16-wav-signal-report.v1. The input source remains an unchanged, separate artifact.",
+            "Global metrics are reported independently per channel. Windows are contiguous, non-overlapping half-open ranges [frame_start, frame_end_exclusive), each sample_rate frames (one second); the final bucket may be shorter. window_index starts at zero.",
+            "Chaque métrique est un entier fini. peak_abs_sample est 0–32768; peak_full_scale_ppm = round(abs(peak_sample) × scale / 32768); rms_full_scale_ppm = round(sqrt(sum(sample²) / sample_count) × scale / 32768); dc_offset_full_scale_ppm = round((sum(samples) / sample_count) × scale / 32768); scale=1 000 000. Tous les arrondis vont à l’entier le plus proche, avec les égalités éloignées de zéro. full_scale_sample_count compte exactement les valeurs −32768 ou 32767. Un signal entièrement nul donne zéro pour toutes les métriques et les comptes.",
+            "Full-scale sample count is only an exact sample-domain indicator; it is not proof of audible clipping. The report does not measure LUFS, inter-sample true peak, silence, perceived quality, rhythm, speech, or musical intent, and does not change the WAV.",
+            "The JSON report is capped at 16 KiB. At most 30 one-second buckets and two channels are emitted. Analysis and serialization use bounded integer arithmetic and no external process, native package, codec, network, GPU, model, installation, or external cost."
+          ]
+        },
+        "cost_profile": {
+          "estimated_seconds": 30,
+          "peak_memory_mb": 128,
+          "external_cost_minor_units": 0,
+          "currency": "EUR",
+          "estimate_basis": "Estimation non mesurée pour un WAV PCM16 strict ≤8 MiB, ≤30 s, 48 kHz stéréo, calcul entier et rapport JSON ≤16 KiB; CPU/RSS ne sont pas confinés."
+        },
+        "reversibility": {
+          "reversible": false,
+          "loss_profile": "known_loss",
+          "losses": [
+            "Le rapport ne permet pas de reconstruire les échantillons PCM d’origine; il n’en conserve que des statistiques bornées par canal et par intervalle.",
+            "Les statistiques d’échantillons ne représentent ni les crêtes inter-échantillons, ni la mesure de loudness intégrée, ni une appréciation perceptuelle."
+          ],
+          "notes": "Le WAV source reste inchangé et distinct; le rapport est une dérivation non inversible."
+        },
+        "execution": {
+          "deterministic": true,
+          "output_policy": "new_artifact",
+          "side_effects": false,
+          "cacheable": true
+        },
+        "extensions": {
+          "owow.adapter": {
+            "input_mode": "bounded-buffer",
+            "max_input_bytes": 8388608
+          },
+          "owow.pcm_wav": {
+            "profile_id": "owow.pcm16-wav.v1",
+            "container_format": "RIFF/WAVE",
+            "format_tag": 1,
+            "sample_format": "pcm-s16le",
+            "sample_width_bytes": 2,
+            "channels_allowed": [
+              1,
+              2
+            ],
+            "sample_rate_hz_minimum": 8000,
+            "sample_rate_hz_maximum": 48000,
+            "duration_seconds_maximum": 30,
+            "maximum_input_wav_bytes": 8388608,
+            "maximum_pcm_bytes": 5760000,
+            "report_format": "owow-pcm16-signal-report-v1",
+            "report_schema_version": "1.0.0",
+            "report_profile": "owow.pcm16-wav-signal-report.v1",
+            "report_maximum_bytes": 16384,
+            "report_fields": [
+              "schema_version",
+              "profile",
+              "sample_format",
+              "sample_rate",
+              "channels",
+              "frame_count",
+              "window_frames",
+              "scale",
+              "global_metrics",
+              "windows"
+            ],
+            "metric_fields": [
+              "channel_index",
+              "peak_abs_sample",
+              "peak_full_scale_ppm",
+              "rms_full_scale_ppm",
+              "dc_offset_full_scale_ppm",
+              "full_scale_sample_count"
+            ],
+            "window_frames_per_bucket": "sample_rate",
+            "window_seconds": 1,
+            "window_count_maximum": 30,
+            "window_frame_range": "half-open [frame_start, frame_end_exclusive)",
+            "channel_metrics_independent": true,
+            "scale": 1000000,
+            "full_scale_sample_values": [
+              -32768,
+              32767
+            ],
+            "peak_abs_sample_range": [
+              0,
+              32768
+            ],
+            "peak_full_scale_ppm_range": [
+              0,
+              1000000
+            ],
+            "rms_full_scale_ppm_range": [
+              0,
+              1000000
+            ],
+            "dc_offset_full_scale_ppm_range": [
+              -1000000,
+              1000000
+            ],
+            "full_scale_sample_count_range": "0..sample_count",
+            "ppm_formula": "amplitude / 32768 * scale; nearest integer, ties away from zero",
+            "all_zero_signal_values_zero": true,
+            "full_scale_sample_count_is_perceptual_clipping_proof": false,
+            "perceptual_silence_or_quality_classification": false,
+            "lufs_or_true_peak_measurement": false,
+            "maximum_frame_count": 1440000,
+            "peak_full_scale_ppm_formula": "round_half_away_from_zero(peak_abs_sample * scale / 32768)",
+            "rms_full_scale_ppm_formula": "round_half_away_from_zero(sqrt(sum(sample^2) / sample_count) * scale / 32768)",
+            "dc_offset_full_scale_ppm_formula": "round_half_away_from_zero((sum(samples) / sample_count) * scale / 32768)"
           }
         }
       }
