@@ -1193,12 +1193,14 @@ owow --project "$PROJECT" remote-plan reconcile-transfer-inventory \
 Elle distingue le statut de concordance du `plan_id` et des trois quotes
 (`selected_offer_snapshot.quote_id` contre `provider_offer.quote_id` et
 `cost_plan.provider_quote_id`). Des valeurs présentes qui diffèrent produisent
-un mismatch; une valeur absente, nulle ou impossible à évaluer reste
-`not_evaluated`, jamais zéro.
+un mismatch; une valeur explicitement nulle ou impossible à évaluer après
+validation du schéma reste `not_evaluated`, jamais zéro. L'omission d'une
+propriété requise rend le document `schema_invalid` avant les statuts de ligne.
 
 Le rapport filtré, en texte ou JSON, expose `inventory_schema_valid`,
 `plan_schema_valid`, `plan_id_status`, `provider_offer_quote_status`,
-`cost_plan_provider_quote_status`, `ingress_volume_status`,
+`cost_plan_provider_quote_status`, `transfer_item_quote_bindings` (v1.1),
+`ingress_volume_status`,
 `egress_volume_status`, `reconciliation_scope=submitted_rows_only`,
 `budget_readiness=not_evaluated`, `launch_authorized=false`, `status=validated`
 ou `blocked` et un code `validation_code` générique. `validated` ne signifie
@@ -1209,8 +1211,20 @@ schéma, limites ou calcul et retourne le code `2`. Le code `0` ne prouve ni
 concordance, ni readiness. Les statuts d'identité/devis
 sont `matched`/`mismatch`/`not_evaluated`; les statuts de volume sont
 `covered`/`not_covered`/`not_evaluated`. Un volume ne peut être `covered` ou
-`not_covered` que si les liens vers le plan et ses deux quotes sont tous
+`not_covered` que si les trois liens plan/snapshot existants sont tous
+`matched` et que chaque ligne soumise de cette direction a un binding quote
 `matched`.
+
+En v1.1 seulement, `transfer_item_quote_bindings` donne par ligne
+`item_index` (1-based), `direction` et `offer_quote_binding_status`. Il compare
+`transfer_items[*].offer_quote_id` à `selected_offer_snapshot.quote_id` sans
+recopier ces IDs. Deux valeurs présentes égales sont `matched`, différentes
+`mismatch`; une valeur explicitement `null` est `not_evaluated`. Une propriété
+requise omise ou mal typée rend l'inventaire `schema_invalid` avant les statuts
+par ligne. La liste décrit le lien ligne/snapshot indépendamment des liens au
+plan; si un lien global ne correspond pas, les statuts par ligne restent
+rapportés mais les deux directions restent `not_evaluated`. La v1.0 conserve
+strictement la forme historique, sans cette liste.
 
 Le plan est limité à 8 MiB, profondeur 32, 100 000 nœuds et 8 MiB de texte
 UTF-8 cumulé. L'inventaire conserve les caps J176 : 1 MiB, profondeur 32,
@@ -1229,13 +1243,19 @@ ou nul n'est traité comme zéro. En v1.0, `byte_count` reste non qualifié et
 n'alimente aucun contrôle de volume; les deux statuts de volume restent
 `not_evaluated`. Le validateur ne prouve pas que le téléchargement modèle
 n'est pas aussi inclus dans les lignes soumises; il rapporte seulement
-l'addition définie, sans garantie de non-recouvrement.
+l'addition définie, sans garantie de non-recouvrement. Si les trois liens
+plan/snapshot existants ne sont pas tous `matched`, les deux directions restent
+`not_evaluated`. Si une ligne quote n'est pas `matched`, seules les données de
+sa direction sont non évaluées; l'autre direction peut être évaluée si ses
+propres conditions sont réunies. Une direction sans ligne reste
+`not_evaluated`, même si `model_download_bytes` existe.
 
 En J179, le même rapport ajoute `ingress_wire_bytes_delta` et
 `egress_wire_bytes_delta`, chacun avec son champ `*_status`. En v1.1, le delta
 signé exact d'une direction est la somme `wire_bytes_observed` moins la somme
 `wire_bytes_estimated` des lignes soumises. Il n'est calculé que si le plan ID
-et les deux quotes sont tous `matched` et si chaque total requis de la
+et les deux quotes sont tous `matched`, que chaque ligne soumise de la
+direction a un binding quote `matched`, et si chaque total requis de la
 direction est présent; sinon le delta est `null` et son statut
 `not_evaluated`. `null` reste inconnu et ne vaut jamais zéro. Un delta positif
 est `observed_above_estimate`, nul `matched`, et négatif
@@ -1243,7 +1263,9 @@ est `observed_above_estimate`, nul `matched`, et négatif
 `null`/`not_evaluated`. `wire_bytes_observed` est une déclaration locale de
 l'utilisateur, pas une télémétrie. Cette comparaison porte sur
 `submitted_rows_only`; elle ne prouve ni trafic réseau réel, prix, readiness,
-exhaustivité ou facture et ne change pas les statuts de volume.
+exhaustivité ou facture. Le delta et le volume gardent leurs propres calculs,
+mais partagent le gate des trois liaisons globales et des quotes de chaque
+ligne de la direction.
 
 Ce rapprochement couvre uniquement les lignes effectivement soumises; il ne
 prouve pas l'exhaustivité, un volume réel ou facturé, la disponibilité ou les
