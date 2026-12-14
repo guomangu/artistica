@@ -121,6 +121,7 @@
     "Duplicate one transfer item per artifact, stage, and direction, including retries or resumptions in cumulative byte totals.",
     "Fill the exact selected-offer quote, rates, and declared directional speeds before preflight; do not enter credentials, passwords, private keys, tokens, or secret-bearing command lines.",
     "Select and verify each transfer method for the direction, byte count, VM or Docker instance kind, and applicable offer billing. Never assume a transfer or storage period is free.",
+    "candidate_methods is an indicative evaluation list only; it does not assert availability or compatibility for every direction, size, instance kind, or offer. Filter it before choosing a method.",
     "Pre-stage inputs only when the chosen offer and method support it; copy each required stage output to the host and verify size and SHA-256 before Destroy."
   ]
 }

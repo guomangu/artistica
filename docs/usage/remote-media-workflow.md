@@ -625,6 +625,9 @@ enregistre, pour chaque artefact et étape, les octets, les SHA-256 local et
 distants, les méthodes candidates/choisies, le devis exact, taux, vitesse,
 estimation avec marge, reprises et chemin local de checkpoint. Ne jamais y
 placer de token, mot de passe, clé privée ou autre secret.
+Les méthodes listées dans le gabarit sont des pistes à évaluer, pas une
+déclaration de disponibilité ou de compatibilité universelle; filtrer cette
+liste pour chaque direction, taille, type d'instance et offre.
 
 La documentation Vast.ai décrit `vastai copy` et `vastai rsync` comme des
 transferts à lien unique; comparer leur débit observé à Cloud Sync et à la
