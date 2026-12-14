@@ -885,6 +885,34 @@ confirme pas la readiness financière. `budget_readiness` reste
 `not_evaluated`; `launch_authorized` reste `false`. Cette comparaison ne
 remplace pas `remote-plan preflight` et n'autorise aucun lancement.
 
+### Comparer les taux déclarés de l'offre (J184)
+
+La commande `reconcile-transfer-inventory` produit, pour un inventaire
+`schema_version=1.1.0`, les statuts globaux
+`provider_offer_ingress_rate_binding_status` et
+`provider_offer_egress_rate_binding_status`. Ils comparent les taux de
+`selected_offer_snapshot.rates_usd` aux taux de direction correspondante dans
+`provider_offer.rates`. Le tableau `transfer_item_rate_bindings` relie ensuite
+chaque ligne soumise — désignée uniquement par `item_index` (1-based) et
+`direction` — à son taux snapshot avec `applicable_rate_binding_status`; la
+valeur comparée est `applicable_rate_usd_per_tb`.
+
+Chaque statut vaut `matched`, `mismatch` ou `not_evaluated`. Les comparaisons
+numériques sont exactes (`Decimal`/entiers), sans conversion flottante, et
+zéro est valide. Une valeur explicitement `null` donne
+`not_evaluated`; l'omission ou le type invalide d'une propriété requise rend le
+document `schema_invalid` avant l'émission des bindings. Aucun taux brut, ID ou
+chemin n'est recopié dans les sorties filtrées JSON ou texte. Ces champs
+n'apparaissent qu'en v1.1; le rapport v1.0 garde exactement sa forme
+historique.
+
+Les mismatches de taux sont des observations d'intégrité distinctes. Ils ne
+bloquent ni ne modifient les statuts de volume/delta J183 ou le statut global,
+et ne déclenchent aucun calcul de prix, readiness ou autorisation;
+`launch_authorized=false` reste requis. Le `cost_plan` et le
+`budget-guard` continuent d'utiliser `provider_offer.rates`. Un binding ne
+constitue ni une facture ni une preuve d'offre actuelle ou de taux disponibles.
+
 ## Estimer les durées et produire une copie d'inventaire (J180/J181)
 
 Depuis le checkout local, produire une estimation consultable avant toute

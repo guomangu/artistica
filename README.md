@@ -1302,6 +1302,36 @@ Pour comparer au plan, `model_download_bytes` est un sous-total déjà compris
 dans `ingress_bytes` : ne l'ajoute pas une seconde fois aux sommes ingress.
 Voir le [runbook de workflow distant](docs/usage/remote-media-workflow.md#séparer-les-octets-de-payload-et-les-octets-wire-j177).
 
+### Contrôler la cohérence des taux déclarés (J184)
+
+Pour un inventaire `schema_version=1.1.0`,
+`reconcile-transfer-inventory` ajoute deux statuts globaux :
+`provider_offer_ingress_rate_binding_status` et
+`provider_offer_egress_rate_binding_status`. Chacun compare le taux de
+`selected_offer_snapshot.rates_usd` à celui de la direction correspondante dans
+`provider_offer.rates`. Le rapport ajoute aussi `transfer_item_rate_bindings` :
+une entrée par ligne soumise contient uniquement `item_index` (1-based),
+`direction` et `applicable_rate_binding_status`, qui compare
+`applicable_rate_usd_per_tb` au taux snapshot de cette direction.
+
+Les statuts sont `matched`, `mismatch` ou `not_evaluated`. Les taux sont
+comparés exactement en `Decimal`/entiers, sans flottant; zéro est une valeur
+valide. Une valeur explicitement `null` donne `not_evaluated`. Une propriété
+requise omise ou mal typée bloque d'abord la validation (`schema_invalid`),
+sans statuts de binding. Les rapports texte et JSON ne révèlent aucun taux,
+identifiant ou chemin. La forme du rapport v1.0 reste strictement historique et
+n'inclut aucun de ces champs.
+
+Ces bindings sont des contrôles d'intégrité des déclarations locales. Un
+mismatch reste indicatif : il ne bloque ni ne modifie les statuts de volume ou
+de delta J183, le statut global, ni aucun calcul de prix, readiness ou
+autorisation; `launch_authorized=false` reste inchangé. Le calcul du plan de
+coût et du `budget-guard` continue d'utiliser `provider_offer.rates`. Les
+bindings ne sont ni une facture ni une preuve que l'offre ou ses taux sont
+actuels ou disponibles. Voir aussi les détails dans le [guide opérateur](docs/usage/operator.md), le
+[runbook distant](docs/usage/remote-media-workflow.md) et la
+[grille J184](docs/acceptance/milestone184.md).
+
 ## Estimer les durées directionnelles et copier l'inventaire (J180/J181/J182)
 
 La commande locale `remote-plan estimate-transfer-times --inventory FILE
