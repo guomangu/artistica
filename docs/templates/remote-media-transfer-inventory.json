@@ -1,0 +1,127 @@
+{
+  "template_version": "1.0.0",
+  "job_id": "replace-with-job-id",
+  "plan_id": "replace-with-plan-id",
+  "cumulative_hard_cap_usd": 5.00,
+  "instance_kind": "replace-with-vm-or-docker",
+  "selected_offer_snapshot": {
+    "provider_id": "vast.ai",
+    "offer_id": null,
+    "quote_id": null,
+    "quoted_at_utc": null,
+    "revalidated_at_utc": null,
+    "valid_until_utc": null,
+    "currency": "USD",
+    "rates_usd": {
+      "compute_instance_usd_per_hour": null,
+      "storage_usd_per_gb_hour": null,
+      "ingress_usd_per_tb": null,
+      "egress_usd_per_tb": null
+    },
+    "declared_speed_mbps": {
+      "ingress": null,
+      "egress": null
+    },
+    "selected_offer_source": null
+  },
+  "storage_window": {
+    "allocation_gb": null,
+    "created_at_utc": null,
+    "destroy_confirmed_at_utc": null,
+    "estimated_gb_hours": null,
+    "estimated_storage_usd": null
+  },
+  "transfer_items": [
+    {
+      "transfer_id": "stage-01-input-01",
+      "stage_id": "replace-with-stage-id",
+      "artifact_id": "replace-with-input-artifact-id",
+      "direction": "ingress",
+      "byte_count": null,
+      "local_path": "workspace/inputs/replace-with-input.bin",
+      "remote_path": null,
+      "local_sha256": null,
+      "remote_sha256": null,
+      "candidate_methods": [
+        "vastai_copy",
+        "vastai_rsync",
+        "cloud_sync",
+        "docker_copy_inactive",
+        "scp_ssh_proxy",
+        "ssh_direct"
+      ],
+      "chosen_method": null,
+      "chosen_method_reason": null,
+      "offer_quote_id": null,
+      "applicable_rate_usd_per_tb": null,
+      "declared_direction_speed_mbps": null,
+      "observed_speed_mbps": null,
+      "estimate": {
+        "ideal_seconds": null,
+        "margin_percent": null,
+        "estimated_seconds_with_margin": null
+      },
+      "retries_estimated": null,
+      "resumptions_estimated": null,
+      "retries_actual": null,
+      "resumptions_actual": null,
+      "local_checkpoint_path": "workspace/media/01_preflight/transfers/replace-with-input.bin",
+      "verification": {
+        "local_byte_count": null,
+        "remote_byte_count": null,
+        "size_matches": false,
+        "sha256_matches": false,
+        "verified_at_utc": null
+      }
+    },
+    {
+      "transfer_id": "stage-02-output-01",
+      "stage_id": "replace-with-stage-id",
+      "artifact_id": "replace-with-output-artifact-id",
+      "direction": "egress",
+      "byte_count": null,
+      "local_path": "workspace/media/02_stage/replace-with-output.bin",
+      "remote_path": null,
+      "local_sha256": null,
+      "remote_sha256": null,
+      "candidate_methods": [
+        "vastai_copy",
+        "vastai_rsync",
+        "cloud_sync",
+        "docker_copy_inactive",
+        "scp_ssh_proxy",
+        "ssh_direct"
+      ],
+      "chosen_method": null,
+      "chosen_method_reason": null,
+      "offer_quote_id": null,
+      "applicable_rate_usd_per_tb": null,
+      "declared_direction_speed_mbps": null,
+      "observed_speed_mbps": null,
+      "estimate": {
+        "ideal_seconds": null,
+        "margin_percent": null,
+        "estimated_seconds_with_margin": null
+      },
+      "retries_estimated": null,
+      "resumptions_estimated": null,
+      "retries_actual": null,
+      "resumptions_actual": null,
+      "local_checkpoint_path": "workspace/media/02_stage/transfer-inventory/replace-with-output.bin",
+      "verification": {
+        "local_byte_count": null,
+        "remote_byte_count": null,
+        "size_matches": false,
+        "sha256_matches": false,
+        "verified_at_utc": null
+      }
+    }
+  ],
+  "notes": [
+    "Duplicate one transfer item per artifact, stage, and direction, including retries or resumptions in cumulative byte totals.",
+    "Fill the exact selected-offer quote, rates, and declared directional speeds before preflight; do not enter credentials, passwords, private keys, tokens, or secret-bearing command lines.",
+    "Select and verify each transfer method for the direction, byte count, VM or Docker instance kind, and applicable offer billing. Never assume a transfer or storage period is free.",
+    "candidate_methods is an indicative evaluation list only; it does not assert availability or compatibility for every direction, size, instance kind, or offer. Filter it before choosing a method.",
+    "Pre-stage inputs only when the chosen offer and method support it; copy each required stage output to the host and verify size and SHA-256 before Destroy."
+  ]
+}

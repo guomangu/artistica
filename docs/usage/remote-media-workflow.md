@@ -618,12 +618,41 @@ planifiée reste continue : ne pas utiliser Pause/Stop entre les étapes ou
 pendant les téléchargements; conserver assez de réserve jusqu'à la fin du rush
 et la confirmation de `Destroy`.
 
-Choisir le transfert après comparaison des offres de copie locale/Vast,
-Cloud Sync, `scp`/`sftp` ou `rsync`, des débits observés/estimés et des tarifs
-entrant/sortant de l'hôte. Enregistrer méthode et volume estimé. Une méthode
-rapide sur le réseau local de l'offre peut réduire à la fois le temps actif et
-le coût de transfert; ne pas supposer que le transfert Internet est gratuit.
-Ne jamais placer de token, mot de passe, clé privée ou secret dans le plan.
+Choisir chaque transfert selon sa direction, son volume, le type d'instance
+(VM ou Docker), les méthodes permises par l'offre et les tarifs ingress/egress.
+La fiche modifiable [d'inventaire des transferts et checkpoints](../templates/remote-media-transfer-inventory.json)
+enregistre, pour chaque artefact et étape, les octets, les SHA-256 local et
+distants, les méthodes candidates/choisies, le devis exact, taux, vitesse,
+estimation avec marge, reprises et chemin local de checkpoint. Ne jamais y
+placer de token, mot de passe, clé privée ou autre secret.
+Les méthodes listées dans le gabarit sont des pistes à évaluer, pas une
+déclaration de disponibilité ou de compatibilité universelle; filtrer cette
+liste pour chaque direction, taille, type d'instance et offre.
+
+La documentation Vast.ai décrit `vastai copy` et `vastai rsync` comme des
+transferts à lien unique; comparer leur débit observé à Cloud Sync et à la
+configuration de l'offre, sans supposer qu'un débit théorique est garanti.
+Cloud Sync se choisit seulement si la source, la destination et l'offre
+conviennent, en comptant les volumes et coûts de chaque côté. `docker cp`
+nécessite un conteneur inactif et ses possibilités diffèrent entre VM et
+conteneur Docker; ce n'est pas une méthode de staging à utiliser pendant le
+rush actif. SSH via proxy peut être lent; `scp` via proxy est à réserver aux
+petits transferts de moins de 1 GB. SSH direct est recommandé pour les gros
+transferts entrants (>1 GB) quand l'offre le permet; cette recommandation
+concerne l'ingress et ne s'étend pas à l'egress. Choisir et noter une méthode
+par sens, sans présumer que l'Internet, le stockage, Cloud Sync ou une copie
+locale est gratuit.
+
+Pré-stager les inputs uniquement si l'offre retenue et sa méthode le
+permettent. Inclure les octets des retries/reprises et des transferts répétés
+dans l'estimation; budgéter séparément stockage selon l'allocation et la durée
+de la création à `Destroy`. Les modèles/outils téléchargés dans le conteneur
+après `Running` sont des transferts du job et leur temps appartient au rush
+actif. Garder la session continue, sans Pause/Stop entre les étapes, revue,
+corrections ou copies. Copier chaque sortie d'étape requise sur l'hôte et
+vérifier octets et SHA-256 avant `Destroy`; conserver les checkpoints locaux.
+Le plafond cumulatif reste **5,00 USD**, avec une réserve couvrant les lignes
+et incertitudes applicables.
 
 ## Prévol financier du compte fournisseur
 

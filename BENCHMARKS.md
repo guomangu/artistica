@@ -682,6 +682,42 @@ transfert réel et ne conclut jamais que `Loading` est globalement gratuit.
 
 Sources officielles consultées le **2026-12-14** : [Vast.ai Pricing](https://github.com/vast-ai/docs/blob/main/guides/instances/pricing.mdx), [Vast.ai Billing](https://github.com/vast-ai/docs/blob/main/guides/reference/billing.mdx), [Vast.ai Managing Instances — états `Loading` et FAQ Docker](https://github.com/vast-ai/docs/blob/main/guides/instances/manage-instances.mdx) et [Vast.ai Data Movement — transferts et tarifs](https://github.com/vast-ai/docs/blob/main/guides/instances/storage/data-movement.mdx).
 
+## Vast.ai — choisir et journaliser les transferts (J175)
+
+### Concepts retenus
+
+La méthode de transfert se décide par artefact et par direction, après lecture
+de la taille, du type d'instance VM/Docker, des capacités de l'offre, des
+vitesses directionnelles observées et des lignes de facturation applicables.
+Le runbook fournit un inventaire éditable par étape avec bytes, SHA-256 local
+et distant, devis/rates, méthode choisie, estimation avec marge, retries,
+reprises et chemin de checkpoint local. Les méthodes ne sont pas interchangeables
+par défaut : Vast.ai copy/rsync utilisent un lien unique; Cloud Sync dépend des
+emplacements source/destination et des tarifs applicables; `docker cp` requiert
+un conteneur inactif et ses possibilités diffèrent selon VM ou Docker; SSH via
+proxy peut être lent; `scp` via proxy convient aux petits transferts sous 1 GB;
+SSH direct est une recommandation pour gros ingress uniquement, pas pour
+l'egress. Pré-stage seulement si l'offre et la méthode choisies le permettent.
+
+Les transferts utilisateur vers/depuis l'instance sont estimés par direction
+et volume d'octets; l'allocation de stockage est estimée séparément de sa
+création à `Destroy`. Les modèles/outils acquis dans le conteneur pendant le
+rush sont aussi inclus selon l'offre. Chaque sortie d'étape requise revient
+sur l'hôte et est vérifiée par taille et hash avant destruction. La session
+reste continue sans Pause/Stop et le budget cumulatif reste limité à 5,00 USD.
+
+### Limites et non-applicabilité
+
+Les vitesses et durées estimées ne garantissent pas le débit réel. Les prix et
+la prise en charge doivent provenir du devis/offre retenu; aucune méthode,
+transfert, stockage ou période n'est présumé gratuit. L'inventaire local ne
+transfère aucun fichier, ne vérifie pas les hashes distants et ne consulte pas
+une offre. Aucune API/provider n'est appelé et aucune méthode n'est exécutée
+dans ce jalon. Les références sont comparatives, sans code, dépendance ou
+outil Vast.ai copié.
+
+Sources primaires consultées le **2026-12-14** : [Vast.ai Data Movement](https://github.com/vast-ai/docs/blob/main/guides/instances/storage/data-movement.mdx) pour copy/rsync, Cloud Sync, Docker et SSH; [Vast.ai Billing](https://github.com/vast-ai/docs/blob/main/guides/reference/billing.mdx) pour les lignes compute, stockage et bandwidth.
+
 ## Réutilisation
 
 Ces benchmarks ont été examinés pour comparer des idées uniquement. **Aucun
