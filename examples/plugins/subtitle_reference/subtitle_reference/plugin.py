@@ -47,6 +47,7 @@ _WEBVTT_TIMING = re.compile(
 _CORRECTION_POINTER = re.compile(
     r"/segments/(0|[1-9][0-9]*)(?:/words/(0|[1-9][0-9]*))?/(text|start_ms|end_ms)\Z"
 )
+_CORRECTION_WORDS_POINTER = re.compile(r"/segments/(0|[1-9][0-9]*)/words\Z")
 _ASS_OVERRIDE = re.compile(r"\{\\[^{}\n]*\}")
 
 
@@ -635,16 +636,19 @@ def _parse_correction_patch(raw: bytes) -> dict[str, Any]:
         required={"schema_version", "source_sha256", "corrections"},
         label="la racine du patch de correction",
     )
-    if patch["schema_version"] != "1.0.0":
-        raise SubtitleAdapterError("Le patch doit déclarer schema_version 1.0.0.")
+    patch_version = patch["schema_version"]
+    if type(patch_version) is not str or patch_version not in {"1.0.0", "1.1.0"}:
+        raise SubtitleAdapterError("Le patch doit déclarer schema_version 1.0.0 ou 1.1.0.")
     digest = patch["source_sha256"]
     if not isinstance(digest, str) or re.fullmatch(r"[0-9a-f]{64}", digest) is None:
         raise SubtitleAdapterError("source_sha256 doit contenir 64 chiffres hexadécimaux minuscules.")
     corrections = patch["corrections"]
-    if not isinstance(corrections, list) or len(corrections) > _MAX_CORRECTIONS:
-        raise SubtitleAdapterError("corrections doit être une liste bornée à 4 096 éléments.")
+    if not isinstance(corrections, list) or not 1 <= len(corrections) <= _MAX_CORRECTIONS:
+        raise SubtitleAdapterError("corrections doit contenir de 1 à 4 096 éléments, sans patch vide.")
 
     seen_paths: set[str] = set()
+    words_array_paths: set[str] = set()
+    words_leaf_parents: set[str] = set()
     for index, correction in enumerate(corrections):
         label = f"corrections[{index}]"
         if not isinstance(correction, dict):
@@ -655,17 +659,45 @@ def _parse_correction_patch(raw: bytes) -> dict[str, Any]:
             label=label,
         )
         path = correction["path"]
-        if not isinstance(path, str) or _CORRECTION_POINTER.fullmatch(path) is None:
+        scalar_match = _CORRECTION_POINTER.fullmatch(path) if isinstance(path, str) else None
+        words_match = (
+            _CORRECTION_WORDS_POINTER.fullmatch(path)
+            if patch_version == "1.1.0" and isinstance(path, str)
+            else None
+        )
+        if scalar_match is None and words_match is None:
             raise SubtitleAdapterError(
-                f"{label}.path doit viser uniquement text, start_ms ou end_ms d'un segment ou mot."
+                f"{label}.path n'est pas autorisé pour le schéma {patch_version}."
             )
         if path in seen_paths:
             raise SubtitleAdapterError("Le patch ne peut pas corriger deux fois le même chemin.")
         seen_paths.add(path)
+        if words_match is not None:
+            segment_token = words_match.group(1)
+            if len(segment_token) > 4:
+                raise SubtitleAdapterError("L'indice JSON Pointer ne vise aucun segment existant.")
+            if path in words_leaf_parents:
+                raise SubtitleAdapterError("Une liste words et l'un de ses mots ne peuvent pas être corrigés ensemble.")
+            words_array_paths.add(path)
+        else:
+            segment_token, word_token, _field = scalar_match.groups()
+            if len(segment_token) > 4 or (word_token is not None and len(word_token) > 4):
+                raise SubtitleAdapterError("L'indice JSON Pointer ne vise aucun élément existant.")
+            if word_token is not None:
+                words_parent = f"/segments/{segment_token}/words"
+                if words_parent in words_array_paths:
+                    raise SubtitleAdapterError("Une liste words et l'un de ses mots ne peuvent pas être corrigés ensemble.")
+                words_leaf_parents.add(words_parent)
     return patch
 
 
 def _correction_path_parts(path: str) -> tuple[int, int | None, str]:
+    words_match = _CORRECTION_WORDS_POINTER.fullmatch(path)
+    if words_match is not None:
+        segment_token = words_match.group(1)
+        if len(segment_token) > 4:
+            raise SubtitleAdapterError("L'indice JSON Pointer ne vise aucun segment existant.")
+        return int(segment_token), None, "words"
     match = _CORRECTION_POINTER.fullmatch(path)
     if match is None:
         raise SubtitleAdapterError("Le chemin du patch n'est pas autorisé.")
@@ -690,6 +722,8 @@ def _source_target(
         raise SubtitleAdapterError("Le JSON Pointer vise un segment inexistant.")
     segment = segments[segment_index]
     if word_index is None:
+        if field == "words":
+            return segment.get("words")
         return segment[field]
     words = segment.get("words")
     if not isinstance(words, list) or word_index >= len(words):
@@ -703,13 +737,34 @@ def _validated_correction_values(
     source_document: Mapping[str, Any],
 ) -> list[tuple[int, int | None, str, Any]]:
     corrections: list[tuple[int, int | None, str, Any]] = []
+    duration_ms = source_document["duration_ms"]
     for index, correction in enumerate(patch["corrections"]):
         path = correction["path"]
         segment_index, word_index, field = _correction_path_parts(path)
         current = _source_target(source_document, segment_index, word_index, field)
         expected = correction["expected"]
         value = correction["value"]
-        if field == "text":
+        if field == "words":
+            if current is None:
+                if expected is not None:
+                    raise SubtitleAdapterError(
+                        f"corrections[{index}].expected doit être null si le champ words source est absent."
+                    )
+            elif isinstance(current, list):
+                if not isinstance(expected, list):
+                    raise SubtitleAdapterError(
+                        f"corrections[{index}].expected doit être le tableau words exact de la source."
+                    )
+                _validate_correction_words(expected, duration_ms=duration_ms, label=f"corrections[{index}].expected")
+                if not _strict_json_value_equal(current, expected):
+                    raise SubtitleAdapterError(f"corrections[{index}] ne correspond pas au tableau words source.")
+            else:
+                raise SubtitleAdapterError("Le champ words source a une forme inattendue.")
+            if value is not None and not isinstance(value, list):
+                raise SubtitleAdapterError(f"corrections[{index}].value doit être un tableau de mots ou null.")
+            if isinstance(value, list):
+                _validate_correction_words(value, duration_ms=duration_ms, label=f"corrections[{index}].value")
+        elif field == "text":
             if type(current) is not str or type(expected) is not str or type(value) is not str:
                 raise SubtitleAdapterError(f"corrections[{index}] doit fournir des chaînes pour {field}.")
             _transcript_text(expected, label=f"corrections[{index}].expected")
@@ -729,10 +784,36 @@ def _validated_correction_values(
                 maximum=_MAX_TRANSCRIPT_DURATION_MS,
                 label=f"corrections[{index}].value",
             )
-        if type(current) is not type(expected) or current != expected:
+        if type(current) is not type(expected) or not _strict_json_value_equal(current, expected):
             raise SubtitleAdapterError(f"corrections[{index}] ne correspond pas à la valeur source attendue.")
+        if _strict_json_value_equal(expected, value):
+            raise SubtitleAdapterError(f"corrections[{index}] ne modifie pas la valeur source (no-op).")
         corrections.append((segment_index, word_index, field, value))
     return corrections
+
+
+def _validate_correction_words(value: list[Any], *, duration_ms: int, label: str) -> None:
+    if len(value) > _MAX_CUES:
+        raise SubtitleAdapterError(f"{label} dépasse 4 096 mots dans un tableau local.")
+    for word_index, word in enumerate(value):
+        _validate_transcript_word(word, duration_ms=duration_ms, label=f"{label}[{word_index}]")
+
+
+def _strict_json_value_equal(left: Any, right: Any) -> bool:
+    """Compare JSON values recursively without Python's bool/int equivalence."""
+
+    if type(left) is not type(right):
+        return False
+    if isinstance(left, dict):
+        return set(left) == set(right) and all(
+            _strict_json_value_equal(left[key], right[key]) for key in left
+        )
+    if isinstance(left, list):
+        return len(left) == len(right) and all(
+            _strict_json_value_equal(left_value, right_value)
+            for left_value, right_value in zip(left, right)
+        )
+    return left == right
 
 
 def _apply_transcript_corrections(
@@ -750,8 +831,14 @@ def _apply_transcript_corrections(
     corrected = copy.deepcopy(source_document)
     for segment_index, word_index, field, value in corrections:
         segment = corrected["segments"][segment_index]
-        target = segment if word_index is None else segment["words"][word_index]
-        target[field] = value
+        if field == "words":
+            if value is None:
+                segment.pop("words", None)
+            else:
+                segment["words"] = copy.deepcopy(value)
+        else:
+            target = segment if word_index is None else segment["words"][word_index]
+            target[field] = value
 
     try:
         output = json.dumps(
