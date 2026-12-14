@@ -291,8 +291,9 @@ pas les médias. Cette séparation illustre l’intérêt d’un plan éditorial
 révisable distinct du rendu. Le modèle `RationalTime` sérialise toutefois
 `value` et `rate` comme nombres `double`; il ne doit donc pas remplacer les PTS
 entiers signés et le `time_base` qui attestent les frames OWOW. J149 gardera un
-catalogue OWOW exact, sans dépendance OpenTimelineIO ni reprise de code. Les
-intervalles OWOW restent semi-ouverts en PTS : les scènes choisies s'arrêtent
+catalogue OWOW exact, sans dépendance OpenTimelineIO ni reprise de code. Un
+`time_base` unique au niveau supérieur du catalogue s'applique à tous les
+intervalles OWOW semi-ouverts en PTS : les scènes choisies s'arrêtent
 au candidat suivant de la liste complète J147, et la dernière borne reprend
 le champ ffprobe `start_pts` du flux plus `duration_ts` dans le même
 `time_base`. Le rapport

@@ -761,8 +761,9 @@ rapports J147/J148 et des PNGs sont vérifiés avec le flux global, le
 `report` contient du JSON et aucun média.
 
 Le format `owow-mp4-scene-intervals-report-v1` (`schema_version: "1.0.0"`)
-décrit des intervalles semi-ouverts `[start_pts, end_pts_exclusive)` dans le
-`time_base` du flux vidéo. `start_pts` est le PTS du candidat J147 retenu. La
+décrit des intervalles semi-ouverts `[start_pts, end_pts_exclusive)` dans un
+unique `time_base` déclaré au niveau supérieur et partagé par toutes les
+entrées. `start_pts` est le PTS du candidat J147 retenu. La
 fin exclusive prend le PTS du candidat suivant dans **la liste complète**
 J147, même si son index n'est pas dans la sélection J148. Pour le dernier
 candidat de cette liste, le handler exige les champs ffprobe `start_pts` et
@@ -773,7 +774,8 @@ intervalles nuls/négatifs font échouer toute l'opération. `duration_pts` est
 `end_pts_exclusive - start_pts`, stocké comme entier positif jusqu'à `uint64`.
 
 Le rapport fermé lie les SHA-256 source MP4, rapport de scène et rapport
-d'aperçus; il répète le flux global et le `time_base` et enregistre le
+d'aperçus; il répète le flux global et déclare un `time_base` partagé par
+tous les intervalles, puis enregistre le
 `stream_start_pts` et `stream_duration_ts` mesurés. Chaque intervalle conserve
 l'index J147, les trois bornes/durée entières, le hash de la PNG et ses
 dimensions. Le [schéma JSON J149](../../examples/plugins/ffmpeg_reference/mp4-selected-scene-intervals-report.schema.json)

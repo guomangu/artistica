@@ -206,8 +206,9 @@ indexes et les dimensions déclarées. Il produit uniquement le JSON fermé
 `owow-mp4-scene-intervals-report-v1` (`schema_version: "1.0.0"`), sans
 modifier, couper ou rendre le MP4.
 
-Les intervalles sont `[start_pts, end_pts_exclusive)` en ticks du
-`time_base`. Chaque début est le PTS du candidat sélectionné. La fin est le
+Le rapport déclare un unique `time_base` au niveau supérieur; il s'applique à
+tous les intervalles `[start_pts, end_pts_exclusive)` et à toutes leurs bornes.
+Chaque début est le PTS du candidat sélectionné. La fin est le
 PTS du candidat J147 suivant dans la liste complète, même si ce candidat n'a
 pas été retenu dans J148. Pour le dernier candidat de cette liste, ffprobe
 doit fournir les champs `start_pts` et `duration_ts` entiers int64 exacts du

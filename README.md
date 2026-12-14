@@ -279,8 +279,9 @@ ou rendu. Chaque intervalle commence au PTS du candidat retenu et finit au PTS
 du candidat J147 immédiatement suivant dans la liste complète, même s'il n'a
 pas été retenu. Pour le dernier candidat, la fin exacte vient de
 `start_pts` (champ ffprobe du flux) + `duration_ts`, dans son `time_base`. Le rapport lie
-les hashes du MP4, des deux rapports et de chaque PNG, avec le flux,
-`time_base`, les index et `duration_pts`. Si `start_pts` ou `duration_ts`
+les hashes du MP4, des deux rapports et de chaque PNG, avec le flux et un
+unique `time_base` au niveau du catalogue, partagé par tous les intervalles,
+ainsi que les index et `duration_pts`. Si `start_pts` ou `duration_ts`
 manque (`N/A`), si les unités diffèrent ou si une somme déborde, l'opération
 échoue fermé. Pour corriger le plan, choisir d'autres indexes puis régénérer
 les aperçus J148 et le catalogue J149. Aucun placement audio ou choix
