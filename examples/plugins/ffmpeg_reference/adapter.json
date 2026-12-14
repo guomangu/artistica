@@ -1578,7 +1578,7 @@
       "capabilities": [
         "audio.analyze.aac-adts-loudness-r128"
       ],
-      "description": "Mesure quatre métriques d'entrée R128 d'un unique fichier AAC ADTS mono et publie seulement un rapport JSON borné. Aucun audio n'est modifié ou produit.",
+      "description": "Mesure quatre métriques d'entrée R128 d'un fichier AAC ADTS mono ou stéréo et publie seulement un rapport JSON borné. Aucun audio n'est modifié ou produit.",
       "input_mode": "stream",
       "max_input_bytes": 134217728,
       "contract": {
@@ -1591,11 +1591,11 @@
           "entrypoint": "ffmpeg_reference.plugin:handlers"
         },
         "direction": "analyze",
-        "description": "Valide un flux AAC ADTS autonome mono avec ffprobe, exécute localement FFmpeg loudnorm en sortie null, puis conserve dans un nouveau JSON uniquement input_i, input_lra, input_tp et input_thresh. La source audio reste un artefact séparé et immuable.",
+        "description": "Valide un flux AAC ADTS autonome mono ou stéréo avec ffprobe, exécute localement FFmpeg loudnorm en sortie null, puis conserve dans un nouveau JSON les quatre métriques d'entrée et la provenance exacte de la source. La source audio reste un artefact séparé et immuable.",
         "inputs": [
           {
             "port_id": "audio",
-            "role": "standalone_mono_aac_adts_recording",
+            "role": "standalone_mono_or_stereo_aac_adts_recording",
             "kinds": [
               "audio.recording"
             ],
@@ -1637,8 +1637,8 @@
           "minimum_memory_mb": 512,
           "notes": [
             "Prérequis système facultatifs fournis par l'opérateur: ffprobe et ffmpeg préinstallés avec le démultiplexeur AAC ADTS, le décodeur AAC et le filtre loudnorm. Aucun binaire, filtre, package, codec ou modèle n'est installé ou téléchargé automatiquement; la découverte et la planification ne lancent aucun processus.",
-            "L'entrée est un seul fichier local AAC ADTS autonome, limité à 128 MiB. ffprobe doit confirmer format_name=aac, exactement un flux index 0 de type audio et codec AAC, channels=1, ainsi qu'une durée finie, positive et au plus 300 secondes. Les conteneurs M4A/MP4, les flux absents, multiples, stéréo, ambigus ou non mesurables sont refusés.",
-            "Le handler exécute FFmpeg avec loudnorm=print_format=json, un thread et une sortie null. Il ne crée ni ne publie de flux audio, et ne modifie pas l'artefact source. Le rapport contient uniquement les quatre métriques d'entrée input_i, input_lra, input_tp et input_thresh, encodées en entiers à l'échelle metric_scale=centi, soit 1/100 de l'unité native de chaque mesure: centi-LUFS pour input_i/input_thresh, centi-LU pour input_lra et centi-dBTP pour input_tp. Chaque valeur non mesurable explicitement signalée par -inf ou N/A devient null. Une chaîne numérique finie est convertie avec Decimal × 100 seulement si le résultat est entier exact; aucun flottant ni arrondi n'est utilisé. Toute autre valeur non finie, précision non exacte, clé manquante ou forme inattendue est refusée.",
+            "L'entrée est un seul fichier local AAC ADTS autonome, limité à 128 MiB. ffprobe doit confirmer format_name=aac, exactement un flux index 0 de type audio et codec AAC, channels égal à 1 ou 2, ainsi qu'une durée finie, positive et au plus 300 secondes. Les conteneurs M4A/MP4, les flux absents, multiples, ambigus, à zéro canal ou à plus de deux canaux sont refusés.",
+            "Le handler exécute FFmpeg avec loudnorm=dual_mono=false:print_format=json, un thread et une sortie null. Il ne crée ni ne publie de flux audio, et ne modifie pas l'artefact source. Le traitement mono n'active pas de compensation dual-mono. Le rapport contient uniquement les quatre métriques d'entrée input_i, input_lra, input_tp et input_thresh, encodées en entiers à l'échelle metric_scale=centi, soit 1/100 de l'unité native de chaque mesure: centi-LUFS pour input_i/input_thresh, centi-LU pour input_lra et centi-dBTP pour input_tp. Chaque valeur non mesurable explicitement signalée par -inf ou N/A devient null. Une chaîne numérique finie est convertie avec Decimal × 100 seulement si le résultat est entier exact; aucun flottant ni arrondi n'est utilisé. Toute autre valeur non finie, précision non exacte, clé manquante ou forme inattendue est refusée.",
             "La durée source est une chaîne décimale canonique en base 10, sans exposant, signe plus, zéros initiaux ou fraction terminale en zéros; le handler vérifie 0 < durée <= 300 s. Le schéma Draft 2020-12 fermé décrit la forme des champs, les types, la syntaxe locale et les plages; la relation à la source, la précision exacte, l'interprétation de null, la durée numérique et les caps d'exécution restent contrôlés par l'opération.",
             "Les métadonnées JSON ffprobe sont plafonnées à 1 MiB; la sortie combinée stdout/stderr FFmpeg (qui transporte les statistiques loudnorm) est plafonnée à 64 KiB; le JSON final est plafonné à 4 KiB. Rapport absent, répété, ambigu, tronqué ou invalide, dépassement de capacité, délai expiré ou code de processus non nul: échec fermé et aucun rapport partiel.",
             "Un budget de délai global explicite de 600 s couvre le staging, ffprobe, FFmpeg et la publication; la source temporaire est plafonnée à 128 MiB et seul un thread est demandé. Ces limites de taille/délai n'isolent pas le processus natif et ne garantissent pas un plafond dur CPU/RSS.",
@@ -1650,7 +1650,7 @@
           "peak_memory_mb": 1024,
           "external_cost_minor_units": 0,
           "currency": "EUR",
-          "estimate_basis": "Budget de délai explicite de 600 s pour un AAC ADTS mono local de 128 MiB maximum et 300 s maximum, un thread, une sortie de processus limitée à 64 KiB et un rapport de 4 KiB; estimation non mesurée, RSS/CPU non confinés."
+          "estimate_basis": "Budget de délai explicite de 600 s pour un AAC ADTS mono ou stéréo local de 128 MiB maximum et 300 s maximum, un thread, une sortie de processus limitée à 64 KiB et un rapport de 4 KiB; estimation non mesurée, RSS/CPU non confinés."
         },
         "reversibility": {
           "reversible": false,
@@ -1683,7 +1683,7 @@
             "system_binaries": [
               {
                 "command": "ffprobe",
-                "purpose": "validate one bounded raw AAC ADTS audio stream, mono channels and finite duration",
+                "purpose": "validate one bounded raw AAC ADTS audio stream, mono or stereo channels and finite duration",
                 "checked_at_handler_entry_before_subprocess": true
               },
               {
@@ -1696,20 +1696,27 @@
               "required": [],
               "additional_properties": false
             },
-            "input_profile": "one-local-standalone-aac-adts-stream-index-0-codec-aac-mono",
-            "analysis_filter": "loudnorm=print_format=json",
+            "input_profile": "one-local-standalone-aac-adts-stream-index-0-codec-aac-mono-or-stereo",
+            "analysis_filter": "loudnorm=dual_mono=false:print_format=json",
+            "dual_mono_compensation_enabled": false,
             "ffmpeg_output_sink": "null",
             "audio_output_created": false,
             "report_format": "owow-aac-adts-loudness-r128-report-v1",
-            "report_schema_version": "1.0.0",
+            "report_schema_version": "1.1.0",
+            "supported_report_schema_versions": [
+              "1.0.0",
+              "1.1.0"
+            ],
             "report_schema_path": "aac-adts-loudness-r128-report.schema.json",
-            "report_schema_scope": "closed structural keys/types/constants/local ranges and canonical decimal-string syntax only; source duration, source relationship, exact conversion, null correspondence, process success and output-size constraints are enforced by the handler",
+            "report_schema_scope": "closed structural keys/types/constants/local ranges and canonical decimal-string syntax only; historical v1.0.0 requires base fields and forbids source_sha256/channels, producer v1.1.0 requires both; hash/source/channel relationships, exact conversion, null correspondence, process success and output-size constraints are enforced by the handler",
             "report_maximum_bytes": 4096,
             "report_fields": [
               "schema_version",
               "source_duration_seconds",
               "metric_scale",
-              "metrics"
+              "metrics",
+              "source_sha256",
+              "channels"
             ],
             "source_duration_decimal_representation": "canonical base-10 decimal string without exponent, plus sign, leading zeroes, or trailing fractional zeroes",
             "source_duration_decimal_maximum_characters": 32,
@@ -1753,7 +1760,10 @@
               "required_stream_index": 0,
               "required_codec_name": "aac",
               "required_format_name": "aac",
-              "required_channels": 1,
+              "allowed_channels": [
+                1,
+                2
+              ],
               "ffprobe_json_bytes_maximum": 1048576,
               "ffmpeg_combined_stdout_stderr_bytes_maximum": 65536,
               "maximum_report_bytes": 4096,
@@ -1766,7 +1776,7 @@
               ]
             },
             "cache_disabled_reason": "Les exécutables FFmpeg/ffprobe, versions, codecs, filtre loudnorm et leur configuration système ne sont pas fingerprintés par le cache OWOW.",
-            "enforcement_notes": "Le handler résout les binaires seulement à l'invocation explicite. Il borne le staging, valide ADTS/AAC mono et durée via ffprobe, puis borne la sortie combinée FFmpeg; un parseur strict doit trouver exactement un rapport JSON complet, sans ambiguïté ni troncature, avant sérialisation JSON bornée. Échec de processus, délai, caps, absence ou ambiguïté n'émet aucun rapport partiel. L'analyse n'écrit aucun média et laisse la source inchangée; CPU/RSS natifs ne sont pas confinés."
+            "enforcement_notes": "Le handler résout les binaires seulement à l'invocation explicite. Il borne le staging, valide ADTS/AAC mono ou stéréo (1–2 canaux) et durée via ffprobe, hache les octets source lors de leur unique staging, puis lance loudnorm avec dual_mono=false et borne la sortie combinée FFmpeg; un parseur strict doit trouver exactement un rapport JSON complet avant sérialisation JSON bornée. Le producteur émet v1.1.0 avec source_sha256 exact et channels; v1.0.0 reste une forme historique acceptée par le schéma. Échec, dépassement, rapport absent ou ambigu n'émet aucun rapport partiel. Aucune sortie audio n'est écrite; CPU/RSS natifs ne sont pas confinés."
           }
         }
       }

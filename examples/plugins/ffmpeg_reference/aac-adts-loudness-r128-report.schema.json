@@ -2,11 +2,15 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:owow:schema:aac-adts-loudness-r128-report:v1",
   "title": "OWOW AAC ADTS loudness R128 report v1",
-  "description": "Closed structural schema for a bounded FFmpeg loudnorm R128 report. It checks the fixed report shape, version, metric encoding, local metric ranges, and canonical decimal-string syntax. The handler validates the AAC ADTS source, mono stream, finite positive duration <= 300 seconds, exact Decimal-to-centi-unit conversions, correspondence of null metrics to explicit non-measurable FFmpeg values, subprocess/report caps, and complete process success; JSON Schema does not assert those source- and process-dependent invariants or prove audio quality.",
+  "description": "Closed structural schema for historical FFmpeg loudnorm report v1.0.0 and current producer report v1.1.0. Both versions share the base duration, metric scale and metrics shape. Historical v1.0.0 omits source_sha256 and channels; v1.1.0 requires both. The handler validates source provenance, channel correspondence, finite positive duration <= 300 seconds, exact Decimal-to-centi-unit conversions, correspondence of null metrics to explicit non-measurable FFmpeg values, subprocess/report caps, and complete process success; JSON Schema does not assert those source- and process-dependent invariants or prove audio quality.",
   "type": "object",
   "properties": {
     "schema_version": {
-      "const": "1.0.0"
+      "type": "string",
+      "enum": [
+        "1.0.0",
+        "1.1.0"
+      ]
     },
     "source_duration_seconds": {
       "type": "string",
@@ -65,6 +69,19 @@
         "input_thresh"
       ],
       "additionalProperties": false
+    },
+    "source_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "SHA-256 in lowercase hexadecimal of the exact source bytes staged by the producer; source correspondence is checked by the handler."
+    },
+    "channels": {
+      "type": "integer",
+      "enum": [
+        1,
+        2
+      ],
+      "description": "Channel count reported for the AAC ADTS source; correspondence to ffprobe output is checked by the handler."
     }
   },
   "required": [
@@ -73,5 +90,53 @@
     "metric_scale",
     "metrics"
   ],
-  "additionalProperties": false
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "schema_version": {
+            "const": "1.0.0"
+          }
+        },
+        "required": [
+          "schema_version"
+        ]
+      },
+      "then": {
+        "not": {
+          "anyOf": [
+            {
+              "required": [
+                "source_sha256"
+              ]
+            },
+            {
+              "required": [
+                "channels"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "schema_version": {
+            "const": "1.1.0"
+          }
+        },
+        "required": [
+          "schema_version"
+        ]
+      },
+      "then": {
+        "required": [
+          "source_sha256",
+          "channels"
+        ]
+      }
+    }
+  ]
 }
