@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:owow:schema:segmented-lipsync-correction-report:1.0.0",
   "title": "OWOW segmented lip-sync correction report v1",
-  "description": "Closed structural schema for a future execution report; no current implementation exists. The future handler must verify exact hashes of the working MP4, selected audio track, plan, prior MP4/report and output; enforce plan/stream/duration/offset relations, selected/processed/reused/preserved ID partitions, source immutability, license approval, output and report caps, and deterministic reuse semantics. It must list only actually processed, reused and preserved IDs; record actual non-secret parameters and provenance for provider/engine/model/components (versions, licenses, source refs, code/weights hashes), losses and automatic scores. Visual review and singing-quality review are independent human fields. Null hashes or review fields are explicit unknown/not-applicable states, not proof. SHA-256 binds bytes but does not authenticate publishers. This schema does not select or activate a provider/model and cannot prove inter-field or inter-artifact equality.",
+  "description": "Closed structural schema for a future execution report; no current implementation exists. The future handler must verify exact hashes of the working MP4, selected audio track, plan, prior plan/MP4/report and output; enforce plan/stream/duration/offset relations, selected/processed/reused/preserved ID partitions, source immutability, license approval for declared_use, video-only output and report caps, and deterministic reuse semantics. Reuse requires prior_report.plan_sha256 to bind prior_plan, prior_report.output_video_sha256 to bind prior_video, and prior source/stream/duration/offset/use provenance to match the current plan. It must list only actually processed, reused and preserved IDs; record actual non-secret parameters and provenance for provider/engine/model/components (versions, licenses, source refs, code/weights hashes), losses and automatic scores. Visual review and singing-quality review are independent human fields. Null hashes or review fields are explicit unknown/not-applicable states, not proof. SHA-256 binds bytes but does not authenticate publishers. This schema does not select or activate a provider/model and cannot prove inter-field or inter-artifact equality.",
   "type": "object",
   "properties": {
     "format": {
@@ -66,7 +66,8 @@
     "audio_offset_ms": {
       "type": "integer",
       "minimum": -300000,
-      "maximum": 300000
+      "maximum": 300000,
+      "description": "Explicit manual offset used only to map video segment windows to the selected audio reference for conditioning; it never places or muxes a final audio track."
     },
     "selected_segment_ids": {
       "type": "array",
@@ -114,7 +115,7 @@
       "items": {
         "$ref": "#/$defs/audio_mapping"
       },
-      "description": "Exact per-segment mapping derived from the explicit plan-level audio_offset_ms: audio_start_ms=video_start_ms+audio_offset_ms and audio_end_ms=video_end_ms+audio_offset_ms. The future handler checks source bounds and identity; no automatic synchronization is inferred."
+      "description": "Exact per-segment conditioning/reference mapping derived from the explicit plan-level audio_offset_ms: audio_start_ms=video_start_ms+audio_offset_ms and audio_end_ms=video_end_ms+audio_offset_ms. The selected audio is not part of output; the future handler checks source bounds and identity."
     },
     "applied_settings": {
       "$ref": "#/$defs/settings"
@@ -146,7 +147,8 @@
     },
     "license_gate": {
       "type": "string",
-      "const": "approved"
+      "const": "approved",
+      "description": "Must be approved only after explicit license review for declared_use. Recording license strings or setting this value alone does not grant authorization."
     },
     "losses": {
       "type": "array",
@@ -190,6 +192,29 @@
         "$ref": "#/$defs/id"
       },
       "description": "Unselected candidate IDs passed through unchanged from working_video because they were not reused from the prior generation."
+    },
+    "prior_plan_sha256": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/sha256"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "SHA-256 of exact previous plan bytes; null exactly when all prior artifacts are absent."
+    },
+    "declared_use": {
+      "type": "string",
+      "enum": [
+        "commercial",
+        "noncommercial"
+      ],
+      "description": "Declared use copied from the bound current plan; license gate must be evaluated for this use."
+    },
+    "output_audio_policy": {
+      "const": "video_only_no_audio",
+      "description": "The output MP4 contains video only and no audio track. Future handler must inspect output and fail closed if any audio stream is present; no implicit audio mux, transcode or placement is allowed."
     }
   },
   "required": [
@@ -198,9 +223,11 @@
     "plan_sha256",
     "working_video_sha256",
     "selected_audio_track_sha256",
+    "prior_plan_sha256",
     "prior_video_sha256",
     "prior_report_sha256",
     "output_video_sha256",
+    "declared_use",
     "video_stream_index",
     "audio_stream_index",
     "video_duration_ms",
@@ -224,7 +251,8 @@
     "visual_review",
     "singing_quality_review",
     "output_video_bytes",
-    "output_duration_ms"
+    "output_duration_ms",
+    "output_audio_policy"
   ],
   "additionalProperties": false,
   "$defs": {
@@ -681,5 +709,33 @@
       ],
       "additionalProperties": false
     }
-  }
+  },
+  "oneOf": [
+    {
+      "properties": {
+        "prior_plan_sha256": {
+          "type": "null"
+        },
+        "prior_video_sha256": {
+          "type": "null"
+        },
+        "prior_report_sha256": {
+          "type": "null"
+        }
+      }
+    },
+    {
+      "properties": {
+        "prior_plan_sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "prior_video_sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "prior_report_sha256": {
+          "$ref": "#/$defs/sha256"
+        }
+      }
+    }
+  ]
 }

@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:owow:schema:segmented-lipsync-correction-plan:1.0.0",
   "title": "OWOW segmented lip-sync correction plan v1",
-  "description": "Closed structure for a user-editable, provider-neutral correction plan. This is a contract-only reference with no usable engine. It binds exact working-video and selected-audio artifact hashes, global stream indexes, declared durations, a required manual audio_offset_ms, targets, generic settings, explicit bounded segments/gaps, and a per-run selected_segment_ids scope. The future handler must enforce exact-byte hash equality, duration/stream correspondence, selected IDs as a subset, target references and normalized box bounds, ordered non-overlapping segments and exact gap records so segments plus gaps partition [0, video_duration_ms] with no holes/overlap. Only selected_segment_ids are corrected; unselected candidate segments are reused from a bound prior generation when eligible or passed through unchanged, while gaps are never interpolated. For each segment it must verify the exact integer audio interval [start_ms + audio_offset_ms, end_ms + audio_offset_ms) within the selected audio duration. It must reject incoherent axes; no audio/video synchronization is inferred or corrected automatically. Optional prior hashes must be paired and match the supplied prior report/video. No JSON Schema relation is a substitute for these inter-artifact and arithmetic checks.",
+  "description": "Closed structure for a user-editable, provider-neutral correction plan. This is a contract-only reference with no usable engine. It binds exact working-video and selected-audio artifact hashes, global stream indexes, declared durations, a required manual audio_offset_ms and declared_use, targets, generic settings, explicit bounded segments/gaps, and a per-run selected_segment_ids scope. The future handler must enforce exact-byte hash equality, duration/stream correspondence, selected IDs as a subset, target references and normalized box bounds, ordered non-overlapping segments and exact gap records so segments plus gaps partition [0, video_duration_ms] with no holes/overlap. Only selected_segment_ids are corrected; unselected candidate segments are reused from a bound prior generation when eligible or passed through unchanged, while gaps are never interpolated. For each segment it must verify the exact integer audio interval [start_ms + audio_offset_ms, end_ms + audio_offset_ms) within the selected audio duration. It must reject incoherent axes; no audio/video synchronization is inferred or corrected automatically. The three optional prior hashes must be all null or all exact hashes matching the supplied prior plan/video/report. No JSON Schema relation is a substitute for these inter-artifact and arithmetic checks.",
   "type": "object",
   "properties": {
     "format": {
@@ -102,6 +102,25 @@
         "$ref": "#/$defs/id"
       },
       "description": "Required explicit per-run scope; the future handler must process only these IDs and reject IDs absent from segments. No default means “all”."
+    },
+    "prior_plan_sha256": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/sha256"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "SHA-256 of exact prior plan bytes, present exactly with prior_video_sha256 and prior_report_sha256. Future handler verifies prior_report.plan_sha256 equals this hash."
+    },
+    "declared_use": {
+      "type": "string",
+      "enum": [
+        "commercial",
+        "noncommercial"
+      ],
+      "description": "Explicit intended use for license compatibility review; no default."
     }
   },
   "required": [
@@ -114,8 +133,10 @@
     "video_duration_ms",
     "audio_duration_ms",
     "audio_offset_ms",
+    "prior_plan_sha256",
     "prior_video_sha256",
     "prior_report_sha256",
+    "declared_use",
     "targets",
     "settings",
     "segments",
@@ -274,5 +295,33 @@
       "additionalProperties": false,
       "description": "Explicit positive half-open candidate correction interval in the video timeline. The handler requires start<end, strict temporal order/non-overlap, target membership and an in-bounds audio interval after adding the manual audio offset. Segments together with exact explicit gaps partition the full video timeline. Only IDs in selected_segment_ids are corrected; other candidate segments are passed through or reused from a hash-bound prior generation."
     }
-  }
+  },
+  "oneOf": [
+    {
+      "properties": {
+        "prior_plan_sha256": {
+          "type": "null"
+        },
+        "prior_video_sha256": {
+          "type": "null"
+        },
+        "prior_report_sha256": {
+          "type": "null"
+        }
+      }
+    },
+    {
+      "properties": {
+        "prior_plan_sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "prior_video_sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "prior_report_sha256": {
+          "$ref": "#/$defs/sha256"
+        }
+      }
+    }
+  ]
 }
