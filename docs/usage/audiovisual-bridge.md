@@ -1,16 +1,18 @@
-# Pont PNG, WAV, MP4 et AAC (Jalons 13, 135, 143–152)
+# Pont PNG, WAV, MP4 et AAC (Jalons 13, 135, 143–157)
 
 Le plugin facultatif `examples/plugins/ffmpeg_reference/` ajoute deux
 opérations audiovisuelles à J9 au jalon J13, une conversion audio par fenêtres
 au J135, une analyse R128 étendue aux jalons J143–144, des repères visuels
-scdet au J146, des PTS exacts au J147 et des clips séparés J150. Le manifeste
-décrit les formats et prérequis; ces capacités ne sont pas disponibles si le
-plugin n'est pas explicitement activé.
+scdet au J146, des PTS exacts au J147, des clips séparés J150, des plans
+d'édition J151–152, puis le muxage J156 et son empaquetage approuvé J157. Le
+manifeste décrit les formats et prérequis; ces capacités ne sont pas disponibles
+si le plugin n'est pas explicitement activé.
 
 | Opération | Entrées → sortie | Paramètres et effet |
 | --- | --- | --- |
 | `video.analyze.mp4-scene-cuts` | `video` (MP4) → `report` JSON de candidats | Exige `video_stream_index` et `threshold_milli`; J147 ajoute un PTS entier exact par événement, sans thumbnail ni vidéo dérivée. |
 | `video.synthesize.selected-scene-intervals-to-mp4` | `video` (MP4) + `interval_report` (J149) → `clips` ordonnés + `report` | Encode les seuls indexes explicitement choisis dans les bornes PTS sources; clips de revue avec perte, sans audio. |
+| `video.synthesize.j156-fragmented-mp4-to-faststart-mp4` | MP4 fMP4 J156 + rapport J156 + approbation hash-bound → MP4 `faststart` + rapport | Exige l'approbation explicite liée aux deux SHA-256; copie les flux vidéo/AAC, vérifie `moov` avant `mdat` et l'absence de `moof`, sans réencodage ni fallback. |
 | `video.package.selected-scene-transcript-edit-plan` | MP4 + rapport J149 + transcript + plan source JSON → rapport de plan vérifié | Lie une scène à une ancre explicite; aucun rendu. |
 | `video.package.multi-source-scene-transcript-edit-plan` | 2–8 MP4 + 2–8 rapports J149 + transcript + plan source → rapport hash-bound | Lie plusieurs sources par hashes explicites, sans rendu, coupe ni audio. |
 | `video.synthesize.png-sequence-wav-to-mp4` | `frames` (1–120 PNG) + `audio` (WAV PCM16 strict J12) → `video` (MP4) | Muxe explicitement la séquence à 24 fps et le WAV dans un MP4 contenant vidéo MPEG-4 Part 2 et audio AAC. |
