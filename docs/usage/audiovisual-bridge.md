@@ -1,4 +1,4 @@
-# Pont PNG, WAV, MP4 et AAC (Jalons 13, 135, 143, 144, 146, 147 et 150)
+# Pont PNG, WAV, MP4 et AAC (Jalons 13, 135, 143–151)
 
 Le plugin facultatif `examples/plugins/ffmpeg_reference/` ajoute deux
 opérations audiovisuelles à J9 au jalon J13, une conversion audio par fenêtres
@@ -11,6 +11,7 @@ plugin n'est pas explicitement activé.
 | --- | --- | --- |
 | `video.analyze.mp4-scene-cuts` | `video` (MP4) → `report` JSON de candidats | Exige `video_stream_index` et `threshold_milli`; J147 ajoute un PTS entier exact par événement, sans thumbnail ni vidéo dérivée. |
 | `video.synthesize.selected-scene-intervals-to-mp4` | `video` (MP4) + `interval_report` (J149) → `clips` ordonnés + `report` | Encode les seuls indexes explicitement choisis dans les bornes PTS sources; clips de revue avec perte, sans audio. |
+| `video.package.selected-scene-transcript-edit-plan` | MP4 + rapport J149 + transcript + plan source JSON → rapport de plan vérifié | Lie les scènes explicitement choisies à des ancres de segment/mot et placements saisis; aucun rendu ou calcul audio. |
 | `video.synthesize.png-sequence-wav-to-mp4` | `frames` (1–120 PNG) + `audio` (WAV PCM16 strict J12) → `video` (MP4) | Muxe explicitement la séquence à 24 fps et le WAV dans un MP4 contenant vidéo MPEG-4 Part 2 et audio AAC. |
 | `audio.analyze.mp4-stream-to-pcm16-wav` | `video` (MP4) → `wav` (WAV PCM16 strict J12) | Extrait un flux audio choisi par son index global explicite, puis le convertit au `sample_rate` et au nombre de `channels` demandés. |
 | `audio.analyze.aac-adts-window-to-pcm16-wav` | `audio` (AAC ADTS standalone) → `wav` (WAV PCM16 strict J12) | Décode une fenêtre définie par `start_ms` et `duration_ms`; `sample_rate` et `channels` sont fournis explicitement. |
@@ -556,6 +557,63 @@ local : elle ne contacte jamais Vast.ai. Lors d'un traitement distant futur,
 les modèles et tout le lot devront être préparés dans une seule session/job
 planifié; ne démarrez pas une instance par clip. Les validations de qualité et
 de compatibilité réelles restent **`DEFERRED_USER`**.
+
+## Plan éditable de scènes et transcript (Jalon 151)
+
+`video.package.selected-scene-transcript-edit-plan` appartient au plugin
+facultatif `examples/plugins/scene_transcript_plan_reference/`. Les ports
+d'entrée sont `video`, `interval_report`, `transcript` et `plan`; le dernier
+est `data.timeline`. Le plan source est un JSON
+`owow-scene-transcript-edit-plan-v1` (`schema_version: "1.0.0"`). La sortie
+`report` est un `analysis_report` au format
+`owow-scene-transcript-edit-plan-report-v1`. Le MP4, le catalogue, le
+transcript et les octets exacts du plan restent des entrées distinctes et
+immuables.
+
+Le plan fermé et versionné est décrit par le
+[schéma du plan source](../../examples/plugins/scene_transcript_plan_reference/edit-plan.schema.json);
+le rapport par son
+[schéma de provenance](../../examples/plugins/scene_transcript_plan_reference/selected-scene-transcript-edit-plan-report.schema.json).
+Le document source porte `format: "owow-scene-transcript-edit-plan-v1"`,
+`schema_version: "1.0.0"` et les propriétés `source_sha256`,
+`interval_report_sha256`, `transcript_sha256`, `video_stream_index`,
+`time_base` et `entries`, en plus de `format` et `schema_version`.
+Le plan lie les SHA-256 du MP4, du catalogue et du transcript, l'index global
+du flux vidéo et le `time_base` de J149. Il contient de 1 à 32 entrées dont
+les `candidate_index` sont distincts et strictement croissants. Chaque entrée
+nomme un intervalle J149 et un `segment_index` du transcript; `word_index`
+est soit `null` pour ancrer le segment, soit l'index explicite d'un mot. Le
+champ `anchor_edge` choisit `start` ou `end` de ce segment/mot; aucun ancrage
+n'est déduit du contenu. `offset_ms` est signé dans [-86 400 000,
+86 400 000] et `timeline_start_ms` doit être fourni dans [0, 359 999 999] et
+rester inférieur ou égal au `duration_ms` du transcript. Le handler résout le temps de l'ancre depuis le transcript et vérifie exactement
+`timeline_start_ms = anchor_ms + offset_ms`, sans arrondi. Il refuse les
+hashes périmés, références/indexes invalides, clés inconnues, doublons et
+valeurs numériques booléennes. Le rapport garde les bornes vidéo en PTS
+entiers avec leur `time_base`; les temps transcript et placements restent en
+millisecondes entières. Ces unités distinctes ne sont pas converties l'une
+dans l'autre.
+
+L'opération hache les octets du MP4 en flux sans le décoder, puis compare le
+hash exact, les métadonnées de flux/time_base et les intervalles fournis par
+J149; elle ne relance pas ffprobe. Les plafonds du manifeste sont : MP4 128
+Mio, catalogue 256 Kio, transcript 1 Mio, plan 256 Kio, rapport de sortie
+256 Kio et 135 790 592 octets cumulés pour les entrées. Le transcript conserve
+ses limites J137 de 4096 segments et 4096 mots cumulés, et son `duration_ms`
+ne dépasse pas 359 999 999.
+
+L'utilisateur conserve et modifie le plan source séparément. Pour changer la
+scène, l'ancre, l'offset ou la position, il édite explicitement le JSON puis
+relance la validation; un changement du MP4, du catalogue ou du transcript
+requiert un plan recalé sur les nouveaux hashes. Le plan ne reçoit aucun audio
+et ne prouve donc pas que le transcript correspond à la musique; un rendu
+ultérieur devra lier explicitement un audio et sa provenance. Cette étape
+n'infère pas de synchro labiale, phonèmes, BPM, rythme, intention artistique
+ni choix narratif. Elle ne rend, ne coupe ou ne réencode aucune vidéo et ne
+traite pas l'audio. Elle ne publie le rapport qu'après validation complète;
+une erreur n'émet pas de sortie partielle. Elle ne contacte pas Vast.ai. Les
+validations de comportement et la pertinence artistique restent
+**`DEFERRED_USER`**.
 
 ## Prérequis, consentement et limites
 

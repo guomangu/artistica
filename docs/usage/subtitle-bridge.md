@@ -316,3 +316,22 @@ les segments ne dépasse pas 4096. Les types et intervalles doivent rester
 valides, chaque mot dans son segment parent, et les segments comme les mots
 ordonnés et non chevauchants. Aucun résultat n'est émis si une seule règle
 échoue; la source et le patch restent inchangés et présents comme provenance.
+
+## Réutilisation des ancres dans un plan vidéo (Jalon 151)
+
+Le plugin facultatif `scene_transcript_plan_reference` peut relier un plan
+scène/transcript au document `owow-audio-transcript-v1` utilisé ici. Les
+indexes de segment et, le cas échéant, de mot sont explicitement choisis dans
+le JSON de plan; son bord `start`/`end` désigne le timestamp correspondant du
+transcript. Le validateur recontrôle les références et les règles de temps,
+d'ordre et de bornes du transcript. Les temps restent en millisecondes
+entières; les PTS vidéo et leur `time_base` sont conservés séparément. Les
+corrections J141/J142 créent un nouveau transcript dont le hash diffère; il
+faut alors réviser les hashes et références du plan avant de le valider.
+
+Le plan ne génère ni ne corrige texte ou minutage, et l'étape ne lit aucun
+audio. Le hash lie le transcript choisi sans prouver qu'il correspond aux
+paroles ou à la musique. Il n'y a pas de synchronisation labiale, phonème ou
+inférence de rythme. Voir le [guide vidéo](video-frame-extraction.md#plan-de-scènes-relié-au-transcript-jalon-151)
+et le [guide audiovisuel](audiovisual-bridge.md#plan-editable-de-scènes-et-transcript-jalon-151).
+Le comportement réel reste **`DEFERRED_USER`**.

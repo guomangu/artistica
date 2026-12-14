@@ -282,23 +282,31 @@ Le comportement documenté sert de repère; aucun code FFmpeg n'est repris.
 
 Références primaires consultées le 2026-12-14 : [filtre FFmpeg `select`](https://ffmpeg.org/ffmpeg-filters.html#select), [évaluation des expressions FFmpeg](https://ffmpeg.org/ffmpeg-utils.html#Expression-Evaluation), [API AVExpr Doxygen](https://ffmpeg.org/doxygen/trunk/eval_8h.html), [options CLI FFmpeg `-ss`, `-seek_timestamp`, `-copyts` et accurate seek](https://ffmpeg.org/ffmpeg.html). Le filtre et les codecs disponibles ainsi que la licence applicable dépendent du build FFmpeg local.
 
-## OpenTimelineIO — plages de clips et références média (J149)
+## OpenTimelineIO — intervalles, références et plan manuel (J149/J151)
 
-OpenTimelineIO sert de comparaison pour la prochaine étape : son API et son
+OpenTimelineIO sert de comparaison aux jalons J149/J151 : son API et son
 format d’interchange décrivent l’ordre des éléments, les plages source des
 clips et les références vers des médias externes; le conteneur ne transporte
 pas les médias. Cette séparation illustre l’intérêt d’un plan éditorial
 révisable distinct du rendu. Le modèle `RationalTime` sérialise toutefois
 `value` et `rate` comme nombres `double`; il ne doit donc pas remplacer les PTS
-entiers signés et le `time_base` qui attestent les frames OWOW. J149 gardera un
-catalogue OWOW exact, sans dépendance OpenTimelineIO ni reprise de code. Un
+entiers signés et le `time_base` qui attestent les frames OWOW. J149 garde le
+catalogue en PTS entier et time_base, tandis que J151 relie par hashes un
+intervalle choisi à une ancre de transcript explicite et un placement manuel
+en millisecondes entières; aucun nombre flottant n'est utilisé pour convertir
+ces unités l'une dans l'autre. Le plan reste un document OWOW autonome et
+éditable, sans dépendance OpenTimelineIO ni reprise de code. Un
 `time_base` unique au niveau supérieur du catalogue s'applique à tous les
 intervalles OWOW semi-ouverts en PTS : les scènes choisies s'arrêtent
 au candidat suivant de la liste complète J147, et la dernière borne reprend
 le champ ffprobe `start_pts` du flux plus `duration_ts` dans le même
 `time_base`. Le rapport
 lie les trois sources et chaque aperçu par hash, mais ne transporte aucun
-média et ne réalise ni découpe ni rendu.
+média et ne réalise ni découpe ni rendu. J151 ajoute les hashes exacts du
+transcript et du plan éditable, plus les indexes d'ancrage et les offsets
+explicitement fournis; l'association vidéo/transcript n'est pas une preuve de
+synchro labiale ou de correspondance aux paroles. Aucune piste audio n'est
+jointe à ce plan.
 
 Sources primaires consultées le 2026-12-14 : [dépôt et aperçu du modèle
 OpenTimelineIO](https://github.com/AcademySoftwareFoundation/OpenTimelineIO),
