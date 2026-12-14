@@ -438,6 +438,15 @@ def _validate_inventory_schema(inventory: Any) -> None:
         raise _ArchiveFailure from None
 
 
+def _validate_manifest_schema(manifest: Any) -> None:
+    try:
+        from .schema_validation import validate_local_schema_instance
+
+        _require(validate_local_schema_instance("remote-media-archive-manifest.schema.json", manifest))
+    except Exception:
+        raise _ArchiveFailure from None
+
+
 def _id_string(value: Any) -> bool:
     return (
         type(value) is str
@@ -1604,6 +1613,7 @@ def _publish_manifest(
             existing_inode = (existing_snapshot.device, existing_snapshot.inode)
             _require(existing_inode not in forbidden_identities)
             existing_value = _parse_manifest(existing_raw)
+            _validate_manifest_schema(existing_value)
             existing_records = _validate_manifest_and_files(
                 existing_value,
                 plan=plan,
@@ -1628,6 +1638,7 @@ def _publish_manifest(
         manifest["stages"].append(stage_record)
         plan_order = {row["stage_id"]: index for index, row in enumerate(plan["stages"])}
         manifest["stages"].sort(key=lambda row: plan_order[row["stage_id"]])
+        _validate_manifest_schema(manifest)
         _validate_manifest_and_files(
             manifest,
             plan=plan,
@@ -1668,8 +1679,10 @@ def _publish_manifest(
                     _require(concurrent is not None)
                     concurrent_raw, concurrent_snapshot = concurrent
                     _require((concurrent_snapshot.device, concurrent_snapshot.inode) not in forbidden_identities)
+                    concurrent_value = _parse_manifest(concurrent_raw)
+                    _validate_manifest_schema(concurrent_value)
                     concurrent_records = _validate_manifest_and_files(
-                        _parse_manifest(concurrent_raw),
+                        concurrent_value,
                         plan=plan,
                         manifest_file=manifest_name,
                         workspace_fd=workspace_fd,
@@ -2173,6 +2186,7 @@ def archive_remote_stage(
             if existing is not None:
                 _require((existing[1].device, existing[1].inode) not in source_identities)
                 existing_value = _parse_manifest(existing[0])
+                _validate_manifest_schema(existing_value)
                 existing_records = _validate_manifest_and_files(
                     existing_value,
                     plan=plan,
