@@ -416,11 +416,44 @@ Références primaires consultées le 2026-12-14 : [filtre FFmpeg `trim`](https:
 [options CLI de timestamp et `-copyts`](https://ffmpeg.org/ffmpeg.html#Advanced-options),
 [licences FFmpeg](https://ffmpeg.org/legal.html).
 
+## FFmpeg `concat` et `fps` — aperçu audiovisuel multi-source (J153)
+
+J152 décrit un ordre de scènes en PTS propres à plusieurs sources, avec gaps
+et des time_base qui peuvent différer; il ne produit pas encore de fichier
+continu. J153 traite ce plan comme une entrée hashée et fabrique seulement un
+proxy de revue. Les filtres `concat` exigent une construction temporelle et
+des propriétés de flux compatibles; `fps` peut déposer ou dupliquer des
+images lorsqu'il projette des sources vers une cadence fixe. La conversion
+vers un profil explicite et l'arrondi des frontières sont donc des choix
+visibles du rapport, pas une préservation à l'octet des sources. Un gap reste
+un intervalle de timeline distinct, représenté par une couleur explicitement
+choisie, pas par une scène générée.
+
+Le WAV PCM16 normalisé de J145 est lié à son rapport de provenance par le hash
+des octets exacts. Sa durée exacte doit être calculée depuis le nombre de
+frames et le sample rate du WAV; `source_duration_seconds` du rapport est une
+valeur d'affichage arrondie. La différence entre la durée vidéo quantifiée à
+la cadence du proxy et la durée du WAV doit être mesurée et rapportée, sans
+affirmer une synchronisation labiale ou une qualité perceptuelle. Le MP4
+produit est une copie de revue avec perte, jamais un master; toute correction
+se reporte au plan J152 et aux sources originales.
+
+La configuration FFmpeg détermine quels codecs et filtres existent ainsi que
+les obligations de licence applicables : le projet FFmpeg est sous LGPL par
+défaut et certains composants optionnels relèvent de GPL. OWOW ne fournit ni
+binaire ni codec, ne télécharge rien et ne bascule pas silencieusement vers un
+encodeur de remplacement. Les profils couleurs/HDR qui ne sont pas explicitement
+pris en charge doivent échouer plutôt que d'être convertis implicitement.
+
+Références primaires consultées le 2026-12-14 : [filtre FFmpeg `concat`](https://ffmpeg.org/ffmpeg-filters.html#concat),
+[filtre FFmpeg `fps`](https://ffmpeg.org/ffmpeg-filters.html#fps),
+[licences et composants FFmpeg](https://ffmpeg.org/legal.html).
+
 ## Réutilisation
 
 Ces benchmarks ont été examinés pour comparer des idées uniquement. **Aucun
 code source, fichier de spécification, schéma ou dépendance de DVC, in-toto,
-SLSA, Whisper, JSON Schema, FFmpeg `volume`/`loudnorm`/`scdet`, OpenTimelineIO ou RFC 6902 n’a été
+SLSA, Whisper, JSON Schema, FFmpeg `volume`/`loudnorm`/`scdet`/`concat`/`fps`, OpenTimelineIO ou RFC 6902 n’a été
 repris dans OWOW.** Les
 liens et licences ci-dessus servent à identifier les sources consultées; ils
 ne changent pas la licence du projet OWOW ni ses exigences.

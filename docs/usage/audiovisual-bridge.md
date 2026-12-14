@@ -983,3 +983,68 @@ Les validations comportementales, de codecs/polices, de rendu, de durée, de
 limites, de sécurité du sous-processus et d'absence de sortie partielle restent
 **`DEFERRED_USER`**. Aucune commande FFmpeg/ffprobe, aucun rendu ni aucune
 conversion n'a été exécuté pendant le développement.
+
+## Proxy audiovisuel multi-source de revue (Jalon 153)
+
+Le plugin FFmpeg local facultatif ajoute
+`video.synthesize.multi-source-scene-transcript-plan-to-mp4`. Il transforme
+un plan J152 validé, ses vidéos, ses catalogues J149, son transcript et le WAV
+PCM16 normalisé J145 en un seul MP4 proxy contenant l'image et le son. Cette
+opération est distincte des validations J151/J152 : leurs contrats et leurs
+sources restent inchangés.
+
+| Port | Cardinalité | Contenu et vérification |
+| --- | ---: | --- |
+| `videos` | 2–8 | MP4 d'origine; chaque fichier reste associé au J149 correspondant par SHA-256 exact. |
+| `interval_reports` | 2–8 | Catalogues d'intervalles J149 liés aux octets du MP4, avec flux, PTS et time_base. |
+| `transcript` | 1 | Transcript J137/J141/J142; hash des octets comparé au rapport J152. |
+| `edit_plan` | 1 | Plan source JSON éditable J152; ses octets exacts sont hachés et comparés au rapport J152. |
+| `edit_report` | 1 | Rapport fermé de validation J152; doit lier le SHA-256 du plan source exact, le transcript et les sources requises. |
+| `audio` | 1 | WAV PCM16 normalisé J145, lié au rapport de normalisation. |
+| `normalization_report` | 1 | Rapport J145; `output_wav_sha256` doit égaler le hash des octets PCM WAV fournis. |
+| `video` | 1 | MP4 proxy audiovisuel avec perte, publié après validation de sortie. |
+| `report` | 1 | Rapport de provenance fermé et versionné, lié aux entrées et à la sortie. |
+
+La planification ne déduit aucune association depuis l'ordre des ports
+multivalués. Elle relie par hashes chaque MP4 à son rapport J149, vérifie les
+empreintes et références du plan source et du rapport J152, puis valide la
+provenance WAV/rapport J145. Le hash de plan est calculé sur les octets exacts
+de `edit_plan`; le seul hash du rapport ne remplace pas cette vérification.
+Toutes les scènes et gaps J152 sont rendus dans leur ordre de timeline.
+L'opérateur fournit explicitement le profil de sortie (largeur, hauteur,
+cadence rationnelle et format pixel) et la couleur RGB des placeholders de
+gaps; aucun choix implicite de résolution, fréquence ou couleur n'est permis.
+
+La durée de la piste audio est calculée exactement comme
+`pcm_frame_count / sample_rate_hz` depuis le WAV. Le champ décimal
+`source_duration_seconds` du rapport J145 est informatif et n'est pas utilisé
+comme autorité temporelle. Le profil de sortie quantifie les frontières vidéo
+sur sa cadence; le rapport J153 consigne les frontières/arrondis et les durées
+audio et vidéo résultantes avec leur écart. L'étape n'infère pas de
+synchronisation labiale, phonèmes, BPM, intention ou qualité perceptuelle.
+
+Le handler vérifie la structure de sortie attendue (conteneur, codecs et flux,
+dimensions, cadence, durées et paramètres audio déclarés) avant de rendre un
+unique MP4 et son rapport. Sources et plans restent immuables; une erreur de
+codec, de capacité, d'entrée, de taille ou de deadline ne publie aucun artefact
+partiel. FFmpeg/ffprobe doivent déjà être installés localement. Un encodeur ou
+filtre non annoncé par le binaire, ou un profil couleur/HDR hors du sous-ensemble
+pris en charge, provoque un refus explicite; aucune installation, aucun
+téléchargement et aucun fallback opaque ne sont effectués. FFmpeg peut être
+distribué sous LGPL par défaut; des composants compilés optionnels peuvent
+ajouter des obligations GPL. La licence dépend du build choisi par l'opérateur.
+
+Cette sortie est un proxy audiovisuel de revue avec perte, pas un master ni
+une preuve de couverture perceptuelle ou de lip-sync. Les transformations de
+résolution, cadence, pixels, frontières et audio sont déclarées dans le
+rapport; pour corriger le résultat, modifier les sources/plan et régénérer le
+proxy depuis les sources originales. Les plafonds d'entrée, de staging, de
+sortie, de rapport/logs, de mémoire estimée, de processus, threads et délai
+sont spécifiés dans le manifeste et la grille J153. Le temps/délai n'est pas
+une garantie de facturation ou de performance et ne remplace pas une limite
+système dure.
+
+Les validations comportementales, la lecture de média, le rendu et la qualité
+restent **`DEFERRED_USER`**. Aucun test/build/import/runtime, outil FFmpeg réel,
+média, réseau, GPU, Vast.ai, SSH, modèle ou téléchargement n'est utilisé
+pendant le développement.

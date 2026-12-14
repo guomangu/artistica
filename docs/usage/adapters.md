@@ -1269,6 +1269,78 @@ décrivent les structures et caps; les hash bindings et les relations PTS/timeli
 sont validés par le handler. Aucune opération ne rend, ne coupe ou n'ajoute de
 audio dans J152. Le comportement réel reste **`DEFERRED_USER`**.
 
+## Proxy audiovisuel depuis un plan J152 (Jalon 153)
+
+Le plugin FFmpeg local facultatif ajoute
+`video.synthesize.multi-source-scene-transcript-plan-to-mp4`. Il prend les
+vidéos J152, leurs catalogues J149, le transcript, le plan source éditable et
+le rapport de validation J152, plus le WAV PCM16 normalisé J145 et son rapport
+de provenance. Il produit un MP4 proxy audio+vidéo et un rapport de provenance
+JSON fermé/versionné, sans modifier les sources ni le plan.
+
+| Port | Cardinalité | Contenu |
+| --- | ---: | --- |
+| `videos` | 2–8 | MP4 originaux, chacun associé à son catalogue par SHA-256 exact. |
+| `interval_reports` | 2–8 | Rapports J149 des mêmes vidéos, avec les intervalles PTS. |
+| `transcript` | 1 | Transcript J137/J141/J142; son hash doit correspondre au rapport J152. |
+| `edit_plan` | 1 | Source JSON J152 exacte et éditable; les octets sont hashés à nouveau. |
+| `edit_report` | 1 | Rapport J152 vérifié contre le hash du plan source exact, le transcript et les sources. |
+| `audio` | 1 | WAV PCM16 normalisé J145 dont les octets sont hachés. |
+| `normalization_report` | 1 | Rapport J145; son `output_wav_sha256` doit égaler le hash du WAV. |
+| `video` | 1 | Nouveau MP4 proxy audiovisuel avec perte. |
+| `report` | 1 | Rapport fermé de provenance et de mesures de sortie. |
+
+Les paramètres du profil sont tous obligatoires :
+
+| Paramètre | Valeur requise |
+| --- | --- |
+| `width_px`, `height_px` | Dimensions entières de sortie dans la plage déclarée par le contrat. |
+| `fps_num`, `fps_den` | Cadence rationnelle positive; pas de valeur par défaut. |
+| `pixel_format` | Profil pixel explicitement pris en charge; les conversions non déclarées échouent. |
+| `gap_color` | Couleur RGB explicite utilisée pour les espaces de timeline sans scène. |
+
+Le handler associe chaque MP4 J149 par son hash exact, vérifie les sources,
+catalogues et indexes contre les sources J152, et compare le hash des bytes de
+`edit_plan` à `edit_plan_sha256` du rapport J152. Hash du rapport ou hash du
+plan seul ne prouve pas l'authenticité. Les rapports J145 sont contrôlés de la
+même façon; `output_wav_sha256` lie les bytes du WAV utilisé. La durée audio
+exacte est `pcm_frame_count / sample_rate_hz` depuis le WAV et les métadonnées
+PCM validées; le champ arrondi `source_duration_seconds` du rapport J145
+n'est pas l'autorité de durée.
+
+La timeline J152 conserve ses gaps et intervalles source. Le profil de sortie
+convertit les PTS/time_base propres à chaque scène vers une cadence commune
+explicitement choisie, redimensionne vers les dimensions explicites et rend
+chaque gap en `gap_color`. Cette quantification a une perte temporelle aux
+frontières; le rapport J153 expose les bornes et l'arrondi utilisés. Il
+enregistre aussi les durées exactes selon les time_base de sortie et le WAV,
+puis leur écart, conformément à la politique du contrat. Aucun timestamp source
+ou placement n'est réécrit dans le plan JSON.
+
+L'étape requiert les exécutables FFmpeg/ffprobe et les filtres/encodeurs
+annoncés par le build local. Un codec, filtre ou format pixel manquant échoue
+clairement, sans installation, téléchargement ou encodeur de repli. Le contrat
+définit explicitement le sous-ensemble couleur admis; les sources HDR ou
+profils couleur hors de ce sous-ensemble sont refusés au lieu d'être convertis
+implicitement.
+Le rapport valide structurellement le conteneur, les flux, codecs, dimensions,
+cadence et durées; ces vérifications ne certifient pas la qualité perceptuelle
+ni la synchronisation labiale. Le proxy est avec perte et ne remplace jamais
+les originaux ou un master.
+
+Caps déclarées par le contrat : entrées par source et cumulées, catalogues,
+transcript, plan et rapport, durée maximale, staging, MP4 sortie et rapport,
+logs, nombre de processus, threads et délai global. Elles bornent le rejet et
+le staging explicite; le budget mémoire est une estimation, non une limite
+RSS système. Le plugin ne démarre pas Vast.ai et ne garantit ni coût ni temps
+réel. La licence dépend du build FFmpeg : LGPL par défaut, avec des composants
+optionnels qui peuvent être sous GPL.
+
+Aucun test, build, import/runtime OWOW, média, appel FFmpeg/ffprobe réel,
+réseau, GPU, Vast.ai, SSH, modèle ou téléchargement n'est utilisé pendant le
+développement. Les validations de rendu, codecs, durations, limites et
+absence de sortie partielle restent **`DEFERRED_USER`**.
+
 ## Plugin de conversion SRT ↔ WebVTT (J21, facultatif)
 
 Le plugin stdlib optionnel `examples/plugins/subtitle_reference/` expose deux

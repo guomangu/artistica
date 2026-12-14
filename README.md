@@ -417,6 +417,34 @@ Voir le [guide audiovisuel](docs/usage/audiovisual-bridge.md#plan-multi-source-d
 et la [grille statique](docs/acceptance/milestone152.md). Les validations de
 comportement restent **`DEFERRED_USER`**.
 
+## J153 — proxy audiovisuel de revue multi-source
+
+L'opération locale facultative
+`video.synthesize.multi-source-scene-transcript-plan-to-mp4` consomme les
+vidéos et catalogues J149, le transcript et plan source J152, son rapport de
+validation J152, ainsi que le WAV PCM16 normalisé J145 et son rapport. Elle
+lie chaque entrée par ses empreintes exactes; le rapport J152 doit attester le
+hash des octets du plan source. La durée audio est le nombre exact de frames
+PCM divisé par le sample rate du WAV, pas `source_duration_seconds` arrondi du
+rapport J145.
+
+Le profil de rendu et la couleur des gaps sont obligatoires et explicites.
+Le proxy convertit les intervalles PTS de J149 vers la cadence et les
+dimensions de sortie demandées, rend les gaps en couleur unie, puis joint la
+piste musicale. Le rapport fermé lie les sources et le résultat et expose
+l'arrondi des frontières vidéo ainsi que l'écart de durée audio/vidéo. Les
+formats et caps exacts, les prérequis FFmpeg/ffprobe et les limites sont
+détaillés dans le [guide audiovisuel](docs/usage/audiovisual-bridge.md#proxy-audiovisuel-multi-source-de-revue-jalon-153)
+et le [contrat des adaptateurs](docs/usage/adapters.md#proxy-audiovisuel-multi-source-jalon-153).
+
+Le MP4 est un proxy avec perte destiné à la revue, pas un master; il ne
+certifie ni qualité perceptuelle ni synchronisation labiale. Les codecs,
+filtres et licences applicables dépendent de la configuration FFmpeg locale.
+Un codec ou profil couleur non pris en charge doit échouer sans fallback
+opaque. La source et les plans restent inchangés, et aucune sortie partielle
+n'est publiée. Aucune validation comportementale de rendu n'a été exécutée;
+elle reste **`DEFERRED_USER`**.
+
 Le plugin facultatif `examples/plugins/karaoke_reference/` ajoute le pont J22
 `timeline_sync.json` v2 → cues karaoké canoniques → ASS, ainsi que l'extraction
 ASS → cues sur le seul profil ASS qu'il génère. `\kf` porte une durée entière
