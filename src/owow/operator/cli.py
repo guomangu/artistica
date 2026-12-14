@@ -767,6 +767,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             # Validate the final allowlisted object before either publishing it
             # on stdout or creating the optional no-clobber report file.
             OperatorService.validate_remote_budget_guard_report(safe_report)
+        if is_budget_guard and args.report is not None:
+            # Keep the optional file artifact independent from stdout format.
+            OperatorService.write_local_report_no_clobber(args.report, safe_report)
         if args.output_format == "text":
             # Import only on explicit request. The formatter receives the
             # already-filtered report, never the service's raw result.
@@ -787,8 +790,6 @@ def main(argv: Sequence[str] | None = None) -> int:
                 sort_keys=True,
                 separators=(",", ":"),
             ) + "\n"
-        if is_budget_guard and args.report is not None:
-            OperatorService.write_local_report_no_clobber(args.report, safe_report)
         sys.stdout.write(stdout_report)
         if is_budget_guard:
             recommendation = safe_report.get("recommendation") if isinstance(safe_report, Mapping) else None
