@@ -428,14 +428,45 @@ hash des octets du plan source. La durée audio est le nombre exact de frames
 PCM divisé par le sample rate du WAV, pas `source_duration_seconds` arrondi du
 rapport J145.
 
-Le profil de rendu et la couleur des gaps sont obligatoires et explicites.
-Le proxy convertit les intervalles PTS de J149 vers la cadence et les
-dimensions de sortie demandées, rend les gaps en couleur unie, puis joint la
-piste musicale. Le rapport fermé lie les sources et le résultat et expose
-l'arrondi des frontières vidéo ainsi que l'écart de durée audio/vidéo. Les
-formats et caps exacts, les prérequis FFmpeg/ffprobe et les limites sont
-détaillés dans le [guide audiovisuel](docs/usage/audiovisual-bridge.md#proxy-audiovisuel-multi-source-de-revue-jalon-153)
-et le [contrat des adaptateurs](docs/usage/adapters.md#proxy-audiovisuel-multi-source-jalon-153).
+Le profil fermé exige `profile_id=owow-av-mpeg4-q5-yuv420p-bt709-sdr-aac128-v1`,
+`fit_mode=contain`, dimensions paires de 160×90 à 1920×1080, `pixel_format=yuv420p`, une
+cadence rationnelle réduite de 1 à 30 fps et `gap_color` canonique `#RRGGBB`
+en majuscules. Les huit paramètres exacts sont `profile_id`, `width_px`,
+`height_px`, `fps_num`, `fps_den`, `pixel_format`, `fit_mode`, `gap_color`.
+Le proxy utilise MPEG-4 Part 2 qscale 5 et AAC natif à 128 kb/s
+(audio rééchantillonné explicitement à 48 kHz). Les paramètres sont tous
+requis, sans valeur par défaut ni propriété supplémentaire. Les MP4 doivent
+être progressifs, SDR BT.709 avec métadonnées explicites et formats pixels
+YUV 8 bits `yuv420p,yuv422p,yuv444p,nv12,nv21,yuyv422,uyvy422`; `yuvj420p`,
+`yuvj422p` et `yuvj444p` sont acceptés uniquement en range `pc`. La plage
+source `tv|pc` est convertie explicitement vers BT.709 `tv`; HDR, BT.601,
+RGB, entrelacé et métadonnées inconnues sont refusés.
+
+Chaque frontière absolue de scène est arrondie indépendamment à la frame de
+sortie la plus proche (égalité demi-frame éloignée de zéro); les gaps et
+durées proviennent des indexes absolus, sans cumul d'arrondis. Le MP4 inclut
+le WAV PCM complet; un gap trailing couleur le prolonge jusqu'au nombre de
+frames vidéo dérivé de la durée audio exacte. Le rapport fermé
+`owow-multi-source-audiovisual-preview-report-v1` v1.0 consigne les entrées,
+le profil (`profile_id`, `fit_mode`, `gap_color`) même sans gap, les arrondis,
+le gap leading (`before_entry_index=0`) et les deltas rationnels exacts.
+L'écart transcript/audio doit être ≤ une frame vidéo; l'écart de durée
+vidéo/AAC muxé doit rester ≤ une frame
+vidéo +1024 échantillons. Gaps, overlaps quantifiés et limites de grille
+PCM/audio sont contrôlés avant publication. Voir le [schéma fermé du rapport](examples/plugins/ffmpeg_reference/multi-source-audiovisual-preview-report.schema.json).
+
+Caps : 128 Mio/MP4 (512 Mio agrégés), catalogue J149 256 Kio/source et 2 Mio
+agrégés, transcript 1 Mio, plan J152 512 Kio, rapport J152 1 Mio, WAV 128 Mio,
+rapport J145 4096 octets, entrées 675 811 328 octets, durée 300 s, 128
+placements et 9000 frames. Le MP4 de sortie est limité à 256 Mio, rapport à
+512 Kio et staging à 896 Mio; l'estimation mémoire est 1024 Mio, non imposée
+par l'OS. Un thread, un encodage, quatre listings de capacités (1 Mio chacun),
+neuf probes au plus (1 Mio chacun), captures cumulées 15 Mio, au plus 14
+processus enfants et deadline coopérative de 3600 s. Détails et protocoles de
+refus dans le
+[guide audiovisuel](docs/usage/audiovisual-bridge.md#proxy-audiovisuel-multi-source-de-revue-jalon-153),
+le [contrat des adaptateurs](docs/usage/adapters.md#proxy-audiovisuel-depuis-un-plan-j152-jalon-153)
+et la [grille d'acceptation statique](docs/acceptance/milestone153.md).
 
 Le MP4 est un proxy avec perte destiné à la revue, pas un master; il ne
 certifie ni qualité perceptuelle ni synchronisation labiale. Les codecs,

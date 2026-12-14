@@ -1290,14 +1290,19 @@ JSON fermé/versionné, sans modifier les sources ni le plan.
 | `video` | 1 | Nouveau MP4 proxy audiovisuel avec perte. |
 | `report` | 1 | Rapport fermé de provenance et de mesures de sortie. |
 
-Les paramètres du profil sont tous obligatoires :
+Les paramètres sont strictement fermés, tous obligatoires et sans défaut :
 
 | Paramètre | Valeur requise |
 | --- | --- |
-| `width_px`, `height_px` | Dimensions entières de sortie dans la plage déclarée par le contrat. |
-| `fps_num`, `fps_den` | Cadence rationnelle positive; pas de valeur par défaut. |
-| `pixel_format` | Profil pixel explicitement pris en charge; les conversions non déclarées échouent. |
-| `gap_color` | Couleur RGB explicite utilisée pour les espaces de timeline sans scène. |
+| `profile_id` | Exactement `owow-av-mpeg4-q5-yuv420p-bt709-sdr-aac128-v1`; pas de fallback. |
+| `width_px`, `height_px` | Entiers pairs, largeur 160–1920 et hauteur 90–1080. |
+| `fps_num`, `fps_den` | Fraction réduite dans [1,30] images/s; numérateur 1–30000, dénominateur 1–1001. |
+| `pixel_format` | Uniquement `yuv420p`, sortie SDR BT.709. |
+| `fit_mode` | Exactement `contain`: padding sans crop. |
+| `gap_color` | RGB canonique majuscule `#RRGGBB`, utilisé pour tous les gaps. |
+
+Le profil encode MPEG-4 Part 2 natif qscale fixe 5 et AAC natif à 128 kb/s;
+l'audio est explicitement rééchantillonné à 48 kHz.
 
 Le handler associe chaque MP4 J149 par son hash exact, vérifie les sources,
 catalogues et indexes contre les sources J152, et compare le hash des bytes de
@@ -1305,17 +1310,51 @@ catalogues et indexes contre les sources J152, et compare le hash des bytes de
 plan seul ne prouve pas l'authenticité. Les rapports J145 sont contrôlés de la
 même façon; `output_wav_sha256` lie les bytes du WAV utilisé. La durée audio
 exacte est `pcm_frame_count / sample_rate_hz` depuis le WAV et les métadonnées
-PCM validées; le champ arrondi `source_duration_seconds` du rapport J145
-n'est pas l'autorité de durée.
+PCM validées; le champ arrondi `source_duration_seconds` du rapport J145 décrit
+l'AAC d'origine, pas la durée autoritaire du WAV.
 
-La timeline J152 conserve ses gaps et intervalles source. Le profil de sortie
-convertit les PTS/time_base propres à chaque scène vers une cadence commune
-explicitement choisie, redimensionne vers les dimensions explicites et rend
-chaque gap en `gap_color`. Cette quantification a une perte temporelle aux
-frontières; le rapport J153 expose les bornes et l'arrondi utilisés. Il
-enregistre aussi les durées exactes selon les time_base de sortie et le WAV,
-puis leur écart, conformément à la politique du contrat. Aucun timestamp source
-ou placement n'est réécrit dans le plan JSON.
+La timeline J152 conserve les PTS/time_base par scène. Les sources admises
+sont progressives, BT.709 explicitement étiquetées (primaires, transfert et
+matrice), SDR et YUV 8 bits :
+`yuv420p,yuv422p,yuv444p,nv12,nv21,yuyv422,uyvy422`; `yuvj420p,yuvj422p,yuvj444p`
+ne sont admis qu'en range `pc`. La plage d'entrée doit être `tv` ou `pc`.
+BT.601, HDR, RGB, entrelacé, métadonnées absentes/inconnues ou format non
+listé sont refusés. `scale` reçoit explicitement la matrice BT.709 et la plage
+mesurée, avec sortie `tv`/`yuv420p`; le handler ne retague pas les pixels.
+`-noautorotate` désactive toute rotation implicite : une display matrix absente
+ou identité/rotation nulle est admise; toute rotation non nulle ou side data
+ambiguë est refusée. Le rapport atteste `display_rotation_degrees: 0`.
+
+Le WAV PCM entier est rééchantillonné à 48 kHz puis encodé AAC natif à
+128 kb/s; la vidéo utilise MPEG-4 Part 2 natif qscale fixe 5. Le compte de
+frames de sortie est l'arrondi au plus proche de
+`pcm_frame_count × fps_num / fps_den`, avec égalités demi-frame éloignées de
+zéro. Chaque début absolu de plan et chaque fin PTS J149 sont arrondis
+indépendamment à la grille CFR; durées et gaps dérivent des indexes absolus,
+sans cumul d'arrondis. Une scène vide ou un overlap après quantification, une
+borne hors grille PCM/audio ou une fin hors durée est refusé. Les gaps de
+tête, internes et de fin sont rendus avec `gap_color`; si les scènes s'arrêtent
+avant la durée audio, un gap trailing complète la vidéo jusqu'au nombre total
+de frames. Le gap leading porte `position: "leading"` et
+`before_entry_index: 0`; un gap entre scènes référence l'entrée suivante; le
+gap trailing a `before_entry_index: null`.
+
+Le rapport J153 `owow-multi-source-audiovisual-preview-report-v1` v1.0 utilise
+un [schéma fermé plugin-owned](../../examples/plugins/ffmpeg_reference/multi-source-audiovisual-preview-report.schema.json).
+Le bloc `output` conserve `profile_id`, `fit_mode` et `gap_color` même sans
+gap, le `container_duration_seconds` mesuré, ainsi que l'orientation validée.
+Il conserve hashes du plan/rapport J152, transcript, WAV/rapport J145, chaque
+source/catalogue J149 et MP4, PTS/time_base, erreurs start/end/durée, frames
+PCM/rate/canaux, gaps/couleur, sortie vidéo/AAC et deltas rationnels exacts
+réduits. La différence de durée transcript/audio doit être ≤ une frame vidéo;
+vidéo versus piste AAC muxée doit rester ≤ une frame vidéo +1024 échantillons.
+`muxed_audio_minus_input_delta` est le delta rationnel signé AAC muxé
+moins PCM source; le delta vidéo moins AAC muxé est séparément rapporté.
+`source_aac_sha256` est une provenance héritée du rapport J145; aucun AAC
+d'origine n'est lu en entrée. `declared_duration_seconds` garde la durée J145
+déclarée comme information seulement; aucun timing n'est calculé depuis cette
+chaîne. Les ratios exacts sont des chaînes entières signées/rationnelles sans
+conversion float. Le plan JSON reste inchangé.
 
 L'étape requiert les exécutables FFmpeg/ffprobe et les filtres/encodeurs
 annoncés par le build local. Un codec, filtre ou format pixel manquant échoue
@@ -1323,18 +1362,34 @@ clairement, sans installation, téléchargement ou encodeur de repli. Le contrat
 définit explicitement le sous-ensemble couleur admis; les sources HDR ou
 profils couleur hors de ce sous-ensemble sont refusés au lieu d'être convertis
 implicitement.
-Le rapport valide structurellement le conteneur, les flux, codecs, dimensions,
-cadence et durées; ces vérifications ne certifient pas la qualité perceptuelle
-ni la synchronisation labiale. Le proxy est avec perte et ne remplace jamais
+Le rapport valide structurellement le conteneur, exactement un flux vidéo et
+un flux AAC, l'absence de sous-titres, codecs, dimensions, cadence et durées;
+ces vérifications ne certifient pas la qualité perceptuelle ni la
+synchronisation labiale. Le proxy est avec perte et ne remplace jamais
 les originaux ou un master.
 
-Caps déclarées par le contrat : entrées par source et cumulées, catalogues,
-transcript, plan et rapport, durée maximale, staging, MP4 sortie et rapport,
-logs, nombre de processus, threads et délai global. Elles bornent le rejet et
-le staging explicite; le budget mémoire est une estimation, non une limite
-RSS système. Le plugin ne démarre pas Vast.ai et ne garantit ni coût ni temps
-réel. La licence dépend du build FFmpeg : LGPL par défaut, avec des composants
-optionnels qui peuvent être sous GPL.
+Caps : 2–8 MP4, ≤128 Mio par source/≤512 Mio cumulés, durée ≤300 s, ≤8 flux et
+1920×1080; rapports J149 ≤256 Kio chacun/≤2 Mio cumulés et ≤32 candidats par
+catalogue; transcript ≤1 Mio; plan J152 ≤512 Kio; rapport J152 ≤1 Mio; WAV
+PCM16 ≤128 Mio; rapport J145 ≤4096 octets. Total exact d'entrée ≤675 811 328
+octets. Le plan contient 2–128 placements; timeline/audio ≤300 s et sortie
+≤9000 frames. MP4 sortie ≤256 Mio, rapport ≤512 Kio, octets sortants
+≤268 959 744 et staging ≤896 Mio. Un encode FFmpeg au plus, quatre listings
+de capacités ≤1 Mio chacun, neuf probes ffprobe ≤1 Mio chacun, stderr
+d'encodage ≤2 Mio et sorties capturées ≤15 Mio au total. Au plus 14 processus
+enfants, un thread et une deadline coopérative de 3600 s. La mémoire estimée
+est 1024 Mio, non garantie par une limite RSS de l'OS; la deadline ne préempte
+pas un read synchrone bloqué. Aucun Vast.ai n'est contacté.
+
+Le build doit déclarer les filtres `trim`, `scale`, `pad`, `fps`, `concat` et
+`color`, les démuxeurs MP4/WAV, le muxeur MP4 et les encodeurs natifs MPEG-4
+Part 2 et AAC. Une capacité manquante ou source non admise fait échouer le
+handler sans installation, téléchargement ou encodeur alternatif. Le proxy
+réencode les scènes MPEG-4 Part 2 qscale 5 et l'audio AAC à 128 kb/s; il est
+avec perte et ne remplace ni les sources ni un master. FFmpeg est sous LGPL
+par défaut, mais les composants optionnels du build peuvent relever de GPL.
+Voir la [grille d'acceptation statique J153](../acceptance/milestone153.md);
+les validations comportementales restent **`DEFERRED_USER`**.
 
 Aucun test, build, import/runtime OWOW, média, appel FFmpeg/ffprobe réel,
 réseau, GPU, Vast.ai, SSH, modèle ou téléchargement n'est utilisé pendant le

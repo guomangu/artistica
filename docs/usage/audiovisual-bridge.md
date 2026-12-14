@@ -1011,40 +1011,104 @@ empreintes et références du plan source et du rapport J152, puis valide la
 provenance WAV/rapport J145. Le hash de plan est calculé sur les octets exacts
 de `edit_plan`; le seul hash du rapport ne remplace pas cette vérification.
 Toutes les scènes et gaps J152 sont rendus dans leur ordre de timeline.
-L'opérateur fournit explicitement le profil de sortie (largeur, hauteur,
-cadence rationnelle et format pixel) et la couleur RGB des placeholders de
-gaps; aucun choix implicite de résolution, fréquence ou couleur n'est permis.
+Les SHA-256 relient les octets mais ne sont pas des signatures et ne prouvent
+pas que le transcript provient du WAV musical.
+Le profil exige exactement huit paramètres, sans défaut ni clé additionnelle :
+`profile_id`, `width_px`, `height_px`, `fps_num`, `fps_den`, `pixel_format`,
+`fit_mode` et `gap_color`. `profile_id` vaut
+`owow-av-mpeg4-q5-yuv420p-bt709-sdr-aac128-v1`; le profil fixe MPEG-4 Part 2
+natif qscale 5, AAC natif à 128 kb/s et audio de sortie à 48 kHz. Les
+dimensions de sortie sont paires, 160–1920 × 90–1080; la cadence est une fraction
+réduite de 1–30 fps (`fps_num` 1–30000, `fps_den` 1–1001). `pixel_format` est
+uniquement `yuv420p`; `fit_mode` vaut obligatoirement `contain`, sans crop,
+avec padding. `gap_color` est un code RGB majuscule canonique `#RRGGBB`, pour
+les gaps en tête, entre scènes et à la fin.
+
+Les entrées MP4 doivent avoir une piste vidéo progressive, SDR, avec primaires,
+transfert et matrice BT.709 explicites, plage `tv` ou `pc`, et un format YUV
+8 bits de la liste `yuv420p,yuv422p,yuv444p,nv12,nv21,yuyv422,uyvy422`; les
+formats `yuvj420p,yuvj422p,yuvj444p` ne sont admis qu'en plage `pc`. La
+conversion de plage et la matrice BT.709 sont indiquées explicitement à
+`scale`; la sortie est BT.709 limité (`tv`) en `yuv420p`. Les entrées RGB,
+BT.601, HDR, inconnues, entrelacées ou hors liste sont rejetées. Aucun
+retagging de couleur et aucun format de substitution ne sont utilisés.
+L'autorotation implicite est désactivée avec `-noautorotate`. Une display
+matrix absente ou une rotation explicitement nulle est admise; une rotation
+non nulle ou des side data inconnues sont refusées. Le rapport atteste
+`display_rotation_degrees: 0` pour chaque source acceptée.
 
 La durée de la piste audio est calculée exactement comme
-`pcm_frame_count / sample_rate_hz` depuis le WAV. Le champ décimal
-`source_duration_seconds` du rapport J145 est informatif et n'est pas utilisé
-comme autorité temporelle. Le profil de sortie quantifie les frontières vidéo
-sur sa cadence; le rapport J153 consigne les frontières/arrondis et les durées
-audio et vidéo résultantes avec leur écart. L'étape n'infère pas de
-synchronisation labiale, phonèmes, BPM, intention ou qualité perceptuelle.
+`pcm_frame_count / sample_rate_hz` depuis le WAV; `source_duration_seconds`
+du rapport J145 décrit l'AAC d'origine, est arrondi et reste informatif. Le
+WAV PCM complet est rééchantillonné à 48 kHz et encodé AAC sans `-shortest`.
+Le nombre de frames vidéo est l'arrondi au plus proche de
+`pcm_frame_count × fps_num / fps_den`, avec égalité demi-frame éloignée de
+zéro. Chaque début absolu du plan J152 et chaque fin PTS J149 sont arrondis
+indépendamment à la grille vidéo; les durées et gaps découlent de ces indexes
+absolus, sans somme de durées arrondies. Une scène vide après arrondi, un
+chevauchement arrondi, une borne hors grille audio/PCM ou un dépassement sont
+refusés. Un gap trailing complète en couleur la vidéo jusqu'au nombre total
+de frames. Le rapport indexe un gap leading avec `position: "leading"` et
+`before_entry_index: 0`; un gap interne référence l'entrée qui le suit et un
+gap trailing porte `before_entry_index: null`.
 
-Le handler vérifie la structure de sortie attendue (conteneur, codecs et flux,
-dimensions, cadence, durées et paramètres audio déclarés) avant de rendre un
-unique MP4 et son rapport. Sources et plans restent immuables; une erreur de
-codec, de capacité, d'entrée, de taille ou de deadline ne publie aucun artefact
-partiel. FFmpeg/ffprobe doivent déjà être installés localement. Un encodeur ou
-filtre non annoncé par le binaire, ou un profil couleur/HDR hors du sous-ensemble
-pris en charge, provoque un refus explicite; aucune installation, aucun
-téléchargement et aucun fallback opaque ne sont effectués. FFmpeg peut être
-distribué sous LGPL par défaut; des composants compilés optionnels peuvent
-ajouter des obligations GPL. La licence dépend du build choisi par l'opérateur.
+Le rapport J153 consigne les erreurs d'arrondi start/end/durée comme ratios
+exacts réduits, les frames PCM/rate/durée, les échantillons/rate de sortie,
+les durées vidéo et AAC mesurées ainsi que les écarts rationnels exacts. La
+durée transcript/audio doit différer d'au plus une frame de sortie; la durée
+vidéo/AAC muxée doit rester dans une frame vidéo plus 1024 échantillons. Ces
+tolérances vérifient les durées structurelles, pas la synchronisation labiale.
+L'étape n'infère pas de phonèmes, BPM, intention ou qualité perceptuelle.
+
+Le rapport fermé/versionné est
+`owow-multi-source-audiovisual-preview-report-v1` v1.0, défini par le [schéma
+plugin-owned](../../examples/plugins/ffmpeg_reference/multi-source-audiovisual-preview-report.schema.json).
+Le bloc `output` conserve toujours `profile_id`, `fit_mode` et `gap_color`,
+même si aucun gap n'est présent; il indique aussi `container_duration_seconds`
+mesuré. `muxed_audio_minus_input_delta` conserve le delta rationnel signé
+AAC muxé moins PCM d'entrée; le delta vidéo moins AAC muxé est également mesuré.
+Le rapport répète `declared_duration_seconds` du J145 seulement comme
+métadonnée d'origine, sans calculer sa durée à partir de cette chaîne.
+Il lie les hashes du plan/rapport J152, transcript, WAV/rapport de
+normalisation, hash AAC historique du rapport J145, chaque source/catalogue
+J149 et le MP4 final. Le champ `source_aac_sha256` est une provenance héritée;
+les octets AAC ne sont pas un input. Les ratios exacts utilisent numerator et
+denominator sous forme de chaînes entières canoniques, sans conversion en
+float.
+
+Le handler vérifie le conteneur, exactement un flux vidéo et un flux audio AAC,
+l'absence de sous-titres, codecs, dimensions, cadence, frames, durées, hashes
+et caps de sortie avant de rendre les deux artefacts. Sources
+et plans restent immuables; une erreur ne publie aucun artefact partiel.
+FFmpeg/ffprobe doivent déjà être installés localement. Quatre listings de
+capacités FFmpeg (filtres, encodeurs, muxeurs et aide du muxeur MP4) sont
+bornés à 1 Mio chacun; jusqu'à neuf sorties ffprobe sont limitées à 1 Mio
+chacune; le stderr d'encodage est limité à 2 Mio et les sorties de processus
+capturées à 15 Mio au total. Il y a au plus 14 sous-processus enfants, un seul
+encodage, un thread et une échéance monotone globale coopérative de 3600 s.
+La limite d'entrées est 675 811 328 octets. Les MP4 font ≤128 Mio par source
+et ≤512 Mio agrégés, chaque catalogue J149 ≤256 Kio et 2 Mio cumulés; les
+autres caps sont transcript 1 Mio, plan J152 512 Kio, rapport J152 1 Mio,
+WAV 128 Mio et rapport J145 4096 octets. Sources: 2–8, jusqu'à 32 intervalles
+par catalogue; le plan contient 2–128 placements, max 300 s et 9000 frames.
+La sortie MP4 est ≤256 Mio, rapport ≤512 Kio et staging total ≤896 Mio.
+L'estimation mémoire est 1024 Mio, pas une limite RSS de l'OS. La deadline
+coopérative ne peut pas préempter une lecture synchrone bloquée.
+
+Le build doit annoncer explicitement tous les outils, démuxeurs, filtres,
+encodeurs et muxeur requis; un manque ou une source non admise échoue sans
+installation, téléchargement, encodeur alternatif, GPU ou fallback opaque.
+La licence dépend du build FFmpeg : LGPL par défaut, des composants optionnels
+peuvent relever de GPL.
 
 Cette sortie est un proxy audiovisuel de revue avec perte, pas un master ni
 une preuve de couverture perceptuelle ou de lip-sync. Les transformations de
 résolution, cadence, pixels, frontières et audio sont déclarées dans le
 rapport; pour corriger le résultat, modifier les sources/plan et régénérer le
-proxy depuis les sources originales. Les plafonds d'entrée, de staging, de
-sortie, de rapport/logs, de mémoire estimée, de processus, threads et délai
-sont spécifiés dans le manifeste et la grille J153. Le temps/délai n'est pas
-une garantie de facturation ou de performance et ne remplace pas une limite
-système dure.
+proxy depuis les sources originales. Les caps ne sont pas une garantie de
+temps, de qualité, de facturation ni une borne CPU/RSS native.
 
 Les validations comportementales, la lecture de média, le rendu et la qualité
 restent **`DEFERRED_USER`**. Aucun test/build/import/runtime, outil FFmpeg réel,
 média, réseau, GPU, Vast.ai, SSH, modèle ou téléchargement n'est utilisé
-pendant le développement.
+pendant le développement. Voir la [grille statique J153](../acceptance/milestone153.md).
