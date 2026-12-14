@@ -313,22 +313,50 @@ Références consultées le 2026-12-14; aucune recherche réseau additionnelle n
 J149 fournit les PTS exacts des frames de début et la fin exclusive dans le
 `time_base` source, mais aucun fichier de clip réutilisable n'est encore créé.
 Le filtre vidéo `trim` accepte `start_pts` et `end_pts` en unités de la base de
-temps du lien d'entrée; `end_pts` désigne la première frame écartée. Il conserve
-les horodatages, donc une sortie qui commence à zéro doit l'indiquer
-explicitement avec `setpts` après la sélection. Cette voie permet de respecter
-les bornes du catalogue, puis de produire un artefact par scène afin de corriger
-ou reprendre seulement les clips concernés. Le muxeur `segment` peut couper à
-des frontières imprécises sans keyframes appropriées; une copie de paquets ne
-doit donc pas être présentée comme une coupe exacte. J150 doit définir
-explicitement le profil d'encodage, les caps et les validations de chaque clip
-avant de retenir un compromis qualité/coût. FFmpeg est sous LGPL 2.1+ par
-défaut avec des composants optionnels GPL; aucune bibliothèque, dépendance ou
-portion de code ne sera ajoutée à OWOW.
+temps du lien d'entrée; `end_pts` désigne la première frame écartée. Il
+préserve les horodatages source. J150 applique `setpts=PTS-STARTPTS` seulement
+après cette sélection afin que chaque fichier autonome commence à zéro; le
+rapport conserve les bornes PTS sources et le `time_base` d'origine. Le
+muxeur `segment` peut couper à des frontières imprécises sans keyframes
+appropriées; une copie de paquets ne doit donc pas être présentée comme une
+coupe exacte.
+
+Le profil logiciel local est l'encodeur natif FFmpeg `mpeg4`, avec le
+quantizer `-q:v 5`, `yuv420p`, un seul thread et le muxeur MP4 fragmenté
+(fMP4). Les octets sortent par stdout borné avant le staging; la compatibilité
+des fMP4 dépend du lecteur ou logiciel de montage. Le handler vérifie à
+l'invocation explicite que l'encodeur et le muxeur sont annoncés par le binaire
+local; s'ils manquent, il échoue sans basculer vers un autre encodeur. Ce
+profil ne dépend ni d'une carte 3090, ni de NVENC, ni de `libx264`. Le
+quantizer n'est pas un débit cible, un plafond de taille ou une garantie de
+qualité; la conversion MPEG-4 est avec perte et fournit des proxies de revue,
+pas des masters. J150 calcule le seek d'entrée par plancher à la microseconde
+depuis le PTS et son `time_base`; `trim` reste l'autorité des bornes exactes.
+Un `ffprobe` par clip mesure l'origine temporelle zéro, le `time_base`, les
+dimensions, le codec et le format pixel de sortie. Aucun
+benchmark de qualité ou de temps n'a été exécuté. La
+licence FFmpeg applicable dépend du build local : FFmpeg est sous LGPL 2.1+
+par défaut, avec des composants optionnels GPL. OWOW n'ajoute aucune
+bibliothèque, dépendance ni portion de code.
+
+Le batch publie un clip par intervalle explicitement demandé, tous ensemble
+après validation; une erreur annule la sortie entière. Un ffprobe source, au
+plus 32 probes de sortie, deux listings de capacités et jusqu'à 32 encodages
+sont inclus dans la deadline globale. Les plafonds déclarés sont 32 clips,
+256 Mio par clip, 512 Mio de MP4 cumulés, 128 Mio de MP4 source stagé,
+640 Mio de staging total, 256 Kio pour le rapport et une deadline globale de
+3 600 s à un thread. Ce sont des bornes de rejet, pas des mesures de
+performance ni des garanties de ressources. Les clips peuvent être
+recalculés avec une nouvelle liste d'indexes après correction du catalogue;
+aucune instance Vast n'est démarrée par cette opération. L'encodage futur
+devra être regroupé dans un seul job distant préparé séparément, sans contact
+Vast depuis le plugin local.
 
 Références primaires consultées le 2026-12-14 : [filtre FFmpeg `trim`](https://ffmpeg.org/ffmpeg-filters.html#trim),
+[filtre FFmpeg `setpts`](https://ffmpeg.org/ffmpeg-filters.html#setpts_002c-asetpts),
 [muxeur FFmpeg `segment`](https://ffmpeg.org/ffmpeg-formats.html#segment),
 [options CLI de timestamp et `-copyts`](https://ffmpeg.org/ffmpeg.html#Advanced-options),
-[licence FFmpeg](https://ffmpeg.org/legal.html).
+[licences FFmpeg](https://ffmpeg.org/legal.html).
 
 ## Réutilisation
 

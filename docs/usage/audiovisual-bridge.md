@@ -464,6 +464,82 @@ comportementale reste **`DEFERRED_USER`**. La source primaire consultée le
 2026-12-14 décrit `start_pts` et `duration_ts` dans le `time_base` du flux :
 [source Doxygen ffprobe](https://ffmpeg.org/doxygen/trunk/ffprobe_8c_source.html).
 
+## Clips autonomes depuis les intervalles J149 (Jalon 150)
+
+`video.synthesize.selected-scene-intervals-to-mp4` consomme le MP4 source et
+le catalogue exact J149 v1.0. Le paramètre `candidate_indexes` est obligatoire
+et contient de 1 à 32 indexes zéro-based du tableau `intervals`, strictement
+croissants et distincts. Il n'y a pas de sélection implicite. Avant l'encodage,
+le handler compare les hashes exacts du MP4 et du catalogue, le hash source du
+rapport, l'index global du flux vidéo, le `time_base` et chaque intervalle
+sélectionné. Les hashes J147/J148 déjà reliés au catalogue sont recopiés dans
+la provenance J150; aucun média source ni rapport précédent n'est réécrit.
+
+Chaque intervalle `[start_pts, end_pts_exclusive)` est traité dans les unités
+entières du `time_base` source, avec une borne de fin exclusive. Le seek
+d'entrée est calculé par plancher à la microseconde depuis le PTS de début;
+il borne la recherche sans définir la coupe. `trim` sélectionne les frames
+avec les PTS exacts du catalogue, puis `setpts=PTS-STARTPTS` s'applique pour
+que le fichier autonome commence à zéro. Le rapport garde les bornes
+sources et l'origine des nouveaux timestamps. Un clip est produit par index
+demandé, dans le même ordre. Si une entrée, une borne ou un encodage échoue,
+l'ensemble du lot est rejeté sans publier de clip partiel. La sortie ne
+comporte aucune piste audio source, aucun choix sémantique et aucun assemblage
+final.
+
+Le profil est l'encodeur natif logiciel FFmpeg `mpeg4` avec `-q:v 5`, format
+pixel `yuv420p`, muxeur MP4 fragmenté (fMP4) et un thread. Les octets sortent
+sur stdout borné pour imposer le cap de taille avant staging. Le handler
+prévalide que le binaire local annonce l'encodeur et le muxeur, puis échoue
+sans fallback s'ils manquent. `-q:v 5` est un quantizer et ne fixe pas le
+débit, la taille finale ni une qualité perceptuelle. MPEG-4 avec `yuv420p` est
+une conversion avec perte : ces fichiers sont des proxies autonomes pour révision et
+correction, pas des masters. Pour tout rendu final, repartez du MP4 original
+et des PTS exacts J149 plutôt que de réencoder un proxy. Le profil n'utilise
+pas le GPU/NVENC et n'exige pas `libx264`; la licence exacte dépend de la
+configuration FFmpeg locale (LGPL 2.1+ par défaut, avec des composants
+optionnels GPL).
+
+Le rapport JSON fermé et hash-bound
+`owow-mp4-selected-scene-interval-clips-report-v1` v1.0.0 relie les hashes de
+la source et du catalogue, les hashes J147/J148 du catalogue, le flux et le
+`time_base`, les indexes explicites, `timestamp_origin` égal à
+`zero_based_after_source_pts_trim` et le profil
+`ffmpeg-mpeg4-qv5-yuv420p-fragmented-mp4`. Chaque clip est
+associé à son index, ses bornes et sa durée PTS sources, son SHA-256, sa taille,
+ses dimensions, son codec, son format pixel, son `output_time_base` et son
+`output_start_pts` mesuré égal à zéro. Le schéma fermé est
+[`mp4-selected-scene-interval-clips-report.schema.json`](../../examples/plugins/ffmpeg_reference/mp4-selected-scene-interval-clips-report.schema.json);
+les égalités de provenance et les invariants de lot sont contrôlés par le
+handler.
+
+| Cap J150 | Maximum |
+| --- | ---: |
+| MP4 source / durée / flux / dimensions codées | 128 Mio / 300 s / 8 / 1920 × 1080 |
+| Rapport J149 / clips sélectionnés | 256 Kio en mémoire / 32 |
+| Clip de sortie / sorties cumulées | 256 / 512 Mio |
+| Staging temporaire plugin (source + clips) | 640 Mio (128 + 512 Mio) |
+| Rapport de sortie en mémoire | 256 Kio |
+| JSON ffprobe source / par clip | 1 Mio / 64 Kio |
+| Logs FFmpeg | listings ≤1 Mio chacun (2); encodage ≤64 Kio par clip, 2 Mio cumulés |
+| Processus / threads / protocole / deadline | 2 listings + 32 encodes; 1 probe source + 32 sorties; 1 / `file` et `pipe` / 3 600 s |
+
+La deadline de 3 600 s couvre la copie bornée, les deux vérifications des
+capacités encodeur/muxeur, un ffprobe source et un ffprobe par clip (33 au
+plus), jusqu'à 32 encodages séquentiels des seuls indexes choisis, les hashes,
+les captures de logs bornées et la publication atomique. Le coût de décodage
+dépend des index et keyframes du fichier; si le délai expire, le lot complet
+échoue. La compatibilité des fMP4 avec le lecteur ou le logiciel de montage
+de l'utilisateur doit être vérifiée.
+
+Ces valeurs sont des maxima de rejet, pas un benchmark ni une garantie de
+temps, de qualité, de RSS ou de coût. Une liste d'indexes corrigée permet de
+recalculer seulement les scènes concernées. L'opération demeure un traitement
+local : elle ne contacte jamais Vast.ai. Lors d'un traitement distant futur,
+les modèles et tout le lot devront être préparés dans une seule session/job
+planifié; ne démarrez pas une instance par clip. Les validations de qualité et
+de compatibilité réelles restent **`DEFERRED_USER`**.
+
 ## Prérequis, consentement et limites
 
 Les opérations utilisent `ffmpeg` et `ffprobe` déjà installés localement par

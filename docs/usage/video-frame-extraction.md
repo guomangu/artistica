@@ -241,3 +241,23 @@ Le plugin ne lance pas FFmpeg dans cette opération. `duration_ts` est publié
 par ffprobe en unités du `time_base` du flux; voir la source primaire consultée
 le 2026-12-14 : [Doxygen ffprobe](https://ffmpeg.org/doxygen/trunk/ffprobe_8c_source.html).
 La validation comportementale reste **`DEFERRED_USER`**.
+
+## Clips autonomes depuis les intervalles (Jalon 150)
+
+`video.synthesize.selected-scene-intervals-to-mp4` matérialise des intervalles
+J149 en clips MP4 séparés. Une liste explicite `candidate_indexes` choisit les
+intervalles à traiter, dans l'ordre; elle permet de régénérer uniquement les
+scènes corrigées. Les bornes de coupe sont les PTS entiers de J149 et sa fin
+exclusive; le rapport de sortie lie les clips à la source, au catalogue et à
+leurs PTS d'origine. Le MP4 source reste intact et aucun audio ni assemblage
+final n'est produit.
+
+Les clips sont des proxies avec perte pour révision, pas des masters; le rendu
+final doit repartir de l'original et du catalogue, jamais d'un proxy. Le profil
+est local, sans GPU/NVENC, et la compatibilité des MP4 fragmentés dépend du
+lecteur/éditeur utilisé. L'opération ne contacte pas Vast.ai; un traitement
+distant futur devra regrouper les clips corrigés dans un seul job. Voir le
+[guide audiovisuel](audiovisual-bridge.md#clips-autonomes-depuis-les-intervalles-j149-jalon-150)
+et le [contrat des adaptateurs](adapters.md#clips-autonomes-depuis-les-intervalles-j149-jalon-150)
+pour le profil, les caps et la provenance. Les validations comportementales
+restent **`DEFERRED_USER`**.
