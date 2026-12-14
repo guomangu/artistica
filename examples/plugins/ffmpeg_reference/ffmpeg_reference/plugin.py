@@ -47,6 +47,7 @@ OP_BURN_WEBVTT = "video.synthesize.webvtt-to-burned-mp4"
 OP_EXTRACT_FRAME_SEQUENCE = "video.analyze.mp4-to-png-sequence"
 OP_ANALYZE_SCENE_CUTS = "video.analyze.mp4-scene-cuts"
 OP_PREVIEW_SCENE_CUTS = "video.analyze.mp4-selected-scene-previews"
+OP_CATALOG_SCENE_INTERVALS = "video.analyze.mp4-selected-scene-intervals"
 
 _MAX_FRAMES = 120
 _MAX_FRAME_BYTES = 32 * 1024 * 1024
@@ -113,6 +114,14 @@ _SCENE_PREVIEW_LOG_BYTES_PER_FRAME = 32 * 1024
 _SCENE_PREVIEW_LOG_BYTES_MAX = _SCENE_PREVIEW_CANDIDATES_MAX * _SCENE_PREVIEW_LOG_BYTES_PER_FRAME
 _SCENE_PREVIEW_MAX_EXACT_DOUBLE_INT = 1 << 53
 _SCENE_PREVIEW_TIMEOUT_SECONDS = 600.0
+_SCENE_INTERVALS_TIMEOUT_SECONDS = 600.0
+_SCENE_INTERVALS_REPORT_BYTES = 256 * 1024
+_SCENE_INTERVALS_INPUT_BYTES = (
+    _MAX_VIDEO_INPUT_BYTES + _SCENE_CUT_REPORT_BYTES + _SCENE_PREVIEW_REPORT_BYTES + _SCENE_PREVIEW_TOTAL_BYTES
+)
+_SCENE_INTERVALS_INT64_MIN = -(1 << 63)
+_SCENE_INTERVALS_INT64_MAX = (1 << 63) - 1
+_SCENE_INTERVALS_UINT64_MAX = (1 << 64) - 1
 _SCENE_CUT_DECIMAL = re.compile(r"(?:0|[1-9][0-9]*)(?:\.[0-9]+)?\Z")
 _SCENE_CUT_SIGNED_DECIMAL = re.compile(r"-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?\Z")
 _SCENE_CUT_TIME_BASE = re.compile(r"([1-9][0-9]{0,11})/([1-9][0-9]{0,11})\Z")
@@ -167,6 +176,7 @@ def handlers() -> Mapping[str, AdapterHandler]:
         OP_EXTRACT_FRAME_SEQUENCE: _extract_frame_sequence_handler,
         OP_ANALYZE_SCENE_CUTS: _analyze_scene_cuts_handler,
         OP_PREVIEW_SCENE_CUTS: _preview_scene_cuts_handler,
+        OP_CATALOG_SCENE_INTERVALS: _catalog_scene_intervals_handler,
     }
 
 
@@ -1939,6 +1949,458 @@ def _preview_scene_cuts_handler(
             "frames": AdapterOutputBatch(tuple(lease.stream(path) for path in png_paths)),
             "report": (serialized_report,),
         }
+    finally:
+        if temporary is not None:
+            temporary.cleanup()
+
+
+def _read_scene_interval_input(
+    reader: AdapterInput,
+    *,
+    maximum: int,
+    deadline: float,
+    label: str,
+) -> bytes:
+    data = bytearray()
+    while True:
+        _remaining(deadline)
+        chunk = _read_chunk(reader, min(_READ_CHUNK, maximum + 1 - len(data)))
+        if not chunk:
+            return bytes(data)
+        data.extend(chunk)
+        if len(data) > maximum:
+            raise FFmpegAdapterError(f"{label} dépasse sa limite d'octets.")
+
+
+def _validate_scene_interval_scene_report(raw: bytes) -> Mapping[str, Any]:
+    report = _strict_scene_preview_json(raw)
+    expected_fields = {
+        "schema_version", "source_sha256", "source_duration_seconds",
+        "video_stream_index", "time_base", "threshold_milli", "candidates",
+    }
+    if set(report) != expected_fields or report.get("schema_version") != "1.1.0":
+        raise FFmpegAdapterError("Le catalogue exige le rapport J147 fermé schema_version 1.1.0.")
+    source_sha256 = report.get("source_sha256")
+    if type(source_sha256) is not str or re.fullmatch(r"[0-9a-f]{64}", source_sha256) is None:
+        raise FFmpegAdapterError("Le hash source du rapport J147 est invalide.")
+    duration_text = report.get("source_duration_seconds")
+    duration = _scene_cut_decimal(
+        duration_text,
+        label="La durée du rapport J147",
+        maximum=_MAX_VIDEO_DURATION,
+    )
+    if duration <= 0 or _canonical_scene_decimal(duration) != duration_text:
+        raise FFmpegAdapterError("La durée du rapport J147 n'est pas canonique ou positive.")
+    stream_index = report.get("video_stream_index")
+    if type(stream_index) is not int or not 0 <= stream_index < _MAX_STREAMS:
+        raise FFmpegAdapterError("L'index de flux global du rapport J147 est invalide.")
+    time_base = report.get("time_base")
+    if _canonical_scene_time_base(time_base) != time_base:
+        raise FFmpegAdapterError("Le time_base du rapport J147 n'est pas canonique.")
+    threshold_milli = report.get("threshold_milli")
+    if type(threshold_milli) is not int or not 0 <= threshold_milli <= 100_000:
+        raise FFmpegAdapterError("Le seuil du rapport J147 est invalide.")
+    candidates = report.get("candidates")
+    if type(candidates) is not list or not 1 <= len(candidates) <= _SCENE_CUT_CANDIDATES_MAX:
+        raise FFmpegAdapterError("Le rapport J147 doit contenir de 1 à 4096 candidats.")
+
+    previous_pts: int | None = None
+    previous_timestamp: Decimal | None = None
+    for candidate in candidates:
+        if not isinstance(candidate, Mapping) or set(candidate) != {"timestamp_seconds", "score_milli", "pts"}:
+            raise FFmpegAdapterError("Un candidat J147 ne respecte pas ses clés fermées v1.1.")
+        timestamp_text = candidate.get("timestamp_seconds")
+        timestamp = _scene_cut_signed_decimal(timestamp_text, label="Le timestamp d'affichage J147")
+        if _canonical_scene_decimal(timestamp) != timestamp_text or timestamp >= duration:
+            raise FFmpegAdapterError("Un timestamp d'affichage J147 n'est pas canonique ou dépasse la durée.")
+        score_milli = candidate.get("score_milli")
+        if type(score_milli) is not int or not threshold_milli <= score_milli <= 100_000:
+            raise FFmpegAdapterError("Un score entier du rapport J147 est invalide.")
+        pts = candidate.get("pts")
+        if type(pts) is not int or not _SCENE_INTERVALS_INT64_MIN <= pts <= _SCENE_INTERVALS_INT64_MAX:
+            raise FFmpegAdapterError("Un PTS J147 doit être un int64 signé exact.")
+        if previous_pts is not None and pts <= previous_pts:
+            raise FFmpegAdapterError("Les PTS du rapport J147 ne sont pas strictement ordonnés.")
+        if previous_timestamp is not None and timestamp <= previous_timestamp:
+            raise FFmpegAdapterError("Les timestamps d'affichage J147 ne sont pas strictement ordonnés.")
+        previous_pts = pts
+        previous_timestamp = timestamp
+    return report
+
+
+def _validate_scene_interval_preview_report(
+    raw: bytes,
+    *,
+    scene_report: Mapping[str, Any],
+    scene_report_sha256: str,
+) -> tuple[Mapping[str, Any], tuple[Mapping[str, Any], ...]]:
+    report = _strict_scene_preview_json(raw)
+    expected_fields = {
+        "schema_version", "source_sha256", "scene_report_sha256", "video_stream_index",
+        "time_base", "candidate_indexes", "frames",
+    }
+    if set(report) != expected_fields or report.get("schema_version") != "1.0.0":
+        raise FFmpegAdapterError("Le catalogue exige le rapport d'aperçus fermé J148 schema_version 1.0.0.")
+    source_sha256 = report.get("source_sha256")
+    if type(source_sha256) is not str or source_sha256 != scene_report.get("source_sha256"):
+        raise FFmpegAdapterError("Le rapport J148 ne référence pas le hash source du rapport J147.")
+    if type(report.get("scene_report_sha256")) is not str or report.get("scene_report_sha256") != scene_report_sha256:
+        raise FFmpegAdapterError("Le rapport J148 ne référence pas les octets exacts du rapport J147.")
+    if (
+        type(report.get("video_stream_index")) is not int
+        or report.get("video_stream_index") != scene_report.get("video_stream_index")
+    ):
+        raise FFmpegAdapterError("L'index vidéo global des rapports J147 et J148 diffère.")
+    if (
+        type(report.get("time_base")) is not str
+        or report.get("time_base") != scene_report.get("time_base")
+    ):
+        raise FFmpegAdapterError("Le time_base des rapports J147 et J148 diffère.")
+
+    candidate_indexes = report.get("candidate_indexes")
+    frames = report.get("frames")
+    if (
+        type(candidate_indexes) is not list
+        or not 1 <= len(candidate_indexes) <= _SCENE_PREVIEW_CANDIDATES_MAX
+        or type(frames) is not list
+        or len(frames) != len(candidate_indexes)
+    ):
+        raise FFmpegAdapterError("Les indexes et frames du rapport J148 doivent former un lot de 1 à 32.")
+    previous_index = -1
+    verified_frames: list[Mapping[str, Any]] = []
+    candidates = scene_report["candidates"]
+    for index, frame in zip(candidate_indexes, frames):
+        if type(index) is not int or index < 0 or index <= previous_index or index >= len(candidates):
+            raise FFmpegAdapterError("Les indexes J148 doivent être zéro-based, valides et strictement ordonnés.")
+        expected_frame_fields = {"candidate_index", "pts", "image_sha256", "width_px", "height_px"}
+        if not isinstance(frame, Mapping) or set(frame) != expected_frame_fields:
+            raise FFmpegAdapterError("Une frame du rapport J148 ne respecte pas ses clés fermées.")
+        candidate = candidates[index]
+        if (
+            type(frame.get("candidate_index")) is not int
+            or frame.get("candidate_index") != index
+            or type(frame.get("pts")) is not int
+            or frame.get("pts") != candidate["pts"]
+        ):
+            raise FFmpegAdapterError("L'index/PTS d'une preview J148 ne correspond pas au candidat J147.")
+        image_sha256 = frame.get("image_sha256")
+        if type(image_sha256) is not str or re.fullmatch(r"[0-9a-f]{64}", image_sha256) is None:
+            raise FFmpegAdapterError("Le hash d'une image déclarée dans J148 est invalide.")
+        width, height = frame.get("width_px"), frame.get("height_px")
+        if (
+            type(width) is not int or type(height) is not int
+            or not 1 <= width <= _MAX_WIDTH or not 1 <= height <= _MAX_WIDTH
+            or width * height > _MAX_WIDTH * _MAX_HEIGHT
+        ):
+            raise FFmpegAdapterError("Les dimensions déclarées d'une preview J148 sont hors profil.")
+        if abs(candidate["pts"]) > _SCENE_PREVIEW_MAX_EXACT_DOUBLE_INT:
+            raise FFmpegAdapterError("Le PTS preview dépasse la plage exacte attestée par J148.")
+        verified_frames.append(frame)
+        previous_index = index
+    return report, tuple(verified_frames)
+
+
+def _validate_scene_interval_png(
+    reader: AdapterInput,
+    *,
+    deadline: float,
+    maximum_bytes: int,
+) -> tuple[str, int, int, int]:
+    """Hash and structurally validate one PNG in bounded memory without staging it."""
+    digest = hashlib.sha256()
+    total = 0
+
+    def read_exact(amount: int) -> bytes:
+        nonlocal total
+        if amount < 0 or amount > _READ_CHUNK:
+            raise FFmpegAdapterError("Une longueur de chunk PNG J149 est invalide.")
+        if amount > maximum_bytes - total:
+            raise FFmpegAdapterError("Une preview PNG dépasserait son budget d'octets restant.")
+        parts: list[bytes] = []
+        remaining = amount
+        while remaining:
+            _remaining(deadline)
+            chunk = _read_chunk(reader, min(remaining, _READ_CHUNK))
+            if not chunk:
+                raise FFmpegAdapterError("Une preview PNG J148 est tronquée.")
+            total += len(chunk)
+            if total > maximum_bytes:
+                raise FFmpegAdapterError("Une preview PNG J148 dépasse 16 Mio.")
+            digest.update(chunk)
+            parts.append(chunk)
+            remaining -= len(chunk)
+        return b"".join(parts)
+
+    signature = read_exact(len(_PNG_SIGNATURE))
+    if signature != _PNG_SIGNATURE:
+        raise FFmpegAdapterError("Une preview J148 n'a pas une signature PNG valide.")
+    dimensions: tuple[int, int] | None = None
+    first_chunk = True
+    saw_idat = False
+    idat_closed = False
+    idat_bytes = 0
+    saw_iend = False
+    while not saw_iend:
+        _remaining(deadline)
+        chunk_header = read_exact(8)
+        length = int.from_bytes(chunk_header[:4], "big")
+        chunk_type = chunk_header[4:8]
+        if any(not (65 <= byte <= 90 or 97 <= byte <= 122) for byte in chunk_type):
+            raise FFmpegAdapterError("Une preview PNG contient un type de chunk invalide.")
+        if total + length + 4 > maximum_bytes:
+            raise FFmpegAdapterError("Une preview PNG dépasserait 16 Mio.")
+        if first_chunk:
+            if chunk_type != b"IHDR" or length != 13:
+                raise FFmpegAdapterError("Chaque preview PNG doit commencer par un IHDR valide.")
+        elif chunk_type == b"IHDR":
+            raise FFmpegAdapterError("Une preview PNG contient plusieurs chunks IHDR.")
+        if chunk_type in {b"acTL", b"fcTL", b"fdAT"}:
+            raise FFmpegAdapterError("Les PNG animés ne sont pas pris en charge.")
+        if saw_idat and chunk_type != b"IDAT":
+            idat_closed = True
+        if chunk_type == b"IDAT" and idat_closed:
+            raise FFmpegAdapterError("Les chunks IDAT de la preview PNG ne sont pas contigus.")
+        if chunk_type == b"IEND" and length != 0:
+            raise FFmpegAdapterError("Le chunk IEND PNG doit être vide.")
+
+        checksum = zlib.crc32(chunk_type)
+        if chunk_type == b"IHDR":
+            data = read_exact(13)
+            dimensions = _check_png_header(
+                signature + chunk_header + data,
+                max_width=_MAX_WIDTH,
+                max_height=_MAX_WIDTH,
+                max_pixels=_MAX_WIDTH * _MAX_HEIGHT,
+                require_rgb24_8bit=True,
+            )
+            checksum = zlib.crc32(data, checksum)
+        else:
+            remaining = length
+            while remaining:
+                block = read_exact(min(_READ_CHUNK, remaining))
+                checksum = zlib.crc32(block, checksum)
+                remaining -= len(block)
+            if chunk_type == b"IDAT":
+                saw_idat = True
+                idat_bytes += length
+        crc_bytes = read_exact(4)
+        if int.from_bytes(crc_bytes, "big") != (checksum & 0xFFFFFFFF):
+            raise FFmpegAdapterError("La CRC d'une preview PNG J148 est invalide.")
+        if chunk_type == b"IEND":
+            if not saw_idat or idat_bytes == 0:
+                raise FFmpegAdapterError("La preview PNG ne contient pas de données image complètes.")
+            saw_iend = True
+        first_chunk = False
+
+    if dimensions is None or total < 45:
+        raise FFmpegAdapterError("La preview PNG est incomplète.")
+    _remaining(deadline)
+    if _read_chunk(reader, 1):
+        raise FFmpegAdapterError("Une preview PNG contient des octets après IEND.")
+    return digest.hexdigest(), dimensions[0], dimensions[1], total
+
+
+def _scene_interval_source_properties(
+    raw: bytes,
+    *,
+    selected_index: int,
+) -> tuple[Decimal, str, int, int, int, int]:
+    duration, time_base = _scene_cut_source_properties(raw, selected_index=selected_index)
+    value = _strict_ffprobe_json(raw)
+    streams = value.get("streams")
+    if not isinstance(streams, list):
+        raise FFmpegAdapterError("ffprobe n'a pas retourné la liste des flux vidéo.")
+    matches = [
+        stream for stream in streams
+        if isinstance(stream, Mapping) and stream.get("index") == selected_index
+    ]
+    if len(matches) != 1:
+        raise FFmpegAdapterError("ffprobe n'a pas identifié sans ambiguïté le flux vidéo global.")
+    stream = matches[0]
+    start_pts = stream.get("start_pts")
+    duration_ts = stream.get("duration_ts")
+    if type(start_pts) is not int or not _SCENE_INTERVALS_INT64_MIN <= start_pts <= _SCENE_INTERVALS_INT64_MAX:
+        raise FFmpegAdapterError("ffprobe doit fournir un start_pts entier signé int64 exact.")
+    if (
+        type(duration_ts) is not int or not 1 <= duration_ts <= _SCENE_INTERVALS_INT64_MAX
+    ):
+        raise FFmpegAdapterError("ffprobe doit fournir un duration_ts positif int64 exact.")
+    stream_end_pts = start_pts + duration_ts
+    if not _SCENE_INTERVALS_INT64_MIN <= stream_end_pts <= _SCENE_INTERVALS_INT64_MAX:
+        raise FFmpegAdapterError("start_pts + duration_ts dépasse la plage PTS int64 du flux.")
+    if _canonical_scene_time_base(stream.get("time_base")) != time_base:
+        raise FFmpegAdapterError("Le time_base du flux choisi n'est pas cohérent avec ffprobe.")
+    width, height = stream.get("width"), stream.get("height")
+    if (
+        type(width) is not int or type(height) is not int
+        or not 1 <= width <= _MAX_WIDTH or not 1 <= height <= _MAX_HEIGHT
+    ):
+        raise FFmpegAdapterError("Les dimensions vidéo source dépassent le profil 1920×1080.")
+    return duration, time_base, start_pts, duration_ts, width, height
+
+
+def _catalog_scene_intervals_handler(
+    inputs: Mapping[str, Sequence[AdapterInput]],
+    parameters: Mapping[str, Any],
+    context: ExecutionContext,
+) -> Mapping[str, Iterable[bytes]]:
+    """Return exact, hash-bound scene intervals without modifying or rendering media."""
+    del context
+    _require_no_parameters(parameters)
+    ports = _exact_ports(inputs, {"video", "scene_report", "preview_report", "previews"})
+    if (
+        len(ports["video"]) != 1
+        or len(ports["scene_report"]) != 1
+        or len(ports["preview_report"]) != 1
+        or not 1 <= len(ports["previews"]) <= _SCENE_PREVIEW_CANDIDATES_MAX
+    ):
+        raise FFmpegAdapterError("J149 exige un MP4, deux rapports et 1 à 32 PNGs d'aperçu.")
+
+    deadline = time.monotonic() + _SCENE_INTERVALS_TIMEOUT_SECONDS
+    raw_scene_report = _read_scene_interval_input(
+        ports["scene_report"][0],
+        maximum=_SCENE_CUT_REPORT_BYTES,
+        deadline=deadline,
+        label="Le rapport J147",
+    )
+    raw_preview_report = _read_scene_interval_input(
+        ports["preview_report"][0],
+        maximum=_SCENE_PREVIEW_REPORT_BYTES,
+        deadline=deadline,
+        label="Le rapport J148",
+    )
+    scene_report_sha256 = hashlib.sha256(raw_scene_report).hexdigest()
+    preview_report_sha256 = hashlib.sha256(raw_preview_report).hexdigest()
+    scene_report = _validate_scene_interval_scene_report(raw_scene_report)
+    preview_report, preview_frames = _validate_scene_interval_preview_report(
+        raw_preview_report,
+        scene_report=scene_report,
+        scene_report_sha256=scene_report_sha256,
+    )
+    if len(ports["previews"]) != len(preview_frames):
+        raise FFmpegAdapterError("Le nombre de PNGs ne correspond pas au rapport d'aperçus J148.")
+
+    ffprobe = _resolve_binary("ffprobe")
+    temporary: tempfile.TemporaryDirectory | None = tempfile.TemporaryDirectory(
+        prefix="owow-ffmpeg-scene-intervals-"
+    )
+    try:
+        assert temporary is not None
+        directory = Path(temporary.name)
+        video_path = directory / "input.mp4"
+        source_hasher = hashlib.sha256()
+        source_bytes = _copy_video_input(
+            ports["video"][0],
+            video_path,
+            deadline,
+            hasher=source_hasher,
+        )
+        if source_bytes <= 12:
+            raise FFmpegAdapterError("Le MP4 source est vide ou trop court pour son conteneur.")
+        source_sha256 = source_hasher.hexdigest()
+        if source_sha256 != scene_report["source_sha256"] or source_sha256 != preview_report["source_sha256"]:
+            raise FFmpegAdapterError("Les rapports J147/J148 ne correspondent pas aux octets exacts du MP4.")
+
+        stream_index = scene_report["video_stream_index"]
+        probe_arguments = [
+            "-nostdin", "-v", "error", "-xerror",
+            "-protocol_whitelist", "file,pipe", "-threads", "1",
+            "-show_entries",
+            "format=format_name,duration:format_tags=major_brand,compatible_brands:stream=index,codec_type,time_base,duration,duration_ts,start_pts,width,height",
+            "-show_format", "-show_streams", "-of", "json", str(video_path),
+        ]
+        raw_probe = b"".join(_stream_stdout(
+            ffprobe,
+            probe_arguments,
+            cwd=str(directory),
+            deadline=deadline,
+            max_bytes=_MAX_METADATA_BYTES,
+        ))
+        source_duration, time_base, stream_start_pts, stream_duration_ts, _width, _height = (
+            _scene_interval_source_properties(raw_probe, selected_index=stream_index)
+        )
+        scene_duration = _scene_cut_decimal(
+            scene_report["source_duration_seconds"],
+            label="La durée du rapport J147",
+            maximum=_MAX_VIDEO_DURATION,
+        )
+        if source_duration != scene_duration:
+            raise FFmpegAdapterError("La durée MP4 mesurée ne correspond pas au rapport J147.")
+        if time_base != scene_report["time_base"] or time_base != preview_report["time_base"]:
+            raise FFmpegAdapterError("Le time_base ffprobe diffère des rapports J147/J148.")
+        stream_end_pts = stream_start_pts + stream_duration_ts
+        candidates = scene_report["candidates"]
+        for candidate in candidates:
+            if not stream_start_pts <= candidate["pts"] < stream_end_pts:
+                raise FFmpegAdapterError("Un candidat J147 se trouve hors de la plage PTS du flux mesuré.")
+
+        intervals: list[dict[str, Any]] = []
+        total_preview_bytes = 0
+        for frame_record, preview_reader in zip(preview_frames, ports["previews"]):
+            candidate_index = frame_record["candidate_index"]
+            start_pts = candidates[candidate_index]["pts"]
+            if candidate_index + 1 < len(candidates):
+                end_pts_exclusive = candidates[candidate_index + 1]["pts"]
+            else:
+                end_pts_exclusive = stream_end_pts
+            if not _SCENE_INTERVALS_INT64_MIN <= end_pts_exclusive <= _SCENE_INTERVALS_INT64_MAX:
+                raise FFmpegAdapterError("Une borne PTS de fin dépasse l'int64 exact du flux.")
+            duration_pts = end_pts_exclusive - start_pts
+            if not 1 <= duration_pts <= _SCENE_INTERVALS_UINT64_MAX:
+                raise FFmpegAdapterError("La durée PTS de l'intervalle est vide ou dépasse uint64 exact.")
+
+            remaining_preview_bytes = _SCENE_PREVIEW_TOTAL_BYTES - total_preview_bytes
+            if remaining_preview_bytes <= 0:
+                raise FFmpegAdapterError("Les previews PNG cumulées dépassent 128 Mio.")
+            image_sha256, width, height, image_bytes = _validate_scene_interval_png(
+                preview_reader,
+                deadline=deadline,
+                maximum_bytes=min(_SCENE_PREVIEW_FRAME_BYTES, remaining_preview_bytes),
+            )
+            if image_sha256 != frame_record["image_sha256"]:
+                raise FFmpegAdapterError("Le hash PNG ne correspond pas à la preview déclarée par J148.")
+            if width != frame_record["width_px"] or height != frame_record["height_px"]:
+                raise FFmpegAdapterError("Les dimensions PNG réelles diffèrent de celles du rapport J148.")
+            total_preview_bytes += image_bytes
+            if total_preview_bytes > _SCENE_PREVIEW_TOTAL_BYTES:
+                raise FFmpegAdapterError("Les previews PNG cumulées dépassent 128 Mio.")
+            intervals.append({
+                "candidate_index": candidate_index,
+                "start_pts": start_pts,
+                "end_pts_exclusive": end_pts_exclusive,
+                "duration_pts": duration_pts,
+                "preview_sha256": image_sha256,
+                "width_px": width,
+                "height_px": height,
+            })
+
+        total_input_bytes = source_bytes + len(raw_scene_report) + len(raw_preview_report) + total_preview_bytes
+        if total_input_bytes > _SCENE_INTERVALS_INPUT_BYTES:
+            raise FFmpegAdapterError("Les entrées J149 cumulées dépassent le cap global déclaré.")
+        result = {
+            "schema_version": "1.0.0",
+            "source_sha256": source_sha256,
+            "scene_report_sha256": scene_report_sha256,
+            "preview_report_sha256": preview_report_sha256,
+            "video_stream_index": stream_index,
+            "time_base": time_base,
+            "stream_start_pts": stream_start_pts,
+            "stream_duration_ts": stream_duration_ts,
+            "intervals": intervals,
+        }
+        try:
+            serialized = json.dumps(
+                result,
+                ensure_ascii=True,
+                allow_nan=False,
+                separators=(",", ":"),
+            ).encode("utf-8", errors="strict")
+        except (TypeError, ValueError, UnicodeEncodeError, RecursionError) as exc:
+            raise FFmpegAdapterError("Le catalogue d'intervalles ne peut pas être encodé en JSON UTF-8.") from exc
+        if len(serialized) > _SCENE_INTERVALS_REPORT_BYTES:
+            raise FFmpegAdapterError("Le catalogue d'intervalles dépasse 256 Kio.")
+        _remaining(deadline)
+        return {"report": (serialized,)}
     finally:
         if temporary is not None:
             temporary.cleanup()
