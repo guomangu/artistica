@@ -10,12 +10,17 @@ est déjà satisfaite.
 
 - **Revue statique** : lire les contrats, schémas, code et documentation
   correspondants, sans lancer le framework ni ses exemples.
-- **Non évalué** : aucune conclusion de maturité n’est enregistrée ici. Toutes
-  les lignes de conditions ci-dessous restent dans cet état jusqu’à une revue
-  datée et référencée.
+- **PASS statique** : résultat limité aux éléments lus dans une revue datée et
+  référencée. Il peut consigner une preuve documentaire partielle sans
+  satisfaire une condition de maturité ni ouvrir le gate.
+- **Non évalué** : aucune conclusion complète de maturité n’est enregistrée.
+  Ce statut continue à qualifier les sept conditions ci-dessous tant que les
+  preuves requises n’établissent pas leur satisfaction; une revue statique
+  partielle peut être référencée séparément sans remplacer ce statut.
 - **`DEFERRED_USER`** : tests, exécution de bout en bout, parcours UI et
   comportement réel restent réservés à la phase d’essai post-développement déjà
-  prévue; ils ne sont pas évalués par cette grille.
+  prévue; installation, build et commandes OWOW non exécutés restent également
+  différés. Ils ne sont pas évalués par cette grille.
 
 Les jalons J131–J133 ajoutent des repères documentaires; J158 relie le
 validateur local au parcours d'archive. Ces jalons ne démontrent ni la maturité
