@@ -170,20 +170,18 @@ manifeste `1.0.0` distincte de `plan_schema_version`. Il décrit strictement les
 clés du manifeste et les champs imbriqués des stages, fichiers, artefacts,
 checkpoints, logs, composants, prompts/paramètres et snapshots de devis.
 
-Un appel explicite à
+Depuis J158, `remote-plan archive-stage` appelle aussi
 `owow.remote_media.schema_validation.validate_local_schema_instance("remote-media-archive-manifest.schema.json", instance)`
-peut vérifier cette forme avec le schéma allowlisté. Cet appel dépend de
-`jsonschema`, fourni par l'extra optionnel `.[remote-preflight]`. Si
-`jsonschema` n'est pas importable (notamment si l'extra n'est pas installé),
-l'API lève `SchemaValidationUnavailable` au lieu de sauter le contrôle. Le
-noyau n'impose aucune dépendance obligatoire. Il n'existe pas de sous-commande
-CLI dédiée pour valider le manifeste. `remote-plan archive-stage` utilise la
-validation JSON Schema locale pour ses entrées plan et inventaire et requiert
-donc ce même extra pour les valider, mais ne valide pas automatiquement le
-manifeste qu'il produit. La validation de forme ne prouve pas les références
-croisées : les contrôles sémantiques et filesystem de `archive.py` vérifient
-notamment la couverture des IDs du stage et la cohérence des cibles, tailles,
-hashes et empreintes avec le plan et les copies.
+pour le manifeste d'archive : il valide le manifeste préexistant avant tout
+retour idempotent, le manifeste fusionné avant sa publication atomique et le
+manifeste relu après une collision avant de décider s'il peut retourner
+idempotemment. La commande requiert l'extra optionnel `.[remote-preflight]`, qui
+fournit `jsonschema`; le noyau n'ajoute ni dépendance obligatoire ni commande
+CLI séparée de validation du manifeste. Un manifeste invalide ou un validateur
+indisponible échoue fermé avec une erreur d'archive générique. Cette validation
+de forme complète les contrôles métier et filesystem de `archive.py` — elle ne
+les remplace pas — notamment pour les références croisées, les IDs, les cibles,
+tailles, hashes et empreintes liés au plan et aux copies.
 
 Le manifeste n'est pas signé; un `copy_verified=true` ou un SHA-256 inscrit
 n'est pas une attestation d'origine ni une preuve d'authenticité. Readiness
