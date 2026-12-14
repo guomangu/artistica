@@ -308,6 +308,28 @@ OpenTimelineIO](https://github.com/AcademySoftwareFoundation/OpenTimelineIO),
 [source Doxygen ffprobe pour `start_pts` et `duration_ts`](https://ffmpeg.org/doxygen/trunk/ffprobe_8c_source.html).
 Références consultées le 2026-12-14; aucune recherche réseau additionnelle n'a été effectuée dans J149.
 
+## FFmpeg `trim` — matérialiser les intervalles vidéo (J150)
+
+J149 fournit les PTS exacts des frames de début et la fin exclusive dans le
+`time_base` source, mais aucun fichier de clip réutilisable n'est encore créé.
+Le filtre vidéo `trim` accepte `start_pts` et `end_pts` en unités de la base de
+temps du lien d'entrée; `end_pts` désigne la première frame écartée. Il conserve
+les horodatages, donc une sortie qui commence à zéro doit l'indiquer
+explicitement avec `setpts` après la sélection. Cette voie permet de respecter
+les bornes du catalogue, puis de produire un artefact par scène afin de corriger
+ou reprendre seulement les clips concernés. Le muxeur `segment` peut couper à
+des frontières imprécises sans keyframes appropriées; une copie de paquets ne
+doit donc pas être présentée comme une coupe exacte. J150 doit définir
+explicitement le profil d'encodage, les caps et les validations de chaque clip
+avant de retenir un compromis qualité/coût. FFmpeg est sous LGPL 2.1+ par
+défaut avec des composants optionnels GPL; aucune bibliothèque, dépendance ou
+portion de code ne sera ajoutée à OWOW.
+
+Références primaires consultées le 2026-12-14 : [filtre FFmpeg `trim`](https://ffmpeg.org/ffmpeg-filters.html#trim),
+[muxeur FFmpeg `segment`](https://ffmpeg.org/ffmpeg-formats.html#segment),
+[options CLI de timestamp et `-copyts`](https://ffmpeg.org/ffmpeg.html#Advanced-options),
+[licence FFmpeg](https://ffmpeg.org/legal.html).
+
 ## Réutilisation
 
 Ces benchmarks ont été examinés pour comparer des idées uniquement. **Aucun
