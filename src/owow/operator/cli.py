@@ -451,6 +451,16 @@ def _execution_exit_code(safe_report: Any) -> int:
     return 2
 
 
+def _output_command_label(args: argparse.Namespace) -> str:
+    """Return only parser-controlled command names for the text heading."""
+    parts = [args.command]
+    for attribute in ("artifact_command", "plugin_command", "remote_plan_command"):
+        subcommand = getattr(args, attribute, None)
+        if subcommand is not None:
+            parts.append(subcommand)
+    return " ".join(parts)
+
+
 def _json_object(raw: str, label: str) -> dict[str, Any]:
     def unique_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
         value: dict[str, Any] = {}
@@ -475,6 +485,12 @@ def _json_object(raw: str, label: str) -> dict[str, Any]:
 def _parser() -> argparse.ArgumentParser:
     parser = _SafeArgumentParser(prog="owow", description="Contrôle local explicite des projets OWOW.")
     parser.add_argument("--project", required=True, type=Path, help="Dossier local à initialiser ou projet OWOW existant.")
+    parser.add_argument(
+        "--output-format",
+        choices=("json", "text"),
+        default="json",
+        help="Format du rapport stdout (json par défaut; text pour une lecture humaine).",
+    )
     commands = parser.add_subparsers(dest="command", required=True)
     init = commands.add_parser("init", help="Initialiser un nouveau registre local sans écraser d'état existant.")
     init.add_argument("--project-id", help="Identifiant sûr du projet (par défaut, dérivé du dossier).")
@@ -751,9 +767,29 @@ def main(argv: Sequence[str] | None = None) -> int:
             # Validate the final allowlisted object before either publishing it
             # on stdout or creating the optional no-clobber report file.
             OperatorService.validate_remote_budget_guard_report(safe_report)
+        if args.output_format == "text":
+            # Import only on explicit request. The formatter receives the
+            # already-filtered report, never the service's raw result.
+            from ..presentation.operator import format_operator_report
+
+            stdout_report = format_operator_report(
+                safe_report,
+                command=_output_command_label(args),
+            )
+            if not isinstance(stdout_report, str):
+                raise TypeError("Le formateur texte n'a pas produit de texte.")
+            stdout_report += "\n"
+        else:
+            stdout_report = json.dumps(
+                safe_report,
+                ensure_ascii=False,
+                allow_nan=False,
+                sort_keys=True,
+                separators=(",", ":"),
+            ) + "\n"
         if is_budget_guard and args.report is not None:
             OperatorService.write_local_report_no_clobber(args.report, safe_report)
-        sys.stdout.write(json.dumps(safe_report, ensure_ascii=False, allow_nan=False, sort_keys=True, separators=(",", ":")) + "\n")
+        sys.stdout.write(stdout_report)
         if is_budget_guard:
             recommendation = safe_report.get("recommendation") if isinstance(safe_report, Mapping) else None
             if recommendation == "continue":
