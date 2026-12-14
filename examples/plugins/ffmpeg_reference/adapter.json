@@ -2011,7 +2011,7 @@
               "wav_bytes_maximum": 134217728,
               "wav_pcm_bytes_maximum": 134217684,
               "normalization_report_bytes_maximum": 4096,
-              "wav_frames_maximum_formula": "min(ceil(source_duration_seconds * sample_rate_hz), floor((wav_bytes_maximum - 44) / (channels * 2)))",
+              "wav_frames_maximum_formula": "expected_frames=ceil(source_duration_seconds * sample_rate_hz); reject preflight if 44 + expected_frames * channels * 2 > wav_bytes_maximum; when admitted, actual output frames must be between floor(source_duration_seconds * sample_rate_hz) and ceil(source_duration_seconds * sample_rate_hz)",
               "maximum_threads": 1,
               "operation_timeout_seconds": 600,
               "temporary_disk_bytes_maximum": 268443648,
