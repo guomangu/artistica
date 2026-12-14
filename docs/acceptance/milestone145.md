@@ -1,0 +1,32 @@
+# J145 — normalisation linéaire AAC ADTS guidée par R128
+
+## Grille d’acceptation statique
+
+| Critère | État statique | Preuve à inspecter après intégration |
+| --- | --- | --- |
+| L’opération locale facultative `audio.process.aac-adts-r128-normalize-linear` est déclarée en direction `convert`. Elle exige exactement un AAC ADTS mono/stéréo et un rapport d’analyse J144 `owow-aac-adts-loudness-r128-report-v1` en v1.1.0; v1.0 historique, source ou rapport périmé, hash source différent, durée/canaux incompatibles, structure inconnue, métriques nulles/non finies ou incohérentes sont refusés. | Revue statique requise | Contrat des ports, validateur du rapport/source, SHA-256 des octets exacts et contrôles ffprobe dans `ffmpeg_reference/plugin.py`; caps et formats du manifeste. |
+| Les paramètres sont obligatoires et fermés : `target_i_centi_lufs` entier strict [-7000,-500], `target_lra_centi_lu` [100,5000] et `target_tp_centi_dbtp` [-900,0]. Aucun défaut, booléen à la place d’un entier, clé supplémentaire ou coercition n’est admis. | Revue statique requise | Validation exacte des clés, `type(value) is int` et plages dans le handler; schéma des paramètres du manifeste. |
+| FFmpeg reçoit les mesures `input_i`, `input_lra`, `input_tp`, `input_thresh` du rapport source et les trois cibles, converties exactement depuis les centi-unités sans flottant ni arrondi. Le filtre demande `linear=true` et `dual_mono=false`; seul `normalization_type=linear` est accepté. Le fallback dynamique est rejeté. | Revue statique requise | Construction déterministe des arguments loudnorm et conversion décimale du handler; notes du manifeste et guide. |
+| L’opération refuse un rapport FFmpeg absent, multiple, tronqué, invalide ou incohérent, une normalisation non linéaire et tout `output_tp` supérieur à la cible true-peak. WAV, statistiques et sortie JSON sont entièrement préparés et validés avant publication; aucun artefact partiel n’est retourné. | Revue statique requise | Parseur fermé du JSON FFmpeg, vérification de `normalization_type`/`output_tp`, point d’exposition des sorties et chemins d’échec. |
+| La sortie audio est un nouvel artefact WAV RIFF/WAVE PCM16 au taux d’échantillonnage et au nombre de canaux source. L’opération ne réencode pas en AAC, ne touche pas à la source, et vérifie strictement le WAV temporaire, sa durée, ses canaux, son taux, ses frames et son hash avant retour. La taille WAV ne dépasse pas 128 MiB et peut être plafonnée davantage par la durée, le taux et les canaux. | Revue statique requise | Arguments de sortie PCM, validation WAV et SHA-256 du fichier temporaire; manifeste des ports et plafonds. |
+| La génération est bornée à un thread, une échéance globale de 600 s et le plafond du staging/temporaire; le WAV est écrit dans un fichier temporaire puis contrôlé, jamais diffusé avant réussite complète. Les approbations habituelles et l’exécutable FFmpeg préinstallé restent requis. | Revue statique requise | Deadline, limites d’octets, création/nettoyage du stockage temporaire et prérequis locaux décrits dans le handler/manifeste. |
+| Le producteur retourne également un rapport de normalisation versionné et fermé si celui-ci est pris en charge : hashes SHA-256 de la source, du rapport J144 utilisé et du WAV produit; durée/canaux/taux source; cibles; type linéaire et mesures FFmpeg de sortie. Son schéma plugin-owned borne les types, plages et clés; la correspondance des hashes, de la source et des mesures reste vérifiée par le handler. | Revue statique requise | Nouveau schéma Draft 2020-12 local, manifeste des ports/référence, construction du rapport après validation du WAV. |
+| La documentation explique qu’il s’agit d’un gain linéaire guidé par R128, pas d’un mastering perceptuel. Aucun nouveau contenu, compression dynamique ou limitation n’est créé; le fallback dynamique échoue. Le décodage AAC et la quantification WAV PCM16 peuvent perdre de l’information. | Revue documentaire requise | Guides audiovisuels/adapters, README et BENCHMARKS concernés; limites de réversibilité. |
+
+## Scénarios comportementaux réservés
+
+| Cas à valider ultérieurement | Résultat attendu | État |
+| --- | --- | --- |
+| Source ADTS mono/stéréo valide et rapport J144 v1.1.0 aux hash, durée, canaux et métriques cohérents; cibles valides | WAV PCM16 non AAC au même taux/canaux, rapport de normalisation versionné, hashes et stats vérifiés; source intacte. | `DEFERRED_USER` |
+| Rapport v1.0.0, rapport périmé, hash de source différent, durée/canaux erronés, métriques nulles/non finies ou structures/valeurs inconnues | Refus avant FFmpeg; aucun WAV ni rapport de sortie. | `DEFERRED_USER` |
+| Paramètres manquants/supplémentaires, booléens, flottants, valeurs hors plage ou une borne juste à l’intérieur/à l’extérieur | Valeurs entières strictement dans les trois plages seulement; aucun défaut ou arrondi. | `DEFERRED_USER` |
+| FFmpeg réussit en linéaire, annonce `dynamic`, produit un rapport absent/ambigu/tronqué ou une true-peak de sortie au-dessus de la cible | Seul `normalization_type=linear` et `output_tp <= target_tp` passe; tout autre cas échoue sans artefact partiel. | `DEFERRED_USER` |
+| WAV PCM16 valide puis en-tête, taux, canaux, frames/durée ou contenu invalides; WAV juste sous/au plafond/au-dessus de 128 MiB | Le fichier complet est vérifié avant retour; dépassement ou incohérence refuse toutes les sorties. | `DEFERRED_USER` |
+| Deadline/limite de staging, FFmpeg ou validation dépassée; source et rapport d’entrée relus ou modifiés | Échec fermé, source et rapport restent inchangés, aucun WAV/rapport tronqué. | `DEFERRED_USER` |
+| Rapport de normalisation avec hashes, cibles, métriques output et `normalization_type` incompatibles avec les artefacts | Le schéma fermé valide seulement la forme; l’opération vérifie les relations aux octets, aux cibles et au résultat. | `DEFERRED_USER` |
+
+## Limites de validation
+
+- J145 ajoute une grille d’acceptation statique uniquement; aucun test exécutable n’est ajouté ou lancé.
+- Aucun build, import, installation, runtime, fichier média/audio, binaire FFmpeg/ffprobe, réseau, API/Vast, SSH, modèle, téléchargement ou GPU n’est utilisé.
+- La revue locale porte sur l’allowlist des entrées/paramètres, la validation du rapport source, les conversions centi-exactes, le filtre linéaire, le contrôle du WAV et des stats, les caps, la provenance et les schémas/manifeste fermés. Qualité réelle, compatibilité FFmpeg, mesures et rendu restent **`DEFERRED_USER`**; la readiness comportementale est **NON ÉVALUÉE**.
