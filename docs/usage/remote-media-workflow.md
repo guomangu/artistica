@@ -979,8 +979,10 @@ son fuseau et compare l'instant après normalisation UTC; les offsets ou
 
 Les valeurs publiées sont seulement `matched`, `mismatch` ou
 `not_evaluated`, sans date brute. Un `null` ou une chaîne qui n'est pas
-interprétable après validation du schéma donne `not_evaluated`; l'omission
-d'une propriété requise ou un type invalide bloque la validation du schéma.
+interprétable après validation du schéma donne `not_evaluated`. L'offset
+RFC3339 `-00:00` donne aussi `not_evaluated`, puisqu'il déclare un décalage
+local inconnu plutôt qu'un instant UTC connu. L'omission d'une propriété
+requise ou un type invalide bloque la validation du schéma.
 Ces états n'affectent ni le rapprochement de volume/delta ni les estimations.
 Ils ne disent rien sur l'âge, la validité actuelle ou la fraîcheur du devis et
 ne contactent aucun fournisseur. J187 n'ajoute ces champs qu'au rapport v1.1;

@@ -1402,9 +1402,11 @@ ou écritures différentes qui représentent le même instant sont `matched`.
 
 Chaque statut vaut `matched`, `mismatch` ou `not_evaluated`. Une valeur
 explicitement `null`, ou une chaîne que le comparateur ne peut pas interpréter
-après validation du schéma, donne `not_evaluated`. Une propriété requise
-absente ou d'un type invalide bloque l'entrée au niveau du schéma. Les sorties
-filtrées exposent seulement ces statuts, jamais les dates.
+après validation du schéma, donne `not_evaluated`. Une date RFC3339 dont le
+décalage est `-00:00` donne aussi `not_evaluated` : cette notation indique un
+décalage local inconnu, pas un instant UTC connu. Une propriété requise absente
+ou d'un type invalide bloque l'entrée au niveau du schéma. Les sorties filtrées
+exposent seulement ces statuts, jamais les dates.
 
 J187 est informatif : ces comparaisons ne rejoignent pas le gate des volumes
 ou deltas et n'évaluent ni fraîcheur, ni validité actuelle, ni disponibilité

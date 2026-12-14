@@ -414,9 +414,11 @@ représentent le même instant sont `matched`.
 
 Les statuts n'exposent aucune date et ne prennent que `matched`, `mismatch` ou
 `not_evaluated`. Une valeur explicitement `null`, ou une chaîne non interprétée
-comme timestamp après validation du schéma, donne `not_evaluated`; une
-propriété requise omise ou d'un type invalide bloque l'entrée avant les
-bindings. Ces statuts sont informatifs : ils ne modifient pas les volumes,
+comme timestamp après validation du schéma, donne `not_evaluated`. Le suffixe
+RFC3339 `-00:00` donne également `not_evaluated`, car il marque un décalage
+local inconnu et ne fournit pas un instant UTC connu. Une propriété requise
+omise ou d'un type invalide bloque l'entrée avant les bindings. Ces statuts
+sont informatifs : ils ne modifient pas les volumes,
 deltas, estimations, coûts, readiness ou autorisation. Ils ne vérifient ni la
 fraîcheur ni la validité présente du devis et ne consultent pas le fournisseur.
 La forme historique du rapport v1.0 reste inchangée; les nouveaux champs
