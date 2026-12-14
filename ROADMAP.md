@@ -1,6 +1,6 @@
 # Roadmap Autonome — uniw
 
-_Dernière mise à jour : 2026-12-14T08:24:03+01:00_
+_Dernière mise à jour : 2026-12-14T09:58:18+01:00_
 
 - [x] **Jalon 1 — Architecture bidirectionnelle & contrats** (`DONE` — 2026-12-12T02:53:42+01:00)
   - Contrats du graphe bidirectionnel, exemples UX, grille d’acceptation statique et quatre schémas JSON intégrés. Revue statique propre; aucune exécution ni aucun test du projet.
