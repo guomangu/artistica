@@ -428,16 +428,10 @@ comparaison à in-toto Statement (sujet/digest/prédicat) et SLSA Build Provenan
 (entrées, exécution, sorties) reste conceptuelle; aucune dépendance ou code
 n'est repris. J131 ajoute `CULTURE.md` et `BENCHMARKS.md` comme repères
 documentaires : le cahier des charges reste autoritaire et ces comparaisons
-conceptuelles ne démontrent aucune capacité livrée ni maturité. J133 documente
-que `jsonschema` est fourni par l'extra optionnel `.[remote-preflight]`; le
-noyau ne déclare aucune dépendance obligatoire. L'API explicite lève
-`SchemaValidationUnavailable` si `jsonschema` n'est pas importable. À la
-clôture de J133, cet extra servait à valider le plan et l'inventaire dans
-`archive-stage`, pas le manifeste de sortie; cette dernière précision est un
-fait historique, remplacé par l'intégration décrite pour J158 ci-dessus. Ces
-mises à jour et revues restent statiques : les sept états de readiness
-demeurent **Non évalué**, le gate fermé et la validation comportementale
-**`DEFERRED_USER`**.
+conceptuelles ne démontrent aucune capacité livrée ni maturité. Les faits
+historiques J130–J133 et l'état courant J158 sont distingués ci-dessus; ces
+revues restent statiques. Les sept états de readiness demeurent **Non évalué**,
+le gate fermé et la validation comportementale **`DEFERRED_USER`**.
 
 Le contrôle statique ne démontre ni l’exécution correcte des conversions, ni la
 qualité des livrables, ni la compatibilité effective avec une machine donnée.
