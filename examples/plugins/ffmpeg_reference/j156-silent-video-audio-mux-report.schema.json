@@ -199,7 +199,7 @@
         "frame_count": {
           "type": "integer",
           "minimum": 1,
-          "maximum": 90000
+          "maximum": 9000
         }
       },
       "required": [
@@ -325,9 +325,6 @@
         "audio_codec": {
           "const": "aac"
         },
-        "audio_bitrate_bps": {
-          "const": 320000
-        },
         "video_start_pts": {
           "const": 0
         },
@@ -340,7 +337,7 @@
         "video_frame_count": {
           "type": "integer",
           "minimum": 1,
-          "maximum": 90000
+          "maximum": 9000
         },
         "audio_start_pts": {
           "const": 0
@@ -370,6 +367,19 @@
         },
         "audio_minus_video_duration": {
           "$ref": "#/$defs/ratio_seconds"
+        },
+        "profile": {
+          "const": "LC",
+          "description": "AAC Low Complexity profile measured from the output stream."
+        },
+        "target_audio_bitrate_bps": {
+          "const": 320000,
+          "description": "Configured AAC encoder bitrate target; not a claim about the measured stream bitrate."
+        },
+        "measured_audio_bitrate_bps": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Positive stream bitrate measured from output ffprobe; may differ from the configured target."
         }
       },
       "required": [
@@ -378,7 +388,9 @@
         "container",
         "video_codec",
         "audio_codec",
-        "audio_bitrate_bps",
+        "profile",
+        "target_audio_bitrate_bps",
+        "measured_audio_bitrate_bps",
         "video_start_pts",
         "video_duration_ts",
         "video_time_base",
@@ -392,7 +404,7 @@
         "audio_minus_video_duration"
       ],
       "additionalProperties": false,
-      "description": "Measured output structure. The handler requires exactly one copied video and one AAC audio stream, both starting at PTS zero, and validates stream durations and audio/video delta."
+      "description": "Measured output structure. The handler requires exactly one copied video and one AAC-LC audio stream, both starting at PTS zero, reports the configured bitrate target separately from the measured stream bitrate, and validates stream durations and audio/video delta. AAC priming/padding may cause a duration difference of at most 1024 samples; the exact measured rational delta is recorded."
     }
   }
 }

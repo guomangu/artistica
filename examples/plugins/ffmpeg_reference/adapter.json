@@ -3643,7 +3643,7 @@
           "entrypoint": "ffmpeg_reference.plugin:handlers"
         },
         "direction": "synthesize",
-        "description": "Consumes one silent J155 MP4, its exact editable plan and correction report, and the PCM16 WAV selected by the J155 plan. Validates SHA-256 and J155 provenance, confirms the input MP4 has exactly one video stream and no audio/other streams, then stream-copies that video while encoding only the aligned WAV audio as AAC-LC at 320000 bit/s. Positive plan.audio_offset_ms trims initial audio samples; negative offset inserts leading silence. Offset conversion uses exact nearest/ties-away-from-zero arithmetic with a rational residual; audio is then trimmed/padded to video duration. Sources remain immutable; unsupported codec/profile/container combinations fail closed without fallback.",
+        "description": "Consumes one silent J155 MP4, its exact editable plan and correction report, and the PCM16 WAV selected by the J155 plan. Validates SHA-256 and J155 provenance, confirms the input MP4 has exactly one video stream and no audio/other streams, then stream-copies that video while encoding only the aligned WAV audio as AAC-LC with a configured target bitrate of 320000 bit/s. Positive plan.audio_offset_ms trims initial audio samples; negative offset inserts leading silence. Offset conversion uses exact nearest/ties-away-from-zero arithmetic with a rational residual; audio is then trimmed/padded to video duration. Sources remain immutable; unsupported codec/profile/container combinations fail closed without fallback.",
         "inputs": [
           {
             "port_id": "video",
@@ -3822,7 +3822,7 @@
             ],
             "input_video_policy": "exactly-one-video-stream-no-audio-or-other-streams",
             "output_video_policy": "stream-copy-only-no-fallback",
-            "output_audio_policy": "exactly-one-aac-audio-stream-at-320000-bps",
+            "output_audio_policy": "exactly-one-aac-lc-stream-target-320000-bps-with-measured-bitrate-reported",
             "audio_offset_source": "j155-plan.audio_offset_ms",
             "rounding": "nearest integer samples; ties away from zero; exact integer/rational arithmetic only",
             "cache_disabled_reason": "The local FFmpeg/ffprobe builds and codec configuration are not fingerprinted by the OWOW cache.",
@@ -3839,6 +3839,8 @@
               "temporary_disk_bytes_maximum": 687865856,
               "json_buffer_bytes_maximum": 9437184,
               "duration_ms_maximum": 300000,
+              "video_frame_count_maximum": 9000,
+              "aac_access_unit_samples": 1024,
               "audio_channels_allowed": [
                 1,
                 2
