@@ -851,7 +851,7 @@ temporelles entre éléments ni le total des mots imbriqués.
 Voir le [guide du transcript et de l'export](subtitle-bridge.md).
 Les validations comportementales de J137–J138 restent **`DEFERRED_USER`**.
 
-## Patch de correction JSON du transcript (J141, facultatif)
+## Patch de correction JSON du transcript (J141–J142, facultatif)
 
 `text.correct.audio-transcript-patch` accepte un transcript source et un
 document de patch distincts, puis produit une nouvelle version du transcript.
@@ -879,8 +879,34 @@ plus 4096 corrections. Le source et le patch restent deux entrées de
 provenance séparées. Cette opération ne fait pas d'ASR et n'appelle aucun
 modèle. Elle reprend conceptuellement les préconditions `test` et la
 substitution `replace` de JSON Patch, mais son document versionné OWOW est un
-format strict spécifique, sans revendication de conformité RFC 6902. Les
-validations comportementales restent **`DEFERRED_USER`**.
+format strict spécifique, sans revendication de conformité RFC 6902.
+
+La lecture `schema_version: "1.0.0"` reste stricte et conserve uniquement les
+cibles scalaires historiques. La version `1.1.0` ajoute la cible
+`/segments/i/words` pour remplacer une liste complète : `expected` est `null`
+si la propriété n'existe pas, sinon l'array exact actuel; `value` est un
+array de mots complets (au plus 4096) ou `null` pour retirer la propriété.
+Les objets mot doivent respecter le format transcript. Le plafond cumulatif
+de 4096 mots dans le transcript reste vérifié après application et revalidation
+complète, quel que soit le nombre de listes remplacées.
+
+Les patchs v1.0 restent utilisables par les lecteurs v1.1; les lecteurs v1.0
+refusent la version v1.1. Les listes ne sont jamais fusionnées ou triées. Les
+patchs v1.0 ou v1.1 sans correction effective, avec des cibles répétées, ou
+avec un chemin qui en recouvre un autre parent/enfant sont refusés. Une
+correction de liste chevauchant un chemin enfant tel que
+`/segments/i/words/j/text` ne peut donc pas figurer dans le même patch.
+
+Le schéma ferme la structure JSON, choisit les formes autorisées selon la
+version et borne chaque liste de mots à 4096 éléments. L'opération contrôle
+les règles qui dépendent de la source ou de plusieurs corrections : hash,
+existence de la cible, correspondance exacte de `expected`, doublons,
+chevauchements et absence de no-op. Après application sur copie, le handler
+revalide aussi les intervalles, l'ordre, le contenu dans le segment et le
+plafond cumulatif de 4096 mots. `maxItems` ne garantit pas à lui seul ces
+invariants inter-champs.
+
+Les validations comportementales restent **`DEFERRED_USER`**.
 
 ## Plugin karaoké ASS (J22, facultatif)
 

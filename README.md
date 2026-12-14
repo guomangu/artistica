@@ -171,12 +171,13 @@ et leur nombre cumulé ne dépasse pas 4096. Le `maxItems` du schéma borne chaq
 tableau séparément; le handler vérifie le plafond global. Les contrôles
 comportementaux restent **`DEFERRED_USER`**.
 
-J141 ajoute `text.correct.audio-transcript-patch` : il prend les octets d'un
-transcript et un patch versionné haché par SHA-256, vérifie les valeurs
-attendues et ne permet de changer que le texte ou les bornes des segments et
-mots. La source et le patch restent intacts comme provenance; la sortie JSON
-n'est produite qu'après revalidation complète. Aucun modèle n'est impliqué.
-Les caps, exemples et limites figurent dans le
+J141/J142 ajoute `text.correct.audio-transcript-patch` : un patch v1.0 vérifie
+les valeurs attendues pour le texte ou les temps, tandis que v1.1 peut aussi
+remplacer une liste complète `words` d'un segment. Les patchs restent liés au
+SHA-256 exact du transcript; chemins dupliqués/chevauchants et corrections
+sans effet sont refusés. Source et patch restent intacts comme provenance; la
+sortie JSON n'est produite qu'après revalidation complète. Aucun modèle n'est
+impliqué. Les caps, exemples et limites figurent dans le
 [guide du patch de transcript](docs/usage/subtitle-bridge.md); les validations
 comportementales restent **`DEFERRED_USER`**.
 
