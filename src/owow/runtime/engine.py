@@ -372,7 +372,7 @@ def _plain(
         budget.consume_text(repr(value))
         return value
 
-    if isinstance(value, Mapping):
+    if type(value) is dict:
         identity = id(value)
         if identity in active:
             raise _PlanNormalizationFailure("cyclic plan data")
@@ -388,7 +388,7 @@ def _plain(
         finally:
             active.remove(identity)
 
-    if isinstance(value, (list, tuple)):
+    if type(value) in (list, tuple):
         identity = id(value)
         if identity in active:
             raise _PlanNormalizationFailure("cyclic plan data")
