@@ -1,9 +1,10 @@
 # Audio local PCM WAV (J12)
 
-Le plugin facultatif `examples/plugins/pcm_wav_reference/` ajoute trois
+Le plugin facultatif `examples/plugins/pcm_wav_reference/` ajoute quatre
 opérations locales déterministes pour un profil PCM16 étroit : écrire un WAV
 depuis des cues JSON structurés, extraire ses échantillons PCM et ses
-métadonnées, puis réassembler ces échantillons dans un nouveau WAV canonique.
+métadonnées, produire un rapport de mesures de signal, puis réassembler ces
+échantillons dans un nouveau WAV canonique.
 Le plugin ne lit pas le son sur un périphérique, ne transcrit pas et n'infère
 aucune intention ou information musicale depuis de la prose.
 
@@ -13,6 +14,7 @@ aucune intention ou information musicale depuis de la prose.
 | --- | --- | --- |
 | `audio.synthesize.score-json-to-pcm16-wav` | `score` (`audio.score`, `application/json`, `json`) → `wav` (`audio.recording`, `audio/wav`, `wav`) | Produit un WAV PCM signé 16 bits little-endian depuis le score strict ci-dessous. |
 | `audio.analyze.pcm16-wav-to-samples` | `wav` (`audio.recording`, `audio/wav`, `wav`) → `samples` (`audio.pcm_samples`, `application/octet-stream`, `pcm-s16le`) + `metadata` (`analysis_report`, `application/json`, `json`) | Extrait les octets du chunk `data` inchangés et décrit les paramètres du flux. |
+| `audio.analyze.pcm16-wav-signal-report` | `wav` (`audio.recording`, `audio/wav`, `wav`) → `report` (`analysis_report`, `application/json`, `owow-pcm16-signal-report-v1`) | Mesure crête d'échantillon, RMS, moyenne DC et samples à pleine échelle globalement par canal et dans des fenêtres fixes d'une seconde. |
 | `audio.synthesize.pcm16-samples-to-canonical-wav` | `samples` + `metadata` stricts → `wav` (`audio.recording`, `audio/wav`, `wav`) | Vérifie les paramètres, puis écrit un nouveau header WAV canonique autour des mêmes octets PCM. |
 
 Un parcours aller-retour du contenu peut donc être composé ainsi :
@@ -110,6 +112,112 @@ La sortie écrit un nouveau conteneur WAV PCM classique. L'ordre des chunks,
 les bytes du header d'origine, chunks texte/métadonnées, padding et toute
 structure lexicale ne sont pas préservés; ce profil strict rejette déjà les
 chunks supplémentaires.
+
+## Rapport technique de signal PCM16 (J136)
+
+`audio.analyze.pcm16-wav-signal-report` prend un unique WAV qui satisfait
+exactement le profil PCM16 J12 (8 Mio et 30 secondes au maximum) et produit
+un seul artefact JSON distinct. La source n'est ni remplacée ni modifiée.
+L'opération est déterministe et sans dépendance audio : elle travaille sur les
+valeurs PCM16 du conteneur et publie le rapport limité à 16 Kio.
+
+Le rapport est versionné par `schema_version=1.0.0` et
+`profile=owow.pcm16-wav-signal-report.v1`. Il porte `sample_format=pcm-s16le`,
+`sample_rate`, `channels`, `frame_count`, `window_frames` (égal à `sample_rate`,
+soit une seconde) et `scale=1000000`. `global_metrics` contient une entrée par
+canal, calculée sur tous les samples de ce canal. `windows` contient les
+fenêtres dans l'ordre, avec `window_index`, `frame_start` inclusif,
+`frame_end_exclusive` exclusif et une entrée `metrics_by_channel` par canal.
+Les indices de frame sont relatifs au début du WAV; chaque fenêtre couvre
+`sample_rate` frames, sauf la dernière, qui peut ne contenir que le reste.
+
+Exemple de forme pour un WAV stéréo d'une seconde :
+
+```json
+{
+  "schema_version": "1.0.0",
+  "profile": "owow.pcm16-wav-signal-report.v1",
+  "sample_format": "pcm-s16le",
+  "sample_rate": 48000,
+  "channels": 2,
+  "frame_count": 48000,
+  "window_frames": 48000,
+  "scale": 1000000,
+  "global_metrics": [
+    {
+      "channel_index": 0,
+      "peak_abs_sample": 16384,
+      "peak_full_scale_ppm": 500000,
+      "rms_full_scale_ppm": 250000,
+      "dc_offset_full_scale_ppm": 0,
+      "full_scale_sample_count": 0
+    },
+    {
+      "channel_index": 1,
+      "peak_abs_sample": 0,
+      "peak_full_scale_ppm": 0,
+      "rms_full_scale_ppm": 0,
+      "dc_offset_full_scale_ppm": 0,
+      "full_scale_sample_count": 0
+    }
+  ],
+  "windows": [
+    {
+      "window_index": 0,
+      "frame_start": 0,
+      "frame_end_exclusive": 48000,
+      "metrics_by_channel": [
+        {
+          "channel_index": 0,
+          "peak_abs_sample": 16384,
+          "peak_full_scale_ppm": 500000,
+          "rms_full_scale_ppm": 250000,
+          "dc_offset_full_scale_ppm": 0,
+          "full_scale_sample_count": 0
+        },
+        {
+          "channel_index": 1,
+          "peak_abs_sample": 0,
+          "peak_full_scale_ppm": 0,
+          "rms_full_scale_ppm": 0,
+          "dc_offset_full_scale_ppm": 0,
+          "full_scale_sample_count": 0
+        }
+      ]
+    }
+  ]
+}
+```
+
+Chaque métrique par canal possède les champs suivants :
+
+- `channel_index` : index du canal, à partir de zéro;
+- `peak_abs_sample` : maximum absolu des échantillons, de 0 à 32 768;
+- `peak_full_scale_ppm` : crête d'échantillon rapportée à 32 768;
+- `rms_full_scale_ppm` : racine carrée de la moyenne des carrés, rapportée à
+  32 768;
+- `dc_offset_full_scale_ppm` : moyenne signée des échantillons, rapportée à
+  32 768;
+- `full_scale_sample_count` : nombre exact de samples de ce canal dont la
+  valeur vaut `-32768` ou `32767`.
+
+Les trois rapports `*_full_scale_ppm` sont des entiers en millionièmes de
+pleine échelle : `round_half_away_from_zero(ratio × 1 000 000)`. Le ratio de
+crête est `peak_abs_sample / 32768`; le ratio RMS est
+`sqrt(sum(sample²) / sample_count) / 32768`; le ratio DC est
+`sum(sample) / sample_count / 32768`. Le calcul utilise une arithmétique
+entière et un arrondi au plus proche, les égalités étant éloignées de zéro.
+Ainsi un signal nul renvoie zéro pour toutes ces métriques, sans `null`, NaN,
+infini ou valeur non JSON. Les canaux sont toujours mesurés séparément : aucune
+moyenne stéréo susceptible d'annuler deux signaux en opposition de phase n'est
+produite.
+
+`full_scale_sample_count` signale uniquement les samples aux deux valeurs
+extrêmes du PCM16; ce compte ne prouve pas qu'un fichier est écrêté ou mauvais à
+l'écoute. Ces statistiques ne mesurent pas la sonie perçue LUFS, le true peak,
+un silence selon un seuil, le rythme, les paroles ou une qualité musicale. Le
+rapport est un dérivé technique et n'est pas une correction du WAV. Voir aussi
+le [benchmark conceptuel FFmpeg `astats` et librosa RMS](../../BENCHMARKS.md).
 
 ## Dépendances et ressources
 

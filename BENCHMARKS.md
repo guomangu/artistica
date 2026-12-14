@@ -62,6 +62,37 @@ ne reprend ni outil, ni schéma, ni code SLSA.
 
 Sources primaires : [spécification SLSA Build Provenance v1.2](https://slsa.dev/spec/v1.2/build-provenance), [licence du contenu de spécification](https://github.com/slsa-framework/slsa/blob/main/LICENSE.md) et [README du projet SLSA](https://github.com/slsa-framework/slsa/blob/main/README.md). La **Community Specification License 1.0** couvre le contenu de spécification qu’elle gouverne, et non le code source; le README précise que certaines parties préexistantes restent sous Apache-2.0.
 
+## FFmpeg `astats` et librosa RMS — statistiques techniques par trame
+
+### Concepts retenus
+
+Le filtre `astats` de FFmpeg expose des métriques telles que le niveau RMS,
+les crêtes d'échantillon et le décalage DC, pour chaque canal et sur des
+fenêtres configurées. `librosa.feature.rms` calcule le niveau RMS par trame à
+partir des échantillons ou d'un spectrogramme. Ces interfaces confirment
+l'utilité de mesures localisées et séparées par canal pour comparer des
+signaux.
+
+J136 garde une portée plus étroite : un rapport déterministe par WAV PCM16
+J12, avec mesures globales par canal et fenêtres fixes d'une seconde. Les
+rapports restent des statistiques d'échantillons; ils ne mesurent pas la
+sonie perçue LUFS, le true peak, la qualité artistique ou la présence de
+clipping audible. Les métriques ne concluent pas qu'un segment est silencieux.
+
+### Limites, licences et non-applicabilité
+
+La licence FFmpeg est LGPL 2.1 ou ultérieure, avec des parties optionnelles
+sous GPL 2 ou ultérieure selon la configuration de la compilation. OWOW ne
+fournit pas de binaire FFmpeg pour ce rapport et n'appelle pas le filtre
+`astats`; le plugin PCM reste en bibliothèque standard.
+
+La licence upstream de librosa est ISC, mais sa configuration upstream
+courante déclare Python >=3.12. Cette dépendance et sa pile scientifique ne
+sont pas ajoutées au projet, qui cible Python 3.10+ avec le noyau léger. OWOW
+ne reprend ni code, ni dépendance, ni format de rapport de FFmpeg ou librosa.
+
+Sources primaires : [documentation FFmpeg `astats`](https://ffmpeg.org/ffmpeg-filters.html), [licence et configuration FFmpeg](https://ffmpeg.org/legal.html), [documentation librosa RMS](https://librosa.org/doc/0.10.2/feature.html), [licence librosa](https://github.com/librosa/librosa/blob/main/LICENSE.md) et [configuration upstream librosa](https://github.com/librosa/librosa/blob/main/setup.cfg). Consultées le **2026-12-14**.
+
 ## Réutilisation
 
 Ces benchmarks ont été examinés pour comparer des idées uniquement. **Aucun
