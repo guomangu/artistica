@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.0.0",
+  "schema_version": "1.1.0",
   "job_id": "replace-with-job-id",
   "plan_id": "replace-with-plan-id",
   "cumulative_hard_cap_usd": 5.00,
@@ -37,7 +37,9 @@
       "stage_id": "replace-with-stage-id",
       "artifact_id": "replace-with-input-artifact-id",
       "direction": "ingress",
-      "byte_count": null,
+      "payload_bytes": null,
+      "wire_bytes_estimated": null,
+      "wire_bytes_observed": null,
       "local_path": "workspace/inputs/replace-with-input.bin",
       "remote_path": null,
       "local_sha256": null,
@@ -77,7 +79,9 @@
       "stage_id": "replace-with-stage-id",
       "artifact_id": "replace-with-output-artifact-id",
       "direction": "egress",
-      "byte_count": null,
+      "payload_bytes": null,
+      "wire_bytes_estimated": null,
+      "wire_bytes_observed": null,
       "local_path": "workspace/media/02_stage/replace-with-output.bin",
       "remote_path": null,
       "local_sha256": null,
@@ -113,12 +117,16 @@
     }
   ],
   "notes": [
-    "Duplicate one transfer item per artifact, stage, and direction, including retries or resumptions in cumulative byte totals.",
+    "Use exactly one transfer item per (stage_id, artifact_id, direction). Do not duplicate a row for retries, partial transfers, or resumptions; each wire-byte total covers every attempt and partial byte for this triplet.",
+    "payload_bytes is the logical artifact payload size. wire_bytes_estimated and wire_bytes_observed are separate totals for all network bytes across attempts, including partial transfers, retries, and resumptions; retry/resumption counters explain attempts and must not be added again to wire totals.",
+    "Use null when a size is unknown. Directional sums are only known when at least one row exists for that direction and every relevant value is known; otherwise the report uses null. Sums are exact declared arithmetic within signed 64-bit bounds, not measured bandwidth, a provider invoice, or budget readiness.",
+    "Schema 1.0.0 remains a legacy format: its byte_count is unqualified and is never reinterpreted or used in the new payload/wire sums. Use schema 1.1.0 for the distinct byte fields.",
+    "When comparing ingress rows with remote-media-job-plan, model_download_bytes is an ingress subtotal already included in ingress_bytes; do not add it a second time to the ingress total.",
     "Fill the exact selected-offer quote, rates, and declared directional speeds before preflight; do not enter credentials, passwords, private keys, tokens, or secret-bearing command lines.",
     "Select and verify each transfer method for the direction, byte count, VM or Docker instance kind, and applicable offer billing. Never assume a transfer or storage period is free.",
     "chosen_method is intentionally null in this starter template; a final method choice is not required for structural validity. If chosen_method is non-null, it must be one of that transfer item's candidate_methods.",
-    "This starter example uses a Docker instance. If changing instance_kind to VM, replace candidate_methods with only methods allowed by schema v1.0 and explicitly supported by the selected offer; schema v1.0 has no Cloud Sync candidate for VM.",
-    "candidate_methods is indicative and direction-scoped, not a guarantee of availability or compatibility. vastai_copy_docker_* applies only to Docker local/path transfers; cloud_sync_docker_supported_endpoints applies only to Docker after checking source, destination, and offer. Schema v1.0 accepts no Cloud Sync candidate for VM, so do not suggest or include Cloud Sync for a VM. Future VM support requires a new schema version after official evidence for the endpoints and offer. Vast.ai copy on VM supports full-disk VM-to-VM migration only and cannot stage between this host and a VM. ssh_direct_large_ingress_only must never be used as an egress suggestion. Filter all methods by direction, size, instance kind, and offer.",
+    "This starter example uses a Docker instance. If changing instance_kind to VM, replace candidate_methods with only methods allowed by schema v1.1 and explicitly supported by the selected offer; schema v1.1 keeps the existing prohibition on Cloud Sync for VM.",
+    "candidate_methods is indicative and direction-scoped, not a guarantee of availability or compatibility. vastai_copy_docker_* applies only to Docker local/path transfers; cloud_sync_docker_supported_endpoints applies only to Docker after checking source, destination, and offer. Schemas v1.0 and v1.1 accept no Cloud Sync candidate for VM, so do not suggest or include Cloud Sync for a VM. Future VM support requires a new schema version after official evidence for the endpoints and offer. Vast.ai copy on VM supports full-disk VM-to-VM migration only and cannot stage between this host and a VM. ssh_direct_large_ingress_only must never be used as an egress suggestion. Filter all methods by direction, size, instance kind, and offer.",
     "Pre-stage inputs only when the chosen offer and method support it; copy each required stage output to the host and verify size and SHA-256 before Destroy."
   ]
 }

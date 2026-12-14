@@ -1155,7 +1155,8 @@ fermée avec un message générique; les détails internes ne sont pas exposés.
 Voir la [section manifeste du runbook](docs/usage/remote-media-workflow.md#format-du-manifeste-darchive-j130).
 
 `remote-plan validate-transfer-inventory --inventory FILE` contrôle uniquement
-la forme du document `schema_version=1.0.0` avec le schéma local; la commande
+la forme du document `schema_version=1.0.0` historique ou `1.1.0` avec le
+schéma local correspondant; la commande
 requiert l'extra optionnel `remote-preflight`, sans dépendance de noyau. Elle
 n'ouvre ni ne hache les chemins d'artefacts/checkpoints inscrits dans la fiche
 et ne modifie aucun fichier. Le rapport sépare `schema_valid` (`true`/`false`/
@@ -1172,6 +1173,26 @@ par `chosen_method_not_candidate`; l'erreur reste générique sans contenu brut
 ni chemin fourni. Voir le
 [guide opérateur](docs/usage/operator.md) pour les caps et la distinction avec
 les autres étapes de prévol.
+
+En 1.1.0, une ligne est unique par `(stage_id, artifact_id, direction)` et
+représente tous les essais de ce transfert logique. `payload_bytes` est la
+taille du contenu utile; `wire_bytes_estimated` et `wire_bytes_observed` sont
+des totaux distincts qui couvrent toutes les tentatives, y compris les octets
+partiels, retries et reprises. Ces compteurs d'essais restent explicatifs et
+ne doivent pas être ajoutés aux totaux wire. `null` signifie valeur inconnue.
+Le `byte_count` de la version 1.0.0 reste legacy/non qualifié : aucune
+conversion implicite ni inclusion dans les sommes 1.1.0 n'est faite.
+
+Le rapport ajoute `ingress_payload_bytes`, `ingress_wire_bytes_estimated`,
+`ingress_wire_bytes_observed` et leurs équivalents `egress_*`. Une somme est
+`null` si sa direction n'a aucune ligne ou si une valeur correspondante
+manque; sinon elle est calculée par addition entière
+exacte et doit rester dans la borne signée 64 bits, faute de quoi l'opération
+échoue fermé. Ce sont des sommes de valeurs déclarées, pas une mesure de
+réseau, une facture, une preuve d'exhaustivité ou une readiness budgétaire.
+Pour comparer au plan, `model_download_bytes` est un sous-total déjà compris
+dans `ingress_bytes` : ne l'ajoute pas une seconde fois aux sommes ingress.
+Voir le [runbook de workflow distant](docs/usage/remote-media-workflow.md#séparer-les-octets-de-payload-et-les-octets-wire-j177).
 
 La commande locale
 [`remote-plan budget-guard`](docs/usage/operator.md#évaluer-la-garde-budgétaire-locale)
