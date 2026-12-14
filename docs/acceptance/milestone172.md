@@ -20,8 +20,11 @@ La table privée `sequence → sha256` est dérivée des empreintes déjà calcu
 réutilisée pour les approbations, `_execute_step`, `_restored_steps` ainsi que
 les vérifications de cache associées au `run_id`. La liste complète des
 empreintes reste disponible aux chemins de planification, de checkpoint et de
-contexte persisté. Aucun chemin ne recalcule les digests à chaque étape ni ne
-reconstruit une table parallèle.
+contexte persisté. Ces chemins du `RuntimeEngine` utilisent l’index plutôt que
+de recalculer l’empreinte des paramètres à chaque étape ou de reconstruire une
+table parallèle. Le hash autonome des paramètres effectué par
+`store.prepare_transform_run` pour son cache persisté reste inchangé et hors du
+périmètre J172.
 
 La revue confirme que les hashes historiques, l’ordre des séquences et les
 valeurs par défaut restent inchangés, y compris pour le no-op et les chemins de
