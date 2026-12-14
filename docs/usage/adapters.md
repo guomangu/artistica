@@ -1460,7 +1460,9 @@ de provenance et les limites sont dans le [guide J155/J156](lipsync-correction.m
 
 `video.synthesize.j156-fragmented-mp4-to-faststart-mp4` consomme le MP4 J156
 et son rapport avec un objet `approval` requis contenant `approved: true` et
-les SHA-256 exacts des deux entrées. L'opération hash les octets et compare
+les SHA-256 exacts des deux entrées. Le hash du MP4 doit correspondre à
+`output.sha256` du rapport J156; son `video_sha256` top-level est la provenance
+d'une vidéo antérieure. L'opération hash les octets et compare
 l'approbation avant tout sous-processus; aucune valeur par défaut ni signature
 implicite n'est acceptée. Elle émet un MP4 neuf non fragmenté
 (`container_profile: "mp4_faststart"`) et un rapport
@@ -1469,7 +1471,9 @@ implicite n'est acceptée. Elle émet un MP4 neuf non fragmenté
 
 Après validation du MP4 J156 `fragmented_mp4_review`, de ses flux uniques
 vidéo/AAC et de leurs temps/compteurs, le handler remuxe avec des `-map`
-explicites et copie les deux codecs sans filtre ni réencodage. Le fichier
+explicites et copie les deux codecs sans filtre ni réencodage. Les probes
+`ffprobe -count_frames` peuvent lire les flux pour vérifier les nombres de
+frames; l'absence de décodage concerne le remux, pas ces probes. Le fichier
 candidat est un nouveau temporaire seekable, jamais un pipe, pour permettre la
 seconde passe `faststart`; la publication attend la validation ffprobe et
 structurelle (`moov` avant `mdat`, aucun `moof`). Sources immuables, erreur

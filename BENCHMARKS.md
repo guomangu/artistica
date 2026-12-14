@@ -600,8 +600,12 @@ seconde passe. La documentation FFmpeg précise que `faststart` ne fonctionne
 pas avec les sorties fragmentées. Le flux source doit donc être remuxé vers un
 fichier temporaire neuf et seekable, puis contrôlé avant publication; `pipe:1`
 ne convient pas à cette seconde passe. Le handler J157 exige une approbation
-explicite portant les SHA-256 exacts du MP4 J156 et de son rapport, puis mappe
-explicitement les flux vidéo et AAC et les copie sans filtre ni réencodage.
+explicite portant les SHA-256 exacts du MP4 J156 et de son rapport (le hash
+du MP4 doit correspondre à `output.sha256` du rapport, pas au
+`video_sha256` amont), puis mappe explicitement les flux vidéo et AAC et les
+copie sans filtre ni réencodage. `ffprobe -count_frames` peut néanmoins lire
+les flux pour vérifier les compteurs d'images; l'absence de décodage concerne
+le remux stream-copy, pas ces vérifications.
 
 Le rapport hash-bound documente l'approbation, les identités de flux, les
 compteurs/temps comparés, l'ordre `moov` avant `mdat`, l'absence de `moof` et

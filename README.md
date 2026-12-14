@@ -613,10 +613,13 @@ le [guide J155/J156](docs/usage/lipsync-correction.md#j156--muxage-audiovisuel-l
 
 J157 ajoute `video.synthesize.j156-fragmented-mp4-to-faststart-mp4`, une
 opération locale facultative pour empaqueter cet aperçu fragmenté après une
-approbation explicite liée au SHA-256 exact du MP4 J156 et de son rapport.
+approbation explicite liée au SHA-256 exact du MP4 J156 et de son rapport. Le
+hash du MP4 doit aussi correspondre à `output.sha256` du rapport J156; son
+`video_sha256` décrit une source vidéo antérieure et ne le remplace pas.
 Après validation de l'approbation et des flux, elle copie les paquets vidéo et
-AAC vers un nouveau MP4 non fragmenté avec `faststart`; elle ne filtre ni ne
-réencode les flux. La sortie temporaire est un fichier seekable neuf, jamais
+AAC vers un nouveau MP4 non fragmenté avec `faststart`, sans filtres ni
+réencodage. `ffprobe -count_frames` peut toutefois lire les flux pour vérifier
+les nombres de frames. La sortie temporaire est un fichier seekable neuf, jamais
 `pipe:1`, car `faststart` nécessite une seconde passe et ne s'applique pas au
 fMP4. Le rapport fermé lie l'approbation, les hashes et les contrôles
 structurels (`moov` avant `mdat`, aucun `moof`, plus ffprobe). Les sources

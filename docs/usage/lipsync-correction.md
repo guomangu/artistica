@@ -300,9 +300,11 @@ produit un nouveau MP4 et le rapport fermé
 `owow-j157-faststart-package-report-v1` décrit par le
 [schéma J157](../../examples/plugins/ffmpeg_reference/j157-faststart-package-report.schema.json).
 Le MP4 source doit être déclaré `fragmented_mp4_review` et correspondre au
-rapport; il doit contenir exactement les flux vidéo et AAC attendus. Les
-hashes SHA-256 sont calculés sur les octets exacts et doivent concorder avec
-les deux fichiers indiqués par l'approbation.
+rapport; son hash doit égaler `output.sha256` dans le rapport J156. Le champ
+`video_sha256` top-level du rapport J156 décrit une source vidéo antérieure et
+ne lie pas le MP4 audiovisuel J156. Celui-ci doit contenir exactement les flux
+vidéo et AAC attendus. Les hashes SHA-256 d'approbation sont calculés sur les
+octets exacts du MP4 consommé et du rapport consommé.
 
 Chaque appel exige `approval: {"approved": true, "video_sha256": "…",
 "report_sha256": "…"}`. Il n'y a pas d'approbation par défaut. Le handler
@@ -313,8 +315,10 @@ signature ni une preuve cryptographique de l'identité de la personne. Le
 remuxage ne commence pas automatiquement à la suite de J156.
 
 Le muxage sélectionne seulement les flux vidéo/AAC vérifiés avec des `-map`
-explicites et `-c:v copy -c:a copy`. Aucun filtre, décodage/réencodage ou
-fallback n'est permis. `faststart` nécessite que le muxeur puisse revenir sur
+explicites et `-c:v copy -c:a copy`. Le remux n'ajoute aucun filtre et ne
+décode/réencode pas les flux copiés; les probes `ffprobe -count_frames`
+peuvent lire les flux pour contrôler leurs compteurs. Aucun fallback n'est
+permis. `faststart` nécessite que le muxeur puisse revenir sur
 un fichier seekable pour sa seconde passe : J157 écrit dans un nouveau fichier
 temporaire absent, avec protection contre l'écrasement (`-n`), jamais dans un
 pipe. Avant publication, il vérifie le rapport et les flux de sortie, les PTS,
