@@ -1,0 +1,398 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:owow:schema:j156-silent-video-audio-mux-report:1.0.0",
+  "title": "OWOW J156 silent-video audio-mux report v1",
+  "description": "Closed structural report for the J156 local audio mux operation. Hash equality, J155 source/plan/report relationships, source stream selection, exact sample arithmetic, sample accounting, stream-copy verification and duration relationships are handler invariants. All ratios use canonical reduced numerator/denominator decimal strings to avoid integer overflow. This report does not prove subjective audio quality or lip-sync quality.",
+  "type": "object",
+  "properties": {
+    "format": {
+      "const": "owow-j156-silent-video-audio-mux-report-v1"
+    },
+    "schema_version": {
+      "const": "1.0.0"
+    },
+    "video_sha256": {
+      "$ref": "#/$defs/sha256",
+      "description": "Exact SHA-256 of the silent J155 MP4 input."
+    },
+    "plan_sha256": {
+      "$ref": "#/$defs/sha256",
+      "description": "Exact SHA-256 of the J155 plan input."
+    },
+    "j155_report_sha256": {
+      "$ref": "#/$defs/sha256",
+      "description": "Exact SHA-256 of the J155 correction report input."
+    },
+    "audio_wav_sha256": {
+      "$ref": "#/$defs/sha256",
+      "description": "Exact SHA-256 of the PCM16 WAV input."
+    },
+    "working_video_sha256": {
+      "$ref": "#/$defs/sha256",
+      "description": "Working-video provenance copied from the bound J155 report/plan."
+    },
+    "selected_audio_track_sha256": {
+      "$ref": "#/$defs/sha256",
+      "description": "Selected audio track provenance copied from the bound J155 report/plan; must equal audio_wav_sha256."
+    },
+    "video_stream_index": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 7
+    },
+    "audio_stream_index": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 7
+    },
+    "video_duration_ms": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 300000
+    },
+    "audio_duration_ms": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 300000
+    },
+    "audio_offset_ms": {
+      "type": "integer",
+      "minimum": -300000,
+      "maximum": 300000,
+      "description": "Copied from the hash-bound J155 plan; positive trims initial audio samples, negative inserts initial silence."
+    },
+    "video": {
+      "$ref": "#/$defs/video"
+    },
+    "audio": {
+      "$ref": "#/$defs/audio"
+    },
+    "output": {
+      "$ref": "#/$defs/output"
+    }
+  },
+  "required": [
+    "format",
+    "schema_version",
+    "video_sha256",
+    "plan_sha256",
+    "j155_report_sha256",
+    "audio_wav_sha256",
+    "working_video_sha256",
+    "selected_audio_track_sha256",
+    "video_stream_index",
+    "audio_stream_index",
+    "video_duration_ms",
+    "audio_duration_ms",
+    "audio_offset_ms",
+    "video",
+    "audio",
+    "output"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "signed_int64": {
+      "type": "integer",
+      "minimum": -9223372036854775808,
+      "maximum": 9223372036854775807
+    },
+    "positive_int64": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9223372036854775807
+    },
+    "time_base": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 64,
+      "pattern": "^[1-9][0-9]*/[1-9][0-9]*$",
+      "description": "Canonical positive reduced numerator/denominator; the future handler verifies reduction."
+    },
+    "ratio": {
+      "type": "object",
+      "properties": {
+        "numerator": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^(0|[1-9][0-9]*|-[1-9][0-9]*)$"
+        },
+        "denominator": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[1-9][0-9]*$"
+        },
+        "unit": {
+          "type": "string",
+          "enum": [
+            "seconds",
+            "samples"
+          ]
+        }
+      },
+      "required": [
+        "numerator",
+        "denominator",
+        "unit"
+      ],
+      "additionalProperties": false,
+      "description": "Exact reduced rational with canonical base-ten integer strings; handler verifies gcd=1 and the expected unit."
+    },
+    "ratio_seconds": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/ratio"
+        },
+        {
+          "properties": {
+            "unit": {
+              "const": "seconds"
+            }
+          }
+        }
+      ]
+    },
+    "ratio_samples": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/ratio"
+        },
+        {
+          "properties": {
+            "unit": {
+              "const": "samples"
+            }
+          }
+        }
+      ]
+    },
+    "video": {
+      "type": "object",
+      "properties": {
+        "codec_name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "width_px": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "height_px": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "start_pts": {
+          "$ref": "#/$defs/signed_int64"
+        },
+        "duration_ts": {
+          "$ref": "#/$defs/positive_int64"
+        },
+        "time_base": {
+          "$ref": "#/$defs/time_base"
+        },
+        "frame_count": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 90000
+        }
+      },
+      "required": [
+        "codec_name",
+        "width_px",
+        "height_px",
+        "start_pts",
+        "duration_ts",
+        "time_base",
+        "frame_count"
+      ],
+      "additionalProperties": false
+    },
+    "audio": {
+      "type": "object",
+      "properties": {
+        "sample_rate_hz": {
+          "type": "integer",
+          "minimum": 8000,
+          "maximum": 48000
+        },
+        "channels": {
+          "type": "integer",
+          "enum": [
+            1,
+            2
+          ]
+        },
+        "input_pcm_frame_count": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 14400000
+        },
+        "input_duration_ratio": {
+          "$ref": "#/$defs/ratio_seconds"
+        },
+        "offset_samples": {
+          "type": "integer",
+          "minimum": -14400000,
+          "maximum": 14400000,
+          "description": "Nearest/ties-away-from-zero conversion of audio_offset_ms * sample_rate_hz / 1000 using exact integer arithmetic."
+        },
+        "offset_rounding_residual_samples": {
+          "$ref": "#/$defs/ratio_samples",
+          "description": "Exact signed residual: audio_offset_ms*sample_rate_hz/1000 - offset_samples."
+        },
+        "leading_samples_discarded": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 14400000
+        },
+        "leading_silence_samples": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 14400000
+        },
+        "source_samples_copied": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 14400000
+        },
+        "trailing_samples_discarded": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 14400000
+        },
+        "trailing_silence_samples": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 14400000
+        },
+        "output_pcm_frame_count": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 14400000
+        },
+        "output_duration_ratio": {
+          "$ref": "#/$defs/ratio_seconds"
+        },
+        "output_duration_rounding_residual_samples": {
+          "$ref": "#/$defs/ratio_samples"
+        }
+      },
+      "required": [
+        "sample_rate_hz",
+        "channels",
+        "input_pcm_frame_count",
+        "input_duration_ratio",
+        "offset_samples",
+        "offset_rounding_residual_samples",
+        "leading_samples_discarded",
+        "leading_silence_samples",
+        "source_samples_copied",
+        "trailing_samples_discarded",
+        "trailing_silence_samples",
+        "output_pcm_frame_count",
+        "output_duration_ratio",
+        "output_duration_rounding_residual_samples"
+      ],
+      "additionalProperties": false,
+      "description": "Input and output PCM sample accounting. Inter-field sample-sum, offset-rounding, trim/pad and exact video-duration relations are handler invariants."
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "bytes": {
+          "type": "integer",
+          "minimum": 32,
+          "maximum": 285212672
+        },
+        "container": {
+          "const": "mp4"
+        },
+        "video_codec": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "Must match the input video codec; video is stream-copied without re-encoding."
+        },
+        "audio_codec": {
+          "const": "aac"
+        },
+        "audio_bitrate_bps": {
+          "const": 320000
+        },
+        "video_start_pts": {
+          "const": 0
+        },
+        "video_duration_ts": {
+          "$ref": "#/$defs/positive_int64"
+        },
+        "video_time_base": {
+          "$ref": "#/$defs/time_base"
+        },
+        "video_frame_count": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 90000
+        },
+        "audio_start_pts": {
+          "const": 0
+        },
+        "audio_duration_ts": {
+          "$ref": "#/$defs/positive_int64"
+        },
+        "audio_time_base": {
+          "$ref": "#/$defs/time_base"
+        },
+        "aac_frame_count": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 14067
+        },
+        "audio_sample_rate_hz": {
+          "type": "integer",
+          "minimum": 8000,
+          "maximum": 48000
+        },
+        "audio_channels": {
+          "type": "integer",
+          "enum": [
+            1,
+            2
+          ]
+        },
+        "audio_minus_video_duration": {
+          "$ref": "#/$defs/ratio_seconds"
+        }
+      },
+      "required": [
+        "sha256",
+        "bytes",
+        "container",
+        "video_codec",
+        "audio_codec",
+        "audio_bitrate_bps",
+        "video_start_pts",
+        "video_duration_ts",
+        "video_time_base",
+        "video_frame_count",
+        "audio_start_pts",
+        "audio_duration_ts",
+        "audio_time_base",
+        "aac_frame_count",
+        "audio_sample_rate_hz",
+        "audio_channels",
+        "audio_minus_video_duration"
+      ],
+      "additionalProperties": false,
+      "description": "Measured output structure. The handler requires exactly one copied video and one AAC audio stream, both starting at PTS zero, and validates stream durations and audio/video delta."
+    }
+  }
+}
