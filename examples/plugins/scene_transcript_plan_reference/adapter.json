@@ -14,7 +14,7 @@
     "video.package.scene-transcript-edit-plan"
   ],
   "entrypoint": "scene_transcript_plan_reference.plugin:handlers",
-  "description": "Plugin local facultatif qui valide un plan source éditable reliant des intervalles vidéo J149 explicitement choisis à des ancres de transcript explicitement choisies. Il hash les octets source exacts et produit uniquement un rapport de plan/provenance; il ne décode, ne coupe, ne rend et ne modifie aucun média, et n’infère aucune synchronisation labiale, phonème, BPM ou intention artistique.",
+  "description": "Plugin local facultatif qui valide un plan source éditable reliant des intervalles vidéo J149 explicitement choisis à des ancres de transcript explicitement choisies. Il hash les octets source exacts et produit uniquement un rapport de plan/provenance; il ne décode, ne coupe, ne rend et ne modifie aucun média, et n’infère aucune synchronisation labiale, phonème, BPM ou intention artistique. Les hashes lient des octets mais ne constituent ni signature ni preuve d’authenticité; aucun audio n’est fourni pour établir l’origine du transcript.",
   "operations": [
     {
       "operation_id": "video.package.selected-scene-transcript-edit-plan",
@@ -31,7 +31,7 @@
       "capabilities": [
         "video.package.scene-transcript-edit-plan"
       ],
-      "description": "Valide et canonicalise un plan utilisateur versionné qui associe, par référence explicite, un intervalle J149 à un segment ou mot du transcript et à une position temporelle manuelle. L’opération hash-lie le MP4, le catalogue d’intervalles, le transcript et le plan, garde PTS/time_base vidéo en entiers exacts et les temps transcript en millisecondes entières, puis émet un seul rapport fermé sans média.",
+      "description": "Valide et canonicalise un plan utilisateur versionné qui associe, par référence explicite, un intervalle J149 à un segment ou mot du transcript et à une position temporelle manuelle. L’opération hash-lie le MP4, le catalogue d’intervalles, le transcript et le plan, garde PTS/time_base vidéo en entiers exacts et les temps transcript en millisecondes entières, puis émet un seul rapport fermé sans média. Les lignes sont en ordre de montage: les candidate_index sont uniques mais arbitraires, tandis que timeline_start_ms est strictement croissant.",
       "input_mode": "stream",
       "max_input_bytes": 135790592,
       "max_output_bytes": 262144,
@@ -45,7 +45,7 @@
           "entrypoint": "scene_transcript_plan_reference.plugin:handlers"
         },
         "direction": "package",
-        "description": "Le plan source JSON `owow-scene-transcript-edit-plan-v1` reste un artefact séparé, éditable et immuable pendant l’opération. Chaque entrée nomme un candidate_index J149 et une ancre explicite start/end de segment ou de mot; offset_ms et timeline_start_ms sont écrits explicitement, et le handler exige timeline_start_ms = anchor_ms + offset_ms. Le rapport est un nouvel artefact dérivé sans image ni vidéo.",
+        "description": "Le plan source JSON `owow-scene-transcript-edit-plan-v1` reste un artefact séparé, éditable et immuable pendant l’opération. Chaque entrée nomme un candidate_index J149 et une ancre explicite start/end de segment ou de mot; offset_ms et timeline_start_ms sont écrits explicitement, et le handler exige timeline_start_ms = anchor_ms + offset_ms. Les candidate_index sont uniques mais en ordre arbitraire; les lignes sont en ordre de montage avec timeline_start_ms strictement croissant. Le rapport est un nouvel artefact dérivé sans image ni vidéo.",
         "inputs": [
           {
             "port_id": "video",
@@ -142,18 +142,18 @@
             "Le MP4 est lu en flux uniquement pour calculer le SHA-256 des octets exacts; aucune donnée média n’est décodée et aucun fichier vidéo n’est temporairement copié. Sa taille maximale est 134217728 octets.",
             "Les plafonds sont 262144 octets pour le rapport J149, 1048576 octets pour le transcript, 262144 octets pour le plan, 262144 octets pour le rapport de sortie, et 135790592 octets cumulés pour les quatre entrées. Le plan contient de 1 à 32 entrées.",
             "Le transcript accepte une durée de 0 à 359999999 ms, au plus 4096 segments et au plus 4096 mots cumulés. Le handler valide les temps, l’ordre, le non-chevauchement, le confinement des mots dans leur segment parent et chaque référence d’ancre.",
-            "Les candidate_index doivent référencer des intervalles du catalogue J149 et être distincts et strictement croissants. Le plan et le catalogue doivent référencer le même SHA-256 de MP4, le même flux vidéo global et le même time_base exact.",
-            "Chaque entrée choisit explicitement un segment (word_index null) ou un mot (word_index entier), puis son bord `start` ou `end`. offset_ms est un entier signé de -86400000 à 86400000; timeline_start_ms est un entier explicite de 0 à 359999999, doit rester inférieur ou égal à transcript.duration_ms et doit être exactement anchor_ms + offset_ms. Aucun arrondi, choix par défaut ou placement silencieux n’est appliqué.",
-            "Le rapport transmet PTS, durée PTS et time_base du catalogue comme entiers exacts; les repères transcript et placements restent en millisecondes entières. Le rapport conserve les hashes J147/J148 déjà liés au catalogue, sans prétendre avoir reçu ou revalidé les octets de ces rapports amont. Aucun audio n’est fourni à cette opération: le hash atteste le transcript choisi, pas son origine musicale.",
+            "Les candidate_index doivent référencer des intervalles du catalogue J149 et être distincts, mais ils peuvent être en ordre arbitraire pour permettre le réordonnancement manuel; le catalogue J149 reste en ordre source. Les lignes du plan représentent l’ordre de montage et timeline_start_ms doit y être strictement croissant. Le plan et le catalogue doivent référencer le même SHA-256 de MP4, le même flux vidéo global et le même time_base exact.",
+            "Chaque entrée choisit explicitement un segment (word_index null) ou un mot (word_index entier), puis son bord `start` ou `end`. offset_ms est un entier signé de -86400000 à 86400000; timeline_start_ms est un entier explicite de 0 à 359999999, doit rester inférieur ou égal à transcript.duration_ms et doit être exactement anchor_ms + offset_ms. Chaque scène emploie la totalité de l’intervalle J149 à la vitesse source sur une seule piste; les espaces libres sont permis, sans transition ni overlay. L’arithmétique rationnelle PTS/time_base, sans flottant ni arrondi, vérifie l’absence de chevauchement et que chaque intervalle finit avant ou à transcript.duration_ms. Le handler rejette floats et booléens dans les champs numériques. Aucun choix par défaut ou placement silencieux n’est appliqué.",
+            "Le rapport transmet PTS, durée PTS et time_base du catalogue comme entiers exacts; les repères transcript et placements restent en millisecondes entières. Le rapport conserve les hashes J147/J148 déjà liés au catalogue, sans prétendre avoir reçu ou revalidé les octets de ces rapports amont. Aucun audio n’est fourni à cette opération: le hash atteste le transcript choisi, pas son origine musicale. Les hashes servent de liaisons d’intégrité de contenu, pas de signatures cryptographiques ou de preuve d’authenticité.",
             "Les validations inter-fichiers et arithmétiques sont assurées par le handler et ne sont pas garanties par le JSON Schema structurel seul. Les fichiers d’entrée restent immuables; aucun rapport partiel n’est émis en cas d’erreur. Le CPU/RSS ne constitue pas un sandbox système."
           ]
         },
         "cost_profile": {
-          "estimated_seconds": 60,
+          "estimated_seconds": 600,
           "peak_memory_mb": 128,
           "external_cost_minor_units": 0,
           "currency": "EUR",
-          "estimate_basis": "Borne d’exécution locale de 60 s pour le hachage streaming d’un MP4 de 128 MiB et la validation de rapports bornés; aucune mesure benchmark n’est revendiquée."
+          "estimate_basis": "Estimation locale non mesurée; le délai global de 600 s borne le hachage streaming d’un MP4 de 128 MiB et la validation des rapports bornés. Cette estimation n’est pas une promesse de durée."
         },
         "reversibility": {
           "reversible": false,
@@ -166,7 +166,7 @@
           "output_policy": "new_artifact",
           "side_effects": false,
           "cacheable": false,
-          "timeout_seconds": 60
+          "timeout_seconds": 600
         },
         "extensions": {
           "owow.adapter": {
@@ -205,9 +205,9 @@
               "timeline_start_ms_minimum": 0,
               "timeline_start_ms_maximum": 359999999,
               "maximum_staging_disk_bytes": 0,
-              "timeout_seconds": 60
+              "timeout_seconds": 600
             },
-            "cross_input_validation": "The handler checks exact SHA-256 bindings, J149 profile/version, stream index and rational time_base, ordered distinct candidate membership, transcript schema and temporal invariants, explicit segment/word and edge references, and exact integer placement arithmetic. JSON Schema validates structure and local limits only; it does not prove these cross-field relations.",
+            "cross_input_validation": "The handler checks exact SHA-256 bindings, J149 profile/version, stream index and rational time_base, distinct candidate membership in arbitrary plan order, strictly increasing montage timeline_start_ms, transcript schema and temporal invariants, explicit segment/word and edge references, and exact rational interval placement arithmetic. JSON Schema validates structure and local limits only; it does not prove these cross-field relations.",
             "no_media_processing": true
           }
         }

@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:owow:schema:scene-transcript-edit-plan-report:1.0.0",
   "title": "OWOW validated scene and transcript edit plan report v1",
-  "description": "Closed structural schema for the hash-bound result of validating an editable source plan. The handler validates exact source, J149 interval-catalog, transcript, and plan hashes; exact report version and stream/time_base; candidate membership and strict ordering; transcript segment/word references and semantics; and timeline_start_ms = anchor_ms + offset_ms. PTS and duration are exact integers in the source time_base. The artifact contains no media and makes no claim of lip-sync, phoneme alignment, BPM, or artistic intent.",
+  "description": "Closed structural schema for the hash-bound result of validating an editable source plan. Output entries are in montage order; the handler requires timeline_start_ms to be strictly increasing and candidate_index values to be unique but arbitrary. Each entry describes the complete J149 interval at source speed on a single track, with gaps allowed and no transitions or overlays. The handler compares exact rational durations in PTS/time_base without floats or rounding to reject overlaps and any interval ending after transcript_duration_ms. It validates exact source, J149 interval-catalog, transcript, and plan hashes; exact report version and stream/time_base; candidate membership; transcript segment/word references and semantics; and timeline_start_ms = anchor_ms + offset_ms. PTS and duration are exact integers in the source time_base. Hashes bind byte sequences but are not signatures or proof of authenticity; no audio input is supplied to prove the transcript's origin. The artifact contains no media and makes no claim of lip-sync, phoneme alignment, BPM, or artistic intent. JSON Schema's integer type alone does not establish integer JSON tokens or reject integral-valued float tokens; the handler enforces exact integer types and rejects floats and booleans.",
   "type": "object",
   "properties": {
     "format": {
@@ -55,7 +55,7 @@
       "items": {
         "$ref": "#/$defs/entry"
       },
-      "description": "One resolved record per source-plan entry, in the same order. Candidate uniqueness/order and all cross-artifact references are enforced by the handler."
+      "description": "One resolved record per source-plan entry, in montage order. Strictly increasing timeline positions, unique arbitrary candidate indexes, complete-interval duration/time_base comparisons and all cross-artifact references are enforced by the handler."
     }
   },
   "required": [
@@ -84,7 +84,8 @@
         "candidate_index": {
           "type": "integer",
           "minimum": 0,
-          "maximum": 4095
+          "maximum": 4095,
+          "description": "Zero-based candidate index from the ordered J149 catalog; selected indexes are unique but may appear in arbitrary montage order."
         },
         "start_pts": {
           "type": "integer",
@@ -153,7 +154,7 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 359999999,
-          "description": "Explicit plan position; the handler requires 0 <= timeline_start_ms <= transcript_duration_ms and exact equality to anchor_ms + offset_ms."
+          "description": "Explicit plan position; the handler requires strict increase, 0 <= timeline_start_ms <= transcript_duration_ms, and exact equality to anchor_ms + offset_ms."
         }
       },
       "required": [

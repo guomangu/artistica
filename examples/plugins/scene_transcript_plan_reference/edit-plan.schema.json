@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:owow:schema:scene-transcript-edit-plan:1.0.0",
   "title": "OWOW scene and transcript edit plan v1",
-  "description": "Closed structural schema for the user-editable source plan. The handler also validates exact input hashes, candidate and transcript references, candidate-index uniqueness and strict ordering, transcript segment/word semantics, 0 <= timeline_start_ms <= transcript.duration_ms, and timeline_start_ms = resolved anchor_ms + offset_ms. Segment and word bounds/order/non-overlap and the cumulative 4096-word cap are semantic transcript checks, not guarantees of this plan schema. Positions and signed offsets are entered explicitly by the user; no timing, lip-sync, phoneme, BPM, or artistic intent is inferred.",
+  "description": "Closed structural schema for the user-editable source plan. Entries are in montage order. The handler requires candidate_index values to be unique but permits arbitrary order, and timeline_start_ms values to be strictly increasing. Each row represents the complete J149 interval at source speed on one track; gaps are allowed, while transitions and overlays are not part of this plan. The handler compares exact rational durations from PTS/time_base without floats or rounding and rejects interval overlap or an interval ending after transcript.duration_ms. It also validates hashes, references, transcript segment/word semantics, 0 <= timeline_start_ms <= transcript.duration_ms, and timeline_start_ms = resolved anchor_ms + offset_ms. Segment and word bounds/order/non-overlap and the cumulative 4096-word cap are semantic transcript checks, not guarantees of this plan schema. Hashes bind byte sequences but are not signatures or proof of authenticity, and no audio input is provided to prove the transcript's origin. Positions and signed offsets are user-entered; no timing, lip-sync, phoneme, BPM, or artistic intent is inferred. JSON Schema's integer type alone does not establish an integer JSON token or reject integral-valued float tokens; the handler enforces exact integer input types and rejects floats and booleans.",
   "type": "object",
   "properties": {
     "format": {
@@ -45,7 +45,7 @@
       "items": {
         "$ref": "#/$defs/entry"
       },
-      "description": "Explicitly placed scene-to-transcript mappings. The handler requires candidate_index values to be distinct and strictly increasing."
+      "description": "Explicitly placed scene-to-transcript mappings in montage order. The handler requires unique candidate_index values, which may be in arbitrary order, and strictly increasing timeline_start_ms values."
     }
   },
   "required": [
@@ -67,7 +67,7 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 4095,
-          "description": "Zero-based candidate_index from a J149 interval row. The handler requires indexes in this plan to be unique and strictly increasing."
+          "description": "Zero-based candidate_index from the ordered J149 catalog. The handler requires indexes in this plan to be unique but permits arbitrary order so the user can reorder scenes."
         },
         "segment_index": {
           "type": "integer",
@@ -102,7 +102,7 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 359999999,
-          "description": "User-entered timeline placement in integer milliseconds. The handler also requires timeline_start_ms <= the supplied transcript duration and exact equality to resolved anchor_ms + offset_ms."
+          "description": "User-entered montage-order placement in integer milliseconds. The handler requires strict increase, timeline_start_ms <= transcript duration, and exact equality to resolved anchor_ms + offset_ms."
         }
       },
       "required": [
