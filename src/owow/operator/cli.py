@@ -339,6 +339,7 @@ def _safe_string(key: str | None, value: Any) -> str | None:
         return value if value in {
             "schema_valid", "schema_invalid", "schema_validator_unavailable",
             "input_invalid", "limits_exceeded", "duplicate_identifier",
+            "chosen_method_not_candidate",
         } else None
     if key == "reason_codes":
         return value if value in _GUARD_REASON_CODES and _PREFLIGHT_CODE_RE.fullmatch(value) else None

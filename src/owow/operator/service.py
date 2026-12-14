@@ -162,6 +162,8 @@ def _read_json(path: str | Path, *, maximum: int, reject_nonfinite: bool = False
                 or (opened_stat.st_dev, opened_stat.st_ino) != (path_stat.st_dev, path_stat.st_ino)
             ):
                 raise ValueError("Le document JSON doit être un fichier régulier local.")
+            if opened_stat.st_size > maximum:
+                raise ValueError("Le document JSON dépasse la taille maximale autorisée.")
             with os.fdopen(fd, "rb", closefd=False) as source:
                 data = source.read(maximum + 1)
         finally:
@@ -252,27 +254,35 @@ def _transfer_inventory_validation_report(
     }
 
 
-def _transfer_inventory_has_duplicate_identifiers(instance: Mapping[str, Any]) -> bool:
+def _transfer_inventory_invariant_error_code(instance: Mapping[str, Any]) -> str | None:
     items = instance.get("transfer_items")
     if type(items) is not list:
-        return False
+        return None
     seen_transfer_ids: set[str] = set()
     seen_stage_artifact_directions: set[tuple[str, str, str]] = set()
     for item in items:
         if type(item) is not dict:
-            return True
+            return "duplicate_identifier"
         transfer_id = item.get("transfer_id")
         stage_id = item.get("stage_id")
         artifact_id = item.get("artifact_id")
         direction = item.get("direction")
         if not all(type(value) is str for value in (transfer_id, stage_id, artifact_id, direction)):
-            return True
+            return "duplicate_identifier"
         identity = (stage_id, artifact_id, direction)
         if transfer_id in seen_transfer_ids or identity in seen_stage_artifact_directions:
-            return True
+            return "duplicate_identifier"
         seen_transfer_ids.add(transfer_id)
         seen_stage_artifact_directions.add(identity)
-    return False
+        candidate_methods = item.get("candidate_methods")
+        chosen_method = item.get("chosen_method")
+        if chosen_method is not None and (
+            type(chosen_method) is not str
+            or type(candidate_methods) is not list
+            or chosen_method not in candidate_methods
+        ):
+            return "chosen_method_not_candidate"
+    return None
 
 
 def _write_json_no_clobber(path: str | Path, value: Any) -> None:
@@ -992,8 +1002,9 @@ class OperatorService:
             return _transfer_inventory_validation_report(False, False, "schema_invalid")
         if not isinstance(inventory, Mapping):
             return _transfer_inventory_validation_report(False, False, "schema_invalid")
-        if _transfer_inventory_has_duplicate_identifiers(inventory):
-            return _transfer_inventory_validation_report(True, False, "duplicate_identifier")
+        invariant_error = _transfer_inventory_invariant_error_code(inventory)
+        if invariant_error is not None:
+            return _transfer_inventory_validation_report(True, False, invariant_error)
         return _transfer_inventory_validation_report(True, True, "schema_valid")
 
     @staticmethod
