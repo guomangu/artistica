@@ -62,7 +62,8 @@ _SAFE_REPORT_KEYS = frozenset(
         "egress_payload_bytes", "egress_wire_bytes_estimated", "egress_wire_bytes_observed",
         "calculation_scope", "transfer_estimates", "item_index", "ideal_seconds_ceiling",
         "ideal_seconds_status", "estimated_seconds_with_margin_ceiling",
-        "estimated_seconds_with_margin_status",
+        "estimated_seconds_with_margin_status", "offer_quote_binding_status",
+        "direction_speed_binding_status",
         "inventory_schema_valid", "plan_schema_valid", "plan_id_status",
         "provider_offer_quote_status", "cost_plan_provider_quote_status",
         "ingress_volume_status", "egress_volume_status", "reconciliation_scope",
@@ -304,20 +305,27 @@ def _safe_report_value(value: Any, key: str | None = None) -> Any:
         }
     if isinstance(value, (list, tuple)):
         if key == "transfer_estimates":
-            allowed_fields = {
+            base_fields = {
                 "item_index", "direction", "ideal_seconds_ceiling", "ideal_seconds_status",
                 "estimated_seconds_with_margin_ceiling", "estimated_seconds_with_margin_status",
             }
+            binding_fields = {
+                "offer_quote_binding_status", "direction_speed_binding_status",
+            }
+            allowed_field_sets = (base_fields, base_fields | binding_fields)
             safe_rows: list[dict[str, Any]] = []
             for row in value:
-                if not isinstance(row, Mapping) or set(row) != allowed_fields:
+                if not isinstance(row, Mapping) or set(row) not in allowed_field_sets:
                     continue
+                has_bindings = set(row) == (base_fields | binding_fields)
                 item_index = row.get("item_index")
                 direction = row.get("direction")
                 ideal = row.get("ideal_seconds_ceiling")
                 ideal_status = row.get("ideal_seconds_status")
                 margined = row.get("estimated_seconds_with_margin_ceiling")
                 margined_status = row.get("estimated_seconds_with_margin_status")
+                offer_quote_binding_status = row.get("offer_quote_binding_status")
+                direction_speed_binding_status = row.get("direction_speed_binding_status")
                 if (
                     type(item_index) is not int or not 1 <= item_index <= 4_096
                     or not isinstance(direction, str) or direction not in {"ingress", "egress"}
@@ -338,18 +346,37 @@ def _safe_report_value(value: Any, key: str | None = None) -> Any:
                         )
                     )
                     or (margined_status == "not_evaluated" and margined is not None)
+                    or (
+                        has_bindings
+                        and (
+                            type(offer_quote_binding_status) is not str
+                            or offer_quote_binding_status not in {
+                                "matched", "mismatch", "not_evaluated",
+                            }
+                            or type(direction_speed_binding_status) is not str
+                            or direction_speed_binding_status not in {
+                                "matched", "mismatch", "not_evaluated",
+                            }
+                        )
+                    )
                 ):
                     continue
-                safe_rows.append(
-                    {
-                        "item_index": item_index,
-                        "direction": direction,
-                        "ideal_seconds_ceiling": ideal,
-                        "ideal_seconds_status": ideal_status,
-                        "estimated_seconds_with_margin_ceiling": margined,
-                        "estimated_seconds_with_margin_status": margined_status,
-                    }
-                )
+                safe_row = {
+                    "item_index": item_index,
+                    "direction": direction,
+                    "ideal_seconds_ceiling": ideal,
+                    "ideal_seconds_status": ideal_status,
+                    "estimated_seconds_with_margin_ceiling": margined,
+                    "estimated_seconds_with_margin_status": margined_status,
+                }
+                if has_bindings:
+                    safe_row.update(
+                        {
+                            "offer_quote_binding_status": offer_quote_binding_status,
+                            "direction_speed_binding_status": direction_speed_binding_status,
+                        }
+                    )
+                safe_rows.append(safe_row)
             return safe_rows
         result = []
         for item in value:
@@ -409,6 +436,8 @@ def _safe_string(key: str | None, value: Any) -> str | None:
         return value if value in {"declared_v1_1", "legacy_unqualified_v1_0"} else None
     if key in {"ideal_seconds_status", "estimated_seconds_with_margin_status"}:
         return value if value in {"estimated", "not_evaluated"} else None
+    if key in {"offer_quote_binding_status", "direction_speed_binding_status"}:
+        return value if value in {"matched", "mismatch", "not_evaluated"} else None
     if key in {"plan_id_status", "provider_offer_quote_status", "cost_plan_provider_quote_status"}:
         return value if value in {"matched", "mismatch", "not_evaluated"} else None
     if key in {"ingress_volume_status", "egress_volume_status"}:
@@ -1044,12 +1073,23 @@ def main(argv: Sequence[str] | None = None) -> int:
                         f"estimated_seconds_with_margin_status : {row['estimated_seconds_with_margin_status']}",
                     ]
                 )
+                if "offer_quote_binding_status" in row:
+                    lines.extend(
+                        [
+                            f"offer_quote_binding_status : {row['offer_quote_binding_status']}",
+                            f"direction_speed_binding_status : {row['direction_speed_binding_status']}",
+                        ]
+                    )
             validation_code = safe_report.get("validation_code")
             if isinstance(validation_code, str):
                 lines.append(f"validation_code : {validation_code}")
             lines.append(
                 "Durées calculées à partir des valeurs déclarées; aucune latence, concurrence ou charge fournisseur n’est modélisée."
             )
+            if schema_version == "1.1.0":
+                lines.append(
+                    "Les bindings attestent uniquement la cohérence interne avec le snapshot local; ce contrôle ne vérifie ni sa fraîcheur, ni l’offre live, ni le débit réel, ni le prix, ni la readiness."
+                )
             stdout_report = "\n".join(lines) + "\n"
         elif args.output_format == "text":
             # Import only on explicit request. The formatter receives the

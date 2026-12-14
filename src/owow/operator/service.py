@@ -1462,9 +1462,11 @@ class OperatorService:
         remains recognizable, but its unqualified ``byte_count`` is never
         interpreted. Version 1.1 calculations use only the operator-declared
         wire-byte estimate, declared directional speed, and margin. This is a
-        calculation report, not a readiness or launch decision. An optional
-        v1.1 output inventory is a full local copy with only the two derived
-        estimate fields changed.
+        calculation report, not a readiness or launch decision. A v1.1 row is
+        estimated only when its quote ID and directional speed match the
+        selected-offer snapshot; this checks internal consistency, not
+        freshness or live provider values. An optional v1.1 output inventory
+        is a full local copy with only the two derived estimate fields changed.
         """
 
         try:
@@ -1539,6 +1541,17 @@ class OperatorService:
 
         estimates: list[dict[str, Any]] = []
         maximum_duration = _MAX_TRANSFER_ESTIMATED_SECONDS
+        offer_snapshot = inventory.get("selected_offer_snapshot")
+        offer_snapshot_quote_id = (
+            offer_snapshot.get("quote_id")
+            if isinstance(offer_snapshot, Mapping)
+            else None
+        )
+        offer_snapshot_speeds = (
+            offer_snapshot.get("declared_speed_mbps")
+            if isinstance(offer_snapshot, Mapping)
+            else None
+        )
         for item_index, item in enumerate(transfer_items, start=1):
             # Closed schema validation above ensures this exact local shape.
             direction = item["direction"]
@@ -1548,10 +1561,26 @@ class OperatorService:
             margined_status = "not_evaluated"
 
             if schema_version == "1.1.0":
+                offer_quote_binding_status = _reconciliation_match_status(
+                    item.get("offer_quote_id"),
+                    offer_snapshot_quote_id,
+                )
                 wire_bytes = _bounded_inventory_integer(item.get("wire_bytes_estimated"))
                 speed = _bounded_inventory_decimal(
                     item.get("declared_direction_speed_mbps"), positive=True
                 )
+                snapshot_speed = (
+                    _bounded_inventory_decimal(
+                        offer_snapshot_speeds.get(direction), positive=True
+                    )
+                    if isinstance(offer_snapshot_speeds, Mapping)
+                    else None
+                )
+                direction_speed_binding_status = "not_evaluated"
+                if speed is not None and snapshot_speed is not None:
+                    direction_speed_binding_status = (
+                        "matched" if speed == snapshot_speed else "mismatch"
+                    )
                 estimate = item.get("estimate")
                 margin = (
                     _bounded_inventory_decimal(estimate.get("margin_percent"))
@@ -1559,7 +1588,11 @@ class OperatorService:
                     else None
                 )
 
-                if wire_bytes is not None and speed is not None:
+                bindings_match = (
+                    offer_quote_binding_status == "matched"
+                    and direction_speed_binding_status == "matched"
+                )
+                if bindings_match and wire_bytes is not None and speed is not None:
                     speed_numerator, speed_denominator = speed.as_integer_ratio()
                     ideal_numerator = wire_bytes * 8 * speed_denominator
                     ideal_denominator = speed_numerator * 1_000_000
@@ -1601,12 +1634,21 @@ class OperatorService:
                     "ideal_seconds_status": ideal_status,
                     "estimated_seconds_with_margin_ceiling": margined_seconds,
                     "estimated_seconds_with_margin_status": margined_status,
+                    **(
+                        {
+                            "offer_quote_binding_status": offer_quote_binding_status,
+                            "direction_speed_binding_status": direction_speed_binding_status,
+                        }
+                        if schema_version == "1.1.0"
+                        else {}
+                    ),
                 }
             )
             if output_inventory is not None:
                 output_estimate = output_inventory["transfer_items"][item_index - 1]["estimate"]
                 # Always overwrite both fields. Missing or null inputs above
-                # deliberately clear any stale estimate already in the file.
+                # and unverified offer bindings deliberately clear any stale
+                # estimate already in the file.
                 output_estimate["ideal_seconds"] = ideal_seconds
                 output_estimate["estimated_seconds_with_margin"] = margined_seconds
 
