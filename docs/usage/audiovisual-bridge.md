@@ -421,7 +421,8 @@ produite : le rapport JSON fermé `owow-mp4-scene-intervals-report-v1`,
 `schema_version: "1.0.0"`; aucune vidéo ou image dérivée n'est générée.
 
 Chaque intervalle est semi-ouvert `[start_pts, end_pts_exclusive)` dans les
-unités entières du `time_base` vidéo. Son début est le PTS J147 du candidat
+unités entières d'un unique `time_base` déclaré au niveau supérieur du
+rapport et partagé par tous les intervalles. Son début est le PTS J147 du candidat
 choisi. S'il existe un candidat suivant dans la liste J147 complète, la fin
 exclusive est son PTS, qu'il ait ou non un aperçu dans J148; la fin n'est donc
 pas calculée à partir du prochain index retenu. Pour le dernier candidat
@@ -435,7 +436,7 @@ durée d'intervalle non positive entraîne un échec fermé. Aucun endpoint n'es
 estimé à partir d'une durée décimale.
 
 Le rapport lie `source_sha256`, `scene_report_sha256` et
-`preview_report_sha256`, l'index vidéo global, le `time_base`, le
+`preview_report_sha256`, l'index vidéo global, le `time_base` commun,
 `stream_start_pts` et le `stream_duration_ts`. Chaque entrée conserve
 `candidate_index`, `start_pts`, `end_pts_exclusive`, `duration_pts` (la
 différence entière positive, jusqu'à `uint64`), `preview_sha256` et les
