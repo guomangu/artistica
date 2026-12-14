@@ -12,13 +12,23 @@ totals, while semantic preflight is responsible for making the declarations
 match the plan's actual transfer set. If compression or deduplication changes
 the wire volume, the plan must declare the actual transferred-byte totals.
 
-``local_preparation`` is excluded from billable remote time. ``instance_active``
-is the one complete Running duration used for compute cost; phase durations,
-including review/corrections, are each bounded individually by
-``instance_active``; phases can overlap and must not be summed to infer the
+``local_preparation`` is excluded from remote time. ``instance_active`` is the
+one complete conservative compute interval, covering provider-billed
+Running/Active/Connected time rather than GPU kernel time alone; phase
+durations, including review/corrections, are each bounded individually by
+``instance_active``. Phases can overlap and must not be summed to infer the
 session duration. The checker does not infer phase overlap or session runtime;
-the operator supplies a conservative ``instance_active`` estimate. Storage
-duration from creation to destruction must be at least ``instance_active``.
+the operator supplies a conservative ``instance_active`` estimate. Do not
+subtract an assumed-free ``Loading`` period: its billing scope is ambiguous.
+In-container model/tool/runtime downloads and job-managed container-component
+transfers during the active period are distinct from a provider-managed Docker
+base-image pull while Loading. The checker cannot assign that pull to a
+billable line; keep the plan blocked or cover the unresolved charge
+conservatively until provider-specific billing evidence is available. Storage
+duration from instance/storage creation to destruction,
+including any Stopped interval, must be at least ``instance_active``.
+Declared ingress/egress volumes must cover every transfer in the plan,
+including retries, resumptions, intermediates, checkpoints, and overhead.
 ``human_review_max`` is the compute
 sub-cap for ``human_review.total_hours``; it is already included in
 ``compute_instance`` through ``instance_active`` and must not be added again to
