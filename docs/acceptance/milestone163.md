@@ -30,7 +30,8 @@ compatibles avec la déclaration complète de l’extra dans `pyproject.toml`.
 
 La revue concerne uniquement la cohérence statique des consignes. Elle ne
 prouve pas que le paquet a été construit, installé ou que la commande `owow`
-fonctionne. Les six autres conditions de readiness restent **Non évalué**; le
+fonctionne. Les sept conditions de maturité restent **Non évalué**, y compris
+les consignes d’installation; seul l’alignement documentaire est **PASS**. Le
 gate reste fermé. Installation, build, commande et comportement réel restent
 **`DEFERRED_USER`**.
 
