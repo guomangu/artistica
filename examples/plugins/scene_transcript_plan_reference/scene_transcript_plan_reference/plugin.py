@@ -417,8 +417,15 @@ def _validate_plan(
     if not isinstance(entries, list) or not 1 <= len(entries) <= _MAX_SCENE_ENTRIES:
         raise SceneTranscriptPlanError("Le plan doit contenir de 1 à 32 entrées explicites.")
     segments = transcript["segments"]
+    time_base_match = _TIME_BASE.fullmatch(time_base)
+    if time_base_match is None:
+        raise SceneTranscriptPlanError("Le time_base J149 est invalide pour le placement exact.")
+    time_base_num, time_base_den = (int(part) for part in time_base_match.groups())
+    transcript_end_scaled = transcript["duration_ms"] * time_base_den
     result: list[dict[str, Any]] = []
-    previous_candidate_index = -1
+    seen_candidate_indexes: set[int] = set()
+    previous_timeline_start_ms = -1
+    previous_timeline_end_scaled: int | None = None
     for entry in entries:
         if not isinstance(entry, dict):
             raise SceneTranscriptPlanError("Chaque entrée de plan doit être un objet.")
@@ -431,8 +438,8 @@ def _validate_plan(
             "entrée du plan",
         )
         candidate_index = _integer(entry["candidate_index"], 0, 4095, "L'index candidat planifié")
-        if candidate_index <= previous_candidate_index:
-            raise SceneTranscriptPlanError("Les indexes de scène du plan doivent être distincts et croissants.")
+        if candidate_index in seen_candidate_indexes:
+            raise SceneTranscriptPlanError("Les indexes de scène du plan doivent être uniques.")
         interval = interval_by_candidate.get(candidate_index)
         if interval is None:
             raise SceneTranscriptPlanError("Un index du plan n'existe pas dans le catalogue J149.")
@@ -454,6 +461,14 @@ def _validate_plan(
         )
         if timeline_start_ms != anchor_ms + offset_ms:
             raise SceneTranscriptPlanError("timeline_start_ms doit égaler exactement anchor_ms + offset_ms.")
+        if timeline_start_ms <= previous_timeline_start_ms:
+            raise SceneTranscriptPlanError("Les positions timeline doivent être strictement croissantes selon l'ordre du plan.")
+        timeline_start_scaled = timeline_start_ms * time_base_den
+        timeline_end_scaled = timeline_start_scaled + interval["duration_pts"] * time_base_num * 1000
+        if timeline_end_scaled > transcript_end_scaled:
+            raise SceneTranscriptPlanError("L'intervalle vidéo dépasse la durée du transcript sur la timeline.")
+        if previous_timeline_end_scaled is not None and timeline_start_scaled < previous_timeline_end_scaled:
+            raise SceneTranscriptPlanError("Les intervalles vidéo placés sur la timeline ne doivent pas se chevaucher.")
 
         result.append({
             "candidate_index": candidate_index,
@@ -470,7 +485,9 @@ def _validate_plan(
             "offset_ms": offset_ms,
             "timeline_start_ms": timeline_start_ms,
         })
-        previous_candidate_index = candidate_index
+        seen_candidate_indexes.add(candidate_index)
+        previous_timeline_start_ms = timeline_start_ms
+        previous_timeline_end_scaled = timeline_end_scaled
     return result
 
 
