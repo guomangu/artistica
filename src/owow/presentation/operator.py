@@ -6,13 +6,20 @@ dependency on the CLI, runtime, storage, filesystem, or plugin loader.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterable, Mapping, Sized
+from contextvars import ContextVar
 from itertools import islice
 from typing import Any
 
 
 _STATUS_LABELS = {
+    "initialized": "initialisé",
     "ready": "prêt",
+    "registered": "enregistré",
+    "imported": "importé",
+    "consent_required": "consentement requis",
+    "activated_for_this_process": "activé pour ce processus",
     "succeeded": "terminé",
     "blocked": "bloqué",
     "failed": "échoué",
@@ -22,7 +29,60 @@ _STATUS_LABELS = {
     "skipped_cache": "ignoré : résultat du cache réutilisé",
     "stale": "obsolète",
     "not_started": "pas démarré",
+    "ready_for_operator_review": "prêt pour revue opérateur",
+    "archived": "archivé",
+    "indeterminate": "indéterminé",
+    "created": "créé",
+    "pause_requested": "pause demandée",
+    "approved": "approuvé",
+    "denied": "refusé",
+    "exported": "exporté",
+    "scaffolded_placeholder": "squelette créé",
+    "planned": "planifié",
+    "cancelled": "annulé",
+    "unknown": "inconnu",
+    "unknown/currency_missing": "inconnu (devise manquante)",
+    "unknown/currency_mismatch": "inconnu (devises incohérentes)",
 }
+_SAFE_STATUS_TOKENS = frozenset(_STATUS_LABELS)
+_SAFE_RECOMMENDATIONS = {
+    "continue": "continuer",
+    "checkpoint_and_destroy": "créer un checkpoint puis détruire l'instance",
+    "manual_intervention": "intervention manuelle",
+}
+_SAFE_REASON_RE = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
+_SAFE_AMOUNT_RE = re.compile(r"^(?:0|[1-9][0-9]{0,127})(?:\.[0-9]{1,96})?$")
+_SAFE_COST_KEYS = frozenset(
+    {
+        "compute_instance", "storage", "ingress", "egress", "subtotal", "reserve",
+        "estimated_total", "external_charges", "prior_confirmed_spend", "cumulative_estimate",
+        "hard_cap", "human_review_max",
+    }
+)
+_SAFE_GUARD_GROUPS = frozenset(
+    {"reported_usage", "planned_totals", "remaining_baseline", "overruns", "risk_window"}
+)
+_SAFE_GUARD_AMOUNT_KEYS = frozenset(
+    {
+        "reported_usage_total", "remaining_baseline_total", "reserve_consumed", "reserve_remaining",
+        "risk_window_total", "prior_confirmed_spend", "forecast_cumulative", "hard_cap",
+    }
+)
+_SAFE_COMPONENT_KEYS = frozenset({"compute_instance", "storage", "ingress", "egress", "external_charges"})
+_SAFE_COVERAGE = frozenset({"prior_confirmed_spend", "subtotal", "reserve"})
+_MAX_PREVIEW_ITEMS = 20
+_MAX_RENDERED_LINES = 256
+_MAX_RENDERED_CHARACTERS = 32_768
+_MAX_RENDER_NODES = 2_048
+
+
+class _RenderBudget:
+    def __init__(self, remaining: int) -> None:
+        self.remaining = remaining
+        self.truncated = False
+
+
+_RENDER_BUDGET: ContextVar[_RenderBudget | None] = ContextVar("owow_operator_render_budget", default=None)
 _HIDDEN_KEY_PARTS = (
     "secret",
     "password",
@@ -141,14 +201,25 @@ def _first(value: object, *keys: str, default: Any = None) -> Any:
     return default
 
 
-def _items(value: object) -> list[object]:
+class _ItemsPreview(list[object]):
+    """A small collection preview with an explicit truncation bit."""
+
+    def __init__(self, values: Iterable[object] = (), *, truncated: bool = False) -> None:
+        super().__init__(values)
+        self.truncated = truncated
+
+
+def _items(value: object, *, limit: int = _MAX_PREVIEW_ITEMS) -> _ItemsPreview:
     if value is None:
-        return []
+        return _ItemsPreview()
     if isinstance(value, str):
-        return [value]
+        return _ItemsPreview([value])
+    if isinstance(value, (bytes, bytearray, memoryview)):
+        return _ItemsPreview([value])
     if isinstance(value, Iterable) and not isinstance(value, Mapping):
-        return list(value)
-    return [value]
+        values, truncated = _bounded_items(value, limit=limit)
+        return _ItemsPreview(values, truncated=truncated)
+    return _ItemsPreview([value])
 
 
 def _bounded_items(value: object, *, limit: int = 20) -> tuple[list[object], bool]:
@@ -159,8 +230,22 @@ def _bounded_items(value: object, *, limit: int = 20) -> tuple[list[object], boo
     if isinstance(value, str):
         return [value], False
     if isinstance(value, Iterable) and not isinstance(value, Mapping):
-        items = list(islice(iter(value), limit + 1))
-        return items[:limit], len(items) > limit
+        budget = _RENDER_BUDGET.get()
+        effective_limit = limit
+        if budget is not None:
+            effective_limit = min(limit, max(0, budget.remaining - 1))
+        if effective_limit <= 0:
+            if budget is not None:
+                budget.truncated = True
+            return [], True
+        items = list(islice(iter(value), effective_limit + 1))
+        truncated = len(items) > effective_limit
+        if truncated:
+            items = items[:effective_limit]
+        if budget is not None:
+            budget.remaining = max(0, budget.remaining - len(items) - (1 if truncated else 0))
+            budget.truncated = budget.truncated or truncated
+        return items, truncated
     return [value], False
 
 
@@ -200,10 +285,8 @@ def _safe_detail(value: object, *, depth: int = 0) -> str:
         return "…"
     if isinstance(value, Mapping):
         parts = []
-        for index, (key, item) in enumerate(value.items()):
-            if index >= 20:
-                parts.append("…")
-                break
+        items, truncated = _bounded_items(value.items(), limit=20)
+        for key, item in items:
             key_text = str(key)
             if _is_hidden_key(key_text) or key_text not in _SAFE_METADATA_KEYS:
                 continue
@@ -216,6 +299,8 @@ def _safe_detail(value: object, *, depth: int = 0) -> str:
                 else _safe_detail(item, depth=depth + 1)
             )
             parts.append(f"{key_text}={rendered}")
+        if truncated:
+            parts.append("…")
         return "; ".join(parts) if parts else "(aucune métadonnée affichable)"
     if isinstance(value, (list, tuple, set, frozenset)):
         values, truncated = _bounded_items(value)
@@ -286,6 +371,148 @@ def _safe_digest(value: object) -> str:
     return "[empreinte omise]"
 
 
+def _safe_reason_code(value: object) -> str | None:
+    if not isinstance(value, str) or not _SAFE_REASON_RE.fullmatch(value):
+        return None
+    return value
+
+
+def _safe_amount(value: object) -> str | None:
+    if isinstance(value, str) and len(value) <= 224 and _SAFE_AMOUNT_RE.fullmatch(value):
+        return value
+    if type(value) is int and 0 <= value < 10**128:
+        return str(value)
+    return None
+
+
+def _format_amount_mapping(value: object, allowed_keys: frozenset[str]) -> tuple[str, bool]:
+    if not isinstance(value, Mapping):
+        return "", False
+    items = _items(value.items())
+    pairs = []
+    for key, amount in items:
+        if not isinstance(key, str) or key not in allowed_keys:
+            continue
+        rendered = _safe_amount(amount)
+        if rendered is not None:
+            pairs.append(f"{key}={rendered} USD")
+    return "; ".join(pairs), items.truncated
+
+
+def _format_remote_report(report: object) -> list[str]:
+    """Render the explicit, non-sensitive remote-report vocabulary only."""
+
+    lines: list[str] = []
+    preflight_status = _get(report, "preflight_status")
+    if isinstance(preflight_status, str) and preflight_status in _SAFE_STATUS_TOKENS:
+        lines.append(f"Prévol associé : {_status(preflight_status)}.")
+
+    for key, label in (("checks_passed", "Contrôles réussis"), ("blocker_codes", "Codes de blocage"), ("reason_codes", "Codes de raison")):
+        values = _items(_get(report, key))
+        if not values:
+            continue
+        codes = [code for item in values if (code := _safe_reason_code(item)) is not None]
+        if codes or values.truncated:
+            rendered = ", ".join(codes) if codes else "(codes omis)"
+            lines.append(f"{label} : {rendered}" + (", …" if values.truncated else ""))
+
+    recommendation = _get(report, "recommendation")
+    if isinstance(recommendation, str):
+        label = _SAFE_RECOMMENDATIONS.get(recommendation)
+        if label is not None:
+            lines.append(f"Recommandation : {label} (`{recommendation}`).")
+
+    for key, label in (
+        ("spend_basis", "Base des dépenses"),
+        ("prior_spend_basis", "Base des dépenses antérieures"),
+        ("preflight_binding_basis", "Base de liaison du prévol"),
+        ("cap_guarantee", "Garantie du plafond"),
+    ):
+        value = _get(report, key)
+        safe_value = _safe_reason_code(value)
+        if safe_value is not None:
+            lines.append(f"{label} : {safe_value}.")
+
+    for key, label in (
+        ("launch_performed", "Lancement effectué"),
+        ("provider_quote_fetched", "Devis fournisseur récupéré"),
+        ("actual_spend_verified", "Dépense réelle vérifiée"),
+        ("checkpoint_performed", "Checkpoint effectué"),
+        ("destroy_performed", "Destruction effectuée"),
+    ):
+        value = _get(report, key)
+        if type(value) is bool:
+            lines.append(f"{label} : {'oui' if value else 'non'}.")
+
+    costs, costs_truncated = _format_amount_mapping(_get(report, "recalculated_costs_usd"), _SAFE_COST_KEYS)
+    if costs:
+        lines.append("Coûts recalculés (USD) : " + costs + ("; …" if costs_truncated else ""))
+    elif costs_truncated:
+        lines.append("Coûts recalculés (USD) : …")
+
+    amounts, amounts_truncated = _format_amount_mapping(_get(report, "amounts_usd"), _SAFE_GUARD_AMOUNT_KEYS)
+    if amounts:
+        lines.append("Totaux de garde (USD) : " + amounts + ("; …" if amounts_truncated else ""))
+    elif amounts_truncated:
+        lines.append("Totaux de garde (USD) : …")
+
+    component_groups = _get(report, "component_amounts_usd")
+    if isinstance(component_groups, Mapping):
+        groups = _items(component_groups.items())
+        for group, values in groups:
+            if not isinstance(group, str) or group not in _SAFE_GUARD_GROUPS:
+                continue
+            components, components_truncated = _format_amount_mapping(values, _SAFE_COMPONENT_KEYS)
+            if components:
+                lines.append(f"Garde {group} (USD) : {components}" + ("; …" if components_truncated else ""))
+            elif components_truncated:
+                lines.append(f"Garde {group} (USD) : …")
+        if groups.truncated:
+            lines.append("Garde : …")
+
+    ledger = _items(_get(report, "external_charge_ledger"))
+    for row in ledger:
+        if not isinstance(row, Mapping):
+            continue
+        charge_id = _safe_token(_get(row, "charge_id"))
+        category = _safe_reason_code(_get(row, "category"))
+        coverage = _get(row, "coverage")
+        if category is None or coverage not in _SAFE_COVERAGE:
+            continue
+        amounts_text = []
+        for key, label in (
+            ("planned_usd", "prévu"),
+            ("confirmed_spend_usd", "confirmé"),
+            ("remaining_usd", "restant"),
+        ):
+            amount = _safe_amount(_get(row, key))
+            if amount is not None:
+                amounts_text.append(f"{label}={amount} USD")
+        suffix = "; " + ", ".join(amounts_text) if amounts_text else ""
+        lines.append(f"Charge {charge_id} ({category}; couverture={coverage}){suffix}.")
+    if ledger.truncated:
+        lines.append("Charges externes : …")
+
+    return lines
+
+
+def _bound_rendered_text(lines: list[str]) -> str:
+    """Apply a final line and character ceiling to the human summary."""
+
+    marker = "… Résumé tronqué; utilisez --output-format json pour le rapport complet."
+    rendered: list[str] = []
+    used = 0
+    for line in lines:
+        if len(rendered) >= _MAX_RENDERED_LINES - 1 or used + len(line) + 1 > _MAX_RENDERED_CHARACTERS - len(marker) - 1:
+            rendered.append(marker)
+            break
+        rendered.append(line)
+        used += len(line) + 1
+    else:
+        return "\n".join(rendered)
+    return "\n".join(rendered)
+
+
 def _safe_entrypoint(value: object) -> str:
     text = _text(value)
     module, separator, attribute = text.partition(":")
@@ -301,8 +528,9 @@ def _safe_entrypoint(value: object) -> str:
 
 
 def _status(value: object) -> str:
-    raw = _safe_token(value)
-    return _STATUS_LABELS.get(raw, raw)
+    if not isinstance(value, str) or value not in _SAFE_STATUS_TOKENS:
+        return "état omis"
+    return _STATUS_LABELS[value]
 
 
 def _format_operation(operation: object) -> list[str]:
@@ -389,10 +617,14 @@ def _format_plugin(plugin: object) -> list[str]:
     activated_operations = _items(_get(plugin, "activated_operations"))
     if activated_operations:
         lines.append("  opérations activées : " + _safe_detail(activated_operations))
+        if activated_operations.truncated:
+            lines.append("  …")
     if operations:
         lines.append("  opérations :")
         for operation in operations:
             lines.extend("  " + item for item in _format_operation(operation))
+        if operations.truncated:
+            lines.append("  …")
     return lines
 
 
@@ -427,23 +659,29 @@ def _format_planned_ids(mapping: object) -> list[str]:
     if not isinstance(mapping, Mapping) or not mapping:
         return []
     lines = ["Correspondance des sorties prévues :"]
-    for planned_id, artifact_id in mapping.items():
+    items = _items(mapping.items())
+    for planned_id, artifact_id in items:
         persisted = _first(artifact_id, "artifact_id", "id", default=artifact_id)
         lines.append(f"- {_safe_token(planned_id)} → {_safe_token(persisted)}")
+    if items.truncated:
+        lines.append("- …")
     return lines
 
 
 def _format_dependencies(dependencies: object) -> str:
     if isinstance(dependencies, Mapping):
         pairs = []
-        for name, version in dependencies.items():
+        items = _items(dependencies.items())
+        for name, version in items:
             safe_name = _safe_package_name(name)
             safe_version = _safe_token(version)
             if safe_name != "[omis]" and safe_version != "[omis]":
                 pairs.append(f"{safe_name}@{safe_version}")
-        return ", ".join(pairs) if pairs else "(versions omises)"
+        rendered = ", ".join(pairs) if pairs else "(versions omises)"
+        return rendered + (", …" if items.truncated else "")
     values = []
-    for dependency in _items(dependencies):
+    items = _items(dependencies)
+    for dependency in items:
         name = _first(dependency, "name", "package")
         version = _first(dependency, "version", "resolved_version")
         if name is None:
@@ -455,7 +693,8 @@ def _format_dependencies(dependencies: object) -> str:
         if optional is True:
             pair += " (facultative)"
         values.append(pair)
-    return ", ".join(values) if values else "(dépendances omises)"
+    rendered = ", ".join(values) if values else "(dépendances omises)"
+    return rendered + (", …" if items.truncated else "")
 
 
 def _format_artifact(artifact: object) -> str:
@@ -488,16 +727,37 @@ def _format_artifact(artifact: object) -> str:
     return "- " + "; ".join(parts)
 
 
-def _artifact_entries(value: object) -> list[object]:
-    if isinstance(value, Mapping):
-        if _first(value, "artifact_id", "id") is not None:
-            return [value]
-        return [artifact for item in value.values() for artifact in _artifact_entries(item)]
-    if isinstance(value, (list, tuple, set, frozenset)):
-        return [artifact for item in value for artifact in _artifact_entries(item)]
-    if _first(value, "artifact_id", "id") is not None:
-        return [value]
-    return []
+def _artifact_entries(value: object) -> _ItemsPreview:
+    entries = _ItemsPreview()
+    pending: list[tuple[object, int]] = [(value, 0)]
+    visited = 0
+    while pending and len(entries) <= _MAX_PREVIEW_ITEMS and visited < 4 * _MAX_PREVIEW_ITEMS + 1:
+        current, depth = pending.pop()
+        visited += 1
+        if depth > 8:
+            entries.truncated = True
+            continue
+        if isinstance(current, Mapping):
+            if _first(current, "artifact_id", "id") is not None:
+                entries.append(current)
+                continue
+            children = _items(current.values())
+        elif isinstance(current, Iterable) and not isinstance(current, (str, bytes, bytearray, memoryview)):
+            children = _items(current)
+        elif _first(current, "artifact_id", "id") is not None:
+            entries.append(current)
+            continue
+        else:
+            continue
+        if children.truncated:
+            entries.truncated = True
+        pending.extend((child, depth + 1) for child in reversed(children))
+    if len(entries) > _MAX_PREVIEW_ITEMS:
+        del entries[_MAX_PREVIEW_ITEMS:]
+        entries.truncated = True
+    if pending or visited >= 4 * _MAX_PREVIEW_ITEMS + 1:
+        entries.truncated = True
+    return entries
 
 
 def _format_blocker(blocker: object) -> list[str]:
@@ -521,7 +781,8 @@ def _format_blocker(blocker: object) -> list[str]:
         if run_id is not None:
             lines.append(f"  run_id={_safe_token(run_id)}")
         if partial_ids:
-            lines.append("  artefacts partiels : " + ", ".join(_safe_token(item) for item in partial_ids))
+            rendered_ids = ", ".join(_safe_token(item) for item in partial_ids)
+            lines.append("  artefacts partiels : " + rendered_ids + (", …" if partial_ids.truncated else ""))
     return lines
 
 
@@ -582,16 +843,21 @@ def _format_step_result(step: object, index: int) -> list[str]:
             label += "; run récupérable"
         lines.append("  " + label)
         if partial_ids:
-            lines.append("  artefacts partiels : " + ", ".join(_safe_token(item) for item in partial_ids))
+            rendered_ids = ", ".join(_safe_token(item) for item in partial_ids)
+            lines.append("  artefacts partiels : " + rendered_ids + (", …" if partial_ids.truncated else ""))
     outputs = _first(step, "outputs", "output_artifacts")
     if outputs:
         output_entries = _artifact_entries(outputs)
         if output_entries:
             lines.append("  artefacts de sortie :")
             lines.extend("  " + _format_artifact(item) for item in output_entries)
+            if output_entries.truncated:
+                lines.append("  …")
     output_ids = _get(step, "output_artifact_ids")
     if output_ids:
-        lines.append("  IDs de sortie : " + ", ".join(_safe_token(item) for item in _items(output_ids)))
+        output_items = _items(output_ids)
+        output_text = ", ".join(_safe_token(item) for item in output_items)
+        lines.append("  IDs de sortie : " + output_text + (", …" if output_items.truncated else ""))
     checkpoint = _first(step, "checkpoint_id", "checkpoint")
     if checkpoint is not None:
         checkpoint_id = _first(checkpoint, "checkpoint_id", "id", default=checkpoint)
@@ -617,11 +883,14 @@ def _format_step_result(step: object, index: int) -> list[str]:
         lines.append("  blocages :")
         for blocker in blockers:
             lines.extend(_format_blocker(blocker))
+        if blockers.truncated:
+            lines.append("  …")
     warnings = _items(_get(step, "warnings", []))
     if warnings:
         lines.append(
             "  warnings="
             + ", ".join(_safe_token(_first(item, "code", "type", default="motif omis")) for item in warnings)
+            + (", …" if warnings.truncated else "")
         )
     failure = _get(step, "failure")
     if failure:
@@ -649,17 +918,33 @@ def _append_entries(
     lines.append(f"{title} :")
     for entry in entries:
         lines.extend(formatter(entry))
+    if entries.truncated:
+        lines.append("- …")
 
 
 def _entries(values: object, identity_keys: tuple[str, ...]) -> list[object]:
     if isinstance(values, Mapping):
         if identity_keys and any(key in values for key in identity_keys):
-            return [values]
-        return list(values.values())
+            return _ItemsPreview([values])
+        return _items(values.values())
     return _items(values)
 
 
 def format_operator_report(report: object, *, command: str | None = None) -> str:
+    budget = _RenderBudget(_MAX_RENDER_NODES)
+    token = _RENDER_BUDGET.set(budget)
+    try:
+        return _format_operator_report(report, command=command, budget=budget)
+    finally:
+        _RENDER_BUDGET.reset(token)
+
+
+def _format_operator_report(
+    report: object,
+    *,
+    command: str | None,
+    budget: _RenderBudget,
+) -> str:
     """Format operator metadata without I/O, plugin loading, or raw data.
 
     The formatter accepts mapping- or attribute-shaped report objects. It
@@ -694,6 +979,12 @@ def format_operator_report(report: object, *, command: str | None = None) -> str
         ("Pause demandée à l'étape", ("paused_at_sequence",)),
         ("Taille exportée (octets)", ("size_bytes",)),
         ("Export SHA-256", ("sha256",)),
+        ("Plan", ("plan_id",)),
+        ("Stage", ("stage_id",)),
+        ("Manifeste", ("manifest_file", "manifest_name")),
+        ("Nombre de sorties", ("output_count",)),
+        ("Octets de sortie", ("output_bytes",)),
+        ("Fenêtre de garde (secondes)", ("window_seconds",)),
     ):
         value = _first(report, *keys)
         if value is not None:
@@ -703,11 +994,13 @@ def format_operator_report(report: object, *, command: str | None = None) -> str
                 else _safe_token(value)
             )
             lines.append(f"{label} : {rendered}")
+    output_written = _get(report, "output_written")
+    if type(output_written) is bool:
+        lines.append(f"Écriture déclarée : {'oui' if output_written else 'non'}.")
+    lines.extend(_format_remote_report(report))
 
     completed = _get(report, "completed_steps")
     total_steps = _first(report, "total_steps", "planned_step_count")
-    if total_steps is None:
-        total_steps = len(_items(_get(report, "steps", []))) or None
     if completed is not None:
         progress = _safe_token(completed)
         if total_steps is not None:
@@ -745,6 +1038,8 @@ def format_operator_report(report: object, *, command: str | None = None) -> str
     formats = _items(_get(report, "formats"))
     if formats:
         lines.append("Formats : " + _format_format_ids(formats))
+        if formats.truncated:
+            lines.append("Formats : …")
     project = _get(report, "project")
     project_name = _first(project, "project_id", "id")
     if project_name is not None and _first(report, "project_id") is None:
@@ -767,7 +1062,7 @@ def format_operator_report(report: object, *, command: str | None = None) -> str
             sequence = _first(step, "sequence", default=index)
             contract_id = _first(step, "contract_id", "operation_id", default="opération")
             direction = _get(step, "direction")
-            output_count = len(_items(_first(step, "outputs", "planned_outputs", default=[])))
+            output_count = _bounded_item_count(_first(step, "outputs", "planned_outputs", default=[]))
             suffix = f" ({_safe_token(direction)})" if direction is not None else ""
             lines.append(f"  {_safe_token(sequence)}. {_safe_token(contract_id)}{suffix}; sorties planifiées={output_count}")
             capabilities = _get(step, "capabilities")
@@ -785,10 +1080,13 @@ def format_operator_report(report: object, *, command: str | None = None) -> str
                     _safe_token(_first(blocker, "code", "type", default="motif omis"))
                     for blocker in step_blockers
                 )
-                lines.append(f"    blocages={codes}")
+                lines.append(f"    blocages={codes}" + (", …" if step_blockers.truncated else ""))
             step_warnings = _items(_get(step, "warnings", []))
             if step_warnings:
-                lines.append(f"    avertissements déclarés={len(step_warnings)} (détails omis)")
+                count = f"{len(step_warnings)}+" if step_warnings.truncated else str(len(step_warnings))
+                lines.append(f"    avertissements déclarés={count} (détails omis)")
+        if steps.truncated:
+            lines.append("  …")
 
         plan_blockers = _items(_get(plan, "blockers", []))
         if plan_blockers:
@@ -796,16 +1094,19 @@ def format_operator_report(report: object, *, command: str | None = None) -> str
                 _safe_token(_first(blocker, "code", "type", default="motif omis"))
                 for blocker in plan_blockers
             )
-            lines.append(f"  blocages={codes}")
+            lines.append(f"  blocages={codes}" + (", …" if plan_blockers.truncated else ""))
         plan_warnings = _items(_get(plan, "warnings", []))
         if plan_warnings:
-            lines.append(f"  avertissements déclarés={len(plan_warnings)} (détails omis)")
+            count = f"{len(plan_warnings)}+" if plan_warnings.truncated else str(len(plan_warnings))
+            lines.append(f"  avertissements déclarés={count} (détails omis)")
 
     step_results = _items(_get(report, "steps", []))
     if step_results:
         lines.append("Étapes d'exécution :")
         for index, step in enumerate(step_results, start=1):
             lines.extend(_format_step_result(step, index))
+        if step_results.truncated:
+            lines.append("…")
 
     approval_requests = _items(_get(report, "approval_requests", []))
     if approval_requests:
@@ -814,11 +1115,15 @@ def format_operator_report(report: object, *, command: str | None = None) -> str
             digest = _first(request, "approval_digest", "digest", default="digest inconnu")
             reasons = _first(request, "approval_reasons", "reasons", default=[])
             lines.append(f"- {_safe_digest(digest)}; raisons : {_safe_detail(reasons)}")
+        if approval_requests.truncated:
+            lines.append("- …")
     artifacts = _first(report, "artifacts", "outputs")
     artifact_items = _artifact_entries(artifacts)
     if artifact_items:
         lines.append("Artefacts :")
         lines.extend(_format_artifact(item) for item in artifact_items)
+        if artifact_items.truncated:
+            lines.append("- …")
     lines.extend(_format_planned_ids(_get(report, "planned_to_artifact_ids")))
 
     cache = _get(report, "cache")
@@ -840,11 +1145,14 @@ def format_operator_report(report: object, *, command: str | None = None) -> str
             lines.append(f"  SHA-256 : {_safe_digest(checkpoint_sha)}")
     limits = _get(report, "limits")
     if isinstance(limits, Mapping):
+        limit_items = _items(limits.items())
         shown_limits = [
             f"{_LIMIT_LABELS.get(key, key)}={_safe_detail(value)}"
-            for key, value in limits.items()
+            for key, value in limit_items
             if key in _LIMIT_LABELS and value is not None
         ]
+        if limit_items.truncated:
+            shown_limits.append("…")
         if shown_limits:
             lines.append("Limites : " + "; ".join(shown_limits))
 
@@ -853,14 +1161,21 @@ def format_operator_report(report: object, *, command: str | None = None) -> str
         lines.append("Blocages :")
         for blocker in blockers:
             lines.extend(_format_blocker(blocker))
+        if blockers.truncated:
+            lines.append("…")
     warnings = _items(_get(report, "warnings", []))
     if warnings:
         lines.append("Avertissements :")
         lines.extend(f"- code/type={_safe_token(_first(warning, 'code', 'type', 'id', default='motif omis'))}" for warning in warnings)
+        if warnings.truncated:
+            lines.append("- …")
     failure = _get(report, "failure")
     if failure:
         lines.append("Échec : code/type=" + _safe_token(_first(failure, "code", "type", default="motif omis")))
-    return "\n".join(lines)
+    if budget.truncated:
+        lines.append("Aperçu tronqué par la limite de collections; utilisez --output-format json pour le rapport complet.")
+    lines.append("Résumé texte borné : les collections sont plafonnées à 20 éléments; le JSON conserve tous les champs autorisés.")
+    return _bound_rendered_text(lines)
 
 
 __all__ = ["format_operator_report"]
