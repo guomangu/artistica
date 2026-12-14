@@ -1,0 +1,227 @@
+{
+  "schema_version": "1.0.0",
+  "adapter_id": "owow.media.multi-source-scene-transcript-plan-reference",
+  "version": "0.1.0",
+  "formats": [
+    "mp4",
+    "json",
+    "owow-mp4-scene-intervals-report-v1",
+    "owow-audio-transcript-v1",
+    "owow-multi-source-scene-transcript-edit-plan-v1",
+    "owow-multi-source-scene-transcript-edit-plan-report-v1"
+  ],
+  "capabilities": [
+    "video.package.multi-source-scene-transcript-edit-plan"
+  ],
+  "entrypoint": "multi_source_scene_transcript_plan_reference.plugin:handlers",
+  "description": "Plugin local facultatif qui valide un plan de montage unique depuis plusieurs MP4, catalogues J149 et un transcript. Les appariements vidéo/catalogue sont établis par hashes exacts, pas par l'ordre des ports multivalués. Il ne décode, ne coupe, ne rend ni ne traite l'audio ou les médias.",
+  "operations": [
+    {
+      "operation_id": "video.package.multi-source-scene-transcript-edit-plan",
+      "implementation_available": true,
+      "direction": "package",
+      "formats": [
+        "mp4",
+        "json",
+        "owow-mp4-scene-intervals-report-v1",
+        "owow-audio-transcript-v1",
+        "owow-multi-source-scene-transcript-edit-plan-v1",
+        "owow-multi-source-scene-transcript-edit-plan-report-v1"
+      ],
+      "capabilities": [
+        "video.package.multi-source-scene-transcript-edit-plan"
+      ],
+      "description": "Valide et canonicalise un plan éditable à une piste qui associe des scènes choisies dans plusieurs catalogues J149 à des ancres explicites du transcript. Les sources conservent chacune leur flux, time_base et PTS exacts; le rapport n'inclut aucun média.",
+      "input_mode": "stream",
+      "max_input_bytes": 540540928,
+      "max_output_bytes": 1048576,
+      "contract": {
+        "schema_version": "1.0.0",
+        "contract_id": "video.package.multi-source-scene-transcript-edit-plan",
+        "version": "1.0.0",
+        "plugin": {
+          "plugin_id": "owow.media.multi-source-scene-transcript-plan-reference",
+          "version": "0.1.0",
+          "entrypoint": "multi_source_scene_transcript_plan_reference.plugin:handlers"
+        },
+        "direction": "package",
+        "description": "Le plan source JSON `owow-multi-source-scene-transcript-edit-plan-v1` demeure éditable et séparé du rapport dérivé. Chaque source du plan associe un source_index à un hash vidéo, au hash exact de son rapport J149, à l'index global du flux et à son time_base. Chaque ligne cite source_index et candidate_index sans les déduire de l'ordre des ports.",
+        "inputs": [
+          {
+            "port_id": "videos",
+            "role": "multiple_exact_mp4_sources_for_hash_binding_only",
+            "kinds": [
+              "video.clip"
+            ],
+            "media_types": [
+              "video/mp4"
+            ],
+            "formats": [
+              "mp4"
+            ],
+            "min_artifacts": 2,
+            "max_artifacts": 8,
+            "optional": false
+          },
+          {
+            "port_id": "interval_reports",
+            "role": "one_j149_selected_scene_interval_catalog_per_video",
+            "kinds": [
+              "analysis_report"
+            ],
+            "media_types": [
+              "application/json"
+            ],
+            "formats": [
+              "owow-mp4-scene-intervals-report-v1"
+            ],
+            "min_artifacts": 2,
+            "max_artifacts": 8,
+            "optional": false
+          },
+          {
+            "port_id": "transcript",
+            "role": "j137_j141_j142_owow_audio_transcript",
+            "kinds": [
+              "data.transcript"
+            ],
+            "media_types": [
+              "application/json"
+            ],
+            "formats": [
+              "owow-audio-transcript-v1"
+            ],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          },
+          {
+            "port_id": "plan",
+            "role": "user_editable_multi_source_scene_transcript_plan",
+            "kinds": [
+              "data.timeline"
+            ],
+            "media_types": [
+              "application/json"
+            ],
+            "formats": [
+              "owow-multi-source-scene-transcript-edit-plan-v1"
+            ],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          }
+        ],
+        "outputs": [
+          {
+            "port_id": "report",
+            "role": "hash_bound_canonicalized_multi_source_scene_transcript_plan",
+            "kinds": [
+              "analysis_report"
+            ],
+            "media_types": [
+              "application/json"
+            ],
+            "formats": [
+              "owow-multi-source-scene-transcript-edit-plan-report-v1"
+            ],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          }
+        ],
+        "capabilities": [
+          "video.package.multi-source-scene-transcript-edit-plan"
+        ],
+        "requirements": {
+          "network": "not_required",
+          "gpu": "not_required",
+          "minimum_memory_mb": 256,
+          "notes": [
+            "Le plugin utilise uniquement la bibliothèque standard. Aucun FFmpeg, ffprobe, sous-processus, modèle, téléchargement, GPU, découpage, rendu ou traitement audio n'est requis.",
+            "Le plan accepte 2 à 8 vidéos et 2 à 8 catalogues J149. Le planner associe ces ports multivalués indépendamment, par ordre d'ID d'artefact, sans appariement vidéo/catalogue; le handler les lie par SHA-256 exact et exige une bijection univoque. Les hashes vidéo dupliqués, catalogues dupliqués, paires absentes ou ambiguës sont refusés.",
+            "Chaque MP4 est lu en flux uniquement pour hacher ses octets exacts, sans staging ni décodage. La limite est 134217728 octets par vidéo et 536870912 octets cumulés pour toutes les vidéos. Chaque rapport J149 est limité à 262144 octets et le total des rapports à 2097152 octets.",
+            "Le transcript est limité à 1048576 octets, le plan à 524288 octets, le rapport à 1048576 octets et l'ensemble des entrées à 540540928 octets. L'opération garde au plus les structures JSON et index de candidats dans la mémoire estimée à 256 Mio; cette estimation n'est pas une limite de RSS garantie par l'OS. Aucun fichier temporaire/staging média n'est utilisé.",
+            "Le plan source exige format owow-multi-source-scene-transcript-edit-plan-v1, schema_version 1.0.0, un transcript_sha256, 2 à 8 sources explicitement indexées par position et 2 à 256 entrées de montage. Les sources lient source_sha256, interval_report_sha256, video_stream_index et time_base; chaque ligne nomme source_index et candidate_index. Au moins deux source_index distincts doivent être utilisés; une scène J149 peut être réutilisée par plusieurs lignes.",
+            "Chaque catalogue J149 v1.0 est limité à 32 intervalles, reste lié à son MP4 exact et conserve son flux/time_base/PTS. Les octets J147/J148 ne sont pas relus: leurs hashes ne sont repris que comme lignée transitive portée par J149. Le handler valide les champs et bornes du catalogue, les associations bijectives, les hashes et toutes les références d'intervalle.",
+            "Le transcript conserve le profil J137/J141/J142: durée maximale 359999999 ms, 4096 segments et 4096 mots cumulés. Le handler valide l'ordre, les bornes, le non-chevauchement, le confinement des mots et les références d'ancres. offset_ms est borné à ±86400000 ms et timeline_start_ms reste dans [0, transcript.duration_ms].",
+            "Le plan forme un seul track en ordre des lignes; les timeline_start_ms sont strictement croissants. Chaque ligne conserve l'intervalle J149 complet à vitesse source, sans transition ni overlay; les gaps sont permis. Chaque fin doit rester dans la durée du transcript et ne pas chevaucher la ligne suivante selon une comparaison rationnelle entière utilisant le time_base propre à la source courante. Aucun flottant ni arrondi n'est utilisé malgré des time_base différents.",
+            "Les SHA-256 attestent l'identité des octets lus mais ne constituent ni signature ni preuve d'authenticité. Aucun audio n'est un input: le hash du transcript ne prouve pas qu'il provient de la musique cible. Les sources restent immuables et aucun rapport partiel n'est émis.",
+            "Le délai global coopératif est de 600 s et est vérifié entre lectures synchrones; il ne peut pas préempter un read() bloqué et n'est pas une borne système dure. Les coûts, mémoire et délais sont des estimations/caps contractuels, pas des mesures.",
+            "Aucun profil de normalisation inter-source n'est appliqué. Un futur rendu multi-source devra normaliser dimensions, cadence d'images et couleurs avant assemblage; ces opérations sont hors de ce jalon."
+          ]
+        },
+        "cost_profile": {
+          "estimated_seconds": 600,
+          "peak_memory_mb": 256,
+          "external_cost_minor_units": 0,
+          "currency": "EUR",
+          "estimate_basis": "Estimation locale non mesurée pour jusqu'à 512 Mio de MP4 hachés en flux et des rapports bornés; le délai coopératif de 600 s n'interrompt pas un read() bloqué et l'estimation n'est pas une promesse de durée."
+        },
+        "reversibility": {
+          "reversible": false,
+          "loss_profile": "analysis_only",
+          "losses": [],
+          "notes": "L'opération ne modifie aucune source et ne produit aucun média. Le plan source éditable reste séparé; une correction ou une source différente nécessite une nouvelle validation et une nouvelle provenance hashée."
+        },
+        "execution": {
+          "deterministic": true,
+          "output_policy": "new_artifact",
+          "side_effects": false,
+          "cacheable": false,
+          "timeout_seconds": 600
+        },
+        "extensions": {
+          "owow.adapter": {
+            "input_mode": "stream",
+            "max_input_bytes": 540540928,
+            "max_output_bytes": 1048576
+          },
+          "owow.execution": {
+            "requires_human_approval": false,
+            "parameters": {
+              "required": [],
+              "additional_properties": false
+            }
+          },
+          "owow.multi_source_scene_transcript_plan": {
+            "plan_format": "owow-multi-source-scene-transcript-edit-plan-v1",
+            "plan_schema_version": "1.0.0",
+            "plan_schema_path": "multi-source-scene-transcript-edit-plan.schema.json",
+            "report_format": "owow-multi-source-scene-transcript-edit-plan-report-v1",
+            "report_schema_version": "1.0.0",
+            "report_schema_path": "multi-source-scene-transcript-edit-plan-report.schema.json",
+            "resource_limits": {
+              "source_count_minimum": 2,
+              "source_count_maximum": 8,
+              "source_video_bytes_maximum": 134217728,
+              "aggregate_video_bytes_maximum": 536870912,
+              "source_interval_report_bytes_maximum": 262144,
+              "aggregate_interval_report_bytes_maximum": 2097152,
+              "transcript_bytes_maximum": 1048576,
+              "plan_bytes_maximum": 524288,
+              "aggregate_input_bytes_maximum": 540540928,
+              "report_bytes_maximum": 1048576,
+              "source_catalog_intervals_maximum": 32,
+              "entries_minimum": 2,
+              "entries_maximum": 256,
+              "transcript_duration_ms_maximum": 359999999,
+              "transcript_segments_maximum": 4096,
+              "transcript_cumulative_words_maximum": 4096,
+              "offset_ms_minimum": -86400000,
+              "offset_ms_maximum": 86400000,
+              "timeline_start_ms_minimum": 0,
+              "timeline_start_ms_maximum": 359999999,
+              "estimated_peak_memory_mb": 256,
+              "maximum_staging_disk_bytes": 0,
+              "timeout_seconds": 600
+            },
+            "source_pairing": "The planner assigns each multivalued port independently and orders each port by artifact ID; the handler never pairs by tuple position. It hashes each MP4 and binds exactly one J149 report by source_sha256, then verifies the report hash against the explicit plan source_index record. Duplicate source hashes or ambiguous/missing pairings are rejected.",
+            "cross_input_validation": "The handler validates source/index cardinalities and hash-bijective pairing, J149 bounds and source-specific stream/time_base/PTS, transcript invariants and anchors, explicit source_index and candidate references, strictly increasing montage starts, and exact rational interval-end/overlap relations using each row's own source time_base. JSON Schema validates structure and local limits only; it cannot assert these cross-artifact relations.",
+            "no_media_processing": true
+          }
+        }
+      }
+    }
+  ]
+}

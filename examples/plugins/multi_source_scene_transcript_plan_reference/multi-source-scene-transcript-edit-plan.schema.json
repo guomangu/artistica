@@ -1,0 +1,154 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:owow:schema:multi-source-scene-transcript-edit-plan:1.0.0",
+  "title": "OWOW multi-source scene and transcript edit plan v1",
+  "description": "Closed structural schema for the user-editable source plan. The handler associates source records to independently ordered video/catalogue input ports through exact hashes, requires each source_index to equal its array position, validates a bijection between 2–8 unique MP4 byte hashes and J149 catalogs, and requires at least two source_index values to be used. Entries are in montage order; candidate_index values may be arbitrary and repeated. The handler validates transcript segment/word semantics and exact integer placement arithmetic with each entry's own source time_base; complete intervals use source speed on one track, gaps are allowed, overlaps and ends outside the transcript are rejected. Hashes are not signatures/authenticity proofs, and no audio input proves transcript origin. No rendering, cuts, audio, overlays, transitions or cross-source dimension/fps/color normalization are performed.",
+  "type": "object",
+  "properties": {
+    "format": {
+      "const": "owow-multi-source-scene-transcript-edit-plan-v1"
+    },
+    "schema_version": {
+      "const": "1.0.0"
+    },
+    "transcript_sha256": {
+      "$ref": "#/$defs/sha256",
+      "description": "SHA-256 of exact source transcript JSON bytes. This does not prove which audio it came from."
+    },
+    "sources": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 8,
+      "items": {
+        "$ref": "#/$defs/source"
+      },
+      "description": "Explicit plan source registry. source_index is the zero-based array position; the handler checks exact video/catalog hashes, stream index and time_base."
+    },
+    "entries": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 256,
+      "items": {
+        "$ref": "#/$defs/entry"
+      },
+      "description": "Explicit montage-order scene-to-transcript placements. At least two distinct source_index values must be used. Candidate indexes are source-local, may appear in any order, and may repeat to reuse a scene."
+    }
+  },
+  "required": [
+    "format",
+    "schema_version",
+    "transcript_sha256",
+    "sources",
+    "entries"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "time_base": {
+      "type": "string",
+      "maxLength": 25,
+      "pattern": "^[1-9][0-9]{0,11}/[1-9][0-9]{0,11}$",
+      "description": "Positive exact rational time_base copied from the associated J149 report. Each source retains its own value."
+    },
+    "source": {
+      "type": "object",
+      "properties": {
+        "source_index": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 7,
+          "description": "Must equal this source record's zero-based position in sources; the handler validates this relationship."
+        },
+        "source_sha256": {
+          "$ref": "#/$defs/sha256",
+          "description": "Hash of exact MP4 bytes; duplicate hashes are rejected because the input pair would not be distinguishable."
+        },
+        "interval_report_sha256": {
+          "$ref": "#/$defs/sha256",
+          "description": "Hash of the exact paired J149 interval report JSON bytes."
+        },
+        "video_stream_index": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 7,
+          "description": "Global video stream index from the paired J149 report."
+        },
+        "time_base": {
+          "$ref": "#/$defs/time_base"
+        }
+      },
+      "required": [
+        "source_index",
+        "source_sha256",
+        "interval_report_sha256",
+        "video_stream_index",
+        "time_base"
+      ],
+      "additionalProperties": false
+    },
+    "entry": {
+      "type": "object",
+      "properties": {
+        "source_index": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 7,
+          "description": "Index into the explicit plan sources array. The handler validates it against source count."
+        },
+        "candidate_index": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4095,
+          "description": "Source-local candidate_index from the referenced J149 catalog. It may be reused in another plan entry."
+        },
+        "segment_index": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4095,
+          "description": "Zero-based index into transcript segments."
+        },
+        "word_index": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 4095,
+          "description": "Required explicit choice: null anchors to a segment; an integer anchors to one word in that segment."
+        },
+        "anchor_edge": {
+          "type": "string",
+          "enum": [
+            "start",
+            "end"
+          ]
+        },
+        "offset_ms": {
+          "type": "integer",
+          "minimum": -86400000,
+          "maximum": 86400000,
+          "description": "Explicit signed offset from the selected segment/word edge in integer milliseconds."
+        },
+        "timeline_start_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 359999999,
+          "description": "Explicit montage position in milliseconds. Handler requires equality to anchor_ms + offset_ms, <= transcript.duration_ms, strictly increasing row order, and exact source-specific rational interval bounds."
+        }
+      },
+      "required": [
+        "source_index",
+        "candidate_index",
+        "segment_index",
+        "word_index",
+        "anchor_edge",
+        "offset_ms",
+        "timeline_start_ms"
+      ],
+      "additionalProperties": false
+    }
+  }
+}
