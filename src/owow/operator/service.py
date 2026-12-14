@@ -623,6 +623,8 @@ def _remote_transfer_reconciliation_report(
     plan_id_status: str = "not_evaluated",
     provider_offer_quote_status: str = "not_evaluated",
     cost_plan_provider_quote_status: str = "not_evaluated",
+    provider_id_binding_status: str | None = None,
+    offer_id_binding_status: str | None = None,
     ingress_volume_status: str = "not_evaluated",
     egress_volume_status: str = "not_evaluated",
     ingress_wire_bytes_delta: int | None = None,
@@ -651,6 +653,12 @@ def _remote_transfer_reconciliation_report(
         "budget_readiness": "not_evaluated",
         "launch_authorized": False,
     }
+    # These bindings were introduced for inventory v1.1. Omit them entirely
+    # for v1.0 so its historical report shape remains unchanged.
+    if provider_id_binding_status is not None:
+        report["provider_id_binding_status"] = provider_id_binding_status
+    if offer_id_binding_status is not None:
+        report["offer_id_binding_status"] = offer_id_binding_status
     if validation_code is not None:
         report["validation_code"] = validation_code
     if transfer_item_quote_bindings is not None:
@@ -1821,6 +1829,22 @@ class OperatorService:
             provider_offer.get("quote_id") if isinstance(provider_offer, Mapping) else None
         )
         cost_plan_quote_id = cost_plan.get("provider_quote_id") if isinstance(cost_plan, Mapping) else None
+        inventory_provider_id = (
+            inventory_snapshot.get("provider_id")
+            if isinstance(inventory_snapshot, Mapping)
+            else None
+        )
+        inventory_offer_id = (
+            inventory_snapshot.get("offer_id")
+            if isinstance(inventory_snapshot, Mapping)
+            else None
+        )
+        provider_offer_provider_id = (
+            provider_offer.get("provider_id") if isinstance(provider_offer, Mapping) else None
+        )
+        provider_offer_offer_id = (
+            provider_offer.get("offer_id") if isinstance(provider_offer, Mapping) else None
+        )
 
         plan_id_status = _reconciliation_match_status(inventory.get("plan_id"), plan.get("plan_id"))
         provider_offer_quote_status = _reconciliation_match_status(
@@ -1831,6 +1855,8 @@ class OperatorService:
             inventory_quote_id,
             cost_plan_quote_id,
         )
+        provider_id_binding_status: str | None = None
+        offer_id_binding_status: str | None = None
 
         transfer_item_quote_bindings: list[dict[str, Any]] | None = None
         direction_quote_bindings: dict[str, list[str]] = {
@@ -1838,6 +1864,14 @@ class OperatorService:
             "egress": [],
         }
         if inventory_version == "1.1.0":
+            provider_id_binding_status = _reconciliation_match_status(
+                inventory_provider_id,
+                provider_offer_provider_id,
+            )
+            offer_id_binding_status = _reconciliation_match_status(
+                inventory_offer_id,
+                provider_offer_offer_id,
+            )
             items = inventory.get("transfer_items")
             if type(items) is not list:
                 return _remote_transfer_reconciliation_report(
@@ -1848,6 +1882,8 @@ class OperatorService:
                     plan_id_status=plan_id_status,
                     provider_offer_quote_status=provider_offer_quote_status,
                     cost_plan_provider_quote_status=cost_plan_provider_quote_status,
+                    provider_id_binding_status=provider_id_binding_status,
+                    offer_id_binding_status=offer_id_binding_status,
                 )
             transfer_item_quote_bindings = []
             for item_index, item in enumerate(items, start=1):
@@ -1924,6 +1960,8 @@ class OperatorService:
                 plan_id_status,
                 provider_offer_quote_status,
                 cost_plan_provider_quote_status,
+                provider_id_binding_status,
+                offer_id_binding_status,
             )
         )
         if inventory_version == "1.1.0" and bindings_match:
@@ -1953,6 +1991,8 @@ class OperatorService:
                         plan_id_status=plan_id_status,
                         provider_offer_quote_status=provider_offer_quote_status,
                         cost_plan_provider_quote_status=cost_plan_provider_quote_status,
+                        provider_id_binding_status=provider_id_binding_status,
+                        offer_id_binding_status=offer_id_binding_status,
                         ingress_volume_status=ingress_volume_status,
                         egress_volume_status=egress_volume_status,
                         ingress_wire_bytes_delta=ingress_wire_bytes_delta,
@@ -1999,6 +2039,8 @@ class OperatorService:
                 plan_id_status=plan_id_status,
                 provider_offer_quote_status=provider_offer_quote_status,
                 cost_plan_provider_quote_status=cost_plan_provider_quote_status,
+                provider_id_binding_status=provider_id_binding_status,
+                offer_id_binding_status=offer_id_binding_status,
                 ingress_volume_status=(
                     ingress_volume_status
                     if ingress_volume_status != "numeric_out_of_bounds"
@@ -2030,6 +2072,8 @@ class OperatorService:
             plan_id_status=plan_id_status,
             provider_offer_quote_status=provider_offer_quote_status,
             cost_plan_provider_quote_status=cost_plan_provider_quote_status,
+            provider_id_binding_status=provider_id_binding_status,
+            offer_id_binding_status=offer_id_binding_status,
             ingress_volume_status=ingress_volume_status,
             egress_volume_status=egress_volume_status,
             ingress_wire_bytes_delta=ingress_wire_bytes_delta,
