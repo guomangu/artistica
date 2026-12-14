@@ -1,0 +1,138 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:owow:schema:aac-adts-r128-normalization-report:v1",
+  "title": "OWOW AAC ADTS R128 linear normalization report v1",
+  "description": "Closed structural schema for the bounded normalization provenance report. The handler validates that source_sha256 matches the exact staged AAC bytes, source_report_sha256 matches the exact J144 report bytes, output_wav_sha256 matches the fully validated WAV, and source duration/channels/rate correspond across inputs and output. It also checks the FFmpeg report, linear normalization_type and output true-peak against its target; JSON Schema does not assert these cross-field or process-dependent relationships.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": "1.0.0"
+    },
+    "source_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "Lowercase hexadecimal SHA-256 of the exact AAC source bytes."
+    },
+    "source_report_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "Lowercase hexadecimal SHA-256 of the exact J144 report input bytes."
+    },
+    "output_wav_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "Lowercase hexadecimal SHA-256 of the complete emitted WAV bytes."
+    },
+    "source_duration_seconds": {
+      "type": "string",
+      "maxLength": 32,
+      "pattern": "^(?:0|[1-9][0-9]*)(?:\\.[0-9]*[1-9])?$",
+      "description": "Canonical finite base-10 decimal duration without exponent, plus sign, leading zeroes, or trailing fractional zeroes. The handler requires 0 < duration <= 300 seconds."
+    },
+    "channels": {
+      "type": "integer",
+      "enum": [
+        1,
+        2
+      ],
+      "description": "Mono/stereo channel count; correspondence to both inputs and the WAV is checked by the handler."
+    },
+    "sample_rate_hz": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 192000,
+      "description": "WAV sample rate preserved from the AAC source; correspondence to ffprobe and WAV headers is checked by the handler."
+    },
+    "metric_scale": {
+      "const": "centi",
+      "description": "All integer target and measurement values use one hundredth of their field's native unit."
+    },
+    "targets": {
+      "type": "object",
+      "properties": {
+        "target_i_centi_lufs": {
+          "type": "integer",
+          "minimum": -7000,
+          "maximum": -500
+        },
+        "target_lra_centi_lu": {
+          "type": "integer",
+          "minimum": 100,
+          "maximum": 5000
+        },
+        "target_tp_centi_dbtp": {
+          "type": "integer",
+          "minimum": -900,
+          "maximum": 0
+        }
+      },
+      "required": [
+        "target_i_centi_lufs",
+        "target_lra_centi_lu",
+        "target_tp_centi_dbtp"
+      ],
+      "additionalProperties": false
+    },
+    "normalization_type": {
+      "const": "linear",
+      "description": "Only FFmpeg's explicit linear normalization result is publishable."
+    },
+    "metrics": {
+      "type": "object",
+      "properties": {
+        "output_i": {
+          "type": "integer",
+          "minimum": -10000,
+          "maximum": 10000,
+          "description": "FFmpeg output integrated loudness in centi-LUFS."
+        },
+        "output_lra": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10000,
+          "description": "FFmpeg output loudness range in centi-LU."
+        },
+        "output_tp": {
+          "type": "integer",
+          "minimum": -10000,
+          "maximum": 10000,
+          "description": "FFmpeg output true peak in centi-dBTP; the handler additionally requires it not to exceed the selected TP target."
+        },
+        "output_thresh": {
+          "type": "integer",
+          "minimum": -10000,
+          "maximum": 10000,
+          "description": "FFmpeg output gating threshold in centi-LUFS."
+        },
+        "target_offset": {
+          "type": "integer",
+          "minimum": -10000,
+          "maximum": 10000,
+          "description": "FFmpeg target offset in centi-dB."
+        }
+      },
+      "required": [
+        "output_i",
+        "output_lra",
+        "output_tp",
+        "output_thresh",
+        "target_offset"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "schema_version",
+    "source_sha256",
+    "source_report_sha256",
+    "output_wav_sha256",
+    "source_duration_seconds",
+    "channels",
+    "sample_rate_hz",
+    "metric_scale",
+    "targets",
+    "normalization_type",
+    "metrics"
+  ],
+  "additionalProperties": false
+}

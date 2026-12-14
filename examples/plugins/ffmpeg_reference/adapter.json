@@ -9,7 +9,8 @@
     "aac",
     "wav",
     "webvtt",
-    "owow-aac-adts-loudness-r128-report-v1"
+    "owow-aac-adts-loudness-r128-report-v1",
+    "owow-aac-adts-r128-normalization-report-v1"
   ],
   "capabilities": [
     "video.encode.image-sequence",
@@ -22,10 +23,11 @@
     "video.extract.frame-sequence",
     "video.render.burned-subtitles.webvtt",
     "audio.extract.aac-adts-window-pcm16-wav",
-    "audio.analyze.aac-adts-loudness-r128"
+    "audio.analyze.aac-adts-loudness-r128",
+    "audio.process.aac-adts-r128-normalize-linear"
   ],
   "entrypoint": "ffmpeg_reference.plugin:handlers",
-  "description": "Plugin local facultatif. Il assemble des PNG bornés en MP4, inspecte un MP4, extrait des PNG, ajoute des pistes WAV PCM16 ou WebVTT, extrait des flux audio/sous-titres, analyse la loudness R128 d'un AAC ADTS mono ou stéréo sans produire d'audio modifié, et peut graver des cues WebVTT sur un fond noir uniforme silencieux. Le rendu texte-vers-vidéo ne génère aucun contenu sémantique; les formats webvtt et kind text.subtitle_track restent des artefacts textuels explicites. Aucun binaire n'est fourni, installé ou lancé par la découverte du manifeste.",
+  "description": "Plugin local facultatif. Il assemble des PNG bornés en MP4, inspecte un MP4, extrait des PNG, ajoute des pistes WAV PCM16 ou WebVTT, extrait des flux audio/sous-titres, analyse puis normalise linéairement un AAC ADTS mono ou stéréo vers PCM16 WAV, et peut graver des cues WebVTT sur un fond noir uniforme silencieux. Le rendu texte-vers-vidéo ne génère aucun contenu sémantique; les formats webvtt et kind text.subtitle_track restent des artefacts textuels explicites. Aucun binaire n'est fourni, installé ou lancé par la découverte du manifeste.",
   "operations": [
     {
       "operation_id": "video.synthesize.png-sequence-to-mp4",
@@ -1777,6 +1779,249 @@
             },
             "cache_disabled_reason": "Les exécutables FFmpeg/ffprobe, versions, codecs, filtre loudnorm et leur configuration système ne sont pas fingerprintés par le cache OWOW.",
             "enforcement_notes": "Le handler résout les binaires seulement à l'invocation explicite. Il borne le staging, valide ADTS/AAC mono ou stéréo (1–2 canaux) et durée via ffprobe, hache les octets source lors de leur unique staging, puis lance loudnorm avec dual_mono=false et borne la sortie combinée FFmpeg; un parseur strict doit trouver exactement un rapport JSON complet avant sérialisation JSON bornée. Le producteur émet v1.1.0 avec source_sha256 exact et channels; v1.0.0 reste une forme historique acceptée par le schéma. Échec, dépassement, rapport absent ou ambigu n'émet aucun rapport partiel. Aucune sortie audio n'est écrite; CPU/RSS natifs ne sont pas confinés."
+          }
+        }
+      }
+    },
+    {
+      "operation_id": "audio.process.aac-adts-r128-normalize-linear",
+      "implementation_available": true,
+      "direction": "convert",
+      "formats": [
+        "aac",
+        "owow-aac-adts-loudness-r128-report-v1",
+        "wav",
+        "owow-aac-adts-r128-normalization-report-v1"
+      ],
+      "capabilities": [
+        "audio.process.aac-adts-r128-normalize-linear"
+      ],
+      "description": "Applique une normalisation linéaire en second passage, préconditionnée par le rapport R128 v1.1.0 de la même source AAC ADTS mono ou stéréo, puis produit un WAV PCM16 et un rapport de provenance. Tout fallback dynamique ou vrai pic au-dessus de la cible échoue sans sortie.",
+      "input_mode": "stream",
+      "max_input_bytes": 134221824,
+      "max_output_bytes": 134221824,
+      "contract": {
+        "schema_version": "1.0.0",
+        "contract_id": "audio.process.aac-adts-r128-normalize-linear",
+        "version": "1.0.0",
+        "plugin": {
+          "plugin_id": "owow.media.ffmpeg-reference",
+          "version": "0.1.0",
+          "entrypoint": "ffmpeg_reference.plugin:handlers"
+        },
+        "direction": "convert",
+        "description": "Valide un unique AAC ADTS mono ou stéréo et le rapport R128 J144 v1.1.0 correspondant par le SHA-256 exact de la source, la durée et les canaux. Trois cibles centi-unités sont obligatoires. FFmpeg applique loudnorm avec les mesures de ce rapport, linear=true et dual_mono=false, vers un nouveau WAV PCM16 de même fréquence et nombre de canaux. Un rapport distinct conserve les hashes, cibles et mesures de sortie; ni la source ni le rapport d'analyse ne sont écrits.",
+        "inputs": [
+          {
+            "port_id": "audio",
+            "role": "standalone_mono_or_stereo_aac_adts_recording",
+            "kinds": [
+              "audio.recording"
+            ],
+            "media_types": [
+              "audio/aac"
+            ],
+            "formats": [
+              "aac"
+            ],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          },
+          {
+            "port_id": "analysis_report",
+            "role": "matching_j144_r128_analysis_report_v1_1",
+            "kinds": [
+              "analysis_report"
+            ],
+            "media_types": [
+              "application/json"
+            ],
+            "formats": [
+              "owow-aac-adts-loudness-r128-report-v1"
+            ],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          }
+        ],
+        "outputs": [
+          {
+            "port_id": "wav",
+            "role": "normalized_linear_pcm16_wav",
+            "kinds": [
+              "audio.recording"
+            ],
+            "media_types": [
+              "audio/wav"
+            ],
+            "formats": [
+              "wav"
+            ],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          },
+          {
+            "port_id": "normalization_report",
+            "role": "aac_adts_r128_linear_normalization_provenance",
+            "kinds": [
+              "analysis_report"
+            ],
+            "media_types": [
+              "application/json"
+            ],
+            "formats": [
+              "owow-aac-adts-r128-normalization-report-v1"
+            ],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          }
+        ],
+        "capabilities": [
+          "audio.process.aac-adts-r128-normalize-linear"
+        ],
+        "requirements": {
+          "network": "not_required",
+          "gpu": "not_required",
+          "minimum_memory_mb": 1024,
+          "notes": [
+            "Prérequis système fournis par l'opérateur: ffprobe et ffmpeg préinstallés, avec démultiplexeur AAC ADTS, décodeur AAC, filtre loudnorm, encodeur PCM s16le et muxer WAV. Aucun codec, binaire, package ou modèle n'est installé ou téléchargé automatiquement; les binaires ne sont résolus qu'à l'invocation explicite après les approbations habituelles.",
+            "Deux artefacts distincts sont requis: un AAC ADTS mono ou stéréo et le rapport R128 J144 owow-aac-adts-loudness-r128-report-v1. Le rapport doit être exactement schema_version 1.1.0; la forme historique 1.0.0, les valeurs nulles/non finies, les clés supplémentaires ou inconnues sont refusées. Le handler vérifie son SHA-256 exact, le SHA-256 de l'AAC stagé, la durée canonique et les canaux ffprobe; un rapport périmé ou d'une autre source échoue avant FFmpeg.",
+            "Les paramètres obligatoires sont exactement target_i_centi_lufs (entier de -7000 à -500), target_lra_centi_lu (100 à 5000) et target_tp_centi_dbtp (-900 à 0). Les booléens ne sont pas des entiers; aucune cible par défaut ni propriété supplémentaire n'est admise. Les valeurs sont converties exactement en décimales centi-unités sans float ni arrondi.",
+            "Le second passage FFmpeg emploie les quatre mesures du rapport comme measured_I, measured_LRA, measured_TP et measured_thresh, ainsi que linear=true, dual_mono=false, print_format=json, -xerror et un thread. Seule normalization_type=linear est acceptée; tout fallback dynamic ou output_tp supérieur à la cible provoque un échec. La sortie WAV est PCM16 à la fréquence et au nombre de canaux source; aucun réencodage AAC ne survient.",
+            "L'AAC source est limité à 128 MiB et 300 s; le rapport d'analyse à 4096 octets. Le WAV PCM16 et le rapport de normalisation sont limités respectivement à 128 MiB et 4096 octets. Avant FFmpeg, le handler refuse une combinaison durée/fréquence/canaux dont le nombre maximal de frames PCM dépasserait le plafond du WAV. Le JSON d'entrée, la capture bornée stderr des statistiques FFmpeg et le rapport final ont leurs limites déclarées dans resource_limits.",
+            "Un budget de délai global explicite de 600 s couvre staging, ffprobe, FFmpeg, validation complète du WAV PCM16 et hashes. Le staging temporaire est plafonné à 256 MiB plus les deux petits rapports. Aucun output n'est retourné avant la validation de la structure/format/taille/durée du WAV, du rapport FFmpeg linéaire et du rapport de provenance; une erreur ne publie aucun artefact partiel. Le processus natif n'a pas de confinement dur CPU/RSS.",
+            "Le WAV évite un nouvel encodage AAC avec perte, mais le décodage AAC et la quantification PCM16 ne restituent pas les bytes source; le WAV n'est pas réversible vers l'AAC. La normalisation est un gain linéaire constant, pas un mastering perceptuel; elle ne crée ni contenu ni nouvelle dynamique. La source et le rapport R128 restent deux artefacts distincts et immuables."
+          ]
+        },
+        "cost_profile": {
+          "estimated_seconds": 600,
+          "peak_memory_mb": 1024,
+          "external_cost_minor_units": 0,
+          "currency": "EUR",
+          "estimate_basis": "Budget explicite de 600 s pour un AAC ADTS mono/stéréo de 128 MiB et 300 s maximum, un thread et un WAV PCM16 plafonné à 128 MiB; le runtime est une estimation, RSS/CPU natifs non confinés."
+        },
+        "reversibility": {
+          "reversible": false,
+          "loss_profile": "lossy",
+          "losses": [
+            "Le décodage AAC et la quantification PCM16 ne préservent pas les octets codés AAC ni toutes les informations source.",
+            "Le WAV conserve une mise à l'échelle linéaire, mais ne permet pas de reconstruire exactement le flux AAC original ou ses métadonnées."
+          ],
+          "notes": "La source AAC et le rapport R128 demeurent séparés et inchangés; les hashes figurent dans le rapport de normalisation."
+        },
+        "execution": {
+          "deterministic": false,
+          "output_policy": "new_artifact",
+          "side_effects": false,
+          "cacheable": false,
+          "timeout_seconds": 600
+        },
+        "extensions": {
+          "owow.adapter": {
+            "input_mode": "stream",
+            "max_input_bytes": 134221824,
+            "max_output_bytes": 134221824
+          },
+          "owow.execution": {
+            "requires_human_approval": true,
+            "parameters": {
+              "required": [
+                "target_i_centi_lufs",
+                "target_lra_centi_lu",
+                "target_tp_centi_dbtp"
+              ],
+              "additional_properties": false,
+              "target_i_centi_lufs": {
+                "type": "integer",
+                "minimum": -7000,
+                "maximum": -500,
+                "unit": "centi-LUFS"
+              },
+              "target_lra_centi_lu": {
+                "type": "integer",
+                "minimum": 100,
+                "maximum": 5000,
+                "unit": "centi-LU"
+              },
+              "target_tp_centi_dbtp": {
+                "type": "integer",
+                "minimum": -900,
+                "maximum": 0,
+                "unit": "centi-dBTP"
+              }
+            }
+          },
+          "owow.ffmpeg": {
+            "system_binaries": [
+              {
+                "command": "ffprobe",
+                "purpose": "validate AAC ADTS source and match it with its v1.1.0 R128 report",
+                "checked_at_handler_entry_before_subprocess": true
+              },
+              {
+                "command": "ffmpeg",
+                "purpose": "apply strict linear second-pass loudnorm and write only a temporary PCM16 WAV",
+                "checked_at_handler_entry_before_subprocess": true
+              }
+            ],
+            "input_profile": "one-local-aac-adts-mono-or-stereo-plus-one-matching-r128-report-v1.1.0",
+            "report_input_schema_path": "aac-adts-loudness-r128-report.schema.json",
+            "normalization_filter": "loudnorm=I=<target_i>:LRA=<target_lra>:TP=<target_tp>:measured_I=<input_i>:measured_LRA=<input_lra>:measured_TP=<input_tp>:measured_thresh=<input_thresh>:linear=true:dual_mono=false:print_format=json",
+            "required_normalization_type": "linear",
+            "output_sink": "temporary-pcm16-wav-file",
+            "output_codec": "pcm_s16le",
+            "output_sample_rate": "source sample_rate preserved",
+            "output_channels": "source channels preserved (mono or stereo)",
+            "aac_reencode": false,
+            "normalization_report_format": "owow-aac-adts-r128-normalization-report-v1",
+            "normalization_report_schema_version": "1.0.0",
+            "normalization_report_schema_path": "aac-adts-r128-normalization-report.schema.json",
+            "normalization_report_maximum_bytes": 4096,
+            "normalization_report_fields": [
+              "schema_version",
+              "source_sha256",
+              "source_report_sha256",
+              "output_wav_sha256",
+              "source_duration_seconds",
+              "channels",
+              "sample_rate_hz",
+              "metric_scale",
+              "targets",
+              "normalization_type",
+              "metrics"
+            ],
+            "metrics_scale": "centi",
+            "normalization_report_schema_scope": "closed structural keys/types/constants/ranges; source and analysis-report hashes, source/channel/duration correspondence, output WAV hash/format, normalization success and target-versus-output comparisons are enforced by the handler",
+            "resource_limits": {
+              "source_aac_bytes_maximum": 134217728,
+              "analysis_report_bytes_maximum": 4096,
+              "source_duration_seconds_minimum_exclusive": 0,
+              "source_duration_seconds_maximum": 300,
+              "channels_allowed": [
+                1,
+                2
+              ],
+              "sample_rate_hz_minimum": 1,
+              "sample_rate_hz_maximum": 192000,
+              "ffprobe_json_bytes_maximum": 1048576,
+              "ffmpeg_stderr_bytes_maximum": 65536,
+              "wav_bytes_maximum": 134217728,
+              "wav_pcm_bytes_maximum": 134217684,
+              "normalization_report_bytes_maximum": 4096,
+              "wav_frames_maximum_formula": "min(ceil(source_duration_seconds * sample_rate_hz), floor((wav_bytes_maximum - 44) / (channels * 2)))",
+              "maximum_threads": 1,
+              "operation_timeout_seconds": 600,
+              "temporary_disk_bytes_maximum": 268443648,
+              "allowed_protocols": [
+                "file",
+                "pipe"
+              ]
+            },
+            "cache_disabled_reason": "Les exécutables FFmpeg/ffprobe, leurs codecs, le filtre loudnorm et leur version/configuration locale ne sont pas fingerprintés par le cache OWOW.",
+            "enforcement_notes": "Le handler valide la source, le report J144 v1.1.0 et le hash exact, puis applique la normalisation seconde passe. Il exige un rapport de sortie complet et normalization_type=linear, refuse output_tp au-dessus de TP cible, valide WAV PCM16 et hashes avant tout retour. Aucun artefact partiel, aucune sortie AAC et aucune écriture des entrées. CPU/RSS natifs non confinés."
           }
         }
       }
