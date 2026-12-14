@@ -313,7 +313,7 @@ def _safe_report_value(value: Any, key: str | None = None) -> Any:
     }:
         return value if type(value) is int and 0 <= value <= (1 << 63) - 1 else None
     if key in {"ingress_wire_bytes_delta", "egress_wire_bytes_delta"}:
-        return value if value is None or (type(value) is int and -(1 << 63) <= value <= (1 << 63) - 1) else None
+        return value if value is None or (type(value) is int and -((1 << 63) - 1) <= value <= (1 << 63) - 1) else None
     if key == "window_seconds":
         return value if type(value) is int and 0 <= value <= 7200 else None
     if key in {
@@ -856,7 +856,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
             def rendered_delta_value(key: str) -> str:
                 value = safe_report.get(key)
-                return str(value) if type(value) is int and -(1 << 63) <= value <= (1 << 63) - 1 else "unknown"
+                return str(value) if type(value) is int and -((1 << 63) - 1) <= value <= (1 << 63) - 1 else "unknown"
 
             def rendered_delta_status(key: str) -> str:
                 value = safe_report.get(key)

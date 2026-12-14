@@ -529,7 +529,7 @@ def _reconciliation_wire_bytes_delta(
         return None, "not_evaluated"
 
     delta = observed_total - estimated_total
-    if not -(1 << 63) <= delta <= maximum:
+    if not -maximum <= delta <= maximum:
         return None, "not_evaluated"
     if delta > 0:
         return delta, "observed_above_estimate"
