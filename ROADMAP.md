@@ -1,6 +1,6 @@
 # Roadmap Autonome — uniw
 
-_Dernière mise à jour : 2026-12-14T15:29:51+01:00_
+_Dernière mise à jour : 2026-12-14T15:33:52+01:00_
 
 - [x] **Jalon 1 — Architecture bidirectionnelle & contrats** (`DONE` — 2026-12-12T02:53:42+01:00)
   - Contrats du graphe bidirectionnel, exemples UX, grille d’acceptation statique et quatre schémas JSON intégrés. Revue statique propre; aucune exécution ni aucun test du projet.
@@ -658,3 +658,8 @@ _Dernière mise à jour : 2026-12-14T15:29:51+01:00_
   - La CLI accepte désormais `--output-format json|text`; JSON reste le défaut et texte utilise le rapport safe uniquement. Des limites partagées bornent collections, profondeur et sortie; les champs de prévol/garde/archives utiles sont conservés sans divulguer contenu brut. I=8,A=10,E=5,S=16. Aucun benchmark externe ni dépendance ajoutée; revue statique PASS.
 - [x] **Jalon 166 — proposer une sortie texte sûre pour les rapports CLI** (`DONE` — 2026-12-14T15:29:51+01:00)
   - Intégré sur `main` au merge commit `82787cb` (backend `ff9666b`/`27c824a`, formatteur et docs `03e8426`). L’option `--output-format {json,text}` conserve le JSON compact par défaut; le texte est rendu depuis `safe_report` et affiche les détails locaux/distants allowlistés. `budget-guard --report` écrit son JSON avant le formatage stdout. Budgets: 20 éléments + lookahead par collection, 2 048 membres partagés, artefacts ≤81 nœuds/profondeur 8, sortie ≤256 lignes/32 768 caractères avec marqueur. Quatre fichiers dans quatre dossiers. `git diff --check`, AST sans import et revue indépendante PASS statique. Aucun test/build/import/installation/CLI/runtime/média/provider/Vast/SSH/réseau/modèle/téléchargement/GPU. Services inactifs, aucun démon/run; worktrees propres/synchronisés sur `82787cb`. Maturité Interface reste Non évalué, gate fermé, comportement `DEFERRED_USER`; budget futur clip 5,00 USD.
+
+- [ ] **Cycle d’amélioration continue — éviter la double normalisation des étapes runtime** (`IN_PROGRESS` — 2026-12-14T15:33:52+01:00)
+  - L’audit statique de `RuntimeEngine._execute` constate que le plan est d’abord converti récursivement en données simples, puis que chacune de ses étapes est de nouveau parcourue et recopiée via `_plain`. Ce doublon ajoute travail et mémoire aux plans multimodaux. I=6,A=10,E=1,S=60; aucune dépendance ni recherche externe.
+- [ ] **Jalon 167 — réutiliser les étapes déjà normalisées du plan** (`IN_PROGRESS` — 2026-12-14T15:33:52+01:00)
+  - Après normalisation et validation JSON du plan, construire la séquence ordonnée des étapes directement depuis la liste déjà normalisée, sans re-traverser/copier chaque sous-arbre. Préserver le comportement des mappings/listes acceptés et les sorties/digests. Ajouter une grille statique concise; aucune exécution ou test du runtime, validation réelle `DEFERRED_USER`.
