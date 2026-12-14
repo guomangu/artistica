@@ -38,6 +38,15 @@ from ..storage.store import ProjectStore
 
 _MAX_PLAN_BYTES = 8 * 1024 * 1024
 _MAX_JSON_BYTES = 1 * 1024 * 1024
+_MAX_TRANSFER_INVENTORY_DEPTH = 32
+_MAX_TRANSFER_INVENTORY_NODES = 100_000
+_MAX_TRANSFER_INVENTORY_ARRAY_ITEMS = 4_096
+_MAX_TRANSFER_INVENTORY_OBJECT_PROPERTIES = 128
+_MAX_TRANSFER_INVENTORY_STRING_BYTES = 16 * 1024
+_MAX_TRANSFER_INVENTORY_TEXT_BYTES = 1 * 1024 * 1024
+_MAX_TRANSFER_INVENTORY_NUMBER_DIGITS = 64
+_MAX_TRANSFER_INVENTORY_EXPONENT = 64
+_MAX_TRANSFER_INVENTORY_INTEGER = (1 << 63) - 1
 _CHUNK_BYTES = 64 * 1024
 _SHA256_RE = re.compile(r"^[a-f0-9]{64}$")
 _ARTIFACT_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$")
@@ -170,6 +179,100 @@ def _read_json(path: str | Path, *, maximum: int, reject_nonfinite: bool = False
         return json.loads(data.decode("utf-8", errors="strict"), **parse_options)
     except (OSError, UnicodeError, ValueError) as exc:
         raise ValueError("Impossible de lire un document JSON valide.") from exc
+
+
+def _validate_transfer_inventory_bounds(instance: Any) -> None:
+    """Bound a parsed JSON tree before schema validation or semantic checks."""
+
+    pending: list[tuple[Any, int]] = [(instance, 0)]
+    node_count = 0
+    text_bytes = 0
+    maximum_integer = Decimal(_MAX_TRANSFER_INVENTORY_INTEGER)
+
+    def account_text(value: str) -> None:
+        nonlocal text_bytes
+        encoded_size = len(value.encode("utf-8", errors="strict"))
+        if encoded_size > _MAX_TRANSFER_INVENTORY_STRING_BYTES:
+            raise ValueError
+        text_bytes += encoded_size
+        if text_bytes > _MAX_TRANSFER_INVENTORY_TEXT_BYTES:
+            raise ValueError
+
+    while pending:
+        value, depth = pending.pop()
+        node_count += 1
+        if node_count > _MAX_TRANSFER_INVENTORY_NODES or depth > _MAX_TRANSFER_INVENTORY_DEPTH:
+            raise ValueError
+        if type(value) is dict:
+            if len(value) > _MAX_TRANSFER_INVENTORY_OBJECT_PROPERTIES:
+                raise ValueError
+            for key, child in value.items():
+                if type(key) is not str:
+                    raise ValueError
+                account_text(key)
+                pending.append((child, depth + 1))
+        elif type(value) is list:
+            if len(value) > _MAX_TRANSFER_INVENTORY_ARRAY_ITEMS:
+                raise ValueError
+            pending.extend((child, depth + 1) for child in value)
+        elif type(value) is str:
+            account_text(value)
+        elif type(value) is int:
+            if abs(value) > _MAX_TRANSFER_INVENTORY_INTEGER:
+                raise ValueError
+        elif isinstance(value, Decimal):
+            if not value.is_finite():
+                raise ValueError
+            parts = value.as_tuple()
+            if (
+                len(parts.digits) > _MAX_TRANSFER_INVENTORY_NUMBER_DIGITS
+                or abs(parts.exponent) > _MAX_TRANSFER_INVENTORY_EXPONENT
+                or abs(value) > maximum_integer
+            ):
+                raise ValueError
+        elif value is None or type(value) is bool:
+            continue
+        else:
+            raise ValueError
+
+
+def _transfer_inventory_validation_report(
+    schema_valid: bool | None,
+    inventory_valid: bool,
+    validation_code: str,
+) -> dict[str, Any]:
+    return {
+        "status": "validated" if inventory_valid else "blocked",
+        "schema_valid": schema_valid,
+        "inventory_valid": inventory_valid,
+        "validation_code": validation_code,
+        "budget_readiness": "not_evaluated",
+        "remote_verification": "not_evaluated",
+        "launch_authorized": False,
+    }
+
+
+def _transfer_inventory_has_duplicate_identifiers(instance: Mapping[str, Any]) -> bool:
+    items = instance.get("transfer_items")
+    if type(items) is not list:
+        return False
+    seen_transfer_ids: set[str] = set()
+    seen_stage_artifact_directions: set[tuple[str, str, str]] = set()
+    for item in items:
+        if type(item) is not dict:
+            return True
+        transfer_id = item.get("transfer_id")
+        stage_id = item.get("stage_id")
+        artifact_id = item.get("artifact_id")
+        direction = item.get("direction")
+        if not all(type(value) is str for value in (transfer_id, stage_id, artifact_id, direction)):
+            return True
+        identity = (stage_id, artifact_id, direction)
+        if transfer_id in seen_transfer_ids or identity in seen_stage_artifact_directions:
+            return True
+        seen_transfer_ids.add(transfer_id)
+        seen_stage_artifact_directions.add(identity)
+    return False
 
 
 def _write_json_no_clobber(path: str | Path, value: Any) -> None:
@@ -851,6 +954,47 @@ class OperatorService:
             project_dir=project_dir,
             max_total_bytes=max_total_bytes,
         )
+
+    @staticmethod
+    def validate_remote_transfer_inventory(inventory_path: str | Path) -> dict[str, Any]:
+        """Validate only the local JSON structure of a transfer inventory.
+
+        Paths declared inside the inventory are data and are never opened,
+        resolved, measured, or hashed by this command. Budget readiness and
+        remote verification remain explicitly unevaluated.
+        """
+
+        try:
+            inventory = _read_json(
+                inventory_path,
+                maximum=_MAX_JSON_BYTES,
+                reject_nonfinite=True,
+            )
+        except Exception:
+            return _transfer_inventory_validation_report(None, False, "input_invalid")
+
+        try:
+            _validate_transfer_inventory_bounds(inventory)
+        except Exception:
+            return _transfer_inventory_validation_report(None, False, "limits_exceeded")
+
+        try:
+            from ..remote_media.schema_validation import validate_local_schema_instance
+
+            schema_valid = validate_local_schema_instance(
+                "remote-media-transfer-inventory.schema.json",
+                inventory,
+            )
+        except Exception:
+            return _transfer_inventory_validation_report(None, False, "schema_validator_unavailable")
+
+        if schema_valid is not True:
+            return _transfer_inventory_validation_report(False, False, "schema_invalid")
+        if not isinstance(inventory, Mapping):
+            return _transfer_inventory_validation_report(False, False, "schema_invalid")
+        if _transfer_inventory_has_duplicate_identifiers(inventory):
+            return _transfer_inventory_validation_report(True, False, "duplicate_identifier")
+        return _transfer_inventory_validation_report(True, True, "schema_valid")
 
     @staticmethod
     def create_remote_budget_guard_snapshot(
