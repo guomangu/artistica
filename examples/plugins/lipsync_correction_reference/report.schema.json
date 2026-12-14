@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:owow:schema:segmented-lipsync-correction-report:1.0.0",
   "title": "OWOW segmented lip-sync correction report v1",
-  "description": "Closed structural schema for a future execution report; no current implementation exists. The future handler must verify exact hashes of the working MP4, selected audio track, plan, prior plan/MP4/report and output; enforce plan/stream/duration/offset relations, selected/processed/reused/preserved ID partitions, source immutability, license approval for declared_use, video-only output and report caps, and deterministic reuse semantics. Reuse requires prior_report.plan_sha256 to bind prior_plan, prior_report.output_video_sha256 to bind prior_video, and prior source/stream/duration/offset/use provenance to match the current plan. It must list only actually processed, reused and preserved IDs; record actual non-secret parameters and provenance for provider/engine/model/components (versions, licenses, source refs, code/weights hashes), losses and automatic scores. Visual review and singing-quality review are independent human fields. Null hashes or review fields are explicit unknown/not-applicable states, not proof. SHA-256 binds bytes but does not authenticate publishers. This schema does not select or activate a provider/model and cannot prove inter-field or inter-artifact equality.",
+  "description": "Closed structural schema for a future execution report; no current implementation exists. The future handler must verify exact hashes of the working MP4, selected audio track, plan, prior plan/MP4/report and output; enforce plan/stream/duration/offset relations, selected/processed/reused/preserved ID partitions, source immutability, license approval for declared_use and its detailed context, video-only output and report caps, and deterministic reuse semantics. Reuse requires prior_report.plan_sha256 to bind prior_plan, prior_report.output_video_sha256 to bind prior_video, and prior source/stream/duration/offset/use provenance to match the prior plan, and prior use/context to match the current plan or be explicitly reapproved for this run. It must list only actually processed, reused and preserved IDs; record actual non-secret parameters and provenance for provider/engine/model/components (versions, licenses, source refs, code/weights hashes), losses and automatic scores. Visual review and singing-quality review are independent human fields. Null hashes or review fields are explicit unknown/not-applicable states, not proof. SHA-256 binds bytes but does not authenticate publishers. This schema does not select or activate a provider/model and cannot prove inter-field or inter-artifact equality.",
   "type": "object",
   "properties": {
     "format": {
@@ -148,7 +148,7 @@
     "license_gate": {
       "type": "string",
       "const": "approved",
-      "description": "Must be approved only after explicit license review for declared_use. Recording license strings or setting this value alone does not grant authorization."
+      "description": "Successful report status only; approved does not grant authorization. A future handler requires a separate explicit manual license_review for the declared_use and detailed context, and rechecks it on every run."
     },
     "losses": {
       "type": "array",
@@ -215,6 +215,15 @@
     "output_audio_policy": {
       "const": "video_only_no_audio",
       "description": "The output MP4 contains video only and no audio track. Future handler must inspect output and fail closed if any audio stream is present; no implicit audio mux, transcode or placement is allowed."
+    },
+    "declared_use_description": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512,
+      "description": "Exact detailed context copied from the bound current plan; future handler enforces UTF-8 byte length <=512 and equality with the plan and verifies prior-context match or explicit reapproval."
+    },
+    "license_review": {
+      "$ref": "#/$defs/license_review"
     }
   },
   "required": [
@@ -245,7 +254,9 @@
     "engine",
     "model",
     "components",
+    "declared_use_description",
     "license_gate",
+    "license_review",
     "losses",
     "automatic_scores",
     "visual_review",
@@ -708,6 +719,57 @@
         "reviewed_at_utc"
       ],
       "additionalProperties": false
+    },
+    "license_review": {
+      "type": "object",
+      "properties": {
+        "manual_approval": {
+          "const": true,
+          "description": "Explicit human approval for the specific declared use/context; this boolean alone is not authenticated authorization."
+        },
+        "approved_by": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "reviewed_at_utc": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "Z$",
+          "maxLength": 64,
+          "description": "UTC timestamp ending in Z; a future handler validates the timestamp."
+        },
+        "rationale": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048
+        },
+        "approval_reference": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512,
+          "description": "Bounded human approval record/reference; must not contain credentials or secrets."
+        },
+        "prior_context_action": {
+          "type": "string",
+          "enum": [
+            "not_applicable",
+            "matched_prior",
+            "reapproved_prior_context"
+          ],
+          "description": "Future handler checks consistency: not_applicable when no prior generation exists or no prior segment is reused; matched_prior only when prior plan/report contexts equal the current context for reused IDs; reapproved_prior_context only with explicit current-run approval covering reused artifacts."
+        }
+      },
+      "required": [
+        "manual_approval",
+        "approved_by",
+        "reviewed_at_utc",
+        "rationale",
+        "approval_reference",
+        "prior_context_action"
+      ],
+      "additionalProperties": false,
+      "description": "Required record for a successful report: explicit human approval for the declared_use and detailed context, reviewer, UTC time, rationale, approval reference, and prior-context reuse action. This attestation does not authenticate the reviewer or itself establish legal rights."
     }
   },
   "oneOf": [
