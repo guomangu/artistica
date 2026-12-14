@@ -38,22 +38,26 @@
     "video_stream_index": {
       "type": "integer",
       "minimum": 0,
-      "maximum": 7
+      "maximum": 7,
+      "description": "Global video stream index declared by the hash-bound J155 plan for its working source video. It is not a file-local index into the single-stream silent MP4 consumed by J156; J156 validates that MP4 separately as exactly one video stream."
     },
     "audio_stream_index": {
       "type": "integer",
       "minimum": 0,
-      "maximum": 7
+      "maximum": 7,
+      "description": "Global audio stream index declared by the hash-bound J155 plan for its selected audio track. It is not a file-local index into the single-stream WAV consumed by J156; J156 validates that WAV separately as exactly one audio stream."
     },
     "video_duration_ms": {
       "type": "integer",
       "minimum": 1,
-      "maximum": 300000
+      "maximum": 300000,
+      "description": "Declared video duration in milliseconds copied from the bound J155 plan, not a measured J156 output duration. The measured J155 silent MP4 container duration is j155_report.output_duration_ms; the exact J156 source-stream duration is video.duration_ts × video.time_base."
     },
     "audio_duration_ms": {
       "type": "integer",
       "minimum": 1,
-      "maximum": 300000
+      "maximum": 300000,
+      "description": "Declared selected-audio duration in milliseconds copied from the bound J155 plan, not a measured WAV duration. The exact PCM WAV input duration is reported as audio.input_duration_ratio from its frame count and sample rate."
     },
     "audio_offset_ms": {
       "type": "integer",
