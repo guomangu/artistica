@@ -449,11 +449,49 @@ Références primaires consultées le 2026-12-14 : [filtre FFmpeg `concat`](http
 [filtre FFmpeg `fps`](https://ffmpeg.org/ffmpeg-filters.html#fps),
 [licences et composants FFmpeg](https://ffmpeg.org/legal.html).
 
+## VocaLiST, MuseTalk, LatentSync et Wav2Lip — synchronisation lèvres/audio (J155)
+
+### Concepts retenus
+
+Ces projets servent à comparer les catégories de contraintes d'une future
+correction audio/vidéo : génération de mouvements de bouche, préservation de
+l'identité, rendu segmenté et mesures automatiques. VocaLiST inclut le chant
+dans son périmètre publié; cela ne constitue pas une validation du rap
+français. MuseTalk est un autre repère pour les sorties faciales; les limites
+signalées autour du niveau de détail à environ 256×256, de l'identité et du
+jitter illustrent les compromis de résolution et de cohérence temporelle.
+LatentSync et Wav2Lip sont comparés comme références de modèles vidéo/voix,
+pas comme moteurs choisis pour OWOW.
+
+### Limites, licences et non-applicabilité
+
+J155 ne fournit qu'un contrat de plan/rapport indépendant d'un fournisseur.
+`implementation_available: false` signifie qu'aucun moteur n'est disponible
+ou activé par ce contrat. OWOW ne choisit pas de modèle, n'a pas de valeurs
+par défaut, n'installe ni ne télécharge de poids et ne lance pas un moteur en
+arrière-plan. L'existence d'un plan ou de scores automatiques ne prouve ni la
+qualité visuelle, ni une synchronisation validée par une personne, ni la
+qualité musicale ou vocale.
+
+Les licences doivent être évaluées séparément pour le code, les poids, les
+dépendances et les ressources tierces. VocaLiST est associé à une licence
+CC BY-NC et à des composants tiers aux licences mixtes. Le code MuseTalk est
+MIT, mais cette licence ne couvre pas automatiquement les poids ni ses
+dépendances tierces. Le code LatentSync est Apache-2.0; les conditions de ses
+poids OpenRAIL++ restent à clarifier. Les issues publiques #369 et #371,
+datées d'octobre/novembre 2026, demandent une clarification du texte des
+poids; elles ne permettent pas d'affirmer qu'aucune réponse postérieure
+n'existe. Wav2Lip comporte une restriction d'usage non commercial. Aucun code,
+actif, paquet, modèle ni poids de ces projets n'est copié ou intégré.
+
+Sources primaires consultées le **2026-12-14** : [VocaLiST — dépôt](https://github.com/vskadandale/vocalist) et [article](https://arxiv.org/abs/2204.02090), [MuseTalk — dépôt](https://github.com/TMElyralab/MuseTalk), [LatentSync — dépôt](https://github.com/bytedance/LatentSync), [issues de clarification #369](https://github.com/bytedance/LatentSync/issues/369) et [#371](https://github.com/bytedance/LatentSync/issues/371), [poids LatentSync](https://huggingface.co/ByteDance/LatentSync), [Wav2Lip — dépôt](https://github.com/Rudrabha/Wav2Lip).
+
 ## Réutilisation
 
 Ces benchmarks ont été examinés pour comparer des idées uniquement. **Aucun
 code source, fichier de spécification, schéma ou dépendance de DVC, in-toto,
 SLSA, Whisper, JSON Schema, FFmpeg `volume`/`loudnorm`/`scdet`/`concat`/`fps`, OpenTimelineIO ou RFC 6902 n’a été
-repris dans OWOW.** Les
+repris dans OWOW. Aucun code, actif, dépendance, modèle ou poids de VocaLiST,
+MuseTalk, LatentSync ou Wav2Lip n'est repris. Les
 liens et licences ci-dessus servent à identifier les sources consultées; ils
 ne changent pas la licence du projet OWOW ni ses exigences.

@@ -492,6 +492,22 @@ opaque. La source et les plans restent inchangés, et aucune sortie partielle
 n'est publiée. Aucune validation comportementale de rendu n'a été exécutée;
 elle reste **`DEFERRED_USER`**.
 
+## J155 — plan de correction labiale segmenté
+
+J155 décrit un contrat versionné et neutre vis-à-vis du fournisseur pour
+préparer puis tracer une correction sur des segments explicitement choisis.
+Le manifeste déclare son implémentation indisponible : aucun moteur n'est
+utilisable ou activé, aucun modèle n'est téléchargé et aucun défaut ne choisit
+un fournisseur ou des segments. Le plan/rapport hash-lie les entrées et les
+sorties dérivées; les sources vidéo/audio restent immuables et une correction
+produit de nouveaux artefacts. Les reprises restent bornées aux segments
+explicitement ciblés. Les scores automatiques, la revue visuelle humaine et
+la qualité de chant/musique sont des évaluations distinctes. OWOW ne garantit
+pas la synchronisation du rap français, du chant ou des performances labiales.
+Voir le [guide de correction labiale segmentée](docs/usage/lipsync-correction.md).
+Le contrat n'active aucun rendu; son comportement réel reste
+**`DEFERRED_USER`**.
+
 Le plugin facultatif `examples/plugins/karaoke_reference/` ajoute le pont J22
 `timeline_sync.json` v2 → cues karaoké canoniques → ASS, ainsi que l'extraction
 ASS → cues sur le seul profil ASS qu'il génère. `\kf` porte une durée entière
