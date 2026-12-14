@@ -767,7 +767,7 @@ Voir le [guide du pont SRT ↔ WebVTT](subtitle-bridge.md) pour la grammaire,
 les limites, les formes canoniques et les pertes. Aucun test fonctionnel ou
 fichier média n'a été exécuté; les validations restent **`DEFERRED_USER`**.
 
-## Transcript audio JSON → WebVTT (J137, facultatif)
+## Transcript audio JSON → WebVTT (J137–J138, facultatif)
 
 Le plugin subtitle accepte un document correctible `owow-audio-transcript-v1`
 (`application/json`, version `schema_version` 1.0.0) puis le projette vers un
@@ -790,18 +790,33 @@ artefact distinct; le WebVTT est une sortie dérivée et ne remplace jamais sa
 source. La conversion ne génère ni ne corrige les paroles ou les temps.
 
 Les sémantiques entre champs sont vérifiées par l'opération : clés ou
-structures inconnues, contrôles et markup non pris en charge sont refusés; les temps sont
-des entiers millisecondes non booléens, `start_ms < end_ms`, bornés par la
-durée finie, et les cues exportés doivent être ordonnés et non chevauchants.
-En mode `word`, les mots doivent également être ordonnés, sans chevauchement
-et contenus dans leur segment. Le JSON d'entrée est limité à 1 Mio, l'export à
-4096 cues, chaque texte de cue à 16 Kio UTF-8 et le WebVTT à 8 Mio. Un `&`
-littéral devient `&amp;` comme dans le pont SRT → WebVTT. Ces contrôles
-opérationnels complètent le schéma; le schéma de base n'exprime pas les
-contraintes temporelles entre éléments.
+structures inconnues, contrôles et markup non pris en charge sont refusés; les
+temps sont des entiers millisecondes non booléens, `start_ms < end_ms`, bornés
+par la durée finie, et les segments comme les cues exportés doivent être
+ordonnés et non chevauchants. **Toute annotation `words` fournie est validée
+dans les deux modes** : bornes en entiers millisecondes non négatifs avec
+`start_ms < end_ms`, dans la durée déclarée et le segment parent, triées et
+non chevauchantes. En mode
+`segment`, les mots ne sont pas projetés dans le VTT, mais ne sont pas ignorés
+ni écartés silencieusement lors de la validation. En mode `word`, ils sont
+exportés tels que fournis; aucune opération ne les trie ou ne les corrige.
+
+Le nombre cumulé de mots annotés dans tous les segments est plafonné à 4096,
+quel que soit `granularity`. Le schéma plugin-owned utilise `maxItems: 4096`
+sur chaque tableau `segments` ou `words`, ce qui borne chaque tableau
+individuellement; il ne compte pas les éléments répartis entre plusieurs
+tableaux de mots. Le handler applique donc séparément le plafond cumulatif.
+Voir la référence officielle JSON Schema pour les
+[tableaux et le mot-clé `maxItems`](https://json-schema.org/understanding-json-schema/reference/array).
+
+Le JSON d'entrée est limité à 1 Mio; les cues exportés restent limités à 4096,
+chaque texte de cue à 16 Kio UTF-8 et le WebVTT à 8 Mio. Un `&` littéral
+devient `&amp;` comme dans le pont SRT → WebVTT. Ces contrôles opérationnels
+complètent le schéma; le schéma de base n'exprime pas les contraintes
+temporelles entre éléments ni le total des mots imbriqués.
 
 Voir le [guide du transcript et de l'export](subtitle-bridge.md).
-Les validations comportementales de J137 restent **`DEFERRED_USER`**.
+Les validations comportementales de J137–J138 restent **`DEFERRED_USER`**.
 
 ## Plugin karaoké ASS (J22, facultatif)
 

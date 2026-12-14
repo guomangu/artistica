@@ -208,10 +208,17 @@ WebVTT avec le choix explicite `granularity=segment` ou `granularity=word`.
 Le fichier WebVTT dérivé peut alors alimenter les opérations vidéo ci-dessus.
 Conserve le JSON source à côté du VTT : voix, confiance et données de mots
 peuvent ne pas apparaître dans l'export, et une correction doit repartir du
-transcript structuré. Cette étape transporte uniquement le texte et les temps
-fournis; elle ne transcrit ni n'analyse l'audio. Le [guide du transcript et de
-l'export](subtitle-bridge.md) décrit le format, le schéma versionné et les
-contrôles.
+transcript structuré. Toutes les annotations de mots présentes sont validées
+dans les deux modes : leurs bornes doivent être entières, dans la durée et le
+segment parent, avec `0 <= start_ms < end_ms`, et leurs intervalles triés et
+non chevauchants. En mode
+`segment`, elles restent absentes du VTT, mais ne sont pas ignorées par la
+validation. Le total est plafonné à 4096 mots annotés dans tous les segments;
+`maxItems: 4096` dans le schéma limite chaque tableau individuellement, tandis
+que le handler contrôle le total cumulatif. Cette étape transporte uniquement
+le texte et les temps fournis; elle ne transcrit ni n'analyse l'audio. Le
+[guide du transcript et de l'export](subtitle-bridge.md) décrit le format, le
+schéma versionné et les contrôles.
 
 ### Profil WebVTT vers MP4
 
