@@ -28,8 +28,10 @@ exacte de `canonical_json_bytes` vérifiée, plafonnée à 8 Mio, comme
 dans les deux chemins. Les chaînes Unicode invalides et les entiers dont la
 représentation décimale dépasserait le budget sont refusés avant conversion
 coûteuse. Tout dépassement, cycle ou échec de normalisation est refusé fermé
-avec un résultat générique bloqué, sans contenu du plan. Cette limite ne
-s’étend pas aux paramètres ou sorties de transformations.
+sans contenu du plan : l’appel direct à `RuntimeEngine` renvoie un résultat
+`blocked` générique, tandis que `OperatorService` rejette un plan fichier par
+une `ValueError` générique avant l’accès au registre. Cette limite ne s’étend
+pas aux paramètres ou sorties de transformations.
 
 La revue confirme que l’ordre et la forme des plans ordinaires sont conservés,
 que le hash `not_ready` reste celui des mêmes octets canoniques (J168), et que
