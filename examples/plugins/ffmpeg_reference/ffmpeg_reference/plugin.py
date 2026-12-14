@@ -37,6 +37,7 @@ OP_ANALYZE = "video.analyze.metadata-and-frame"
 OP_MUX_AUDIO = "video.synthesize.png-sequence-wav-to-mp4"
 OP_EXTRACT_AUDIO = "audio.analyze.mp4-stream-to-pcm16-wav"
 OP_EXTRACT_AAC_WINDOW = "audio.analyze.aac-adts-window-to-pcm16-wav"
+OP_ANALYZE_AAC_LOUDNESS = "audio.analyze.aac-adts-loudness-r128"
 OP_MUX_WEBVTT = "video.synthesize.webvtt-to-mp4"
 OP_EXTRACT_WEBVTT = "video.analyze.mp4-subtitles-to-webvtt"
 OP_BURN_WEBVTT = "video.synthesize.webvtt-to-burned-mp4"
@@ -64,6 +65,12 @@ _MAX_AUDIO_SAMPLE_RATE = 48_000
 _MAX_AUDIO_DURATION = Decimal("30")
 _AUDIO_MUX_SEQUENCE_BYTES = _MAX_SEQUENCE_BYTES + _MAX_PCM_WAV_BYTES
 _AUDIO_EXTRACT_TEMP_BYTES = 160 * 1024 * 1024
+_AAC_LOUDNESS_TIMEOUT_SECONDS = 600.0
+_AAC_LOUDNESS_OUTPUT_BYTES = 64 * 1024
+_MAX_AAC_LOUDNESS_REPORT_BYTES = 4096
+_MAX_AAC_LOUDNESS_DECIMAL_CHARS = 32
+_LOUDNESS_DECIMAL = re.compile(r"-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?\Z")
+_DURATION_DECIMAL = re.compile(r"(?:0|[1-9][0-9]*)(?:\.[0-9]+)?\Z")
 _MAX_WEBVTT_BYTES = 1024 * 1024
 _MAX_WEBVTT_CUES = 4096
 _MAX_WEBVTT_CUE_TEXT_BYTES = 16 * 1024
@@ -110,6 +117,7 @@ def handlers() -> Mapping[str, AdapterHandler]:
         OP_MUX_AUDIO: _mux_audio_handler,
         OP_EXTRACT_AUDIO: _extract_audio_handler,
         OP_EXTRACT_AAC_WINDOW: _extract_aac_window_handler,
+        OP_ANALYZE_AAC_LOUDNESS: _analyze_aac_loudness_handler,
         OP_MUX_WEBVTT: _mux_webvtt_handler,
         OP_EXTRACT_WEBVTT: _extract_webvtt_handler,
         OP_BURN_WEBVTT: _burn_webvtt_handler,
@@ -1413,14 +1421,8 @@ def _validate_aac_window_parameters(parameters: Mapping[str, Any]) -> tuple[int,
     return start_ms, duration_ms, sample_rate, channels
 
 
-def _aac_adts_properties(
-    raw: bytes,
-    *,
-    start_ms: int,
-    duration_ms: int,
-) -> tuple[Decimal, int, int]:
-    """Require one probed raw-ADTS AAC stream and validate a requested window."""
-
+def _aac_adts_source_properties(raw: bytes) -> tuple[Decimal, int, int]:
+    """Require one probed raw-ADTS AAC stream and return bounded metadata."""
     value = _strict_ffprobe_json(raw)
     format_value = value.get("format")
     streams = value.get("streams")
@@ -1464,10 +1466,263 @@ def _aac_adts_properties(
     ):
         raise FFmpegAdapterError("La piste AAC source dépasse le profil (192 kHz, 8 canaux).")
 
+    return effective_duration, int(source_rate), source_channels
+
+
+def _aac_adts_properties(
+    raw: bytes,
+    *,
+    start_ms: int,
+    duration_ms: int,
+) -> tuple[Decimal, int, int]:
+    """Validate the existing AAC ADTS window profile without changing it."""
+    effective_duration, source_rate, source_channels = _aac_adts_source_properties(raw)
     window_end_ms = start_ms + duration_ms
     if Decimal(window_end_ms) > effective_duration * 1000:
         raise FFmpegAdapterError("La fenêtre AAC dépasse la durée mesurée; aucune coupe silencieuse n'est faite.")
-    return effective_duration, int(source_rate), source_channels
+    return effective_duration, source_rate, source_channels
+
+
+def _strict_duration_string(value: Any, *, label: str) -> Decimal:
+    if (
+        type(value) is not str
+        or not 1 <= len(value) <= _MAX_AAC_LOUDNESS_DECIMAL_CHARS
+        or _DURATION_DECIMAL.fullmatch(value) is None
+    ):
+        raise FFmpegAdapterError(f"{label} doit être une chaîne décimale finie au format strict.")
+    try:
+        result = Decimal(value)
+    except InvalidOperation as exc:
+        raise FFmpegAdapterError(f"{label} n'est pas une durée décimale valide.") from exc
+    if not result.is_finite() or result <= 0 or result > _MAX_VIDEO_DURATION:
+        raise FFmpegAdapterError(f"{label} doit être positive et ne pas dépasser 300 secondes.")
+    return result
+
+
+def _canonical_aac_duration(raw_probe: bytes, expected: Decimal) -> str:
+    """Return the exact, fixed-point ffprobe duration used by the report."""
+    value = _strict_ffprobe_json(raw_probe)
+    format_value = value.get("format")
+    streams = value.get("streams")
+    if not isinstance(format_value, Mapping) or not isinstance(streams, list) or len(streams) != 1:
+        raise FFmpegAdapterError("ffprobe n'a pas décrit un conteneur ADTS et son unique flux.")
+    duration = _strict_duration_string(format_value.get("duration"), label="La durée du conteneur AAC")
+    stream_duration_raw = streams[0].get("duration") if isinstance(streams[0], Mapping) else None
+    if stream_duration_raw not in (None, "N/A"):
+        stream_duration = _strict_duration_string(
+            stream_duration_raw,
+            label="La durée du flux AAC",
+        )
+        duration = min(duration, stream_duration)
+    if duration != expected:
+        raise FFmpegAdapterError("La durée ffprobe n'a pas une représentation décimale cohérente.")
+    canonical = format(duration, "f")
+    if "." in canonical:
+        canonical = canonical.rstrip("0").rstrip(".")
+    if not canonical or len(canonical) > _MAX_AAC_LOUDNESS_DECIMAL_CHARS:
+        raise FFmpegAdapterError("La durée AAC canonique dépasse la limite du rapport.")
+    return canonical
+
+
+def _decimal_centi_units(value: Decimal) -> int:
+    """Scale a Decimal by 100 exactly, without context rounding."""
+    sign, digits, exponent = value.as_tuple()
+    coefficient = int("".join(str(digit) for digit in digits) or "0")
+    scaled_exponent = exponent + 2
+    if scaled_exponent >= 0:
+        result = coefficient * (10 ** scaled_exponent)
+    else:
+        divisor = 10 ** (-scaled_exponent)
+        result, remainder = divmod(coefficient, divisor)
+        if remainder:
+            raise FFmpegAdapterError("Une mesure loudnorm n'est pas exacte en centi-unités.")
+    return -result if sign else result
+
+
+def _loudnorm_report_object(raw: bytes) -> Mapping[str, Any]:
+    try:
+        text = raw.decode("utf-8", errors="strict")
+    except UnicodeDecodeError as exc:
+        raise FFmpegAdapterError("La sortie loudnorm n'est pas un texte UTF-8 valide.") from exc
+    if not text or len(raw) > _AAC_LOUDNESS_OUTPUT_BYTES:
+        raise FFmpegAdapterError("La sortie loudnorm est vide ou dépasse 64 Kio.")
+
+    objects: list[Mapping[str, Any]] = []
+    start: int | None = None
+    depth = 0
+    in_string = False
+    escaped = False
+    for index, character in enumerate(text):
+        if depth == 0:
+            if character == "{":
+                start = index
+                depth = 1
+                in_string = False
+                escaped = False
+            elif character == "}":
+                raise FFmpegAdapterError("La sortie loudnorm contient une accolade JSON ambiguë.")
+            continue
+        if in_string:
+            if escaped:
+                escaped = False
+            elif character == "\\":
+                escaped = True
+            elif character == '"':
+                in_string = False
+            continue
+        if character == '"':
+            in_string = True
+        elif character == "{":
+            depth += 1
+        elif character == "}":
+            depth -= 1
+            if depth == 0 and start is not None:
+                def object_pairs(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+                    result: dict[str, Any] = {}
+                    for key, value in pairs:
+                        if key in result:
+                            raise ValueError("duplicate key")
+                        result[key] = value
+                    return result
+
+                def reject_constant(_value: str) -> None:
+                    raise ValueError("non-finite number")
+
+                try:
+                    candidate = json.loads(
+                        text[start:index + 1],
+                        object_pairs_hook=object_pairs,
+                        parse_constant=reject_constant,
+                    )
+                except (ValueError, RecursionError) as exc:
+                    raise FFmpegAdapterError("Le rapport JSON loudnorm est invalide ou dupliqué.") from exc
+                if not isinstance(candidate, Mapping):
+                    raise FFmpegAdapterError("Le rapport loudnorm doit être un objet JSON.")
+                objects.append(candidate)
+                start = None
+    if depth or in_string:
+        raise FFmpegAdapterError("Le rapport JSON loudnorm est tronqué.")
+    if len(objects) != 1:
+        raise FFmpegAdapterError("La sortie FFmpeg doit contenir exactement un rapport JSON loudnorm.")
+    report = objects[0]
+    if not {"input_i", "input_lra", "input_tp", "input_thresh"}.issubset(report):
+        raise FFmpegAdapterError("Le rapport JSON ne contient pas les quatre mesures loudnorm requises.")
+    return report
+
+
+def _loudnorm_metrics(raw: bytes) -> dict[str, int | None]:
+    report = _loudnorm_report_object(raw)
+    metrics: dict[str, int | None] = {}
+    for key in ("input_i", "input_lra", "input_tp", "input_thresh"):
+        text_value = report.get(key)
+        if (
+            type(text_value) is not str
+            or not 1 <= len(text_value) <= _MAX_AAC_LOUDNESS_DECIMAL_CHARS
+        ):
+            raise FFmpegAdapterError(f"La mesure loudnorm {key} doit être une chaîne décimale bornée.")
+        if text_value in {"-inf", "N/A"}:
+            metrics[key] = None
+            continue
+        if _LOUDNESS_DECIMAL.fullmatch(text_value) is None:
+            raise FFmpegAdapterError(f"La mesure loudnorm {key} n'est pas une décimale finie autorisée.")
+        try:
+            decimal_value = Decimal(text_value)
+        except InvalidOperation as exc:
+            raise FFmpegAdapterError(f"La mesure loudnorm {key} est invalide.") from exc
+        if not decimal_value.is_finite():
+            raise FFmpegAdapterError(f"La mesure loudnorm {key} doit être finie ou explicitement non mesurable.")
+        minimum = Decimal("0") if key == "input_lra" else Decimal("-100")
+        maximum = Decimal("100")
+        if decimal_value < minimum or decimal_value > maximum:
+            raise FFmpegAdapterError(f"La mesure loudnorm {key} dépasse la plage déclarée.")
+        metrics[key] = _decimal_centi_units(decimal_value)
+    return metrics
+
+
+def _analyze_aac_loudness_handler(
+    inputs: Mapping[str, Sequence[AdapterInput]],
+    parameters: Mapping[str, Any],
+    context: ExecutionContext,
+) -> Mapping[str, Iterable[bytes]]:
+    """Measure R128-related loudnorm input fields without publishing audio."""
+    del context
+    _require_no_parameters(parameters)
+    readers = _inputs_for(inputs, port="audio", minimum=1, maximum=1)
+    deadline = time.monotonic() + _AAC_LOUDNESS_TIMEOUT_SECONDS
+    ffprobe = _resolve_binary("ffprobe")
+    ffmpeg = _resolve_binary("ffmpeg")
+
+    def output() -> Iterator[bytes]:
+        with tempfile.TemporaryDirectory(prefix="owow-ffmpeg-aac-loudness-") as temp_dir:
+            source_path = Path(temp_dir) / "input.aac"
+            source_bytes = _copy_bounded_reader(
+                readers[0],
+                source_path,
+                maximum=_MAX_VIDEO_INPUT_BYTES,
+                deadline=deadline,
+                label="Le flux AAC source",
+            )
+            if source_bytes <= 0:
+                raise FFmpegAdapterError("Le flux AAC source est vide.")
+
+            probe_arguments = [
+                "-nostdin", "-xerror", "-v", "error", "-protocol_whitelist", "file,pipe", "-threads", "1",
+                "-show_entries",
+                "format=format_name,duration:stream=index,codec_type,codec_name,duration,sample_rate,channels",
+                "-show_format", "-show_streams", "-of", "json", str(source_path),
+            ]
+            raw_probe = b"".join(
+                _stream_stdout(
+                    ffprobe,
+                    probe_arguments,
+                    cwd=temp_dir,
+                    deadline=deadline,
+                    max_bytes=_MAX_METADATA_BYTES,
+                )
+            )
+            duration, _sample_rate, channels = _aac_adts_source_properties(raw_probe)
+            if channels != 1:
+                raise FFmpegAdapterError("L'analyse R128 exige une unique piste AAC ADTS mono.")
+            canonical_duration = _canonical_aac_duration(raw_probe, duration)
+
+            ffmpeg_arguments = [
+                "-nostdin", "-xerror", "-hide_banner", "-loglevel", "info", "-nostats",
+                "-protocol_whitelist", "file,pipe", "-threads", "1", "-filter_threads", "1",
+                "-i", str(source_path), "-map", "0:0", "-vn", "-sn", "-dn",
+                "-af", "loudnorm=print_format=json", "-threads", "1", "-f", "null", "-",
+            ]
+            loudnorm_output = b"".join(
+                _stream_stdout(
+                    ffmpeg,
+                    ffmpeg_arguments,
+                    cwd=temp_dir,
+                    deadline=deadline,
+                    max_bytes=_AAC_LOUDNESS_OUTPUT_BYTES,
+                    capture_stderr=True,
+                )
+            )
+            metrics = _loudnorm_metrics(loudnorm_output)
+            result = {
+                "schema_version": "1.0.0",
+                "source_duration_seconds": canonical_duration,
+                "metric_scale": "centi",
+                "metrics": metrics,
+            }
+            try:
+                serialized = json.dumps(
+                    result,
+                    ensure_ascii=False,
+                    allow_nan=False,
+                    separators=(",", ":"),
+                ).encode("utf-8", errors="strict")
+            except (TypeError, ValueError, UnicodeEncodeError, RecursionError) as exc:
+                raise FFmpegAdapterError("Le rapport R128 ne peut pas être encodé en JSON UTF-8.") from exc
+            if len(serialized) > _MAX_AAC_LOUDNESS_REPORT_BYTES:
+                raise FFmpegAdapterError("Le rapport R128 dépasse 4 Kio.")
+            _remaining(deadline)
+            yield serialized
+
+    return {"report": output()}
 
 
 def _file_chunks(
