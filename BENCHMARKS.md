@@ -247,7 +247,7 @@ les codecs disponibles varient selon le build local; la licence applicable
 dépend de sa configuration et des composants compilés. Aucun exécutable
 FFmpeg n'est livré ou installé par l'opération.
 
-Sources primaires : [documentation FFmpeg du filtre `scdet`](https://ffmpeg.org/ffmpeg-filters.html#scdet) et [documentation FFmpeg du filtre `showinfo`](https://ffmpeg.org/ffmpeg-filters.html#showinfo). Références consultées avant J146–J147; aucune recherche réseau additionnelle n'a été effectuée.
+Sources primaires consultées le 2026-12-14 : [documentation FFmpeg du filtre `scdet`](https://ffmpeg.org/ffmpeg-filters.html#scdet), [documentation du filtre `showinfo`](https://ffmpeg.org/ffmpeg-filters.html#showinfo), [options globales FFmpeg `-copyts` et `-start_at_zero`](https://ffmpeg.org/ffmpeg.html#Advanced-options), et [source Doxygen de `showinfo` sur `AVFilterLink.time_base` et les PTS](https://ffmpeg.org/doxygen/trunk/vf__showinfo_8c_source.html).
 
 ## Réutilisation
 
