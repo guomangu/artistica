@@ -151,10 +151,30 @@ la portée du mot-clé et ne reprend aucun code du site de référence.
 
 Source primaire : [référence JSON Schema sur les tableaux et `maxItems`](https://json-schema.org/understanding-json-schema/reference/array). Consultée le **2026-12-14**.
 
+## RFC 6902 — précondition `test` et remplacement `replace`
+
+### Concepts retenus
+
+RFC 6902 distingue une opération `test`, qui exige qu'une valeur existe à un
+JSON Pointer donné, et `replace`, qui substitue la valeur de cette cible.
+Cette distinction éclaire le patch de correction OWOW : chaque cible autorisée
+porte sa valeur précédente `expected` et sa nouvelle `value`, puis la source
+est revalidée après application complète.
+
+### Limites et non-applicabilité
+
+Le format `owow-audio-transcript-correction-v1` est un contrat spécifique et
+fermé. Il n'est pas un document RFC 6902 et ne revendique pas sa conformité :
+il n'accepte ni opérations JSON Patch arbitraires, ni chemins libres. Son
+allowlist, son hash source, ses limites et sa validation sont propres à OWOW.
+Aucun code de bibliothèque ni dépendance RFC 6902 n'est intégré.
+
+Source primaire : [RFC 6902, JavaScript Object Notation (JSON) Patch](https://www.rfc-editor.org/info/rfc6902/). Référence conceptuelle consultée avant J141; aucune recherche réseau n'a été faite pour ce jalon.
+
 ## Réutilisation
 
 Ces benchmarks ont été examinés pour comparer des idées uniquement. **Aucun
 code source, fichier de spécification, schéma ou dépendance de DVC, in-toto,
-SLSA, Whisper, JSON Schema ou FFmpeg `volume` n’a été repris dans OWOW.** Les
+SLSA, Whisper, JSON Schema, FFmpeg `volume` ou RFC 6902 n’a été repris dans OWOW.** Les
 liens et licences ci-dessus servent à identifier les sources consultées; ils
 ne changent pas la licence du projet OWOW ni ses exigences.
