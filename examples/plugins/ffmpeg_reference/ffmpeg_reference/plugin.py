@@ -3324,7 +3324,7 @@ def _j153_validate_source_probe(raw: bytes, *, source: Mapping[str, Any]) -> dic
 def _j153_validate_filter_time_bases(
     raw: bytes,
     *,
-    expected_time_bases: Sequence[str],
+    expected_sources: Sequence[tuple[str, int]],
 ) -> None:
     if not raw or len(raw) > _J153_FFMPEG_STDERR_BYTES or not raw.endswith(b"\n"):
         raise FFmpegAdapterError("Les diagnostics showinfo J153 sont absents, tronqués ou hors limite.")
@@ -3353,7 +3353,7 @@ def _j153_validate_filter_time_bases(
             raise FFmpegAdapterError("Une frame de contrôle J153 a un index/PTS invalide.")
         _scene_cut_signed_decimal(pts_time_text, label="pts_time showinfo J153")
         frames.setdefault(context, []).append((frame_index, pts))
-    if set(configs) != set(frames) or len(configs) != len(expected_time_bases):
+    if set(configs) != set(frames) or len(configs) != len(expected_sources):
         raise FFmpegAdapterError("Les configs showinfo J153 ne couvrent pas exactement les sources sélectionnées.")
 
     def showinfo_ordinal(context: str) -> int:
@@ -3363,11 +3363,16 @@ def _j153_validate_filter_time_bases(
         return int(match.group(1))
 
     ordered_contexts = sorted(configs, key=showinfo_ordinal)
-    if [showinfo_ordinal(context) for context in ordered_contexts] != list(range(len(expected_time_bases))):
+    if [showinfo_ordinal(context) for context in ordered_contexts] != list(range(len(expected_sources))):
         raise FFmpegAdapterError("Les indexes showinfo J153 ne sont pas uniques et contigus.")
-    for context, expected_time_base in zip(ordered_contexts, expected_time_bases):
-        if configs[context] != [expected_time_base] or len(frames[context]) != 1:
-            raise FFmpegAdapterError("Un time_base/événement showinfo J153 est absent, répété ou ambigu.")
+    for context, (expected_time_base, expected_start_pts) in zip(ordered_contexts, expected_sources):
+        if (
+            type(expected_start_pts) is not int
+            or not _SCENE_INTERVALS_INT64_MIN <= expected_start_pts <= _SCENE_INTERVALS_INT64_MAX
+            or configs[context] != [expected_time_base]
+            or frames[context] != [(0, expected_start_pts)]
+        ):
+            raise FFmpegAdapterError("Le time_base ou le premier PTS showinfo J153 diffère du flux J149/ffprobe.")
 
 
 def _j153_preflight_capabilities(ffmpeg: str, cwd: str, deadline: float) -> tuple[int, str]:
@@ -4189,7 +4194,7 @@ def _render_multi_source_av_preview_handler(
         output_path = directory / "preview.mp4"
         ffmpeg_arguments: list[str] = [
             "-nostdin", "-hide_banner", "-loglevel", "info", "-nostats", "-xerror",
-            "-protocol_whitelist", "file,pipe", "-threads", "1", "-filter_threads", "1",
+            "-copyts", "-protocol_whitelist", "file,pipe", "-threads", "1", "-filter_threads", "1",
             "-filter_complex_threads", "1", "-max_pixels", str(_MAX_WIDTH * _MAX_HEIGHT),
         ]
         for source_hash in video_input_hashes:
@@ -4231,7 +4236,10 @@ def _render_multi_source_av_preview_handler(
         total_captured += len(stderr_capture)
         _j153_validate_filter_time_bases(
             bytes(stderr_capture),
-            expected_time_bases=[sources_by_index[index]["time_base"] for index in sorted(used_source_indices)],
+            expected_sources=[
+                (sources_by_index[index]["time_base"], sources_by_index[index]["stream_start_pts"])
+                for index in sorted(used_source_indices)
+            ],
         )
         if total_captured > _J153_CAPTURED_PROCESS_BYTES_MAX:
             raise FFmpegAdapterError("La sortie cumulée des processus dépasse 16 Mio.")
