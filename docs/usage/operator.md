@@ -208,6 +208,7 @@ Le rapport JSON et le texte exposent les mêmes statuts filtrés :
 `ingress_volume_status`, `egress_volume_status`,
 `transfer_item_quote_bindings` en v1.1,
 `provider_id_binding_status` et `offer_id_binding_status` en v1.1,
+`plan_hard_cap_vs_inventory_cap_status` en v1.1,
 `reconciliation_scope=submitted_rows_only`,
 `budget_readiness=not_evaluated`, `launch_authorized=false` et un
 `validation_code` générique. `status=validated` ou `blocked` décrit l'issue de
@@ -424,6 +425,24 @@ deltas, estimations, coûts, readiness ou autorisation. Ils ne vérifient ni la
 fraîcheur ni la validité présente du devis et ne consultent pas le fournisseur.
 La forme historique du rapport v1.0 reste inchangée; les nouveaux champs
 existent uniquement en v1.1.
+
+### Comparer le plafond du plan au plafond cumulatif (J188)
+
+Pour un inventaire v1.1, le rapport de `reconcile-transfer-inventory` ajoute
+`plan_hard_cap_vs_inventory_cap_status`. Il compare exactement
+`cost_plan.hard_cap_usd` du plan à `cumulative_hard_cap_usd` de l'inventaire :
+`within_cap` si le plafond du plan est inférieur ou égal au plafond de
+l'inventaire, `exceeds_cap` s'il lui est supérieur, et `not_evaluated` si le
+plafond du plan est explicitement `null` ou indisponible après validation du
+schéma. Une propriété requise absente ou d'un type invalide bloque l'entrée
+comme `schema_invalid` avant le calcul du statut. Le rapport filtré n'expose
+aucun montant.
+
+Ce statut informatif ne calcule ni coût, ni dépense cumulée, readiness ou
+autorisation; il ne gate pas les volumes ou deltas. `within_cap` ne prouve pas
+que le budget réel est suffisant, que le devis est encore valide, ni que
+l'offre est disponible en direct. Le rapport v1.0 conserve strictement sa
+forme historique; le nouveau statut n'est présent qu'en v1.1.
 
 ## Estimer la durée des transferts déclarés (J180/J181/J182)
 

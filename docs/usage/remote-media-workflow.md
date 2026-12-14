@@ -781,6 +781,7 @@ Le rapport JSON et texte expose les mêmes champs : `status=validated` ou
 `provider_offer_quote_status`, `cost_plan_provider_quote_status`,
 `transfer_item_quote_bindings` en v1.1,
 `provider_id_binding_status` et `offer_id_binding_status` (v1.1),
+`plan_hard_cap_vs_inventory_cap_status` (v1.1),
 `ingress_volume_status`, `egress_volume_status`,
 `reconciliation_scope=submitted_rows_only`,
 `budget_readiness=not_evaluated`, `launch_authorized=false` et un
@@ -988,6 +989,25 @@ Ces états n'affectent ni le rapprochement de volume/delta ni les estimations.
 Ils ne disent rien sur l'âge, la validité actuelle ou la fraîcheur du devis et
 ne contactent aucun fournisseur. J187 n'ajoute ces champs qu'au rapport v1.1;
 la forme v1.0 reste strictement inchangée.
+
+### Comparer les plafonds déclarés (J188)
+
+Pour un inventaire `schema_version=1.1.0`,
+`reconcile-transfer-inventory` ajoute le statut filtré
+`plan_hard_cap_vs_inventory_cap_status`. La commande compare exactement le
+`cost_plan.hard_cap_usd` du plan à `cumulative_hard_cap_usd` de l'inventaire.
+`within_cap` signifie plan inférieur ou égal au plafond inventaire,
+`exceeds_cap` signifie plan supérieur et `not_evaluated` signifie que le
+plafond du plan est explicitement `null` ou indisponible après validation du
+schéma. Une propriété requise absente ou mal typée bloque avec
+`schema_invalid`. Aucun montant brut n'est publié.
+
+Ce contrôle est informatif seulement : il ne calcule ni coût ni dépense
+cumulée, readiness ou autorisation; il ne change pas les statuts de volume ou
+de delta. `within_cap` ne prouve ni la suffisance du budget réel ni la
+validité ou la disponibilité d'une offre. Il s'agit d'une comparaison locale
+de plafonds déclarés; aucun fournisseur n'est interrogé. Le rapport v1.0 garde
+exactement sa forme historique et n'ajoute pas ce statut.
 
 ## Estimer les durées et produire une copie d'inventaire (J180/J181)
 
