@@ -1274,7 +1274,9 @@ def _scene_cut_events(
     duration_numerator, duration_denominator = _decimal_ratio(duration)
     candidates: list[dict[str, Any]] = []
     previous_timestamp: Decimal | None = None
-    for (timestamp, score_milli), (_frame_index, pts, _pts_time) in zip(events, frames):
+    for (timestamp, score_milli), (_frame_index, pts, pts_time) in zip(events, frames):
+        if timestamp != pts_time:
+            raise FFmpegAdapterError("Le timestamp scdet ne correspond pas au pts_time showinfo de sa frame.")
         if previous_timestamp is not None and timestamp <= previous_timestamp:
             raise FFmpegAdapterError("Les timestamps d'affichage scdet ne sont pas strictement ordonnés.")
         frame_time_numerator = pts * time_base_numerator
