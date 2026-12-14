@@ -1,0 +1,240 @@
+{
+  "schema_version": "1.0.0",
+  "adapter_id": "owow.media.lipsync-correction-reference",
+  "version": "0.1.0",
+  "formats": [
+    "mp4",
+    "wav",
+    "aac",
+    "json",
+    "owow-segmented-lipsync-correction-plan-v1",
+    "owow-segmented-lipsync-correction-report-v1"
+  ],
+  "capabilities": [
+    "video.synthesize.segmented-lipsync-correction"
+  ],
+  "description": "Référence contractuelle J155 uniquement : l’opération n’est pas implémentée, n’a ni entrypoint ni dépendance, ne choisit aucun fournisseur/modèle et ne peut pas être exécutée. Elle décrit des plans éditables segmentés et des rapports de provenance pour une future correction de synchronisation labiale, sans inférence automatique ni garantie de qualité.",
+  "operations": [
+    {
+      "operation_id": "video.synthesize.segmented-lipsync-correction",
+      "implementation_available": false,
+      "direction": "synthesize",
+      "formats": [
+        "mp4",
+        "wav",
+        "aac",
+        "json",
+        "owow-segmented-lipsync-correction-plan-v1",
+        "owow-segmented-lipsync-correction-report-v1"
+      ],
+      "capabilities": [
+        "video.synthesize.segmented-lipsync-correction"
+      ],
+      "description": "Contrat futur seulement, indisponible à l’exécution. Hash-lie le MP4 de travail, la piste audio choisie, un plan segmenté et éventuellement la génération précédente; le scope par-run selected_segment_ids est explicite. Une future implémentation devra traiter uniquement ces segments, réutiliser seulement des IDs hors scope depuis le MP4/rapport antérieurs liés, et produire un nouveau MP4 et rapport sans modifier les sources.",
+      "input_mode": "stream",
+      "max_input_bytes": 676331520,
+      "max_output_bytes": 272629760,
+      "contract": {
+        "schema_version": "1.0.0",
+        "contract_id": "video.synthesize.segmented-lipsync-correction",
+        "version": "1.0.0",
+        "plugin": {
+          "plugin_id": "owow.media.lipsync-correction-reference",
+          "version": "0.1.0"
+        },
+        "direction": "synthesize",
+        "description": "Déclaration contractuelle sans handler. Les plans OWOW versionnés lient les octets exacts de la vidéo de travail et de la piste audio sélectionnée, leurs index globaux de flux, durées et un offset audio milliseconde manuel. Les segments de correction ordonnés et les gaps explicites partitionnent intégralement l’axe vidéo sans trous ni overlap. Le scope selected_segment_ids peut être un sous-ensemble : seuls ses IDs sont corrigés; les autres segments candidats sont réutilisés depuis une génération précédente hash-liée si éligibles, sinon laissés inchangés, et les gaps ne sont jamais interpolés. Les paramètres génériques PPM sont explicites; aucun provider/model par défaut.",
+        "inputs": [
+          {
+            "port_id": "source_video",
+            "role": "immutable_working_video_mp4",
+            "kinds": [
+              "video.clip"
+            ],
+            "media_types": [
+              "video/mp4"
+            ],
+            "formats": [
+              "mp4"
+            ],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          },
+          {
+            "port_id": "selected_audio_track",
+            "role": "exact_hash_bound_selected_audio_track_artifact",
+            "kinds": [
+              "audio.recording"
+            ],
+            "media_types": [
+              "audio/wav",
+              "audio/aac"
+            ],
+            "formats": [
+              "wav",
+              "aac"
+            ],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          },
+          {
+            "port_id": "plan",
+            "role": "user_editable_segmented_lipsync_plan_with_explicit_run_scope",
+            "kinds": [
+              "data.timeline"
+            ],
+            "media_types": [
+              "application/json"
+            ],
+            "formats": [
+              "owow-segmented-lipsync-correction-plan-v1"
+            ],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          },
+          {
+            "port_id": "prior_video",
+            "role": "immutable_previous_generation_video_for_explicit_subset_reuse",
+            "kinds": [
+              "video.clip"
+            ],
+            "media_types": [
+              "video/mp4"
+            ],
+            "formats": [
+              "mp4"
+            ],
+            "min_artifacts": 0,
+            "max_artifacts": 1,
+            "optional": true
+          },
+          {
+            "port_id": "prior_report",
+            "role": "hash_bound_previous_generation_report_for_subset_reuse",
+            "kinds": [
+              "analysis_report"
+            ],
+            "media_types": [
+              "application/json"
+            ],
+            "formats": [
+              "owow-segmented-lipsync-correction-report-v1"
+            ],
+            "min_artifacts": 0,
+            "max_artifacts": 1,
+            "optional": true
+          }
+        ],
+        "outputs": [
+          {
+            "port_id": "video",
+            "role": "new_segmented_lipsync_corrected_mp4",
+            "kinds": [
+              "video.clip"
+            ],
+            "media_types": [
+              "video/mp4"
+            ],
+            "formats": [
+              "mp4"
+            ],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          },
+          {
+            "port_id": "report",
+            "role": "closed_hash_bound_provider_and_review_provenance",
+            "kinds": [
+              "analysis_report"
+            ],
+            "media_types": [
+              "application/json"
+            ],
+            "formats": [
+              "owow-segmented-lipsync-correction-report-v1"
+            ],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          }
+        ],
+        "capabilities": [
+          "video.synthesize.segmented-lipsync-correction"
+        ],
+        "requirements": {
+          "implementation_status": "contract_only_unavailable",
+          "notes": [
+            "implementation_available=false. Ce plugin ne déclare aucun entrypoint, handler, package, exécutable ou dependency; sa capacité est une référence de schéma/planification indisponible, pas un moteur utilisable.",
+            "Aucun provider, engine ou modèle n’est choisi, activé, installé ou téléchargé. Aucun appel réseau, API, Vast.ai, SSH ou GPU n’est fait par ce contrat. Une future implémentation nécessitera une sélection et approbation explicites par run, et devra vérifier le régime de licence avant toute activation.",
+            "Le plan owow-segmented-lipsync-correction-plan-v1 v1.0 lie les SHA-256 exacts de working_video et selected_audio_track, des index globaux video/audio, les durées, audio_offset_ms manuel, cibles face-track et réglages génériques en ppm. Les bytes des entrées ne sont jamais destinés à être remplacés.",
+            "Chaque plan a 1–4096 segment_id distincts, bornés et chronologiques, plus une liste explicite selected_segment_ids non vide; une future opération doit traiter exactement ce scope, refuser les IDs inconnus et ne jamais interpréter une liste absente comme “tous”. Les boîtes cibles doivent rester dans le cadre. Les settings n’emploient aucune valeur par défaut.",
+            "Les segments de correction sont des intervalles vidéo positifs, bornés, strictement ordonnés et non chevauchants. Chaque trou positif avant, entre ou après les segments doit être représenté par un gap exact; segments et gaps partitionnent [0, video_duration_ms] sans trou ni overlap. Les gaps sont toujours préservés, jamais interpolés. selected_segment_ids est un sous-ensemble non vide obligatoire : seuls ces segments sont corrigés; les autres candidats sont réutilisés s’ils sont disponibles dans le rapport antérieur hash-lié et sinon préservés sans modification depuis la vidéo de travail. Pour chaque segment, l’intervalle audio est exactement [start_ms + audio_offset_ms, end_ms + audio_offset_ms); une future implémentation vérifie ses bornes dans l’axe audio, son ordre et l’absence de chevauchement. Elle refuse des axes ou index de flux incohérents et n’effectue aucune synchronisation automatique.",
+            "Pour reprise partielle, prior_video et prior_report sont soit tous deux absents, soit tous deux présents; le plan lie leurs hashes exacts. L’ancien MP4 et rapport restent immuables. Le handler futur corrige exactement selected_segment_ids depuis working_video. Il peut réutiliser seulement des IDs non sélectionnés dont le rapport antérieur atteste le rendu et dont les octets sont pris depuis le MP4 prior lié; les autres IDs non sélectionnés sont préservés inchangés depuis working_video. Les ensembles processed, reused et preserved sont disjoints et couvrent exactement tous les segment_id du plan. Les gaps planifiés sont pass-through et jamais interpolés. La sortie est un nouveau MP4.",
+            "Caps structurelles communes: working/prior MP4 ≤256 MiB chacun, piste audio ≤128 MiB, plan ≤1 MiB, rapport précédent ≤4 MiB, rapport produit ≤4 MiB, vidéo de sortie ≤256 MiB, durées vidéo/audio/prior ≤300000 ms, au plus 4096 segments et 4097 gaps. Avec toutes les entrées facultatives présentes, lecture totale ≤645 MiB (676331520 octets); sans reprise ≤385 MiB (403701760 octets). Output total ≤260 MiB (272629760 octets).",
+            "Staging futur au plus 896 MiB (939524096 octets): working vidéo 256 + piste audio 128 + prior vidéo 256 + nouvelle vidéo 256; aucun fichier source n’est modifié. Les objets JSON plan 1 MiB + rapport prior 4 MiB + nouveau rapport 4 MiB bornent les buffers contractuels à 9 MiB (9437184 octets). Cette limite ne couvre aucun processus natif/provider; comme aucune implémentation n’existe, budget réel de RAM/CPU, délai et coût ne sont pas déclarés et devront être publiés avant le premier handler exécutable.",
+            "Le rapport fermé versionné lie hashes de source, plan, générations antérieures et sortie; il consigne provider, engine, composants, modèle (ou null explicite), versions, licences, références source, code/weights hashes, paramètres effectifs non secrets, IDs traités/réutilisés, pertes et scores automatiques entiers ppm. Les revues humaines visuelle et de qualité de chant restent deux champs indépendants.",
+            "JSON Schema vérifie uniquement la forme locale, types, enums, plages, cardinalités et closed keys. Un futur handler doit vérifier égalité des hashes, indexes/durations, subset IDs, partition exacte des IDs en processed/reused/preserved, ordre/non-chevauchement, partition temporelle segments/gaps exacte, mappings vidéo/audio exacts, paire prior cohérente, reports previous matching, licence gate et caps en octets. La propriété `integer` d’un schéma seule ne certifie pas le token JSON exact.",
+            "La sortie future peut modifier les pixels de bouche, identité apparente, expression, texture ou continuité; le résultat peut ajouter pertes et artefacts. Aucune mesure automatique ne remplace la revue visuelle humaine ni la revue de qualité de chant; aucune synchronisation labiale n’est garantie par le contrat."
+          ]
+        },
+        "extensions": {
+          "owow.adapter": {
+            "input_mode": "stream",
+            "max_input_bytes": 676331520,
+            "max_output_bytes": 272629760
+          },
+          "owow.execution": {
+            "requires_human_approval": true,
+            "implementation_available": false,
+            "parameters": {
+              "required": [],
+              "additional_properties": false,
+              "scope_source": "plan.selected_segment_ids is mandatory; no implicit selection"
+            }
+          },
+          "owow.segmented_lipsync_correction": {
+            "implementation_status": "contract_only_unavailable",
+            "plan_format": "owow-segmented-lipsync-correction-plan-v1",
+            "plan_schema_version": "1.0.0",
+            "plan_schema_path": "plan.schema.json",
+            "plan_maximum_bytes": 1048576,
+            "report_format": "owow-segmented-lipsync-correction-report-v1",
+            "report_schema_version": "1.0.0",
+            "report_schema_path": "report.schema.json",
+            "report_maximum_bytes": 4194304,
+            "resource_limits": {
+              "working_video_bytes_maximum": 268435456,
+              "selected_audio_track_bytes_maximum": 134217728,
+              "prior_video_bytes_maximum": 268435456,
+              "plan_bytes_maximum": 1048576,
+              "prior_report_bytes_maximum": 4194304,
+              "output_video_bytes_maximum": 268435456,
+              "report_bytes_maximum": 4194304,
+              "input_bytes_maximum_with_prior": 676331520,
+              "input_bytes_maximum_without_prior": 403701760,
+              "output_bytes_maximum_total": 272629760,
+              "temporary_disk_bytes_maximum": 939524096,
+              "json_buffer_bytes_maximum": 9437184,
+              "maximum_duration_ms": 300000,
+              "segments_minimum": 1,
+              "segments_maximum": 4096,
+              "gaps_maximum": 4097,
+              "targets_maximum": 128,
+              "selected_segment_ids_minimum": 1,
+              "selected_segment_ids_maximum": 4096,
+              "runtime_memory_budget": "not_declared_no_implementation",
+              "runtime_cpu_deadline_cost": "not_declared_no_implementation"
+            },
+            "resume_policy": "prior_video and prior_report must be supplied together and their exact hashes must match plan prior_video_sha256/prior_report_sha256. Source artifacts remain immutable. Reprocess exactly selected_segment_ids from working_video; reuse only unselected IDs listed as processed by the bound prior report; pass through remaining unselected candidate segments unchanged from working_video. Explicit timeline gaps are preserved and never interpolated.",
+            "axis_policy": "audio_offset_ms is explicit manual mapping; every segment maps [video_start,video_end) to [video_start+offset,video_end+offset). Require bounds/order; no automatic synchronization or resampling offset inference.",
+            "license_policy": "A future handler must block execution unless all provider, engine, component and model licenses are explicitly known and approved for the declared use. Missing/unknown licenses, incompatible noncommercial terms or any prohibited use block execution. Merely recording a license string or setting license_gate=approved does not grant authorization; approval must be explicit and substantiated before any provider/model activation."
+          }
+        }
+      }
+    }
+  ]
+}

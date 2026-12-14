@@ -1,0 +1,685 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:owow:schema:segmented-lipsync-correction-report:1.0.0",
+  "title": "OWOW segmented lip-sync correction report v1",
+  "description": "Closed structural schema for a future execution report; no current implementation exists. The future handler must verify exact hashes of the working MP4, selected audio track, plan, prior MP4/report and output; enforce plan/stream/duration/offset relations, selected/processed/reused/preserved ID partitions, source immutability, license approval, output and report caps, and deterministic reuse semantics. It must list only actually processed, reused and preserved IDs; record actual non-secret parameters and provenance for provider/engine/model/components (versions, licenses, source refs, code/weights hashes), losses and automatic scores. Visual review and singing-quality review are independent human fields. Null hashes or review fields are explicit unknown/not-applicable states, not proof. SHA-256 binds bytes but does not authenticate publishers. This schema does not select or activate a provider/model and cannot prove inter-field or inter-artifact equality.",
+  "type": "object",
+  "properties": {
+    "format": {
+      "const": "owow-segmented-lipsync-correction-report-v1"
+    },
+    "schema_version": {
+      "const": "1.0.0"
+    },
+    "plan_sha256": {
+      "$ref": "#/$defs/sha256"
+    },
+    "working_video_sha256": {
+      "$ref": "#/$defs/sha256"
+    },
+    "selected_audio_track_sha256": {
+      "$ref": "#/$defs/sha256"
+    },
+    "prior_video_sha256": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/sha256"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "prior_report_sha256": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/sha256"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "output_video_sha256": {
+      "$ref": "#/$defs/sha256"
+    },
+    "video_stream_index": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 7
+    },
+    "audio_stream_index": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 7
+    },
+    "video_duration_ms": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 300000
+    },
+    "audio_duration_ms": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 300000
+    },
+    "audio_offset_ms": {
+      "type": "integer",
+      "minimum": -300000,
+      "maximum": 300000
+    },
+    "selected_segment_ids": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 4096,
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/$defs/id"
+      },
+      "description": "Exact explicit per-run correction scope copied from the bound plan; never defaults to all segments."
+    },
+    "processed_segment_ids": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 4096,
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/$defs/id"
+      },
+      "description": "IDs actually corrected in this generation; the future handler requires this set to equal selected_segment_ids."
+    },
+    "reused_segment_ids": {
+      "type": "array",
+      "minItems": 0,
+      "maxItems": 4096,
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/$defs/id"
+      },
+      "description": "Unselected candidate IDs copied from the prior output; the future handler requires prior report evidence and the exact prior video bytes."
+    },
+    "gaps": {
+      "type": "array",
+      "minItems": 0,
+      "maxItems": 4097,
+      "items": {
+        "$ref": "#/$defs/interval"
+      },
+      "description": "No-correction interval records copied from the plan. The future handler verifies segments plus listed gaps partition the full video duration without holes or overlap; gaps are passed through unchanged and never interpolated."
+    },
+    "audio_mappings": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 4096,
+      "items": {
+        "$ref": "#/$defs/audio_mapping"
+      },
+      "description": "Exact per-segment mapping derived from the explicit plan-level audio_offset_ms: audio_start_ms=video_start_ms+audio_offset_ms and audio_end_ms=video_end_ms+audio_offset_ms. The future handler checks source bounds and identity; no automatic synchronization is inferred."
+    },
+    "applied_settings": {
+      "$ref": "#/$defs/settings"
+    },
+    "applied_parameters": {
+      "type": "array",
+      "minItems": 0,
+      "maxItems": 512,
+      "items": {
+        "$ref": "#/$defs/applied_parameter"
+      }
+    },
+    "provider": {
+      "$ref": "#/$defs/provenance"
+    },
+    "engine": {
+      "$ref": "#/$defs/provenance"
+    },
+    "model": {
+      "$ref": "#/$defs/model_provenance"
+    },
+    "components": {
+      "type": "array",
+      "minItems": 0,
+      "maxItems": 64,
+      "items": {
+        "$ref": "#/$defs/component"
+      }
+    },
+    "license_gate": {
+      "type": "string",
+      "const": "approved"
+    },
+    "losses": {
+      "type": "array",
+      "minItems": 0,
+      "maxItems": 128,
+      "items": {
+        "$ref": "#/$defs/loss"
+      }
+    },
+    "automatic_scores": {
+      "type": "array",
+      "minItems": 0,
+      "maxItems": 8192,
+      "items": {
+        "$ref": "#/$defs/score"
+      }
+    },
+    "visual_review": {
+      "$ref": "#/$defs/review"
+    },
+    "singing_quality_review": {
+      "$ref": "#/$defs/review"
+    },
+    "output_video_bytes": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 268435456
+    },
+    "output_duration_ms": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 300000,
+      "description": "Measured duration of the newly produced output, in integer milliseconds. It need not equal either declared input duration; the future handler records the measured result and rejects unsupported/incoherent axes."
+    },
+    "preserved_segment_ids": {
+      "type": "array",
+      "minItems": 0,
+      "maxItems": 4096,
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/$defs/id"
+      },
+      "description": "Unselected candidate IDs passed through unchanged from working_video because they were not reused from the prior generation."
+    }
+  },
+  "required": [
+    "format",
+    "schema_version",
+    "plan_sha256",
+    "working_video_sha256",
+    "selected_audio_track_sha256",
+    "prior_video_sha256",
+    "prior_report_sha256",
+    "output_video_sha256",
+    "video_stream_index",
+    "audio_stream_index",
+    "video_duration_ms",
+    "audio_duration_ms",
+    "audio_offset_ms",
+    "selected_segment_ids",
+    "processed_segment_ids",
+    "reused_segment_ids",
+    "preserved_segment_ids",
+    "gaps",
+    "audio_mappings",
+    "applied_settings",
+    "applied_parameters",
+    "provider",
+    "engine",
+    "model",
+    "components",
+    "license_gate",
+    "losses",
+    "automatic_scores",
+    "visual_review",
+    "singing_quality_review",
+    "output_video_bytes",
+    "output_duration_ms"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 32,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$"
+    },
+    "settings": {
+      "type": "object",
+      "properties": {
+        "correction_strength_ppm": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000000,
+          "description": "Requested generic correction intensity in parts per million."
+        },
+        "identity_preservation_ppm": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000000,
+          "description": "Requested generic identity-preservation weight in parts per million."
+        },
+        "expression_preservation_ppm": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000000,
+          "description": "Requested generic expression-preservation weight in parts per million."
+        },
+        "temporal_smoothing_ppm": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000000,
+          "description": "Requested generic temporal-smoothing weight in parts per million."
+        }
+      },
+      "required": [
+        "correction_strength_ppm",
+        "identity_preservation_ppm",
+        "expression_preservation_ppm",
+        "temporal_smoothing_ppm"
+      ],
+      "additionalProperties": false,
+      "description": "All values are explicit and use generic normalized ppm units; no provider/model-specific default or interpretation is embedded in this plan."
+    },
+    "interval": {
+      "type": "object",
+      "properties": {
+        "start_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 300000
+        },
+        "end_ms": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 300000
+        }
+      },
+      "required": [
+        "start_ms",
+        "end_ms"
+      ],
+      "additionalProperties": false,
+      "description": "Explicit positive half-open no-correction interval. The future handler requires exact ordered gaps for every positive hole before, between or after segments, so segments plus gaps partition [0, video_duration_ms] without holes or overlaps."
+    },
+    "provenance": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "version": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "license": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "description": "Actual license identifier or explicit proprietary terms; future handler applies its license gate."
+        },
+        "source_ref": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048,
+          "description": "Source repository, distribution, or vendor reference; no network fetch is implied."
+        },
+        "code_sha256": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/sha256"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "weights_sha256": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/sha256"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "version",
+        "license",
+        "source_ref",
+        "code_sha256",
+        "weights_sha256"
+      ],
+      "additionalProperties": false,
+      "description": "Explicit provenance tuple; null hashes mean unavailable/not applicable and must not be presented as verified by the future handler."
+    },
+    "model_provenance": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "oneOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "version": {
+          "oneOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "license": {
+          "oneOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "source_ref": {
+          "oneOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2048
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "code_sha256": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/sha256"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "weights_sha256": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/sha256"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "version",
+        "license",
+        "source_ref",
+        "code_sha256",
+        "weights_sha256"
+      ],
+      "additionalProperties": false,
+      "description": "Every provenance slot is explicit; if no model is used, all fields are null. Cross-field completeness is a handler check."
+    },
+    "component": {
+      "type": "object",
+      "properties": {
+        "role": {
+          "type": "string",
+          "enum": [
+            "preprocessor",
+            "face_tracker",
+            "landmark_detector",
+            "lipsync_engine",
+            "model",
+            "other"
+          ]
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "version": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "license": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "source_ref": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048
+        },
+        "code_sha256": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/sha256"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "weights_sha256": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/sha256"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "role",
+        "id",
+        "version",
+        "license",
+        "source_ref",
+        "code_sha256",
+        "weights_sha256"
+      ],
+      "additionalProperties": false
+    },
+    "applied_parameter": {
+      "type": "object",
+      "properties": {
+        "parameter_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "segment_id": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "value_json": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048,
+          "description": "Canonical non-secret JSON value serialized as UTF-8 text."
+        }
+      },
+      "required": [
+        "parameter_id",
+        "segment_id",
+        "value_json"
+      ],
+      "additionalProperties": false
+    },
+    "audio_mapping": {
+      "type": "object",
+      "properties": {
+        "segment_id": {
+          "$ref": "#/$defs/id"
+        },
+        "video_start_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 300000
+        },
+        "video_end_ms": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 300000
+        },
+        "audio_start_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 300000
+        },
+        "audio_end_ms": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 300000
+        }
+      },
+      "required": [
+        "segment_id",
+        "video_start_ms",
+        "video_end_ms",
+        "audio_start_ms",
+        "audio_end_ms"
+      ],
+      "additionalProperties": false,
+      "description": "Explicit per-segment mapping; future handler checks audio_start/end = video_start/end + audio_offset_ms exactly and ensures bounds/order."
+    },
+    "loss": {
+      "type": "object",
+      "properties": {
+        "loss_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "segment_id": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024
+        }
+      },
+      "required": [
+        "loss_id",
+        "segment_id",
+        "description"
+      ],
+      "additionalProperties": false
+    },
+    "score": {
+      "type": "object",
+      "properties": {
+        "segment_id": {
+          "$ref": "#/$defs/id"
+        },
+        "score_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "score_ppm": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000000
+        },
+        "method_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "method_version": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        }
+      },
+      "required": [
+        "segment_id",
+        "score_id",
+        "score_ppm",
+        "method_id",
+        "method_version"
+      ],
+      "additionalProperties": false
+    },
+    "review": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": [
+            "not_reviewed",
+            "accepted",
+            "needs_revision",
+            "rejected"
+          ]
+        },
+        "notes": {
+          "oneOf": [
+            {
+              "type": "string",
+              "maxLength": 2048
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "reviewed_at_utc": {
+          "oneOf": [
+            {
+              "type": "string",
+              "format": "date-time",
+              "maxLength": 64
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "status",
+        "notes",
+        "reviewed_at_utc"
+      ],
+      "additionalProperties": false
+    }
+  }
+}
