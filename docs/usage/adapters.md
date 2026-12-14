@@ -1207,6 +1207,68 @@ rendu futur devra associer explicitement un audio et sa provenance.
 L'opération ne compose pas de rendu. Les validations de comportement restent
 **`DEFERRED_USER`**.
 
+## Plan éditorial multi-source de scènes et transcript (Jalon 152)
+
+Le plugin standard-library facultatif
+`examples/plugins/multi_source_scene_transcript_plan_reference/` expose
+`video.package.multi-source-scene-transcript-edit-plan` (`direction: package`,
+capability `video.package.multi-source-scene-transcript-edit-plan`). Il lie
+plusieurs MP4 à leurs catalogues J149 et à un transcript J137/J141/J142 avant
+tout rendu. L'opération distincte laisse intact le contrat mono-source J151.
+
+| Port | Cardinalité | Contenu |
+| --- | ---: | --- |
+| `videos` | 2–8 | MP4 source `video.clip`; hashé en flux uniquement. |
+| `interval_reports` | 2–8 | Rapports J149 `analysis_report`, `owow-mp4-scene-intervals-report-v1`. |
+| `transcript` | 1 | Transcript `data.transcript`, `owow-audio-transcript-v1`. |
+| `plan` | 1 | JSON éditable `data.timeline`, `owow-multi-source-scene-transcript-edit-plan-v1`. |
+| `report` | 1 | `analysis_report`, `owow-multi-source-scene-transcript-edit-plan-report-v1`. |
+
+Le plan versionné (`schema_version: "1.0.0"`) contient `transcript_sha256`,
+une liste explicite `sources` avec 2–8 couples indexés `source_index`, et 2–256
+`entries`. Chaque source fournit `source_sha256`,
+`interval_report_sha256`, `video_stream_index` et son propre `time_base`.
+Chaque entrée référence `source_index`, `candidate_index`,
+`segment_index`, `word_index` (entier ou `null`), `anchor_edge`, `offset_ms` et
+`timeline_start_ms`. Les sources sont indexées dans l'ordre de la liste du
+plan. Au moins deux index de source distincts doivent être utilisés. Les
+scènes peuvent être réordonnées et réutilisées, à condition que chaque
+placement soit explicitement présent.
+
+Le runtime résout les ports multi-valués indépendamment, en triant les
+artefacts par identifiant; leurs positions ne lient donc pas une vidéo à son
+catalogue. L'opération associe chaque MP4 au J149 correspondant par SHA-256
+exact et exige une bijection non ambiguë avec les hashes du plan. Les hashes de
+vidéos dupliqués ou une association multiple/absente sont refusés. Les
+ancrages transcript gardent les temps en millisecondes entières; chaque
+source conserve son index de flux et ses PTS/time_base propres. Pour chaque
+entrée, le handler compare la durée J149 à son placement sans flottant : avec
+`time_base = num/den`, `end_scaled = timeline_start_ms*den +
+duration_pts*num*1000`; `end_scaled` doit être inférieur ou égal à
+`transcript.duration_ms*den`, puis le départ suivant doit satisfaire
+`next_timeline_start_ms*den >= end_scaled`. L'arithmétique emploie le
+`time_base` de la scène précédente, même lorsque la source suivante a un autre
+`time_base`. Une seule piste, intervalles entiers à vitesse source, gaps
+permis; overlaps, transitions, overlays et rendu sont hors scope.
+
+Caps : chaque MP4 ≤128 Mio et vidéos cumulées ≤512 Mio; J149 ≤256 Kio par
+rapport et ≤2 Mio cumulés; transcript ≤1 Mio; plan ≤512 Kio; rapport ≤1 Mio;
+total des entrées ≤540 540 928 octets. Chaque rapport J149 peut contenir au
+plus 32 intervalles; 2–256 lignes, au moins deux sources utilisées; transcript
+≤4096 segments, ≤4096 mots cumulés et durée ≤359 999 999 ms; offset
+±86 400 000 ms. Le budget mémoire 256 Mio est une estimation, non une limite
+système; aucun média n'est stagé. Le délai global de 600 s est coopératif et ne
+peut pas interrompre un `read()` bloqué. Le SHA-256 lie les octets mais ne
+prouve pas l'authenticité; aucun audio n'est fourni pour prouver l'origine du
+transcript, et J147/J148 restent des références transitives via J149. Un futur
+rendu multi-source doit encore normaliser dimensions, fps et couleurs.
+
+Le [schéma fermé du plan](../../examples/plugins/multi_source_scene_transcript_plan_reference/multi-source-scene-transcript-edit-plan.schema.json)
+et le [schéma fermé du rapport](../../examples/plugins/multi_source_scene_transcript_plan_reference/multi-source-scene-transcript-edit-plan-report.schema.json)
+décrivent les structures et caps; les hash bindings et les relations PTS/timeline
+sont validés par le handler. Aucune opération ne rend, ne coupe ou n'ajoute de
+audio dans J152. Le comportement réel reste **`DEFERRED_USER`**.
+
 ## Plugin de conversion SRT ↔ WebVTT (J21, facultatif)
 
 Le plugin stdlib optionnel `examples/plugins/subtitle_reference/` expose deux

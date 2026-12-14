@@ -325,6 +325,19 @@ indépendant d'OpenTimelineIO : ni sa dépendance, ni son schéma, ni son code n
 sont repris. Les transitions et overlays ne sont pas inclus dans la première
 version multi-source.
 
+La cardinalité multi-valuée du runtime est par port, non par couple : la
+planification associe indépendamment les artefacts correspondants et ne lie
+pas le n-ième MP4 au n-ième catalogue. Le profil J152 utilise donc les hashes
+exacts du MP4 et du rapport J149 pour former chaque paire, puis un
+`source_index` explicite dans le plan pour relier chaque scène à sa source.
+Les scènes peuvent être réordonnées ou réutilisées; leurs PTS restent dans le
+`time_base` propre à chaque fichier. L'ordre du montage et les placements en
+millisecondes du transcript sont validés contre chaque durée rationnelle de
+source sans convertir les PTS entre time_base. Le futur rendu devra encore
+normaliser dimensions, cadence et couleurs entre sources. Cette association
+et ces hashes ne prouvent ni l'authenticité des fichiers ni l'origine audio du
+transcript.
+
 Sources primaires consultées le 2026-12-14 : [dépôt et aperçu du modèle
 OpenTimelineIO](https://github.com/AcademySoftwareFoundation/OpenTimelineIO),
 [plages temporelles et `source_range`](https://github.com/AcademySoftwareFoundation/OpenTimelineIO/blob/main/docs/tutorials/time-ranges.md),

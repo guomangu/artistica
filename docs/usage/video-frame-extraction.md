@@ -328,3 +328,57 @@ clip et ne contacte pas Vast.ai. Les
 comportements restent **`DEFERRED_USER`**. Voir le
 [guide audiovisuel](audiovisual-bridge.md#plan-editable-de-scènes-et-transcript-jalon-151)
 pour le contrat détaillé.
+
+## Plan éditorial multi-source de scènes relié au transcript (Jalon 152)
+
+`examples/plugins/multi_source_scene_transcript_plan_reference/` ajoute
+`video.package.multi-source-scene-transcript-edit-plan`, indépendant de
+l'opération mono-source J151. Il consomme 2–8 MP4, leurs rapports J149, un
+transcript et un plan JSON éditable; il produit uniquement un rapport de
+provenance. Le format plan est `owow-multi-source-scene-transcript-edit-plan-v1`
+v1.0.0, le rapport `owow-multi-source-scene-transcript-edit-plan-report-v1`.
+
+Le plan définit 2–8 sources explicites dans l'ordre du tableau, chacune avec
+`source_index`, hash vidéo, hash du catalogue, index global du flux et son
+`time_base`. Chaque ligne contient `source_index`, `candidate_index`,
+`segment_index`, `word_index` nul ou entier, `anchor_edge`, `offset_ms` et
+`timeline_start_ms`. Le plan contient de 2 à 256 lignes et doit employer au
+moins deux sources. Les candidats peuvent être réordonnés et réutilisés.
+
+Les ports `videos` et `interval_reports` sont multivalués mais résolus
+indépendamment par le runtime; ils ne sont pas appariés par leur position. Le
+handler associe les MP4 aux rapports J149 par leur SHA-256 exact et le
+`source_sha256` du rapport, compare les hashes attendus dans le plan, et rejette
+hash vidéo dupliqué ou association ambiguë. Ainsi, chaque `source_index` du
+plan garde son propre flux, son `time_base` et ses PTS intacts.
+
+Les lignes sont l'ordre du montage sur une piste unique; chaque ligne utilise
+la durée complète de son intervalle J149 à vitesse source. Les gaps sont
+possibles; le handler refuse chevauchements et fins après la durée du
+transcript. Pour chaque ligne `i` de time_base `num_i/den_i`, il compare en
+entiers `end_i = timeline_start_ms_i*den_i + duration_pts_i*num_i*1000` à
+`transcript.duration_ms*den_i`; pour la ligne suivante, le handler exige
+`next_timeline_start_ms*den_i >= end_i`. Cette formule garde chaque durée dans son propre
+time_base, sans float ni conversion vers celui d'une autre source. Transitions,
+overlays et montage audio ne sont pas pris en charge.
+
+Caps : MP4 128 Mio chacun/512 Mio cumulés; catalogue J149 256 Kio chacun/2
+Mio cumulés; transcript 1 Mio; plan 512 Kio; rapport 1 Mio; entrées totales
+540 540 928 octets. Un catalogue accepte au plus 32 candidats; les placements
+sont bornés à 256. Transcript : 4096 segments/mots cumulés et 359 999 999 ms
+maximum; offset ±86 400 000 ms. Le délai coopératif est de 600 s entre les
+lectures et ne peut interrompre un lecteur bloqué; les 256 Mio de mémoire sont
+une estimation et aucun staging média n'est prévu.
+
+Le MP4 est lu uniquement pour calculer son hash; aucune vidéo n'est décodée et
+aucun audio n'est consommé. Les hashes ne sont pas des signatures et ne
+prouvent pas la provenance du transcript; l'opération ne reçoit pas l'audio.
+J147/J148 ne sont pas relus, leur lignée étant portée par J149. Avant un futur
+rendu multi-source, les dimensions, fps et couleurs des clips devront encore
+être normalisés. Aucun rendu ni découpage n'est effectué dans J152; le
+comportement reste **`DEFERRED_USER`**.
+
+Schémas fermés :
+[`multi-source-scene-transcript-edit-plan.schema.json`](../../examples/plugins/multi_source_scene_transcript_plan_reference/multi-source-scene-transcript-edit-plan.schema.json)
+et
+[`multi-source-scene-transcript-edit-plan-report.schema.json`](../../examples/plugins/multi_source_scene_transcript_plan_reference/multi-source-scene-transcript-edit-plan-report.schema.json).

@@ -370,6 +370,53 @@ devra inclure explicitement l'audio et sa provenance. Détails et validation dif
 [guide audiovisuel](docs/usage/audiovisual-bridge.md#plan-editable-de-scènes-et-transcript-jalon-151)
 et [contrat des adaptateurs](docs/usage/adapters.md#plan-éditable-de-scènes-et-transcript-jalon-151).
 
+## J152 — plan éditorial multi-source
+
+Le plugin local facultatif `examples/plugins/multi_source_scene_transcript_plan_reference/`
+ajoute `video.package.multi-source-scene-transcript-edit-plan`. Il prépare un
+plan éditorial unique à partir de 2 à 8 vidéos et de leurs catalogues J149,
+d'un transcript J137/J141/J142 et d'un plan JSON éditable. Le format source
+`owow-multi-source-scene-transcript-edit-plan-v1` version 1.0.0 décrit les
+sources par `source_index`; chaque entrée du montage reprend un
+`source_index` et un `candidate_index`. Les scènes peuvent être réordonnées et
+une scène peut être réutilisée explicitement.
+
+Les ports multi-valués `videos` et `interval_reports` sont résolus
+indépendamment par le runtime et ne forment pas des paires par leur ordre.
+L'opération associe chaque rapport à la vidéo dont le SHA-256 exact correspond
+au `source_sha256` J149; le plan lie le hash vidéo et le hash du catalogue dans
+chaque source. Les hashes vidéo dupliqués, associations absentes ou ambiguës
+sont refusés. Chaque source garde son propre flux, `time_base` et PTS exacts.
+Les entrées du plan sont en ordre de montage sur une piste unique : chaque
+intervalle J149 complet est utilisé à vitesse source, les gaps sont permis et
+les chevauchements ou fins hors de la durée du transcript sont refusés par
+arithmétique rationnelle entière, même entre des `time_base` différents.
+Aucun flottant ni arrondi ne convertit les PTS; transitions et overlays sont
+hors scope.
+
+Caps : MP4 ≤128 Mio par source et ≤512 Mio au total; catalogue J149 ≤256 Kio
+chacun et ≤2 Mio au total; transcript ≤1 Mio; plan ≤512 Kio; rapport ≤1 Mio;
+entrées ≤540 540 928 octets au total. Il y a 2–8 sources, jusqu'à 32
+intervalles par catalogue et 2–256 placements; le plan doit utiliser au moins
+deux sources. Le transcript garde ses plafonds de 4096 segments et 4096 mots
+cumulés, sa durée maximale de 359 999 999 ms et les offsets de ±86 400 000 ms.
+Le délai global coopératif est de 600 s et ne peut pas interrompre une lecture
+bloquée; l'estimation mémoire de 256 Mio n'est pas une limite système. Aucun
+fichier média n'est copié en staging.
+
+Cette étape ne rend, ne coupe ni ne génère d'audio. Les SHA-256 lient des
+octets sans certifier leur authenticité; aucun audio n'est fourni pour prouver
+que le transcript correspond à la musique. J147/J148 sont référencés par la
+lignée du rapport J149, mais leurs octets ne sont pas relus. La normalisation
+future des dimensions, de la cadence et des couleurs reste nécessaire avant un
+rendu multi-source. Les schémas fermés plugin-owned sont
+[`multi-source-scene-transcript-edit-plan.schema.json`](examples/plugins/multi_source_scene_transcript_plan_reference/multi-source-scene-transcript-edit-plan.schema.json)
+et
+[`multi-source-scene-transcript-edit-plan-report.schema.json`](examples/plugins/multi_source_scene_transcript_plan_reference/multi-source-scene-transcript-edit-plan-report.schema.json).
+Voir le [guide audiovisuel](docs/usage/audiovisual-bridge.md#plan-multi-source-de-scènes-relié-au-transcript-jalon-152)
+et la [grille statique](docs/acceptance/milestone152.md). Les validations de
+comportement restent **`DEFERRED_USER`**.
+
 Le plugin facultatif `examples/plugins/karaoke_reference/` ajoute le pont J22
 `timeline_sync.json` v2 → cues karaoké canoniques → ASS, ainsi que l'extraction
 ASS → cues sur le seul profil ASS qu'il génère. `\kf` porte une durée entière
