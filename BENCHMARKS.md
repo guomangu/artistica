@@ -540,30 +540,43 @@ J156 est une étape locale de muxage après la génération silencieuse décrite
 J155. Le flux vidéo MP4 est explicitement copié; un seul flux audio AAC est
 encodé depuis le WAV PCM16 hash-lié. Les entrées et les responsabilités de
 chaque flux restent distinctes avec `-map`; les sous-titres, données et
-métadonnées non demandés ne sont pas repris implicitement. Le débit AAC est
-une cible explicite (320 kbit/s si l'encodeur natif du build est disponible),
-et l'absence de composant compatible doit échouer sans fallback. Ce profil
-réduit la génération vidéo mais introduit la perte de compression AAC; il ne
+métadonnées non demandées ne sont pas repris implicitement. Le profil AAC
+natif est LC, cible 320 000 bit/s; le rapport distingue le débit mesuré
+(≤512 000 bit/s) du débit configuré. Le prévol borne et consulte `-filters`,
+`-encoders` et `-muxers`; il confirme les filtres `atrim`, `adelay`, `apad`,
+`asetpts`, l'encodeur AAC et le muxeur MP4. Il ne valide pas avant encodage
+l'option `aac_low` et le débit exact selon la fréquence/canaux. Un codec vidéo
+incompatible ou une option de profil rejetée échoue à l'unique encodage, avant
+publication, sans retry ni fallback. Ce profil réduit la génération vidéo mais introduit une perte de
+compression AAC; il ne
 produit ni mastering ni correction de lip-sync.
 
 La règle de temps garde l'axe du MP4 comme référence : l'échantillon audio à
 l'instant vidéo `t` correspond à `t + audio_offset_ms`. L'offset est converti
-en samples par arithmétique rationnelle entière et arrondi au plus proche,
-ties-away-from-zero. Le résidu d'arrondi est exact et rapporté. Un offset
+en échantillons par arithmétique rationnelle entière et arrondi au plus proche,
+avec les égalités éloignées de zéro. Le résidu d'arrondi est exact et rapporté. Un offset
 positif retire le début du WAV; un offset négatif insère du silence avant son
 premier échantillon; le contenu est ensuite complété ou tronqué à la durée
-vidéo mesurée. Les pertes de bord, les compteurs d'échantillons, le priming et
-la durée AAC muxée sont des valeurs de provenance à vérifier, pas des
+vidéo mesurée. Les pertes de bord et compteurs d'échantillons sont consignés.
+Le priming/bourrage peut laisser un delta de durée AAC/vidéo ≤1 024
+échantillons/fréquence audio; la valeur signée
+`output.audio_minus_video_duration` est un ratio exact. Ce sont des valeurs à vérifier, pas des
 hypothèses tirées d'une durée décimale arrondie.
 
 Le contrat limite les sources à un MP4 silencieux ≤256 MiB et un WAV PCM16
 mono/stéréo 8–48 kHz ≤128 MiB, plus plan J155 ≤1 MiB et rapport J155 ≤4 MiB;
-les entrées agrégées plafonnent à 389 MiB. Le MP4 de sortie est ≤272 MiB et le
+les entrées agrégées plafonnent à 389 MiB. La vidéo J155 suit le profil maximal
+1920×1080 et ≤9 000 frames. Le MP4 de sortie est fragmenté avec
+`frag_keyframe+empty_moov+default_base_moof` et `container_profile` vaut
+`fragmented_mp4_review`; il est destiné à la revue. Les lecteurs ne sont pas
+vérifiés et aucun master final n'est promis. Le MP4 est ≤272 MiB et le
 rapport ≤4 MiB (sorties ≤276 MiB), avec 656 MiB de staging média et 9 MiB de
 buffers JSON. Le rapport est inclus dans le budget JSON, pas dans le staging
-média. La
-durée maximale est 300 s, un thread et une deadline coopérative de 600 s. La
-deadline ne préempte pas nécessairement un read système bloqué. Ces limites
+média. La durée maximale est 300 s, un thread et une deadline coopérative de
+600 s. Le plafond est de 6 processus (2 ffprobe, 3 listings, 1 encodage), les
+captures cumulées ≤4 MiB, sorties de listings ≤512 KiB chacune, sorties
+ffprobe ≤256 KiB chacune et stderr d'encodage ≤1 MiB. La deadline ne préempte
+pas nécessairement un read système bloqué. Ces limites
 ne prédisent ni débit ni coût. Le rapport fermé lie les hashes et les stats,
 mais un hash ne prouve ni authenticité ni qualité d'image/son.
 

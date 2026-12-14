@@ -1426,16 +1426,29 @@ Le MP4 d'entrée doit avoir un flux vidéo et aucun audio; le rapport J155 exige
 avec vidéo stream-copy et uniquement une piste AAC native explicitement
 encodée; une entrée, source audio ou rapport incohérent échoue fermé.
 
-Le `audio_offset_ms` signé du plan est converti en samples par arithmétique
+Le `audio_offset_ms` signé du plan est converti en échantillons par arithmétique
 entière exacte, arrondi nearest/ties-away-from-zero, avec erreur résiduelle
 rationnelle dans le rapport. Offset positif : trim du début WAV; offset
 négatif : silence inséré au début. Le résultat est ensuite pad/trim à la durée
 vidéo mesurée, avec pertes et compteurs consignés. Profil source : PCM16
-mono/stéréo, 8–48 kHz; fréquence et canaux conservés; AAC cible 320 kbit/s si
-le prévol confirme la capacité requise. Pas de fallback, installation,
+mono/stéréo, 8–48 kHz; fréquence et canaux conservés; AAC LC cible 320 000
+bit/s avec débit mesuré séparément, limité à 512 000 bit/s. Le delta signé de durée AAC/vidéo peut
+atteindre 1 024 échantillons/fréquence audio et figure comme ratio exact dans
+`output.audio_minus_video_duration`. Le MP4 de revue utilise le profil
+`container_profile: fragmented_mp4_review` et est fragmenté avec
+`frag_keyframe+empty_moov+default_base_moof`; compatibilité des lecteurs non
+évaluée, aucun master final promis. Profil vidéo ≤1920×1080 et ≤9 000 frames
+(≤30 fps ×300 s). Pas de fallback, installation,
 sous-titres ou streams implicites. Caps: MP4 ≤256 MiB, WAV ≤128 MiB, plan ≤1 MiB, rapport J155 ≤4 MiB,
-entrées ≤389 MiB, MP4 sortie ≤272 MiB, rapport ≤4 MiB, staging média ≤656 MiB,
-JSON ≤9 MiB, durée ≤300 s, 1 thread et deadline coopérative ≤600 s. Les détails
+entrées ≤389 MiB, MP4 sortie ≤272 MiB, rapport ≤4 MiB (sorties ≤276 MiB),
+staging média ≤656 MiB, JSON ≤9 MiB, durée ≤300 s, 1 thread et deadline
+coopérative ≤600 s. Processus ≤6 (2 ffprobe + 3 listings + 1 encodage), captures
+cumulées ≤4 MiB, listings ≤512 KiB chacun, ffprobe ≤256 KiB chacun, stderr
+d'encodage ≤1 MiB. Le prévol liste `-filters`, `-encoders` et `-muxers`; il
+vérifie AAC, MP4 et les filtres `atrim`/`adelay`/`apad`/`asetpts`. Le profil
+`aac_low` et le débit exact selon la fréquence/canaux sont validés à l'unique
+invocation. Un codec vidéo incompatible échoue à cet encodage avant
+publication, sans retry/fallback. Les détails
 de provenance et les limites sont dans le [guide J155/J156](lipsync-correction.md#j156--muxage-audiovisuel-local); tous les résultats réels restent
 **`DEFERRED_USER`**.
 

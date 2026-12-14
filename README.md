@@ -562,22 +562,43 @@ complété ou tronqué pour suivre la durée vidéo, et le rapport consigne les
 pas d'une inférence ou d'une synchronisation automatique.
 
 L'opération garde les paquets vidéo sans réencoder les images et encode
-uniquement l'audio en AAC natif à 320 kbit/s si le prévol confirme l'encodeur
-et le muxeur compatibles. Sinon l'opération échoue sans encoder de sortie.
-Les deux flux sont mappés explicitement; aucun sous-titre, flux de données ou
-métadonnée implicite n'est ajouté. Le WAV est
+uniquement l'audio en AAC natif LC ciblé à 320 000 bit/s. Le prévol borne et
+consulte `-filters`, `-encoders` et `-muxers`; il vérifie les filtres
+`atrim`/`adelay`/`apad`/`asetpts`, l'encodeur AAC et le muxeur MP4. Il ne
+prévalide pas l'acceptation du profil `aac_low` et du débit exact par fréquence
+et canaux; ces options échouent à l'unique invocation si le build les refuse.
+Le rapport distingue débit cible et débit mesuré, plafonné à 512 000 bit/s.
+Les deux flux
+sont mappés explicitement; aucun sous-titre, flux de données ou métadonnée
+implicite n'est ajouté. Le WAV est
 PCM16 mono ou stéréo, 8–48 kHz; sa fréquence et ses canaux sont conservés.
 Une capacité manquante, un codec vidéo incompatible ou une sortie dont les
 flux, compteurs, durée ou bornes ne concordent pas doit faire échouer
-l'opération sans repli silencieux ni artefact partiel. L'AAC est avec perte;
-le rapport expose le profil et les mesures de sortie, mais ne garantit ni
-qualité perceptuelle ni synchronisation labiale.
+l'opération sans repli silencieux ni artefact partiel. Le MP4 fragmenté utilise
+`frag_keyframe+empty_moov+default_base_moof` et le rapport marque
+`container_profile: fragmented_mp4_review`; il vise la revue. La compatibilité
+des lecteurs n'est pas évaluée et ce fichier n'est pas un master final. L'AAC
+est avec perte; le rapport expose le profil et les mesures de sortie, mais ne
+garantit ni qualité perceptuelle ni synchronisation labiale. Le rapport
+consigne aussi le profil AAC `LC`, le débit demandé et le débit mesuré; l'écart
+de durée AAC/vidéo peut atteindre 1 024 échantillons / fréquence audio à cause
+du priming ou du bourrage AAC, et reste enregistré comme ratio exact dans
+`output.audio_minus_video_duration`.
 
 Les plafonds contractuels sont : MP4 silencieux ≤256 MiB, WAV ≤128 MiB, plan
 ≤1 MiB, rapport J155 ≤4 MiB et entrées ≤389 MiB au total; MP4 produit ≤272
 MiB et rapport J156 ≤4 MiB (sorties ≤276 MiB); staging média ≤656 MiB et
-buffers JSON ≤9 MiB. Le rapport JSON est compté dans le budget JSON, séparé du
-staging média.
+buffers JSON ≤9 MiB. La vidéo est limitée à 9 000 frames (≤30 fps ×300 s) et
+au profil dimensionnel J153, 1920×1080 au plus.
+Le rapport JSON est compté dans le budget JSON, séparé du staging média. Au
+plus 6 processus enfants sont lancés : deux ffprobe, trois listings de
+capacités (`-filters`, `-encoders`, `-muxers`) et un encodage. Chaque listing
+est ≤512 KiB, chaque ffprobe ≤256 KiB, le stderr de l'encodage ≤1 MiB et toutes
+les captures cumulées ≤4 MiB. Le prévol refuse aussi l'absence des filtres
+`atrim`, `adelay`, `apad` et `asetpts`; le profil `aac_low`/débit selon la
+fréquence et les canaux n'est pas validé préalablement. Un codec vidéo
+incompatible ou une option de profil rejetée échoue à l'unique invocation
+d'encodage, sans retry ni fallback, avant publication.
 La durée est ≤300 s, un thread est utilisé et la deadline coopérative est de
 600 s. Cette deadline ne préempte pas nécessairement une lecture système déjà
 bloquée; les limites ne constituent pas une estimation de coût ni de temps
