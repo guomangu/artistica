@@ -1,15 +1,15 @@
-# Pont PNG, WAV et MP4 (Jalon 13)
+# Pont PNG, WAV, MP4 et AAC (Jalons 13 et 135)
 
 Le plugin facultatif `examples/plugins/ffmpeg_reference/` ajoute deux
-opérations au packager vidéo J9, sans remplacer ses contrats existants. Elles
-composent les images J11 et l'audio PCM J12 autour d'un MP4 local. Le
-manifeste décrit les formats et prérequis; les capacités ne sont pas
-disponibles si le plugin n'est pas explicitement activé.
+opérations audiovisuelles à J9 au jalon J13, puis une conversion audio par
+fenêtres au jalon J135. Le manifeste décrit les formats et prérequis; ces
+capacités ne sont pas disponibles si le plugin n'est pas explicitement activé.
 
 | Opération | Entrées → sortie | Paramètres et effet |
 | --- | --- | --- |
 | `video.synthesize.png-sequence-wav-to-mp4` | `frames` (1–120 PNG) + `audio` (WAV PCM16 strict J12) → `video` (MP4) | Muxe explicitement la séquence à 24 fps et le WAV dans un MP4 contenant vidéo MPEG-4 Part 2 et audio AAC. |
 | `audio.analyze.mp4-stream-to-pcm16-wav` | `video` (MP4) → `wav` (WAV PCM16 strict J12) | Extrait un flux audio choisi par son index global explicite, puis le convertit au `sample_rate` et au nombre de `channels` demandés. |
+| `audio.analyze.aac-adts-window-to-pcm16-wav` | `audio` (AAC ADTS standalone) → `wav` (WAV PCM16 strict J12) | Décode une fenêtre définie par `start_ms` et `duration_ms`; `sample_rate` et `channels` sont fournis explicitement. |
 
 ## Séquence PNG avec audio vers MP4
 
@@ -84,6 +84,68 @@ Aucune normalisation ou interprétation sémantique du son n'est déclarée. Le
 résultat ne préserve pas les tags, le codec, les timestamps ni les autres
 pistes du conteneur source.
 
+## AAC ADTS standalone vers une fenêtre WAV PCM16 (Jalon 135)
+
+`audio.analyze.aac-adts-window-to-pcm16-wav` prend un unique artefact
+`audio.recording` déclaré `audio/aac`, format `aac`, et produit un nouvel
+artefact `audio.recording` en WAV PCM16 J12. Elle ne modifie pas la source et
+ne lit qu'une fenêtre par appel. Cette capacité est réservée au flux AAC brut
+ADTS : le démuxeur `aac` de FFmpeg décrit ce format comme un flux AAC ADTS
+unique. M4A/MP4 est un conteneur différent et est refusé, même s'il contient
+un codec AAC; un suffixe `.aac` ou une déclaration `audio/aac` ne prouve pas
+la structure réelle du fichier. Le précontrôle confirme le format `aac`, un
+unique flux d'index 0 de type audio et le codec AAC. Voir la
+[documentation des formats FFmpeg](https://ffmpeg.org/ffmpeg-formats.html).
+
+Les paramètres sont tous obligatoires et aucun n'est deviné :
+
+- `start_ms` : entier de 0 à 300 000, début de fenêtre depuis le début du
+  flux;
+- `duration_ms` : entier de 1 à 30 000;
+- `sample_rate` : entier de 8 000 à 48 000 Hz;
+- `channels` : entier égal à 1 ou 2.
+
+La durée de la source doit être connue, finie, positive et au plus 300 s; le
+fichier source ne dépasse pas 128 Mio. La fréquence source doit être dans le
+profil 1–192 kHz et le flux déclarer 1–8 canaux. Si une durée de flux est
+présente, elle doit être valide et la fenêtre doit tenir dans la borne audio
+effective. La somme `start_ms + duration_ms` ne peut pas dépasser la durée
+mesurée. Une fenêtre hors durée, un flux absent ou supplémentaire, un format
+malformé, une durée non bornée ou une valeur invalide fait échouer l'étape
+sans WAV partiel.
+
+Chaque appel donne un WAV complet plafonné à 8 Mio, avec au plus 5 760 000
+octets PCM. Les limites d'exécution sont un thread, 60 secondes pour la copie,
+le précontrôle et le décodage, et 160 Mio de fichiers temporaires; ces limites
+ne sont pas un confinement CPU/RSS. Les deux bornes doivent s'aligner
+exactement sur des trames PCM : `start_ms * sample_rate` et
+`duration_ms * sample_rate` doivent être divisibles par 1 000. Par exemple,
+à 44,1 kHz les offsets et durées sont des multiples de 10 ms; à 48 kHz toute
+valeur entière en millisecondes s'aligne. Une valeur non alignée est refusée
+avant publication, sans arrondi ni troncature; le WAV doit contenir exactement
+le nombre de trames demandé.
+
+Pour une piste longue, déclare une étape et un artefact WAV distincts par
+fenêtre. Par exemple, une piste de 90 secondes peut être couverte par trois
+étapes contiguës (`start_ms=0`, `30000`, `60000`, chacune avec
+`duration_ms=30000`). Si la dernière fenêtre est plus courte, sa durée doit
+être explicitement indiquée, positive et alignée sur la fréquence de sortie.
+Chaque sortie conserve ses
+propres paramètres et sa provenance; on peut donc reprendre ou corriger une
+fenêtre sans réécrire la source ni les WAV des autres étapes. Le workflow
+n'effectue pas d'analyse musicale, transcription, normalisation ou
+amélioration sonore.
+
+FFmpeg et ffprobe doivent déjà être installés localement. Le handler les
+résout après le consentement au plugin et l'approbation distincte de
+l'opération; aucun téléchargement, installation automatique, réseau, GPU ou
+coût externe n'est requis. L'entrée est copiée de façon bornée et l'opération
+utilise les protocoles file/pipe seulement. Le cache reste désactivé, car la
+version et les codecs des exécutables locaux ne sont pas fingerprintés.
+Le décodage AAC, le rééchantillonnage, le changement de canaux et la
+quantification PCM16 sont avec perte : le WAV ne restitue pas les octets AAC,
+les tags ni les métadonnées source.
+
 ## Prérequis, consentement et limites
 
 Les opérations utilisent `ffmpeg` et `ffprobe` déjà installés localement par
@@ -111,8 +173,9 @@ binaire.
 
 Cette documentation et le code sont revus statiquement. Aucune commande
 FFmpeg/ffprobe, opération OWOW, génération, extraction ou lecture audio/vidéo
-n'a été exécutée pour ce jalon. Les validations des durées, mappings, codecs,
-fichiers complets, caps et résultats réels restent **`DEFERRED_USER`**.
+n'a été exécutée pour ces jalons. Les validations des durées, mappings,
+formats ADTS, codecs, fenêtres, fichiers complets, caps et résultats réels
+restent **`DEFERRED_USER`**.
 
 Références : documentation officielle [FFmpeg CLI](https://ffmpeg.org/ffmpeg.html),
 [formats FFmpeg](https://ffmpeg.org/ffmpeg-formats.html) et

@@ -539,6 +539,7 @@ Le plugin de référence est fourni sous
 | `video.analyze.mp4-to-png-sequence` | `video` (MP4), paramètre explicite `window_start_ms` → `frames` (exactement 120 PNG ordonnés) | Échantillonne une fenêtre complète de cinq secondes à 24 fps; la séquence est compatible avec les entrées J9/J13. |
 | `video.synthesize.png-sequence-wav-to-mp4` | `frames` (1–120 PNG) + `audio` (WAV PCM16 J12) → `video` (MP4) | Muxage explicite d'une séquence à 24 fps et d'une piste AAC; exige une durée exacte compatible. |
 | `audio.analyze.mp4-stream-to-pcm16-wav` | `video` (MP4), paramètres explicites `audio_stream_index`, `sample_rate`, `channels` → `wav` (WAV PCM16 J12) | Extrait uniquement le flux audio indexé; refuse le flux absent et la piste complète de plus de 30 s. |
+| `audio.analyze.aac-adts-window-to-pcm16-wav` | `audio` (AAC ADTS standalone), paramètres `start_ms`, `duration_ms`, `sample_rate`, `channels` → `wav` (PCM16 J12) | Décode une seule fenêtre bornée, sans sélectionner automatiquement le format ni tronquer silencieusement la sortie. |
 | `video.synthesize.webvtt-to-mp4` | `video` (MP4) + `captions` (WebVTT) → `video` (MP4) | Copie l'unique vidéo source et tous ses flux audio mappés; ajoute les cues en piste `mov_text`; ne crée ni ne comprend du texte. |
 | `video.analyze.mp4-subtitles-to-webvtt` | `video` (MP4), paramètre explicite `subtitle_stream_index` → `captions` (`text.subtitle_track`, `text/vtt`, `webvtt`) | Extrait un flux textuel `mov_text` choisi; refuse les flux bitmap, codecs non déclarés et indices absents. |
 | `video.synthesize.webvtt-to-burned-mp4` | `captions` (WebVTT strict) → `video` (MP4) | Crée une vidéo noire silencieuse de 640 × 360 à 24 fps, grave les cues avec `subtitles`/libass et ajoute une piste réextractible `mov_text`; aucune création sémantique. |
@@ -630,6 +631,18 @@ explicitement demandées dans le profil PCM16. Une piste complète de plus de
 30 secondes n'est pas tronquée : l'opération échoue. Consulte le
 [guide du pont PNG/WAV/MP4](audiovisual-bridge.md) pour les ports, paramètres,
 plafonds, pertes et statuts différés.
+
+J135 ajoute `audio.analyze.aac-adts-window-to-pcm16-wav` pour un fichier AAC
+ADTS standalone. Le handler vérifie le format `aac`, l'unique flux AAC et la
+durée; M4A/MP4 est exclu et une extension `.aac` ne suffit pas à prouver le
+format. Chaque appel rend une fenêtre de 1 à 30 s avec offsets en
+millisecondes explicites; les fenêtres successives peuvent être des étapes et
+artefacts séparés. Source ≤128 Mio et ≤300 s, WAV ≤8 Mio/PCM ≤5 760 000
+octets. Les offsets/durées sont alignés exactement sur les trames PCM, sans
+arrondi. Consentement plugin, approbation par opération, ffmpeg/ffprobe locaux
+et cache désactivé restent requis. Le
+[guide du pont audiovisuel](audiovisual-bridge.md) détaille les règles et les
+pertes.
 
 Le pont J14 étend le même plugin avec `video.synthesize.webvtt-to-mp4` et
 `video.analyze.mp4-subtitles-to-webvtt`; il ne change pas les contrats J9, J13

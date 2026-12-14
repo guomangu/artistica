@@ -693,6 +693,36 @@ exécutables et codecs système n'est pas fingerprintée. Les plafonds détaill�
 la politique de refus, la licence FFmpeg et les validations différées sont
 dans [le guide du pont audiovisuel](audiovisual-bridge.md).
 
+### Fenêtres AAC ADTS vers WAV J135
+
+`audio.analyze.aac-adts-window-to-pcm16-wav` prolonge le plugin FFmpeg
+facultatif sans modifier J9, J12 ou l'extraction MP4 complète J13. Son port
+`audio` accepte exactement un artefact `audio.recording` déclaré
+`audio/aac` / `aac` au format AAC ADTS brut et produit exactement un WAV
+PCM16 J12. Le handler confirme par ffprobe `format_name=aac`, le codec AAC et
+l'unique flux audio d'index 0; M4A/MP4 n'est pas pris en charge, et
+l'extension ou le MIME annoncé ne prouve pas le format.
+
+Les paramètres requis sont `start_ms` (entier 0–300 000), `duration_ms`
+(entier 1–30 000), `sample_rate` (8 000–48 000) et `channels` (1 ou 2).
+Le flux source est borné à 128 Mio et 300 s; la fenêtre complète doit rester
+dans la durée mesurée. Chaque sortie est limitée à 8 Mio et 5 760 000 octets
+PCM. `start_ms * sample_rate` et `duration_ms * sample_rate` doivent être
+divisibles par 1 000 : les bornes non alignées sont refusées sans arrondi ni
+troncature. Une fenêtre hors durée ou une sortie incomplète échoue. Un appel
+déclare une seule fenêtre; plusieurs étapes peuvent couvrir une piste longue
+avec une sortie et une provenance séparées pour chaque fenêtre.
+
+Comme les autres opérations FFmpeg, l'exécutable local n'est résolu qu'au
+handler après consentement et approbation par opération; file/pipe seulement,
+un thread, délai de 60 s et stockage temporaire ≤160 Mio. Aucun réseau, GPU,
+modèle, installation automatique ni coût externe n'est requis. Le cache est
+désactivé tant que les binaires système ne sont pas fingerprintés. Le
+décodage, le rééchantillonnage, le changement de canaux et la quantification
+PCM16 sont avec perte; aucun résultat d'analyse sémantique ou d'amélioration
+audio n'est déclaré. Les détails et validations différées figurent dans
+[le guide du pont audiovisuel](audiovisual-bridge.md).
+
 ### Pont de sous-titres WebVTT J14
 
 Le manifeste du même plugin ajoute `video.synthesize.webvtt-to-mp4` (MP4 +
