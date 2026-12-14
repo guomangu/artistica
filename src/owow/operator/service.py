@@ -47,6 +47,12 @@ _MAX_TRANSFER_INVENTORY_TEXT_BYTES = 1 * 1024 * 1024
 _MAX_TRANSFER_INVENTORY_NUMBER_DIGITS = 64
 _MAX_TRANSFER_INVENTORY_EXPONENT = 64
 _MAX_TRANSFER_INVENTORY_INTEGER = (1 << 63) - 1
+_MAX_RECONCILIATION_NODES = 100_000
+_MAX_RECONCILIATION_DEPTH = 32
+_MAX_RECONCILIATION_TEXT_BYTES = _MAX_PLAN_BYTES
+_MAX_RECONCILIATION_DECIMAL_DIGITS = 256
+_MAX_RECONCILIATION_DECIMAL_EXPONENT = 1_000
+_MAX_RECONCILIATION_ADJUSTED_EXPONENT = 1_000
 _CHUNK_BYTES = 64 * 1024
 _SHA256_RE = re.compile(r"^[a-f0-9]{64}$")
 _ARTIFACT_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$")
@@ -68,6 +74,10 @@ _CLOEXEC = getattr(os, "O_CLOEXEC", 0)
 _PROJECT_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 _PROJECT_ID_FALLBACK = "owow-project"
 _PROJECT_TITLE_FALLBACK = "Nouveau projet OWOW"
+
+
+class _ReconciliationNumericBoundsError(ValueError):
+    """An exact plan number exceeds the costing subsystem's input bounds."""
 
 
 def _snapshot_approval_iterable(approvals: Iterable[str]) -> dict[str, bool]:
@@ -238,6 +248,60 @@ def _validate_transfer_inventory_bounds(instance: Any) -> None:
             raise ValueError
 
 
+def _validate_reconciliation_plan_bounds(instance: Any) -> None:
+    """Bound strict JSON plan data while preserving Decimal precision."""
+
+    pending: list[tuple[Any, int]] = [(instance, 0)]
+    node_count = 0
+    text_bytes = 0
+
+    def account_text(value: str) -> None:
+        nonlocal text_bytes
+        size = len(value.encode("utf-8", errors="strict"))
+        text_bytes += size
+        if text_bytes > _MAX_RECONCILIATION_TEXT_BYTES:
+            raise ValueError
+
+    while pending:
+        value, depth = pending.pop()
+        node_count += 1
+        if node_count > _MAX_RECONCILIATION_NODES or depth > _MAX_RECONCILIATION_DEPTH:
+            raise ValueError
+        if type(value) is dict:
+            for key, child in value.items():
+                if type(key) is not str:
+                    raise ValueError
+                account_text(key)
+                pending.append((child, depth + 1))
+        elif type(value) is list:
+            pending.extend((child, depth + 1) for child in value)
+        elif type(value) is str:
+            account_text(value)
+        elif type(value) is int:
+            digits_upper = max(1, (abs(value).bit_length() * 30_103 + 99_999) // 100_000)
+            if digits_upper > _MAX_RECONCILIATION_DECIMAL_DIGITS + 1:
+                raise _ReconciliationNumericBoundsError
+            rendered = str(value)
+            if len(rendered.lstrip("-")) > _MAX_RECONCILIATION_DECIMAL_DIGITS:
+                raise _ReconciliationNumericBoundsError
+            account_text(rendered)
+        elif isinstance(value, Decimal):
+            if not value.is_finite():
+                raise _ReconciliationNumericBoundsError
+            parts = value.as_tuple()
+            if (
+                len(parts.digits) > _MAX_RECONCILIATION_DECIMAL_DIGITS
+                or abs(parts.exponent) > _MAX_RECONCILIATION_DECIMAL_EXPONENT
+                or (not value.is_zero() and abs(value.adjusted()) > _MAX_RECONCILIATION_ADJUSTED_EXPONENT)
+            ):
+                raise _ReconciliationNumericBoundsError
+            account_text(str(value))
+        elif value is None or type(value) is bool:
+            continue
+        else:
+            raise ValueError
+
+
 def _transfer_inventory_validation_report(
     schema_valid: bool | None,
     inventory_valid: bool,
@@ -362,6 +426,121 @@ def _transfer_inventory_invariant_error_code(instance: Mapping[str, Any]) -> str
         ):
             return "chosen_method_not_candidate"
     return None
+
+
+def _reconciliation_match_status(left: Any, right: Any) -> str:
+    """Compare safe identifier values without reflecting either value."""
+
+    if type(left) is not str or not left or type(right) is not str or not right:
+        return "not_evaluated"
+    return "matched" if left == right else "mismatch"
+
+
+def _reconciliation_decimal(value: Any, *, integer: bool = False) -> Decimal | None:
+    """Return a bounded exact decimal for plan volume declarations only."""
+
+    if type(value) is int:
+        number = Decimal(value)
+    elif isinstance(value, Decimal):
+        number = value
+    else:
+        # Parsed JSON decimals are Decimal; bools and all caller supplied
+        # non-JSON numeric objects are deliberately rejected.
+        return None
+    if not number.is_finite():
+        return None
+    parts = number.as_tuple()
+    if (
+        len(parts.digits) > _MAX_RECONCILIATION_DECIMAL_DIGITS
+        or abs(parts.exponent) > _MAX_RECONCILIATION_DECIMAL_EXPONENT
+        or (
+            not number.is_zero()
+            and abs(number.adjusted()) > _MAX_RECONCILIATION_ADJUSTED_EXPONENT
+        )
+        or (integer and number != number.to_integral_value())
+    ):
+        return None
+    return number
+
+
+def _reconciliation_decimal_ratio(value: Decimal) -> tuple[int, int]:
+    """Convert a bounded Decimal exactly to a numerator/denominator pair."""
+
+    sign, digits, exponent = value.as_tuple()
+    coefficient = int("".join(str(digit) for digit in digits)) if digits else 0
+    if exponent >= 0:
+        numerator = coefficient * (10 ** exponent)
+        denominator = 1
+    else:
+        numerator = coefficient
+        denominator = 10 ** (-exponent)
+    return (-numerator if sign else numerator), denominator
+
+
+def _reconciliation_volume_status(
+    *,
+    inventory_wire_bytes: int | None,
+    plan_volume_tb: Any,
+    model_download_bytes: Any = None,
+    include_model_download_bytes: bool = False,
+) -> str:
+    """Compare submitted declared wire bytes with a decimal-TB plan envelope."""
+
+    if inventory_wire_bytes is None:
+        return "not_evaluated"
+    if type(inventory_wire_bytes) is not int or inventory_wire_bytes < 0:
+        return "numeric_out_of_bounds"
+    if plan_volume_tb is None:
+        return "not_evaluated"
+    volume_tb = _reconciliation_decimal(plan_volume_tb)
+    if volume_tb is None or volume_tb < 0:
+        return "numeric_out_of_bounds"
+    model_bytes = 0
+    if include_model_download_bytes:
+        if model_download_bytes is None:
+            return "not_evaluated"
+        model_bytes_value = _reconciliation_decimal(model_download_bytes, integer=True)
+        if model_bytes_value is None or model_bytes_value < 0:
+            return "numeric_out_of_bounds"
+        model_bytes = int(model_bytes_value)
+
+    total_bytes = inventory_wire_bytes + model_bytes
+    numerator, denominator = _reconciliation_decimal_ratio(volume_tb)
+    return (
+        "covered"
+        if total_bytes * denominator <= numerator * 1_000_000_000_000
+        else "not_covered"
+    )
+
+
+def _remote_transfer_reconciliation_report(
+    *,
+    status: str,
+    inventory_schema_valid: bool | None,
+    plan_schema_valid: bool | None,
+    validation_code: str | None = None,
+    plan_id_status: str = "not_evaluated",
+    provider_offer_quote_status: str = "not_evaluated",
+    cost_plan_provider_quote_status: str = "not_evaluated",
+    ingress_volume_status: str = "not_evaluated",
+    egress_volume_status: str = "not_evaluated",
+) -> dict[str, Any]:
+    report: dict[str, Any] = {
+        "status": status,
+        "inventory_schema_valid": inventory_schema_valid,
+        "plan_schema_valid": plan_schema_valid,
+        "plan_id_status": plan_id_status,
+        "provider_offer_quote_status": provider_offer_quote_status,
+        "cost_plan_provider_quote_status": cost_plan_provider_quote_status,
+        "ingress_volume_status": ingress_volume_status,
+        "egress_volume_status": egress_volume_status,
+        "reconciliation_scope": "submitted_rows_only",
+        "budget_readiness": "not_evaluated",
+        "launch_authorized": False,
+    }
+    if validation_code is not None:
+        report["validation_code"] = validation_code
+    return report
 
 
 def _write_json_no_clobber(path: str | Path, value: Any) -> None:
@@ -1121,6 +1300,206 @@ class OperatorService:
             schema_version=schema_version,
             byte_totals_basis=byte_totals_basis,
             byte_totals=byte_totals,
+        )
+
+    @staticmethod
+    def reconcile_remote_transfer_inventory(
+        inventory_path: str | Path,
+        plan_path: str | Path,
+    ) -> dict[str, Any]:
+        """Compare submitted inventory declarations with one local job plan.
+
+        Only the two explicitly supplied JSON documents are read. Paths inside
+        the inventory remain inert strings and are never opened or inspected.
+        The result is not a completeness, billing, provider, or launch check.
+        """
+
+        try:
+            inventory = _read_json(
+                inventory_path,
+                maximum=_MAX_JSON_BYTES,
+                reject_nonfinite=True,
+            )
+            plan = _read_json(
+                plan_path,
+                maximum=_MAX_PLAN_BYTES,
+                reject_nonfinite=True,
+            )
+        except Exception:
+            return _remote_transfer_reconciliation_report(
+                status="blocked",
+                inventory_schema_valid=None,
+                plan_schema_valid=None,
+                validation_code="input_invalid",
+            )
+
+        try:
+            _validate_transfer_inventory_bounds(inventory)
+            _validate_reconciliation_plan_bounds(plan)
+        except _ReconciliationNumericBoundsError:
+            return _remote_transfer_reconciliation_report(
+                status="blocked",
+                inventory_schema_valid=None,
+                plan_schema_valid=None,
+                validation_code="numeric_out_of_bounds",
+            )
+        except Exception:
+            return _remote_transfer_reconciliation_report(
+                status="blocked",
+                inventory_schema_valid=None,
+                plan_schema_valid=None,
+                validation_code="limits_exceeded",
+            )
+
+        inventory_version = (
+            inventory.get("schema_version")
+            if type(inventory) is dict and type(inventory.get("schema_version")) is str
+            else None
+        )
+        inventory_schema_name = {
+            "1.0.0": "remote-media-transfer-inventory.schema.json",
+            "1.1.0": "remote-media-transfer-inventory-v1.1.schema.json",
+        }.get(inventory_version)
+        if inventory_schema_name is None:
+            return _remote_transfer_reconciliation_report(
+                status="blocked",
+                inventory_schema_valid=False,
+                plan_schema_valid=None,
+                validation_code="schema_invalid",
+            )
+
+        try:
+            from ..remote_media.schema_validation import validate_local_schema_instance
+
+            inventory_schema_valid = validate_local_schema_instance(
+                inventory_schema_name,
+                inventory,
+            )
+            plan_schema_valid = validate_local_schema_instance(
+                "remote-media-job-plan.schema.json",
+                plan,
+            )
+        except Exception:
+            return _remote_transfer_reconciliation_report(
+                status="blocked",
+                inventory_schema_valid=None,
+                plan_schema_valid=None,
+                validation_code="schema_validator_unavailable",
+            )
+
+        if inventory_schema_valid is not True or plan_schema_valid is not True:
+            return _remote_transfer_reconciliation_report(
+                status="blocked",
+                inventory_schema_valid=inventory_schema_valid is True,
+                plan_schema_valid=plan_schema_valid is True,
+                validation_code="schema_invalid",
+            )
+        if not isinstance(inventory, Mapping):
+            return _remote_transfer_reconciliation_report(
+                status="blocked",
+                inventory_schema_valid=False,
+                plan_schema_valid=True,
+                validation_code="schema_invalid",
+            )
+
+        invariant_error = _transfer_inventory_invariant_error_code(inventory)
+        if invariant_error is not None:
+            return _remote_transfer_reconciliation_report(
+                status="blocked",
+                inventory_schema_valid=True,
+                plan_schema_valid=True,
+                validation_code=invariant_error,
+            )
+
+        inventory_snapshot = inventory.get("selected_offer_snapshot")
+        provider_offer = plan.get("provider_offer")
+        cost_plan = plan.get("cost_plan")
+        volumes = cost_plan.get("volumes") if isinstance(cost_plan, Mapping) else None
+        inventory_quote_id = (
+            inventory_snapshot.get("quote_id")
+            if isinstance(inventory_snapshot, Mapping)
+            else None
+        )
+        provider_offer_quote_id = (
+            provider_offer.get("quote_id") if isinstance(provider_offer, Mapping) else None
+        )
+        cost_plan_quote_id = cost_plan.get("provider_quote_id") if isinstance(cost_plan, Mapping) else None
+
+        plan_id_status = _reconciliation_match_status(inventory.get("plan_id"), plan.get("plan_id"))
+        provider_offer_quote_status = _reconciliation_match_status(
+            inventory_quote_id,
+            provider_offer_quote_id,
+        )
+        cost_plan_provider_quote_status = _reconciliation_match_status(
+            inventory_quote_id,
+            cost_plan_quote_id,
+        )
+
+        ingress_volume_status = "not_evaluated"
+        egress_volume_status = "not_evaluated"
+        bindings_match = all(
+            value == "matched"
+            for value in (
+                plan_id_status,
+                provider_offer_quote_status,
+                cost_plan_provider_quote_status,
+            )
+        )
+        if inventory_version == "1.1.0" and bindings_match:
+            byte_totals_result = _transfer_inventory_directional_byte_totals(inventory, "1.1.0")
+            if isinstance(byte_totals_result, str):
+                return _remote_transfer_reconciliation_report(
+                    status="blocked",
+                    inventory_schema_valid=True,
+                    plan_schema_valid=True,
+                    validation_code=byte_totals_result,
+                    plan_id_status=plan_id_status,
+                    provider_offer_quote_status=provider_offer_quote_status,
+                    cost_plan_provider_quote_status=cost_plan_provider_quote_status,
+                )
+            byte_totals, _ = byte_totals_result
+            plan_volumes = volumes if isinstance(volumes, Mapping) else {}
+            ingress_volume_status = _reconciliation_volume_status(
+                inventory_wire_bytes=byte_totals.get("ingress_wire_bytes_estimated"),
+                plan_volume_tb=plan_volumes.get("ingress_tb"),
+                model_download_bytes=plan_volumes.get("model_download_bytes"),
+                include_model_download_bytes=True,
+            )
+            egress_volume_status = _reconciliation_volume_status(
+                inventory_wire_bytes=byte_totals.get("egress_wire_bytes_estimated"),
+                plan_volume_tb=plan_volumes.get("egress_tb"),
+            )
+
+        if "numeric_out_of_bounds" in {ingress_volume_status, egress_volume_status}:
+            return _remote_transfer_reconciliation_report(
+                status="blocked",
+                inventory_schema_valid=True,
+                plan_schema_valid=True,
+                validation_code="numeric_out_of_bounds",
+                plan_id_status=plan_id_status,
+                provider_offer_quote_status=provider_offer_quote_status,
+                cost_plan_provider_quote_status=cost_plan_provider_quote_status,
+                ingress_volume_status=(
+                    ingress_volume_status
+                    if ingress_volume_status != "numeric_out_of_bounds"
+                    else "not_evaluated"
+                ),
+                egress_volume_status=(
+                    egress_volume_status
+                    if egress_volume_status != "numeric_out_of_bounds"
+                    else "not_evaluated"
+                ),
+            )
+
+        return _remote_transfer_reconciliation_report(
+            status="validated",
+            inventory_schema_valid=True,
+            plan_schema_valid=True,
+            plan_id_status=plan_id_status,
+            provider_offer_quote_status=provider_offer_quote_status,
+            cost_plan_provider_quote_status=cost_plan_provider_quote_status,
+            ingress_volume_status=ingress_volume_status,
+            egress_volume_status=egress_volume_status,
         )
 
     @staticmethod
