@@ -570,8 +570,11 @@ et canaux; ces options échouent à l'unique invocation si le build les refuse.
 Le rapport distingue débit cible et débit mesuré, plafonné à 512 000 bit/s.
 Les deux flux
 sont mappés explicitement; aucun sous-titre, flux de données ou métadonnée
-implicite n'est ajouté. Le WAV est
-PCM16 mono ou stéréo, 8–48 kHz; sa fréquence et ses canaux sont conservés.
+implicite n'est ajouté. Le WAV doit suivre le profil canonique du writer J145 :
+RIFF/WAVE PCM16LE, en-tête de 44 octets, chunk `fmt␠` (espace final) de 16 octets suivi
+immédiatement du chunk `data`, aucun chunk supplémentaire, mono ou stéréo,
+8–48 kHz. Les autres dispositions WAV PCM16, même valides avec des chunks
+supplémentaires, échouent fermé; fréquence et canaux sont conservés.
 Une capacité manquante, un codec vidéo incompatible ou une sortie dont les
 flux, compteurs, durée ou bornes ne concordent pas doit faire échouer
 l'opération sans repli silencieux ni artefact partiel. Le MP4 fragmenté utilise

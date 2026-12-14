@@ -1430,8 +1430,11 @@ Le `audio_offset_ms` signé du plan est converti en échantillons par arithméti
 entière exacte, arrondi nearest/ties-away-from-zero, avec erreur résiduelle
 rationnelle dans le rapport. Offset positif : trim du début WAV; offset
 négatif : silence inséré au début. Le résultat est ensuite pad/trim à la durée
-vidéo mesurée, avec pertes et compteurs consignés. Profil source : PCM16
-mono/stéréo, 8–48 kHz; fréquence et canaux conservés; AAC LC cible 320 000
+vidéo mesurée, avec pertes et compteurs consignés. Le WAV suit exactement le
+profil du writer J145 : RIFF/WAVE PCM16LE, en-tête de 44 octets, chunk `fmt␠` de
+16 octets directement suivi par `data`, aucun chunk supplémentaire, mono/stéréo
+à 8–48 kHz; toute autre disposition PCM16 échoue fermé. Fréquence et canaux
+conservés; AAC LC cible 320 000
 bit/s avec débit mesuré séparément, limité à 512 000 bit/s. Le delta signé de durée AAC/vidéo peut
 atteindre 1 024 échantillons/fréquence audio et figure comme ratio exact dans
 `output.audio_minus_video_duration`. Le MP4 de revue utilise le profil

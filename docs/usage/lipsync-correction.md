@@ -208,8 +208,12 @@ déclarée par le plan.
 
 ### Profil, caps et réversibilité
 
-Le WAV accepté est du PCM16 mono ou stéréo, entre 8 et 48 kHz. La fréquence
-et le nombre de canaux sont conservés. Le seul audio encodé est de l'AAC natif
+Le WAV accepté suit exactement le profil canonique émis par le writer J145 :
+conteneur RIFF/WAVE PCM16LE, en-tête de 44 octets, chunk `fmt␠` de 16 octets
+suivi immédiatement du chunk `data`, sans chunk supplémentaire, mono/stéréo
+à 8–48 kHz. Les autres dispositions WAV PCM16, même valides mais avec des
+chunks supplémentaires, échouent fermé. La fréquence et le nombre de canaux
+sont conservés. Le seul audio encodé est de l'AAC natif
 LC ciblé à 320 000 bit/s. Le rapport sépare le débit cible du débit mesuré
 (borné à 512 000 bit/s). Le prévol consulte `-filters`, `-encoders` et
 `-muxers`; il vérifie les filtres `atrim`, `adelay`, `apad`, `asetpts`, la
