@@ -2054,7 +2054,7 @@
           "entrypoint": "ffmpeg_reference.plugin:handlers"
         },
         "direction": "analyze",
-        "description": "Analyse le flux vidéo désigné par son index global ffprobe et produit uniquement un rapport JSON versionné borné. Les timestamps conservés sont liés au time_base du flux et à la durée source; l’utilisateur choisit ou corrige les repères avant de les réutiliser avec l’opération existante d’extraction de frames.",
+        "description": "Analyse le flux vidéo désigné par son index global ffprobe et produit uniquement un rapport JSON versionné borné. `timestamp_seconds` préserve exactement le décimal de l’événement scdet; le `time_base` rationnel source est rapporté séparément, et le handler vérifie durée et ordre. L’utilisateur choisit ou corrige les repères avant de les réutiliser avec l’opération existante d’extraction de frames.",
         "inputs": [
           {
             "port_id": "video",
@@ -2102,7 +2102,7 @@
             "ffprobe et ffmpeg sont des prérequis locaux fournis par l’opérateur. Aucun binaire, filtre, package ou modèle n’est installé ou téléchargé automatiquement; la disponibilité de scdet dépend de la build FFmpeg.",
             "Le handler vérifie le conteneur MP4, la durée finie, le nombre maximal de flux et l’existence d’un flux vidéo portant l’index global explicite avant de lancer scdet.",
             "Un rapport de scène fournit des repères visuels bas niveau; flashes, mouvements de caméra, changements rapides et transitions peuvent créer de faux positifs. Il n’effectue aucune compréhension sémantique. L’utilisateur examine, choisit ou corrige les repères.",
-            "Les timestamps sont des chaînes décimales canoniques exactes liées au time_base rationnel du flux; l’ordre, la durée, la relation aux frames/ticks et le seuil/scores sont aussi vérifiés par le handler.",
+            "Les timestamps sont des chaînes décimales canoniques qui préservent exactement la valeur de `lavfi.scd.time`; le `time_base` rationnel du flux source est rapporté séparément. Le handler valide durée et ordre strict des événements ainsi que les scores et le seuil.",
             "Une absence de filtre/outils, un rapport ambigu, répété ou tronqué, un timestamp non monotone, trop de candidats ou toute limite dépassée fait échouer l’opération sans rapport partiel. Les limites de temps/CPU/RSS du processus natif restent best effort."
           ]
         },
@@ -2182,7 +2182,7 @@
               "threshold_milli",
               "candidates"
             ],
-            "timestamp_representation": "canonical_decimal_seconds_string_exactly_bound_to_positive_rational_stream_time_base",
+            "timestamp_representation": "canonical_decimal_seconds_string_preserving_exact_scdet_event_decimal; source_time_base_reported_separately",
             "candidate_score_representation": "exact_integer_milli_score_without_rounding",
             "threshold_filter": "scdet=threshold=<threshold_milli formatted exactly as decimal with 3 fractional digits>:metadata=1",
             "stream_selection": "explicit_global_video_stream_index_only",
