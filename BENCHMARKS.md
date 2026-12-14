@@ -93,6 +93,29 @@ ne reprend ni code, ni dépendance, ni format de rapport de FFmpeg ou librosa.
 
 Sources primaires : [documentation FFmpeg `astats`](https://ffmpeg.org/ffmpeg-filters.html), [licence et configuration FFmpeg](https://ffmpeg.org/legal.html), [documentation librosa RMS](https://librosa.org/doc/0.10.2/feature.html), [licence librosa](https://github.com/librosa/librosa/blob/main/LICENSE.md) et [configuration upstream librosa](https://github.com/librosa/librosa/blob/main/setup.cfg). Consultées le **2026-12-14**.
 
+## FFmpeg `volume` — gain scalaire et dépassement
+
+### Concepts retenus
+
+Le filtre `volume` applique un facteur d'amplitude à un flux. C'est un repère
+conceptuel pour une opération de gain linéaire explicite; un facteur qui pousse
+des samples au-delà de la plage de sortie peut les écrêter. J140 adopte le
+contrat du facteur fourni par l'utilisateur, mais effectue le calcul entier
+PCM16 et refuse l'opération entière dès qu'un résultat dépasse la plage. Ce
+n'est pas une équivalence avec FFmpeg et le plugin n'appelle pas le filtre.
+
+### Limites et non-applicabilité
+
+Cette comparaison n'ajoute pas FFmpeg, de sous-processus ou de dépendance.
+Le gain PCM16 J140 arrondit les valeurs fournies et peut perdre de
+l'information par quantification; il ne normalise pas le signal, ne le limite
+pas et ne promet ni EQ ni mastering. Aucun code ni format de FFmpeg n'est
+repris.
+
+Source primaire : [documentation officielle des filtres FFmpeg,
+`volume`](https://ffmpeg.org/ffmpeg-filters.html). Consultée le **2026-12-14**
+par l'orchestrateur avant ce jalon.
+
 ## OpenAI Whisper — forme des segments et minutage de mots
 
 ### Concepts retenus
@@ -132,6 +155,6 @@ Source primaire : [référence JSON Schema sur les tableaux et `maxItems`](https
 
 Ces benchmarks ont été examinés pour comparer des idées uniquement. **Aucun
 code source, fichier de spécification, schéma ou dépendance de DVC, in-toto,
-SLSA, Whisper ou JSON Schema n’a été repris dans OWOW.** Les liens et licences
-ci-dessus servent à identifier les sources consultées; ils ne changent pas la
-licence du projet OWOW ni ses exigences.
+SLSA, Whisper, JSON Schema ou FFmpeg `volume` n’a été repris dans OWOW.** Les
+liens et licences ci-dessus servent à identifier les sources consultées; ils
+ne changent pas la licence du projet OWOW ni ses exigences.

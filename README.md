@@ -48,16 +48,19 @@ performance sont dans le [guide du rasteriseur glTF](docs/usage/gltf-rasterizer.
 Le rasteriseur n'a pas été exécuté; ses validations fonctionnelles et visuelles
 restent **`DEFERRED_USER`**.
 
-Le plugin audio PCM J12/J136, facultatif et livré sous
-`examples/plugins/pcm_wav_reference/`, crée un WAV PCM 16 bits depuis un score
-JSON structuré, extrait les échantillons `pcm-s16le` d'un profil WAV RIFF/WAVE
-strict avec ses métadonnées, calcule un rapport technique versionné par canal
-et par seconde, puis peut réassembler ces mêmes échantillons dans un conteneur
-WAV canonique. L'extraction et le réassemblage conservent les octets PCM; ils
-ne promettent pas de restituer les octets ou la forme lexicale du conteneur
-source. Le rapport mesure les samples, pas la qualité perceptuelle : le nombre
-aux valeurs pleine échelle ne prouve pas un clipping audible, et aucun LUFS ni
-true-peak n'est calculé. Le plugin n'écoute pas le son et ne comprend pas de
+Le plugin audio PCM J12/J136/J139/J140, facultatif et livré sous
+`examples/plugins/pcm_wav_reference/`, propose cinq opérations locales : il
+écrit un WAV PCM 16 bits depuis un score JSON structuré, extrait les
+échantillons `pcm-s16le` d'un profil WAV RIFF/WAVE strict avec ses métadonnées,
+calcule un rapport technique versionné par canal et par seconde, applique un
+gain linéaire entier borné, ou réassemble les échantillons dans un conteneur
+WAV canonique. L'extraction et le réassemblage conservent les octets PCM; le
+gain peut perdre de l'information par quantification. Aucun chemin ne promet
+de restituer les octets ou la forme lexicale du conteneur source. Le rapport
+mesure les samples, pas la qualité
+perceptuelle : le nombre de samples aux valeurs pleine échelle ne prouve pas
+un clipping audible, et aucun LUFS ni true-peak n'est calculé. Le plugin
+n'écoute pas le son et ne comprend pas de
 prose, transcription ou intention musicale. Il rejette les WAV compressés,
 flottants, extensibles et les chunks hors profil. Voir le
 [guide du plugin WAV PCM](docs/usage/wav-pcm.md); toutes les validations
@@ -65,6 +68,11 @@ fonctionnelles restent **`DEFERRED_USER`**. J139 ajoute un
 [schéma JSON Schema Draft 2020-12 fermé](examples/plugins/pcm_wav_reference/pcm16-signal-report.schema.json)
 pour le rapport; les invariants inter-champs restent à valider selon la
 sémantique du writer.
+
+J140 ajoute un traitement local au facteur explicite `gain_ppm`; tout résultat
+qui sort de la plage PCM16 est refusé sans clipping. Cette opération n'est ni
+une normalisation ni une promesse de mastering. Les validations restent
+**`DEFERRED_USER`**.
 
 Les ponts J13/J135 ajoutent au plugin FFmpeg facultatif des opérations
 composables : des PNG et un WAV PCM16 deviennent un MP4 avec audio AAC; un
@@ -1004,6 +1012,7 @@ concrète. Consulte les grilles d'acceptation [J11](docs/acceptance/milestone11.
 [J12](docs/acceptance/milestone12.md), [J13](docs/acceptance/milestone13.md),
 [J136](docs/acceptance/milestone136.md),
 [J139](docs/acceptance/milestone139.md),
+[J140](docs/acceptance/milestone140.md),
 [J137](docs/acceptance/milestone137.md),
 [J14](docs/acceptance/milestone14.md), [J15](docs/acceptance/milestone15.md),
 [J16](docs/acceptance/milestone16.md), [J19](docs/acceptance/milestone19.md),
