@@ -8,6 +8,7 @@ style markup, or subtitle presentation metadata.
 
 from __future__ import annotations
 
+import json
 import re
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
@@ -18,11 +19,14 @@ from owow.adapters.base import AdapterHandler, AdapterInput, ExecutionContext
 
 OP_SRT_TO_WEBVTT = "text.convert.srt-to-webvtt"
 OP_WEBVTT_TO_SRT = "text.convert.webvtt-to-srt"
+OP_AUDIO_TRANSCRIPT_TO_WEBVTT = "text.convert.audio-transcript-to-webvtt"
 
 _MAX_INPUT_BYTES = 1 * 1024 * 1024
 _MAX_OUTPUT_BYTES = 8 * 1024 * 1024
 _MAX_CUES = 4_096
 _MAX_CUE_TEXT_BYTES = 16 * 1024
+_MAX_TRANSCRIPT_DURATION_MS = 359_999_999
+_MAX_CONFIDENCE_PPM = 1_000_000
 _READ_CHUNK_BYTES = 64 * 1024
 _OUTPUT_CHUNK_BYTES = 64 * 1024
 _UTF8_BOM = b"\xef\xbb\xbf"
@@ -55,6 +59,7 @@ def handlers() -> Mapping[str, AdapterHandler]:
     return {
         OP_SRT_TO_WEBVTT: _srt_to_webvtt_handler,
         OP_WEBVTT_TO_SRT: _webvtt_to_srt_handler,
+        OP_AUDIO_TRANSCRIPT_TO_WEBVTT: _audio_transcript_to_webvtt_handler,
     }
 
 
@@ -356,3 +361,221 @@ def _webvtt_to_srt_handler(
     reader = _one_reader(inputs, "webvtt")
     cues = _parse_webvtt(_read_bounded(reader))
     return {"srt": _chunks(_to_srt(cues))}
+
+
+def _unique_json_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    """Reject duplicate members instead of silently choosing one value."""
+
+    result: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in result:
+            raise SubtitleAdapterError("Le JSON du transcript contient une clé dupliquée.")
+        result[key] = value
+    return result
+
+
+def _reject_json_constant(value: str) -> None:
+    raise SubtitleAdapterError(f"La constante JSON non standard {value} est refusée.")
+
+
+def _parse_transcript_json(raw: bytes) -> dict[str, Any]:
+    if len(raw) > _MAX_INPUT_BYTES:
+        raise SubtitleAdapterError("Le JSON du transcript dépasse 1 Mio.")
+    try:
+        source = raw.decode("utf-8", errors="strict")
+    except UnicodeDecodeError as exc:
+        raise SubtitleAdapterError("Le JSON du transcript doit être encodé en UTF-8 valide.") from exc
+    if source.startswith("\ufeff"):
+        raise SubtitleAdapterError("Le JSON du transcript ne peut pas commencer par un BOM.")
+    try:
+        value = json.loads(
+            source,
+            object_pairs_hook=_unique_json_object,
+            parse_constant=_reject_json_constant,
+        )
+    except SubtitleAdapterError:
+        raise
+    except (json.JSONDecodeError, RecursionError, ValueError) as exc:
+        raise SubtitleAdapterError("Le document du transcript n'est pas un JSON valide.") from exc
+    if not isinstance(value, dict):
+        raise SubtitleAdapterError("Le document du transcript doit être un objet JSON.")
+    return value
+
+
+def _require_exact_keys(
+    value: Mapping[str, Any],
+    *,
+    required: set[str],
+    optional: set[str] | None = None,
+    label: str,
+) -> None:
+    allowed = required | (optional or set())
+    if not required.issubset(value) or not set(value).issubset(allowed):
+        raise SubtitleAdapterError(f"Les clés de {label} ne correspondent pas au schéma fermé.")
+
+
+def _transcript_integer(value: Any, *, minimum: int, maximum: int, label: str) -> int:
+    # bool is an int subclass in Python, so test its exact type deliberately.
+    if type(value) is not int or not minimum <= value <= maximum:
+        raise SubtitleAdapterError(f"{label} doit être un entier dans la plage déclarée.")
+    return value
+
+
+def _transcript_text(value: Any, *, label: str) -> str:
+    if not isinstance(value, str):
+        raise SubtitleAdapterError(f"{label} doit être une chaîne UTF-8.")
+    _validate_plain_cue_text(value, label=label)
+    return value
+
+
+def _validate_transcript_word(
+    value: Any,
+    *,
+    duration_ms: int,
+    label: str,
+) -> tuple[int, int, str]:
+    if not isinstance(value, dict):
+        raise SubtitleAdapterError(f"{label} doit être un objet JSON.")
+    _require_exact_keys(
+        value,
+        required={"start_ms", "end_ms", "text"},
+        optional={"confidence_ppm"},
+        label=label,
+    )
+    start_ms = _transcript_integer(
+        value["start_ms"],
+        minimum=0,
+        maximum=_MAX_TRANSCRIPT_DURATION_MS,
+        label=f"{label}.start_ms",
+    )
+    end_ms = _transcript_integer(
+        value["end_ms"],
+        minimum=0,
+        maximum=_MAX_TRANSCRIPT_DURATION_MS,
+        label=f"{label}.end_ms",
+    )
+    if start_ms >= end_ms or end_ms > duration_ms:
+        raise SubtitleAdapterError(f"Les bornes de {label} doivent croître et rester dans la durée.")
+    text = _transcript_text(value["text"], label=f"Le texte de {label}")
+    if "confidence_ppm" in value:
+        _transcript_integer(
+            value["confidence_ppm"], minimum=0, maximum=_MAX_CONFIDENCE_PPM,
+            label=f"{label}.confidence_ppm",
+        )
+    return start_ms, end_ms, text
+
+
+def _parse_audio_transcript(raw: bytes, *, granularity: str) -> list[_Cue]:
+    document = _parse_transcript_json(raw)
+    _require_exact_keys(
+        document,
+        required={"schema_version", "duration_ms", "segments"},
+        label="la racine du transcript",
+    )
+    if document["schema_version"] != "1.0.0":
+        raise SubtitleAdapterError("Le transcript doit déclarer schema_version 1.0.0.")
+    duration_ms = _transcript_integer(
+        document["duration_ms"], minimum=0, maximum=_MAX_TRANSCRIPT_DURATION_MS,
+        label="duration_ms",
+    )
+    segments = document["segments"]
+    if not isinstance(segments, list) or len(segments) > _MAX_CUES:
+        raise SubtitleAdapterError("segments doit être une liste bornée à 4 096 éléments.")
+
+    cues: list[_Cue] = []
+    previous_segment_end_ms = -1
+    total_word_cues = 0
+    for index, segment in enumerate(segments):
+        label = f"segments[{index}]"
+        if not isinstance(segment, dict):
+            raise SubtitleAdapterError(f"{label} doit être un objet JSON.")
+        _require_exact_keys(
+            segment,
+            required={"start_ms", "end_ms", "text"},
+            optional={"words", "speaker_id", "confidence_ppm"},
+            label=label,
+        )
+        start_ms = _transcript_integer(
+            segment["start_ms"],
+            minimum=0,
+            maximum=_MAX_TRANSCRIPT_DURATION_MS,
+            label=f"{label}.start_ms",
+        )
+        end_ms = _transcript_integer(
+            segment["end_ms"],
+            minimum=0,
+            maximum=_MAX_TRANSCRIPT_DURATION_MS,
+            label=f"{label}.end_ms",
+        )
+        if start_ms >= end_ms or end_ms > duration_ms:
+            raise SubtitleAdapterError(f"Les bornes de {label} doivent croître et rester dans la durée.")
+        if start_ms < previous_segment_end_ms:
+            raise SubtitleAdapterError("Les segments doivent être ordonnés et non chevauchants.")
+        segment_text = _transcript_text(segment["text"], label=f"Le texte de {label}")
+        if "speaker_id" in segment:
+            speaker_id = segment["speaker_id"]
+            if not isinstance(speaker_id, str) or not speaker_id or any(
+                ord(character) < 0x20 or 0x7F <= ord(character) <= 0x9F for character in speaker_id
+            ):
+                raise SubtitleAdapterError(f"{label}.speaker_id doit être une chaîne non vide sans contrôles.")
+            try:
+                speaker_id.encode("utf-8", errors="strict")
+            except UnicodeEncodeError as exc:
+                raise SubtitleAdapterError(f"{label}.speaker_id doit être une chaîne UTF-8 valide.") from exc
+        if "confidence_ppm" in segment:
+            _transcript_integer(
+                segment["confidence_ppm"], minimum=0, maximum=_MAX_CONFIDENCE_PPM,
+                label=f"{label}.confidence_ppm",
+            )
+
+        words_value = segment.get("words")
+        if "words" in segment:
+            if not isinstance(words_value, list):
+                raise SubtitleAdapterError(f"{label}.words doit être une liste JSON.")
+            previous_word_end_ms = -1
+            validated_words: list[_Cue] = []
+            for word_index, word in enumerate(words_value):
+                word_label = f"{label}.words[{word_index}]"
+                word_start_ms, word_end_ms, word_text = _validate_transcript_word(
+                    word, duration_ms=duration_ms, label=word_label
+                )
+                if granularity == "word":
+                    if word_start_ms < start_ms or word_end_ms > end_ms:
+                        raise SubtitleAdapterError(f"Les mots de {label} doivent rester dans leur segment.")
+                    if word_start_ms < previous_word_end_ms:
+                        raise SubtitleAdapterError("Les mots doivent être ordonnés et non chevauchants.")
+                    previous_word_end_ms = word_end_ms
+                validated_words.append(_Cue(word_start_ms, word_end_ms, word_text))
+            if granularity == "word":
+                if not validated_words:
+                    raise SubtitleAdapterError("Le mode word exige au moins un mot par segment.")
+                total_word_cues += len(validated_words)
+                if total_word_cues > _MAX_CUES:
+                    raise SubtitleAdapterError("Le mode word dépasse 4 096 cues exportés.")
+                cues.extend(validated_words)
+        elif granularity == "word":
+            raise SubtitleAdapterError("Le mode word exige des mots pour chaque segment.")
+
+        if granularity == "segment":
+            cues.append(_Cue(start_ms, end_ms, segment_text))
+        previous_segment_end_ms = end_ms
+
+    if len(cues) > _MAX_CUES:
+        raise SubtitleAdapterError("L'export WebVTT dépasse 4 096 cues.")
+    return cues
+
+
+def _audio_transcript_to_webvtt_handler(
+    inputs: Mapping[str, Sequence[AdapterInput]],
+    parameters: Mapping[str, Any],
+    context: ExecutionContext,
+) -> Mapping[str, Iterable[bytes]]:
+    del context
+    if not isinstance(parameters, Mapping) or set(parameters) != {"granularity"}:
+        raise SubtitleAdapterError("Cette conversion exige uniquement le paramètre granularity.")
+    granularity = parameters["granularity"]
+    if not isinstance(granularity, str) or granularity not in {"segment", "word"}:
+        raise SubtitleAdapterError("granularity doit être explicitement segment ou word.")
+    reader = _one_reader(inputs, "transcript")
+    cues = _parse_audio_transcript(_read_bounded(reader), granularity=granularity)
+    return {"webvtt": _chunks(_to_webvtt(cues))}
