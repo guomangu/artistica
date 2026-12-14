@@ -15,7 +15,7 @@ import sysconfig
 import tempfile
 import uuid
 from contextlib import ExitStack
-from dataclasses import dataclass
+from dataclasses import dataclass, fields, is_dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterable, Mapping, Sequence
@@ -32,7 +32,20 @@ from ..adapters.base import (
     source_tree_sha256,
 )
 from ..graph.registry import TransformRegistry
-from ..graph.types import ResourcePolicy
+from ..graph.types import (
+    ArtifactTarget,
+    CostProfile,
+    ExecutionProfile,
+    PlanBlocker,
+    PlanResult,
+    PlanStep,
+    PlannedArtifact,
+    PluginRequirement,
+    PortMatch,
+    Requirements,
+    ResourcePolicy,
+    Reversibility,
+)
 from ..storage.hashing import canonical_json_bytes, sha256_json
 from .models import (
     ApprovalRequest,
@@ -137,14 +150,280 @@ def _get(value: object, key: str, default: Any = None) -> Any:
     return getattr(value, key, default)
 
 
-def _plain(value: Any) -> Any:
-    if hasattr(value, "to_dict") and callable(value.to_dict):
-        return value.to_dict()
+_MAX_PLAN_NORMALIZATION_NODES = 100_000
+_MAX_PLAN_NORMALIZATION_DEPTH = 32
+# Keep these limits aligned with OperatorService._MAX_PLAN_BYTES. RuntimeEngine
+# also accepts direct API calls that bypass the service's file-size check.
+_MAX_PLAN_TEXT_BYTES = 8 * 1024 * 1024
+_MAX_PLAN_CANONICAL_BYTES = 8 * 1024 * 1024
+_PLAN_TO_DICT_TYPES = frozenset(
+    {
+        ArtifactTarget,
+        CostProfile,
+        ExecutionProfile,
+        PlanBlocker,
+        PlanResult,
+        PlanStep,
+        PlannedArtifact,
+        PluginRequirement,
+        PortMatch,
+        Requirements,
+        Reversibility,
+    }
+)
+
+
+class _PlanNormalizationFailure(ValueError):
+    """A plan exceeded local input-normalization limits or was not JSON data."""
+
+
+class _PlanNormalizationBudget:
+    def __init__(self) -> None:
+        self.nodes = 0
+        self.text_bytes = 0
+
+    def consume_node(self, depth: int) -> None:
+        if depth > _MAX_PLAN_NORMALIZATION_DEPTH:
+            raise _PlanNormalizationFailure("plan nesting limit exceeded")
+        self.nodes += 1
+        if self.nodes > _MAX_PLAN_NORMALIZATION_NODES:
+            raise _PlanNormalizationFailure("plan node limit exceeded")
+
+    def consume_text(self, value: str) -> None:
+        remaining = _MAX_PLAN_TEXT_BYTES - self.text_bytes
+        if len(value) > remaining:
+            raise _PlanNormalizationFailure("plan text limit exceeded")
+        size = 0
+        for character in value:
+            codepoint = ord(character)
+            if 0xD800 <= codepoint <= 0xDFFF:
+                raise _PlanNormalizationFailure("plan contains invalid Unicode text")
+            size += (
+                1
+                if codepoint <= 0x7F
+                else 2
+                if codepoint <= 0x7FF
+                else 3
+                if codepoint <= 0xFFFF
+                else 4
+            )
+            if size > remaining:
+                raise _PlanNormalizationFailure("plan text limit exceeded")
+        self.text_bytes += size
+
+    def integer_text(self, value: int) -> str:
+        remaining = _MAX_PLAN_TEXT_BYTES - self.text_bytes
+        bits = value.bit_length()
+        # This upper bound avoids converting an unbounded integer to decimal
+        # before the aggregate text budget has been checked.
+        digits_upper = max(1, (bits * 30_103 + 99_999) // 100_000)
+        if value < 0:
+            digits_upper += 1
+        if digits_upper > remaining + 1:
+            raise _PlanNormalizationFailure("plan numeric text limit exceeded")
+        try:
+            rendered = str(value)
+        except (ValueError, OverflowError) as exc:
+            raise _PlanNormalizationFailure("plan integer is not serializable") from exc
+        self.consume_text(rendered)
+        return rendered
+
+
+def _plan_key_text(key: Any, budget: _PlanNormalizationBudget, depth: int) -> str:
+    budget.consume_node(depth)
+    if type(key) is str:
+        rendered = key
+    elif type(key) is int:
+        rendered = budget.integer_text(key)
+        return rendered
+    elif type(key) is bool:
+        rendered = "True" if key else "False"
+    elif key is None:
+        rendered = "None"
+    elif type(key) is float:
+        rendered = str(key)
+    else:
+        # Arbitrary __str__ methods can allocate or execute unbounded work.
+        raise _PlanNormalizationFailure("plan object key is not a JSON scalar")
+    budget.consume_text(rendered)
+    return rendered
+
+
+def _preflight_plan_value(
+    value: Any,
+    budget: _PlanNormalizationBudget,
+    *,
+    depth: int = 0,
+    active: set[int] | None = None,
+    allow_plan_dataclass: bool = False,
+) -> None:
+    """Inspect an object graph before any dataclass ``to_dict`` allocation."""
+
+    if active is None:
+        active = set()
+    budget.consume_node(depth)
+
+    if type(value) is str:
+        budget.consume_text(value)
+        return
+    if value is None:
+        budget.consume_text("null")
+        return
+    if type(value) is bool:
+        budget.consume_text("true" if value else "false")
+        return
+    if type(value) is int:
+        budget.integer_text(value)
+        return
+    if type(value) is float:
+        budget.consume_text(repr(value))
+        return
+
+    if (
+        isinstance(value, Mapping)
+        or isinstance(value, (list, tuple))
+        or type(value) in _PLAN_TO_DICT_TYPES
+    ):
+        identity = id(value)
+        if identity in active:
+            raise _PlanNormalizationFailure("cyclic plan data")
+        active.add(identity)
+        try:
+            if isinstance(value, Mapping):
+                if type(value) is not dict:
+                    raise _PlanNormalizationFailure(
+                        "PlanResult mappings must use built-in dict containers"
+                    )
+                for key in value:
+                    _plan_key_text(key, budget, depth)
+                    # A Mapping is ordinary JSON data. Known PlanResult
+                    # dataclasses are accepted only in the dataclass field
+                    # graph, never as values hidden inside a free-form object.
+                    _preflight_plan_value(
+                        value[key], budget, depth=depth + 1, active=active
+                    )
+                return
+            if isinstance(value, (list, tuple)):
+                if type(value) not in (list, tuple):
+                    raise _PlanNormalizationFailure(
+                        "PlanResult sequences must use built-in containers"
+                    )
+                for item in value:
+                    _preflight_plan_value(
+                        item,
+                        budget,
+                        depth=depth + 1,
+                        active=active,
+                        allow_plan_dataclass=allow_plan_dataclass,
+                    )
+                return
+            if (
+                not allow_plan_dataclass
+                or not is_dataclass(value)
+                or not callable(getattr(value, "to_dict", None))
+            ):
+                raise _PlanNormalizationFailure("unsupported plan object")
+            for field in fields(value):
+                _plan_key_text(field.name, budget, depth)
+                _preflight_plan_value(
+                    getattr(value, field.name),
+                    budget,
+                    depth=depth + 1,
+                    active=active,
+                    allow_plan_dataclass=True,
+                )
+            return
+        finally:
+            active.remove(identity)
+
+    if callable(getattr(value, "to_dict", None)):
+        raise _PlanNormalizationFailure("unsupported plan serializer")
+    raise _PlanNormalizationFailure("plan contains a non-JSON value")
+
+
+def _plain(
+    value: Any,
+    budget: _PlanNormalizationBudget | None = None,
+    *,
+    depth: int = 0,
+    active: set[int] | None = None,
+    count_node: bool = True,
+) -> Any:
+    """Normalize bounded plan data without accepting cycles or arbitrary serializers."""
+
+    if budget is None:
+        budget = _PlanNormalizationBudget()
+    if active is None:
+        active = set()
+    if count_node:
+        budget.consume_node(depth)
+
+    if type(value) is str:
+        budget.consume_text(value)
+        return value
+    if value is None:
+        budget.consume_text("null")
+        return None
+    if type(value) is bool:
+        budget.consume_text("true" if value else "false")
+        return value
+    if type(value) is int:
+        budget.integer_text(value)
+        return value
+    if type(value) is float:
+        budget.consume_text(repr(value))
+        return value
+
     if isinstance(value, Mapping):
-        return {str(key): _plain(item) for key, item in value.items()}
-    if isinstance(value, (tuple, list)):
-        return [_plain(item) for item in value]
-    return value
+        identity = id(value)
+        if identity in active:
+            raise _PlanNormalizationFailure("cyclic plan data")
+        active.add(identity)
+        try:
+            result: dict[str, Any] = {}
+            for key in value:
+                rendered_key = _plan_key_text(key, budget, depth)
+                result[rendered_key] = _plain(
+                    value[key], budget, depth=depth + 1, active=active
+                )
+            return result
+        finally:
+            active.remove(identity)
+
+    if isinstance(value, (list, tuple)):
+        identity = id(value)
+        if identity in active:
+            raise _PlanNormalizationFailure("cyclic plan data")
+        active.add(identity)
+        try:
+            return [_plain(item, budget, depth=depth + 1, active=active) for item in value]
+        finally:
+            active.remove(identity)
+
+    if callable(getattr(value, "to_dict", None)):
+        raise _PlanNormalizationFailure("unsupported plan serializer")
+    raise _PlanNormalizationFailure("plan contains a non-JSON value")
+
+
+def _normalize_plan_input(value: Any) -> Any:
+    """Normalize a JSON Mapping or a bounded, known PlanResult graph."""
+
+    if type(value) is PlanResult:
+        # PlanResult.to_dict() creates a complete nested copy. Inspect the
+        # dataclass graph first with one shared budget so that copy is bounded.
+        _preflight_plan_value(
+            value,
+            _PlanNormalizationBudget(),
+            allow_plan_dataclass=True,
+        )
+        try:
+            serialized = value.to_dict()
+        except Exception as exc:
+            raise _PlanNormalizationFailure("plan serializer failed") from exc
+        # Dataclass serialization is complete at this boundary. Normalize its
+        # output as strict JSON, so arbitrary serializers cannot appear below.
+        return _plain(serialized)
+    return _plain(value)
 
 
 def _items(value: Any) -> tuple[Any, ...]:
@@ -226,13 +505,21 @@ class RuntimeEngine:
             )
 
     def _execute(self, request: ExecutionRequest) -> ExecutionResult:
-        plan = _plain(request.plan)
+        try:
+            plan = _normalize_plan_input(request.plan)
+        except Exception as exc:
+            raise _Blocked(
+                "invalid_plan",
+                "Le plan est invalide ou dépasse les limites de normalisation.",
+            ) from exc
         if not isinstance(plan, Mapping):
             raise _Blocked("invalid_plan", "Le plan doit être un objet ou un PlanResult.")
         try:
             plan_bytes = canonical_json_bytes(plan)
-        except (TypeError, ValueError) as exc:
+        except (TypeError, ValueError, RecursionError, UnicodeError) as exc:
             raise _Blocked("invalid_plan", "Le plan ne peut pas être normalisé en JSON.") from exc
+        if len(plan_bytes) > _MAX_PLAN_CANONICAL_BYTES:
+            raise _Blocked("invalid_plan", "Le plan dépasse la taille maximale autorisée.")
         if plan.get("status") != "ready":
             return self._not_started_result(
                 plan,
