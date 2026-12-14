@@ -566,6 +566,7 @@ def _check_png_header(
     max_width: int = _MAX_WIDTH,
     max_height: int = _MAX_HEIGHT,
     max_pixels: int = _MAX_WIDTH * _MAX_HEIGHT,
+    require_rgb24_8bit: bool = False,
 ) -> tuple[int, int]:
     if len(header) < 24 or header[:8] != _PNG_SIGNATURE:
         raise FFmpegAdapterError("Une image d'entrée n'est pas un PNG reconnu.")
@@ -578,6 +579,14 @@ def _check_png_header(
         or width * height > max_pixels
     ):
         raise FFmpegAdapterError("Les dimensions PNG dépassent le profil maximal déclaré.")
+    if require_rgb24_8bit:
+        if len(header) < 29:
+            raise FFmpegAdapterError("L'en-tête IHDR est trop court pour vérifier le profil RGB24.")
+        bit_depth, color_type, compression_method, filter_method, interlace_method = header[24:29]
+        if bit_depth != 8 or color_type != 2:
+            raise FFmpegAdapterError("Chaque aperçu PNG doit être en truecolor RGB 8 bits.")
+        if compression_method != 0 or filter_method != 0 or interlace_method not in {0, 1}:
+            raise FFmpegAdapterError("Les méthodes de compression/filtre/interlace IHDR PNG sont invalides.")
     return width, height
 
 
@@ -789,6 +798,7 @@ def _stage_png_sequence(
     max_width: int = _MAX_WIDTH,
     max_height: int = _MAX_HEIGHT,
     max_pixels: int = _MAX_WIDTH * _MAX_HEIGHT,
+    require_rgb24_8bit: bool = False,
     max_staging_bytes: int = _FRAME_SEQUENCE_TEMP_BYTES,
 ) -> tuple[tuple[Path, ...], tuple[int, int], int]:
     """Split, CRC-check, and stage the full sequence; close FFmpeg on every exit path."""
@@ -806,6 +816,7 @@ def _stage_png_sequence(
             max_width=max_width,
             max_height=max_height,
             max_pixels=max_pixels,
+            require_rgb24_8bit=require_rgb24_8bit,
             max_staging_bytes=max_staging_bytes,
         )
     finally:
@@ -824,6 +835,7 @@ def _stage_png_sequence_from_reader(
     max_width: int = _MAX_WIDTH,
     max_height: int = _MAX_HEIGHT,
     max_pixels: int = _MAX_WIDTH * _MAX_HEIGHT,
+    require_rgb24_8bit: bool = False,
     max_staging_bytes: int = _FRAME_SEQUENCE_TEMP_BYTES,
 ) -> tuple[tuple[Path, ...], tuple[int, int], int]:
     """Validate PNG signatures, chunk boundaries/CRCs, dimensions and sequence count."""
@@ -909,6 +921,7 @@ def _stage_png_sequence_from_reader(
                             max_width=max_width,
                             max_height=max_height,
                             max_pixels=max_pixels,
+                            require_rgb24_8bit=require_rgb24_8bit,
                         )
                         if dimensions is None:
                             dimensions = width_height
@@ -1873,6 +1886,7 @@ def _preview_scene_cuts_handler(
                 max_width=_MAX_WIDTH,
                 max_height=_MAX_WIDTH,
                 max_pixels=_MAX_WIDTH * _MAX_HEIGHT,
+                require_rgb24_8bit=True,
                 max_staging_bytes=_SCENE_PREVIEW_TEMP_BYTES,
             )
             actual_pts = _scene_preview_showinfo_pts(bytes(stderr_capture), source_time_base)
