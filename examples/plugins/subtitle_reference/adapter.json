@@ -4,14 +4,16 @@
   "version": "0.1.0",
   "formats": [
     "srt",
-    "webvtt"
+    "webvtt",
+    "owow-audio-transcript-v1"
   ],
   "capabilities": [
     "text.subtitle.convert.srt-to-webvtt",
-    "text.subtitle.convert.webvtt-to-srt"
+    "text.subtitle.convert.webvtt-to-srt",
+    "text.subtitle.convert.audio-transcript-to-webvtt"
   ],
   "entrypoint": "subtitle_reference.plugin:handlers",
-  "description": "Plugin facultatif en bibliothèque standard Python pour convertir un profil strict de sous-titres SRT en WebVTT et inversement. Il préserve les cues et leur minutage à la milliseconde, normalise la syntaxe des conteneurs et ne réinterprète pas les textes.",
+  "description": "Plugin facultatif en bibliothèque standard Python pour convertir un profil strict de sous-titres SRT en WebVTT et inversement, et exporter un transcript audio versionné en WebVTT dérivé. Il préserve les textes et minutages fournis sans génération sémantique.",
   "operations": [
     {
       "operation_id": "text.convert.srt-to-webvtt",
@@ -295,6 +297,156 @@
             "container_byte_reversibility": false,
             "cache_enabled": false,
             "external_processes": false
+          }
+        }
+      }
+    },
+    {
+      "operation_id": "text.convert.audio-transcript-to-webvtt",
+      "implementation_available": true,
+      "direction": "convert",
+      "formats": [
+        "owow-audio-transcript-v1",
+        "webvtt"
+      ],
+      "capabilities": [
+        "text.subtitle.convert.audio-transcript-to-webvtt"
+      ],
+      "description": "Exporte un transcript audio OWOW versionné vers un WebVTT canonique dérivé. Le JSON source reste un artefact séparé et corrigeable; le texte et les temps ne sont jamais générés ni corrigés par un modèle.",
+      "input_mode": "bounded-buffer",
+      "max_input_bytes": 1048576,
+      "contract": {
+        "schema_version": "1.0.0",
+        "contract_id": "text.convert.audio-transcript-to-webvtt",
+        "version": "1.0.0",
+        "plugin": {
+          "plugin_id": "owow.text.subtitle-reference",
+          "version": "0.1.0",
+          "entrypoint": "subtitle_reference.plugin:handlers"
+        },
+        "direction": "convert",
+        "description": "Valide la forme de base owow-audio-transcript-v1 avec le schéma plugin-owned audio-transcript.schema.json, puis applique les contrôles sémantiques inter-champs avant d’émettre un WebVTT dérivé. Le paramètre granularity est obligatoire: segment exporte les segments; word exporte les mots et exige une liste de mots non vide pour chaque segment. Aucun texte, horodatage ou mot n’est inventé, corrigé ou complété.",
+        "inputs": [
+          {
+            "port_id": "transcript",
+            "role": "versioned_audio_transcript_source",
+            "kinds": [
+              "data.transcript"
+            ],
+            "media_types": [
+              "application/json"
+            ],
+            "formats": [
+              "owow-audio-transcript-v1"
+            ],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          }
+        ],
+        "outputs": [
+          {
+            "port_id": "webvtt",
+            "role": "derived_canonical_webvtt_subtitle_track",
+            "kinds": [
+              "text.subtitle_track"
+            ],
+            "media_types": [
+              "text/vtt"
+            ],
+            "formats": [
+              "webvtt"
+            ],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          }
+        ],
+        "capabilities": [
+          "text.subtitle.convert.audio-transcript-to-webvtt"
+        ],
+        "requirements": {
+          "network": "not_required",
+          "gpu": "not_required",
+          "minimum_memory_mb": 128,
+          "notes": [
+            "Python 3.10+ standard library only. Aucun sous-processus, codec, FFmpeg/ffprobe, réseau, GPU, modèle, téléchargement, fichier temporaire ou appel audio/vidéo n’est utilisé.",
+            "Entrée JSON UTF-8 stricte, bornée à 1 MiB. Les clés dupliquées, constantes non standard, champs inconnus, structures inconnues, booléens utilisés comme nombres et caractères de contrôle non structurels sont refusés.",
+            "Le schéma JSON Schema Draft 2020-12 fermé du plugin décrit la forme de base; l’opération contrôle aussi la durée, les bornes, start < end, l’ordre et l’absence de chevauchement des segments, ainsi que l’ordre, l’absence de chevauchement et le confinement des mots dans leurs segments.",
+            "Le transcript déclare duration_ms entre 0 et 359999999. Les temps sont des entiers en millisecondes, dans [0, duration_ms]. Jusqu’à 4096 segments sont acceptés; une liste segments vide est valide et exporte WEBVTT suivi d’une ligne vide.",
+            "Le texte exporté est strictement un texte de cue simple: les contrôles, balises et markup WebVTT non pris en charge sont refusés. Chaque cue est borné à 16 KiB UTF-8; le nombre total de cues exportés est plafonné à 4096, y compris les cues word; le WebVTT final est plafonné à 8 MiB.",
+            "granularity=segment exporte le texte et les temps des segments. granularity=word exporte les mots temporisés et exige au moins un mot dans chaque segment. Speaker, confiance et données de mots non sélectionnées ne sont pas projetés dans le WebVTT; l’artefact JSON source reste séparé et inchangé pour permettre une correction ou un nouvel export.",
+            "Chaque esperluette littérale du texte devient l’entité WebVTT exacte &amp;, conformément au convertisseur SRT→WebVTT existant. La sérialisation est canonique UTF-8 sans BOM avec fins de ligne LF."
+          ]
+        },
+        "cost_profile": {
+          "estimated_seconds": 5,
+          "peak_memory_mb": 128,
+          "external_cost_minor_units": 0,
+          "currency": "EUR",
+          "estimate_basis": "Estimation locale non mesurée pour 1 MiB, 4096 cues et une sortie plafonnée à 8 MiB; aucun coût externe et aucune limite dure CPU/RSS."
+        },
+        "reversibility": {
+          "reversible": false,
+          "loss_profile": "known_loss",
+          "losses": [
+            "WebVTT ne conserve ni speaker_id ni confidence_ppm; la granularité segment omet également les données de mots, et la granularité word n’émet pas le texte de segment indépendamment.",
+            "La forme lexicale, l’espacement et les octets du JSON source ne sont pas encodés dans le WebVTT dérivé. Le fichier source séparé doit être conservé pour les corrections et les exports suivants."
+          ],
+          "notes": "Cette opération crée un nouvel artefact WebVTT sans modifier le transcript JSON source conservé séparément."
+        },
+        "execution": {
+          "deterministic": true,
+          "output_policy": "new_artifact",
+          "side_effects": false,
+          "cacheable": false
+        },
+        "extensions": {
+          "owow.adapter": {
+            "input_mode": "bounded-buffer",
+            "max_input_bytes": 1048576
+          },
+          "owow.execution": {
+            "requires_human_approval": false,
+            "parameters": {
+              "required": [
+                "granularity"
+              ],
+              "additional_properties": false,
+              "granularity": {
+                "type": "string",
+                "enum": [
+                  "segment",
+                  "word"
+                ],
+                "meaning": "Selects which supplied timed text records are projected to WebVTT; there is no implicit default."
+              }
+            }
+          },
+          "owow.subtitle": {
+            "profile_id": "owow-audio-transcript-v1",
+            "operation_profile": "validated-audio-transcript-to-canonical-webvtt",
+            "schema_version": "1.0.0",
+            "schema_path": "audio-transcript.schema.json",
+            "maximum_input_bytes": 1048576,
+            "maximum_output_bytes": 8388608,
+            "maximum_segments": 4096,
+            "maximum_exported_cues": 4096,
+            "maximum_utf8_bytes_per_cue": 16384,
+            "maximum_duration_ms": 359999999,
+            "timestamp_unit": "integer milliseconds",
+            "segment_order": "ordered and non-overlapping; start_ms < end_ms <= duration_ms",
+            "word_order": "ordered and non-overlapping within each segment; each word is contained in its segment; word mode requires at least one word per segment",
+            "cue_text": "plain text only; reject controls, WebVTT markup, tags, and unsupported structures",
+            "source_preservation": "input JSON transcript is a separately retained, immutable correction source; WebVTT is a derived export",
+            "text_generation": "none; use only supplied text and timestamps",
+            "text_ampersand_policy": "encode each literal ampersand as the exact WebVTT entity &amp;",
+            "output_encoding": "UTF-8 without BOM",
+            "output_line_ending": "LF",
+            "output_cue_separator": "one blank line",
+            "empty_transcript_output": "exact WEBVTT\\n\\n",
+            "external_processes": false,
+            "models_or_downloads": false
           }
         }
       }
