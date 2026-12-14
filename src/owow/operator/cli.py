@@ -97,6 +97,24 @@ _ENUM_KEYS = frozenset(
         "preflight_status",
     }
 )
+_OPERATOR_REPORT_STATUSES = frozenset(
+    {
+        "initialized", "ready", "registered", "imported", "consent_required",
+        "activated_for_this_process", "blocked", "ready_for_operator_review",
+        "archived", "indeterminate", "created", "pause_requested", "approved",
+        "denied", "exported", "scaffolded_placeholder", "planned", "running",
+        "succeeded", "failed", "cancelled", "stale", "skipped_cache",
+        "awaiting_approval", "paused", "not_started",
+    }
+)
+_PLAN_DIAGNOSTIC_STATUSES = frozenset(
+    {"unknown", "unknown/currency_missing", "unknown/currency_mismatch"}
+)
+_SAFE_REPORT_STATUSES = _OPERATOR_REPORT_STATUSES | _PLAN_DIAGNOSTIC_STATUSES
+_SUCCESSFUL_EXECUTION_STATUSES = frozenset({"succeeded", "skipped_cache"})
+_ACTION_REQUIRED_EXECUTION_STATUSES = frozenset(
+    {"blocked", "awaiting_approval", "paused", "not_started"}
+)
 _ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$")
 _LABEL_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+-]{0,199}$")
 _FORMAT_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+-]{0,99}(?:/[A-Za-z0-9][A-Za-z0-9._+-]{0,99})?$")
@@ -297,10 +315,8 @@ def _safe_report_value(value: Any, key: str | None = None) -> Any:
 def _safe_string(key: str | None, value: Any) -> str | None:
     if not isinstance(value, str) or key is None:
         return None
-    if key == "status" and value in {
-        "ready_for_operator_review", "blocked", "archived", "indeterminate"
-    }:
-        return value
+    if key == "status":
+        return value if value in _SAFE_REPORT_STATUSES else None
     if key == "selection_priorities":
         return value if value in {
             "blockers", "preservation", "external_cost", "duration", "peak_memory", "steps",
@@ -418,6 +434,21 @@ def _preflight_exit_code(report: Any, safe_report: Any) -> int:
     if "json_schema" not in checks:
         return 2
     return 1
+
+
+def _execution_exit_code(safe_report: Any) -> int:
+    """Keep a non-successful run/resume report visible to shell callers."""
+    if not isinstance(safe_report, Mapping):
+        return 2
+    status = safe_report.get("status")
+    if not isinstance(status, str):
+        return 2
+    if status in _SUCCESSFUL_EXECUTION_STATUSES:
+        return 0
+    if status in _ACTION_REQUIRED_EXECUTION_STATUSES:
+        return 1
+    # Runtime failures and unknown statuses must never look successful.
+    return 2
 
 
 def _json_object(raw: str, label: str) -> dict[str, Any]:
@@ -737,6 +768,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                 return 2
         if is_archive_stage:
             return 0 if safe_report.get("status") == "archived" else 2
+        if args.command in {"run", "resume"}:
+            return _execution_exit_code(safe_report)
         return 0
     except Exception as exc:
         error = _safe_error(exc)
