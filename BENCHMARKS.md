@@ -321,6 +321,20 @@ muxeur `segment` peut couper à des frontières imprécises sans keyframes
 appropriées; une copie de paquets ne doit donc pas être présentée comme une
 coupe exacte.
 
+J149 accepte des PTS int64, mais le profil J150 ne garantit l'exactitude que
+pour `start_pts` et `end_pts_exclusive` dans `[-2^53, 2^53]` et
+`duration_pts ≤ 2^53`; les bornes sont prévalidées et l'opération échoue fermé
+au-delà avant tout encodage. Chaque encodage inclut une
+branche `showinfo` bornée qui vérifie le `time_base` du filtre et son premier
+PTS; cette capture fait partie des logs de cet encodage.
+Chaque sortie est ensuite sondée par ffprobe pour vérifier qu'elle est
+lisible, ne contient que la vidéo attendue, et mesurer codec, format pixel,
+dimensions, `output_time_base` et `output_start_pts=0`. Ce contrôle ne prouve
+ni le nombre complet de frames ni la couverture de la borne de fin : le
+rapport associe l'intervalle source demandé à un proxy avec perte, sans
+attester sa couverture complète. Pour un rendu final, reprendre l'original
+MP4 et les PTS de J149, pas le proxy.
+
 Le profil logiciel local est l'encodeur natif FFmpeg `mpeg4`, avec le
 quantizer `-q:v 5`, `yuv420p`, un seul thread et le muxeur MP4 fragmenté
 (fMP4). Les octets sortent par stdout borné avant le staging; la compatibilité
@@ -342,7 +356,10 @@ bibliothèque, dépendance ni portion de code.
 Le batch publie un clip par intervalle explicitement demandé, tous ensemble
 après validation; une erreur annule la sortie entière. Un ffprobe source, au
 plus 32 probes de sortie, deux listings de capacités et jusqu'à 32 encodages
-sont inclus dans la deadline globale. Les plafonds déclarés sont 32 clips,
+sont inclus dans la deadline globale (34 processus FFmpeg au plus). Les
+listings capturés sont plafonnés à 1 Mio chacun, 2 Mio cumulés. La capture de
+chaque encodage, showinfo compris, est plafonnée à 64 Kio et 2 Mio cumulés;
+les diagnostics capturés totalisent au plus 4 Mio. Les plafonds déclarés sont 32 clips,
 256 Mio par clip, 512 Mio de MP4 cumulés, 128 Mio de MP4 source stagé,
 640 Mio de staging total, 256 Kio pour le rapport et une deadline globale de
 3 600 s à un thread. Ce sont des bornes de rejet, pas des mesures de
@@ -354,6 +371,7 @@ Vast depuis le plugin local.
 
 Références primaires consultées le 2026-12-14 : [filtre FFmpeg `trim`](https://ffmpeg.org/ffmpeg-filters.html#trim),
 [filtre FFmpeg `setpts`](https://ffmpeg.org/ffmpeg-filters.html#setpts_002c-asetpts),
+[filtre FFmpeg `showinfo`](https://ffmpeg.org/ffmpeg-filters.html#showinfo),
 [muxeur FFmpeg `segment`](https://ffmpeg.org/ffmpeg-formats.html#segment),
 [options CLI de timestamp et `-copyts`](https://ffmpeg.org/ffmpeg.html#Advanced-options),
 [licences FFmpeg](https://ffmpeg.org/legal.html).

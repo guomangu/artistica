@@ -304,12 +304,27 @@ des masters; un rendu final ultérieur doit repartir du MP4 original et du
 catalogue J149, jamais d'un proxy. Une nouvelle liste d'indexes permet de
 recalculer seulement les scènes corrigées.
 
+Même si J149 peut contenir des PTS int64, J150 échoue fermé si `start_pts` ou
+`end_pts_exclusive` sort de `[-2^53, 2^53]` ou si `duration_pts > 2^53`.
+Chaque intervalle est prévalidé avant le premier encodage, sans arrondi.
+Chaque encodage inclut une branche `showinfo` qui vérifie le `time_base` du filtre et
+son premier PTS. ffprobe confirme qu'un clip est lisible, vidéo uniquement,
+et mesure codec, format
+pixel, dimensions, `output_time_base` et PTS de départ zéro; il ne prouve ni le
+nombre complet de frames ni la couverture de la borne de fin. Le rapport lie
+donc l'intervalle PTS source demandé au proxy lossy, sans attester une
+couverture complète.
+
 Le lot est publié d'un seul coup après réussite de toutes les scènes; une
 erreur ne laisse aucun clip partiel. Les limites sont 32 clips, 256 Mio par
 clip, 512 Mio de MP4 au total, 128 Mio de MP4 source stagé, 640 Mio de staging
 temporaire, un rapport en mémoire de 256 Kio, un thread et une deadline
-globale de 3 600 s. Le rapport lie chaque sortie aux bornes PTS source et
-consigne hash/taille, dimensions, codec, pixel format, `output_time_base`,
+globale de 3 600 s. Elle inclut deux listings de capacités, un ffprobe source,
+jusqu'à 32 ffprobe de sortie et 32 encodages (34 processus FFmpeg maximum);
+chaque encodage vérifie aussi son `showinfo`. Les diagnostics capturés sont
+bornés à 4 Mio, dont au plus 2 Mio pour les encodages, showinfo compris. Le
+rapport lie chaque sortie aux bornes PTS source et consigne hash/taille,
+dimensions, codec, pixel format, `output_time_base`,
 `output_start_pts=0` et `timestamp_origin=zero_based_after_source_pts_trim`.
 Ces plafonds ne sont pas des mesures de temps ni de
 qualité. Cette opération reste locale et ne contacte jamais Vast.ai. Un

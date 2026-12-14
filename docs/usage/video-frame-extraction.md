@@ -261,3 +261,9 @@ distant futur devra regrouper les clips corrigés dans un seul job. Voir le
 et le [contrat des adaptateurs](adapters.md#clips-autonomes-depuis-les-intervalles-j149-jalon-150)
 pour le profil, les caps et la provenance. Les validations comportementales
 restent **`DEFERRED_USER`**.
+
+J149 accepte des PTS int64, mais J150 échoue fermé si un PTS de début ou de fin
+sort de `[-2^53, 2^53]` ou si `duration_pts > 2^53`. Le ffprobe de sortie ne
+prouve pas que toutes les frames ou la borne de fin sont couvertes; les bornes
+sont prévalidées avant tout encodage, sans arrondi. Le rapport lie l'intervalle
+source demandé à un proxy avec perte.

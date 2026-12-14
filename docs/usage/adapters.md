@@ -827,6 +827,14 @@ de la copie dérivée : le rapport conserve les bornes PTS et le `time_base` de
 la source. Une opération échoue en entier si une vérification ou un encodage
 échoue; le lot n'expose aucun clip partiel.
 
+J149 stocke des PTS int64, mais J150 n'accepte les `start_pts` et
+`end_pts_exclusive` que dans `[-2^53, 2^53]`, et `duration_pts` doit être au
+plus `2^53`. Tout intervalle hors de ce profil échoue fermé, sans arrondi.
+Toutes les bornes sont vérifiées avant le premier encodage.
+Chaque encodage contient une branche `showinfo` bornée qui vérifie le
+`time_base` du filtre et son premier PTS; cette capture est comprise dans le
+budget de logs de l'encodage.
+
 Le profil vérifié à l'invocation est l'encodeur logiciel natif FFmpeg `mpeg4`,
 `-q:v 5`, format pixel `yuv420p`, muxeur MP4 fragmenté (fMP4) et un thread. Les
 octets fMP4 passent par une sortie stdout bornée afin de respecter le cap de
@@ -848,6 +856,13 @@ puis le flux, le `time_base`, `candidate_indexes`,
 Pour chaque clip, il consigne l'index, l'intervalle et la durée PTS sources,
 le SHA-256 et la taille de sortie, les dimensions, le codec, le pixel format,
 le `output_time_base` et le `output_start_pts` validé égal à zéro.
+ffprobe confirme un conteneur lisible, une sortie avec le seul flux vidéo
+(sans audio ni sous-titres), le codec, le pixel format, les dimensions, le
+`output_time_base` et le début à zéro. Il ne valide
+pas le nombre total de frames ni la couverture complète de la borne de fin;
+le rapport atteste l'intervalle source demandé et son lien au proxy avec
+perte, pas la couverture de chaque frame. Le rendu final doit donc repartir de
+la source originale et des PTS J149.
 Sa structure fermée est décrite dans le
 [`mp4-selected-scene-interval-clips-report.schema.json`](../../examples/plugins/ffmpeg_reference/mp4-selected-scene-interval-clips-report.schema.json);
 les égalités de hash, les correspondances d'intervalles, l'ordre et les sommes
@@ -861,17 +876,17 @@ de caps restent des vérifications du handler.
 | Staging disque temporaire (MP4 source + clips) | 640 Mio (128 + 512 Mio) |
 | Rapport de sortie en mémoire | 256 Kio |
 | JSON ffprobe source / sortie | 1 Mio / 64 Kio par clip |
-| Logs FFmpeg | listings ≤1 Mio chacun (2); encodage ≤64 Kio par clip, 2 Mio cumulés |
-| Processus et deadline globale | 2 listings FFmpeg + 32 encodes; 1 ffprobe source + 32 sorties; 1 thread, 3 600 s |
+| Logs FFmpeg (hors octets MP4) | listings stdout/stderr ≤1 Mio chacun, 2 Mio cumulés; encodages stderr (showinfo inclus) ≤64 Kio chacun, 2 Mio cumulés; diagnostics ≤4 Mio au total |
+| Processus / deadline globale | 34 FFmpeg max (2 listings + 32 encodes avec showinfo); 33 ffprobe max (source + sorties); 1 thread, 3 600 s |
 
-Le délai global couvre le staging source, les deux préflights encodeur/muxer,
+Le délai global couvre le staging source, les deux préflights encodeur/muxeur,
 un ffprobe source, un ffprobe de validation par clip (33 au plus), jusqu'à 32
-encodages séquentiels, le hachage et la publication atomique. Le JSON ffprobe
-et les captures FFmpeg sont bornés par les maxima ci-dessus. Le seek d'entrée
-est calculé par plancher à la microseconde; le coût de décodage dépend des
-index et keyframes du fichier. Le batch échoue sans sortie si la deadline
-globale expire. Les caps sont des plafonds de rejet, pas un benchmark de durée,
-qualité, mémoire RSS ou coût. Une liste d'indexes différente relance seulement
+encodages séquentiels incluant leur branche `showinfo`, le hachage et la publication
+atomique. Le JSON ffprobe et les captures FFmpeg sont bornés par les maxima
+ci-dessus. Le seek d'entrée est calculé par plancher à la microseconde; le coût
+de décodage dépend des index et keyframes du fichier. Le batch échoue sans
+sortie si la deadline globale expire. Les caps sont des plafonds de rejet,
+pas un benchmark de durée, qualité, mémoire RSS ou coût. Une liste d'indexes différente relance seulement
 les clips sélectionnés; la sortie ne compose ni une séquence finale ni une
 piste audio. L'opération reste locale et ne contacte jamais Vast.ai. Le plan
 futur devra regrouper tous les clips à traiter dans un seul job distant, et
