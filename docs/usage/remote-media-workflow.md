@@ -628,20 +628,30 @@ placer de token, mot de passe, clé privée ou autre secret.
 Les méthodes listées dans le gabarit sont des pistes à évaluer, pas une
 déclaration de disponibilité ou de compatibilité universelle; filtrer cette
 liste pour chaque direction, taille, type d'instance et offre.
+Ses identifiants sont directionnels : SSH direct ne figure que parmi les
+candidats d'ingress; `vastai_copy_docker_*` et
+`cloud_sync_docker_supported_endpoints` ne s'appliquent qu'aux transferts
+Docker compatibles. Ils ne suggèrent aucun staging hôte↔VM ni Cloud Sync pour
+une VM, à moins que la documentation explicite des endpoints et de l'offre ne
+confirme ce support.
 
-La documentation Vast.ai décrit `vastai copy` et `vastai rsync` comme des
-transferts à lien unique; comparer leur débit observé à Cloud Sync et à la
-configuration de l'offre, sans supposer qu'un débit théorique est garanti.
-Cloud Sync se choisit seulement si la source, la destination et l'offre
-conviennent, en comptant les volumes et coûts de chaque côté. `docker cp`
-nécessite un conteneur inactif et ses possibilités diffèrent entre VM et
-conteneur Docker; ce n'est pas une méthode de staging à utiliser pendant le
-rush actif. SSH via proxy peut être lent; `scp` via proxy est à réserver aux
-petits transferts de moins de 1 GB. SSH direct est recommandé pour les gros
-transferts entrants (>1 GB) quand l'offre le permet; cette recommandation
-concerne l'ingress et ne s'étend pas à l'egress. Choisir et noter une méthode
-par sens, sans présumer que l'Internet, le stockage, Cloud Sync ou une copie
-locale est gratuit.
+Vast.ai `copy` utilise rsync en interne et reste un transfert à lien unique;
+ce n'est pas une méthode multi-liens garantie. Pour une instance Docker, il
+peut transférer entre le poste local et l'instance ou un chemin compatible;
+Cloud Sync peut aussi convenir pour Docker si ses sources/destinations et
+l'offre le permettent. Pour une VM, le template ne propose pas Cloud Sync par
+défaut; ne l'envisager que si la documentation explicite des endpoints et de
+l'offre confirme son support. Pour une instance VM, `copy` sert à migrer le
+disque entier entre instances VM; il ne copie pas un sous-chemin et ne
+transfère pas entre le PC et une VM, donc ne le choisissez pas pour le staging
+local de cette dernière.
+Évaluer les méthodes disponibles pour le type d'instance et l'offre retenus.
+SSH via proxy peut être lent; `scp` via
+proxy est à réserver aux petits transferts de moins de 1 GB. SSH direct est
+recommandé pour les gros transferts entrants (>1 GB) quand l'offre le permet;
+cette recommandation concerne l'ingress et ne s'étend pas à l'egress. Choisir
+et noter une méthode par sens, sans présumer que l'Internet, le stockage,
+Cloud Sync ou une copie locale est gratuit.
 
 Pré-stager les inputs uniquement si l'offre retenue et sa méthode le
 permettent. Inclure les octets des retries/reprises et des transferts répétés
