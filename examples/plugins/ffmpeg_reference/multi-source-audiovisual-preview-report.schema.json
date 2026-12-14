@@ -625,7 +625,7 @@
             "filter_complex_script",
             "slash_filter_complex"
           ],
-          "description": "Selected from the preflight capability output; no encode retry."
+          "description": "The handler inspects ffmpeg -h full: it selects filter_complex_script only if that legacy option is advertised; otherwise slash_filter_complex denotes the generic -/filter_complex syntax. The generic syntax is not separately prevalidated. If the selected option is unsupported, the sole render invocation fails closed with no retry, codec fallback or artifact."
         }
       },
       "required": [

@@ -3245,7 +3245,7 @@
           "gpu": "not_required",
           "minimum_memory_mb": 1024,
           "notes": [
-            "Exige ffmpeg et ffprobe préinstallés avec démultiplexeurs MP4/WAV, filtres trim/scale/pad/fps/concat/color, muxer MP4 et encodeurs natifs MPEG-4 Part 2 et AAC. Le handler sonde les capacités avant rendu et échoue clairement si un élément manque; aucun téléchargement, installation, repli opaque ou codec alternatif.",
+            "Exige ffmpeg et ffprobe préinstallés. Le handler résout les exécutables puis prévalide les filtres, encodeurs et muxer MP4 avec des listings bornés. Il ne liste pas les devices lavfi ni les démultiplexeurs MP4/WAV: l’unique invocation de rendu les exerce. Si un device, démultiplexeur ou format d’entrée manque, cette invocation échoue fermé, sans retry, fallback ni artefact; aucun téléchargement ou installation.",
             "Les vidéos, catalogues, transcript, plan source J152 et rapport J152 sont lus comme artefacts distincts. Le handler hache chaque input exact, vérifie le SHA du plan relu contre edit_plan_sha256 du rapport J152, valide transcript_sha256, puis établit chaque paire vidéo/J149 par source_sha256 et contrôle les source_index, time_base, flux, PTS et candidate_index du plan/rapport.",
             "Le WAV PCM16 est lié au rapport J145 par output_wav_sha256 et son hash exact. Les champs source_aac_sha256/source_duration_seconds du J145 report ne sont pas assimilés au WAV: le nombre exact de frames PCM et sample_rate_hz mesurés depuis le WAV déterminent sa durée; la durée décimale du rapport AAC est informative et arrondie.",
             "Le profil obligatoire est owow-av-mpeg4-q5-yuv420p-bt709-sdr-aac128-v1: MPEG-4 Part 2 natif qscale=5, AAC natif 128 kb/s, MP4, BT.709 SDR; le pixel format paramétré est limité à yuv420p et fit_mode à contain. Les paramètres obligatoires exacts sont profile_id, width_px, height_px, fps_num, fps_den, pixel_format, fit_mode et gap_color; aucune valeur n’est implicite. width_px/height_px doivent être pairs, width_px ≥160 et ≤1920, height_px ≥90 et ≤1080; la cadence rationnelle doit être réduite et dans [1,30] images/s. Le padding contain conserve l’image sans crop.",
@@ -3460,7 +3460,7 @@
               "filter_complex_script_staged": true,
               "capability_preflight_listing_names": "-filters, -encoders, -muxers, -h muxer=mp4, -h full",
               "captured_process_output_arithmetic": "5 MiB from five FFmpeg listings + 8 MiB from at most eight source ffprobe JSON outputs = 13 MiB pre-encode; plus one output ffprobe <=1 MiB and encode stderr <=2 MiB = 16 MiB (16777216 B) total",
-              "filter_graph_input_modes": "Select legacy -filter_complex_script only if -h full lists it; otherwise use modern -/filter_complex. No encode retry or codec fallback.",
+              "filter_graph_input_modes": "Inspect -h full; select legacy -filter_complex_script only when listed, otherwise generic -/filter_complex. The generic syntax is not separately prevalidated; if unsupported the sole render invocation fails without retry/fallback/output.",
               "pre_encode_captured_process_output_bytes_maximum": 13631488
             },
             "source_pairing": "videos and interval_reports are independent multivalued ports. Pair only by exact source_sha256 after hashing; require one unique J149 per exact MP4, then verify every source_index and selected candidate against J152 edit_plan and edit_report.",
@@ -3573,7 +3573,7 @@
               "muxed_audio_minus_input_delta",
               "filter_graph_input_mode"
             ],
-            "filter_complex_script_policy": "one UTF-8 filtergraph script in private staging, maximum 524288 bytes; use -filter_complex_script only when -h full explicitly advertises it, otherwise use generic -/filter_complex; never retry the encode or change codec",
+            "filter_complex_script_policy": "One UTF-8 filtergraph script in private staging, maximum 524288 bytes. Inspect `-h full`; if it explicitly advertises `-filter_complex_script`, select that option, otherwise select generic `-/filter_complex` and report `slash_filter_complex`. The generic syntax is not separately prevalidated. Only one render invocation is attempted; if the selected option is unsupported, fail closed without retry, codec fallback, or artifact.",
             "capability_preflight_commands": [
               "-filters",
               "-encoders",
