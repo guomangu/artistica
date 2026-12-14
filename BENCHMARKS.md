@@ -487,9 +487,12 @@ rester un sous-ensemble des candidats. `processed_segment_ids` est la sélection
 hash-bound; `preserved_segment_ids` contient les autres candidats copiés sans
 changement depuis la source de travail. Ces trois ensembles sont disjoints et
 leur union couvre tous les IDs candidats. Les gaps ne sont jamais interpolés;
-les overlaps et les plages audio hors limites sont refusés. Le rapport lie par
-hash le plan, les sources et la sortie, consigne la provenance du moteur, et
-sépare les scores, la revue visuelle et le jugement de chant. Les plafonds
+les overlaps et les plages audio hors limites sont refusés. La sortie prévue
+est une vidéo seule de revue (`output_audio_policy=video_only_no_audio`), pas
+un clip audiovisuel final : audio/offset ne font que borner les fenêtres de
+correction; le muxage final est séparé et hors J155. Le rapport lie par hash
+le plan, les sources et la sortie, consigne la provenance du moteur, et sépare
+les scores, la revue visuelle et le jugement de chant. Les plafonds
 d'entrée/sortie et les règles de reprise sont propres au contrat OWOW; ils ne
 constituent ni un benchmark de performance ni une estimation de mémoire d'un moteur. Voir le
 [guide des formats et limites J155](docs/usage/lipsync-correction.md).

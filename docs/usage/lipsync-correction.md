@@ -4,7 +4,8 @@ Le plugin facultatif `examples/plugins/lipsync_correction_reference/`
 déclare `video.synthesize.segmented-lipsync-correction` et la capability du
 même identifiant. Le contrat versionné est neutre vis-à-vis du fournisseur;
 il prépare la provenance et la portée d'une correction segmentée, sans rendre
-de média. Le manifeste
+de média. Toute sortie future est une vidéo silencieuse de revue, non un clip
+audio/vidéo final ni un master. Le manifeste
 [adapter.json](../../examples/plugins/lipsync_correction_reference/adapter.json) indique
 `implementation_available: false` : il n'existe aucun entrypoint, moteur,
 fournisseur ou modèle utilisable ou activé. Aucun fournisseur, modèle,
@@ -23,6 +24,12 @@ choisie (WAV ou AAC), et déclare explicitement leurs index de flux globaux
 0–7 ainsi que leurs durées, chacune au plus 300 000 ms. Il peut référencer les
 empreintes d'une vidéo et d'un rapport antérieurs; ces hashes sont nuls s'il
 n'y a pas de reprise.
+
+La piste `selected_audio_track` et `audio_offset_ms` servent uniquement à
+borner et mapper les fenêtres audio utilisées par la correction visuelle des
+lèvres. Ils ne placent ni ne muxent une piste audio dans la vidéo de sortie.
+Le rapport exige `output_audio_policy: "video_only_no_audio"`; le MP4 dérivé
+est vidéo seule.
 
 Le plan comporte 1–128 cibles de face (`face_track` et
 `reference_box_ppm:{x_ppm,y_ppm,width_ppm,height_ppm}`) et quatre réglages
@@ -83,7 +90,7 @@ nouvelle sortie pour la portée de segments choisie.
 | `plan` | 1 | JSON, ≤1 MiB |
 | `prior_video` | 0–1 | MP4, ≤256 MiB; fourni avec `prior_report` ou absent avec lui |
 | `prior_report` | 0–1 | JSON, ≤4 MiB; fourni avec `prior_video` ou absent avec lui |
-| `video` | 1 | nouvelle vidéo dérivée, ≤256 MiB |
+| `video` | 1 | nouveau MP4 vidéo seule, ≤256 MiB |
 | `report` | 1 | provenance JSON, ≤4 MiB |
 
 Le total d'entrées est ≤645 MiB (676 331 520 octets), les sorties ≤260 MiB
@@ -92,7 +99,8 @@ La durée est ≤300 s et le plan contient ≤4096 segments. Ce sont des plafond
 contractuels, pas une estimation de mémoire d'un moteur ni une promesse de
 temps d'exécution ou de débit. Comme aucun moteur n'est disponible, le
 fournisseur ne peut pas encore attester la manière dont ces limites seraient
-appliquées aux ressources de calcul.
+appliquées aux ressources de calcul. Le muxage final d'une piste audio est une
+étape séparée, hors J155; ce jalon ne livre pas un clip audiovisuel final.
 
 ## Trois évaluations différentes
 

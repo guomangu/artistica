@@ -517,7 +517,11 @@ Les scores automatiques, la revue visuelle humaine et la qualité de chant ou
 musique sont séparés. Aucune garantie de lip-sync du rap français ou du chant.
 Une licence inconnue, incompatible ou limitée au non commercial bloque tout
 futur moteur tant que l'usage n'est pas clarifié et autorisé.
-Le contrat n'active aucun rendu; son comportement réel reste
+Toute sortie future J155 est un MP4 vidéo seule de revue avec
+`output_audio_policy: video_only_no_audio`; `selected_audio_track` et
+`audio_offset_ms` définissent seulement les fenêtres de correction, sans
+placer ni muxer l'audio final. Le muxage final est hors J155; ce n'est pas un
+clip audiovisuel final. Le contrat n'active aucun rendu; son comportement réel reste
 **`DEFERRED_USER`**.
 
 Le plugin facultatif `examples/plugins/karaoke_reference/` ajoute le pont J22
