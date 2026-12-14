@@ -534,6 +534,50 @@ l'exécution jusqu'à clarification; aucun droit n'est présumé.
 
 Sources primaires consultées le **2026-12-14** : [VocaLiST — dépôt](https://github.com/vskadandale/vocalist) et [article](https://arxiv.org/abs/2204.02090), [MuseTalk — dépôt](https://github.com/TMElyralab/MuseTalk), [LatentSync — dépôt](https://github.com/bytedance/LatentSync), [issues de clarification #369](https://github.com/bytedance/LatentSync/issues/369) et [#371](https://github.com/bytedance/LatentSync/issues/371), [poids LatentSync](https://huggingface.co/ByteDance/LatentSync), [Wav2Lip — dépôt](https://github.com/Rudrabha/Wav2Lip).
 
+## Muxer l'audio J155 sans réencoder la vidéo (J156)
+
+J156 est une étape locale de muxage après la génération silencieuse décrite par
+J155. Le flux vidéo MP4 est explicitement copié; un seul flux audio AAC est
+encodé depuis le WAV PCM16 hash-lié. Les entrées et les responsabilités de
+chaque flux restent distinctes avec `-map`; les sous-titres, données et
+métadonnées non demandés ne sont pas repris implicitement. Le débit AAC est
+une cible explicite (320 kbit/s si l'encodeur natif du build est disponible),
+et l'absence de composant compatible doit échouer sans fallback. Ce profil
+réduit la génération vidéo mais introduit la perte de compression AAC; il ne
+produit ni mastering ni correction de lip-sync.
+
+La règle de temps garde l'axe du MP4 comme référence : l'échantillon audio à
+l'instant vidéo `t` correspond à `t + audio_offset_ms`. L'offset est converti
+en samples par arithmétique rationnelle entière et arrondi au plus proche,
+ties-away-from-zero. Le résidu d'arrondi est exact et rapporté. Un offset
+positif retire le début du WAV; un offset négatif insère du silence avant son
+premier échantillon; le contenu est ensuite complété ou tronqué à la durée
+vidéo mesurée. Les pertes de bord, les compteurs d'échantillons, le priming et
+la durée AAC muxée sont des valeurs de provenance à vérifier, pas des
+hypothèses tirées d'une durée décimale arrondie.
+
+Le contrat limite les sources à un MP4 silencieux ≤256 MiB et un WAV PCM16
+mono/stéréo 8–48 kHz ≤128 MiB, plus plan J155 ≤1 MiB et rapport J155 ≤4 MiB;
+les entrées agrégées plafonnent à 389 MiB. Le MP4 de sortie est ≤272 MiB et le
+rapport ≤4 MiB (sorties ≤276 MiB), avec 656 MiB de staging média et 9 MiB de
+buffers JSON. Le rapport est inclus dans le budget JSON, pas dans le staging
+média. La
+durée maximale est 300 s, un thread et une deadline coopérative de 600 s. La
+deadline ne préempte pas nécessairement un read système bloqué. Ces limites
+ne prédisent ni débit ni coût. Le rapport fermé lie les hashes et les stats,
+mais un hash ne prouve ni authenticité ni qualité d'image/son.
+
+FFmpeg sert ici de repère de conception pour le choix explicite des flux, la
+copie du flux vidéo et le muxage MP4. Ses filtres audio offrent des opérations
+de sélection et de délai; le profil OWOW doit les exprimer selon ses propres
+invariants d'échantillons, sans reprendre de code. Les codecs et encodeurs
+présents dépendent de la configuration du binaire : FFmpeg est sous LGPL par
+défaut et peut inclure des composants optionnels GPL. L'opération ne fournit
+pas le binaire, n'installe pas de codec, n'accède pas à Vast.ai et n'utilise
+pas de GPU.
+
+Sources primaires conceptuelles consultées le **2026-12-14** : [options CLI FFmpeg](https://ffmpeg.org/ffmpeg.html) (`-map`, copie de flux et décalage d'entrée), [filtres `atrim` et `adelay`](https://ffmpeg.org/ffmpeg-filters.html#atrim), [muxeur MP4](https://ffmpeg.org/ffmpeg-formats.html#mov_002fmp4_002fismv), [licences FFmpeg](https://ffmpeg.org/legal.html).
+
 ## Réutilisation
 
 Ces benchmarks ont été examinés pour comparer des idées uniquement. **Aucun

@@ -1415,6 +1415,30 @@ réseau, GPU, Vast.ai, SSH, modèle ou téléchargement n'est utilisé pendant l
 développement. Les validations de rendu, codecs, durations, limites et
 absence de sortie partielle restent **`DEFERRED_USER`**.
 
+### Muxage audio du plan J155 (J156)
+
+`video.synthesize.j155-silent-mp4-wav-to-mp4` consomme le MP4 silencieux du
+plan J155, son plan et rapport, et le WAV PCM16 exact hash-lié par ces artefacts.
+Le rapport dérivé est `owow-j156-silent-video-audio-mux-report-v1`, décrit par
+le [schéma fermé du plugin](../../examples/plugins/ffmpeg_reference/j156-silent-video-audio-mux-report.schema.json).
+Le MP4 d'entrée doit avoir un flux vidéo et aucun audio; le rapport J155 exige
+`output_audio_policy: "video_only_no_audio"`. La sortie est un MP4 nouveau
+avec vidéo stream-copy et uniquement une piste AAC native explicitement
+encodée; une entrée, source audio ou rapport incohérent échoue fermé.
+
+Le `audio_offset_ms` signé du plan est converti en samples par arithmétique
+entière exacte, arrondi nearest/ties-away-from-zero, avec erreur résiduelle
+rationnelle dans le rapport. Offset positif : trim du début WAV; offset
+négatif : silence inséré au début. Le résultat est ensuite pad/trim à la durée
+vidéo mesurée, avec pertes et compteurs consignés. Profil source : PCM16
+mono/stéréo, 8–48 kHz; fréquence et canaux conservés; AAC cible 320 kbit/s si
+le prévol confirme la capacité requise. Pas de fallback, installation,
+sous-titres ou streams implicites. Caps: MP4 ≤256 MiB, WAV ≤128 MiB, plan ≤1 MiB, rapport J155 ≤4 MiB,
+entrées ≤389 MiB, MP4 sortie ≤272 MiB, rapport ≤4 MiB, staging média ≤656 MiB,
+JSON ≤9 MiB, durée ≤300 s, 1 thread et deadline coopérative ≤600 s. Les détails
+de provenance et les limites sont dans le [guide J155/J156](lipsync-correction.md#j156--muxage-audiovisuel-local); tous les résultats réels restent
+**`DEFERRED_USER`**.
+
 ## Plugin de conversion SRT ↔ WebVTT (J21, facultatif)
 
 Le plugin stdlib optionnel `examples/plugins/subtitle_reference/` expose deux

@@ -163,3 +163,95 @@ manifeste définissent les propriétés normatives; cette page explique leur
 portée produit sans les remplacer.
 L'implémentation demeure indisponible et les validations comportementales
 restent **`DEFERRED_USER`**. Aucun moteur n'est exécuté dans le cadre de J155.
+
+## J156 — muxage audiovisuel local
+
+J156 ajoute l'opération locale facultative
+`video.synthesize.j155-silent-mp4-wav-to-mp4`. Elle consomme quatre artefacts
+liés : le MP4 silencieux du plan J155, son plan source, son rapport J155 et le
+WAV PCM16 exact hash-lié par le plan et le rapport. Les hashes du plan, du
+rapport, de la vidéo et du WAV doivent concorder; le rapport J155 doit
+indiquer `output_audio_policy: "video_only_no_audio"`. Le muxeur exige un MP4
+avec un seul flux vidéo et aucun flux audio, et ne modifie aucun fichier
+d'entrée. Il produit un nouveau MP4 et un rapport fermé
+`owow-j156-silent-video-audio-mux-report-v1` décrit par
+[`j156-silent-video-audio-mux-report.schema.json`](../../examples/plugins/ffmpeg_reference/j156-silent-video-audio-mux-report.schema.json).
+Comme J155 est aujourd'hui une déclaration de contrat seulement
+(`implementation_available: false`), J156 ne rend pas à lui seul un rendu J155
+disponible.
+
+### Axe temporel et conversion des échantillons
+
+La vidéo définit l'axe de sortie. Pour un instant `t` sur cet axe, l'instant
+audio source correspondant est `t + audio_offset_ms`, selon l'offset signé
+manuel du plan J155. La conversion de l'offset en échantillons se fait sur les
+entiers avec l'échelle exacte `sample_rate_hz / 1000` : arrondi au plus proche,
+les égalités étant éloignées de zéro. Le rapport enregistre le nombre
+d'échantillons signé et le résidu exact comme numérateur/dénominateur; aucun flottant
+ni `source_duration_seconds` arrondi ne définit la durée WAV.
+
+Avec un offset positif, les échantillons initiaux correspondant à l'offset
+sont coupés. Avec un offset négatif, le muxeur place du silence au début, puis
+commence la source WAV à son premier échantillon. Après ce déplacement, le contenu
+est ajusté à la durée mesurée de la vidéo : le silence peut compléter la fin
+et les échantillons au-delà de cette durée sont coupés. Le rapport doit séparer les
+échantillons perdus au début, le silence initial inséré, le bourrage final, la
+troncature finale, le résidu d'arrondi et les durées mesurées des deux flux.
+Le comportement de priming/padding AAC et l'écart de durée muxé doivent aussi
+être rapportés; le ré-encodage AAC ne préserve pas les échantillons à l'octet.
+
+### Profil, caps et réversibilité
+
+Le WAV accepté est du PCM16 mono ou stéréo, entre 8 et 48 kHz. La fréquence
+et le nombre de canaux sont conservés. Le seul audio encodé est de l'AAC natif
+au débit cible explicite de 320 kbit/s, après prévol qui confirme l'encodeur et
+le muxeur attendus. La vidéo est copiée sans réencodage;
+les flux sont sélectionnés avec des mappages explicites et aucun sous-titre,
+flux de données ou métadonnée implicite n'est transmis. L'encodeur AAC, le
+codec vidéo copiable et le muxeur MP4 doivent être compatibles; une capacité
+manquante ou une validation de sortie échoue sans fallback, installation ni
+publication d'un MP4/rapport partiel. L'AAC introduit une perte de génération
+et l'alignement d'échantillons doit être évalué à partir du rapport, pas
+présumé identique à la piste PCM.
+
+| Ressource | Plafond |
+| --- | ---: |
+| MP4 vidéo seule J155 | 256 MiB |
+| WAV PCM16 | 128 MiB |
+| Plan J155 | 1 MiB |
+| Rapport J155 | 4 MiB |
+| Total des entrées | 389 MiB (407 896 064 octets) |
+| MP4 audiovisuel produit | 272 MiB (285 212 672 octets) |
+| Rapport J156 | 4 MiB |
+| Sorties combinées | 276 MiB (289 406 976 octets) |
+| Staging média (MP4 source, WAV et MP4 candidat, rapport exclu) | 656 MiB (687 865 856 octets) |
+| Buffers JSON (plan, rapport source et rapport nouveau) | 9 MiB (9 437 184 octets) |
+| Durée vidéo | 300 s |
+| Threads | 1 |
+| Deadline coopérative | 600 s |
+
+Les caps sont des plafonds, pas une promesse de débit ou de coût. La deadline
+coopérative ne peut pas interrompre toutes les lectures système déjà bloquées.
+Le travail J156 est local après les traitements distants éventuels; il ne
+contacte pas Vast.ai, n'installe ni ne télécharge d'outil et n'utilise aucun
+GPU. Les fichiers sources restent des entrées immuables et la sortie est un
+nouvel artefact dérivé.
+
+### Validation et portée
+
+Le schéma du rapport décrit la structure et les caps locaux; le handler doit
+vérifier les hashes, les liens J155, les flux d'entrée et de sortie, les
+compteurs d'échantillons, les durées et les bornes. La conformité d'un JSON au
+schéma seule n'établit pas ces relations inter-artefacts. Le comportement réel,
+la disponibilité des composants FFmpeg, l'encodage AAC et l'écart de durée
+restent **`DEFERRED_USER`** tant qu'ils n'ont pas été vérifiés avec des entrées
+autorisées.
+
+Les références FFmpeg sont conceptuelles : le guide CLI documente le mappage
+explicite de flux et la copie d'un flux sans réencodage; les filtres audio
+exposent la sélection et le retard d'échantillons; le muxeur MP4 reçoit les flux
+retenus. Aucun code ni dépendance FFmpeg n'est repris. Les codecs disponibles
+et les obligations de licence varient selon le build; le projet FFmpeg est
+LGPL par défaut et peut inclure des composants optionnels GPL. Voir
+[FFmpeg CLI](https://ffmpeg.org/ffmpeg.html), [filtres audio](https://ffmpeg.org/ffmpeg-filters.html)
+et [format MP4](https://ffmpeg.org/ffmpeg-formats.html).

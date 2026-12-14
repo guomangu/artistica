@@ -539,6 +539,54 @@ placer ni muxer l'audio final. Le muxage final est hors J155; ce n'est pas un
 clip audiovisuel final. Le contrat n'active aucun rendu; son comportement réel reste
 **`DEFERRED_USER`**.
 
+## J156 — muxer localement l'audio du plan J155
+
+`video.synthesize.j155-silent-mp4-wav-to-mp4` est une opération locale
+facultative qui prend le MP4 silencieux, le plan et le rapport J155, ainsi que
+le WAV PCM16 exact hash-lié par ce plan et ce rapport. Elle vérifie les octets
+des entrées et les liens entre rapport, plan, MP4 et WAV; le rapport J155 doit
+déclarer `output_audio_policy: video_only_no_audio`. Les fichiers sources ne
+sont jamais remplacés : une nouvelle sortie MP4 et un rapport de provenance
+fermé `owow-j156-silent-video-audio-mux-report-v1` sont produits. J155 reste
+actuellement contractuel et sans moteur; le muxage J156 ne rend donc pas la
+chaîne J155 exécutable de bout en bout.
+
+La ligne temporelle vidéo est l'axe de référence. Pour chaque position vidéo `t`, le
+plan associe la position audio `t + audio_offset_ms`. L'offset signé est
+converti en nombre entier d'échantillons par arithmétique exacte, au plus
+proche avec égalités éloignées de zéro; le rapport garde l'erreur résiduelle
+sous forme rationnelle. Un offset positif retire les échantillons audio
+initiaux; un offset négatif insère du silence au début. Le résultat est ensuite
+complété ou tronqué pour suivre la durée vidéo, et le rapport consigne les
+échantillons coupés, insérés et ajoutés ou retirés au bord. L'offset ne vient
+pas d'une inférence ou d'une synchronisation automatique.
+
+L'opération garde les paquets vidéo sans réencoder les images et encode
+uniquement l'audio en AAC natif à 320 kbit/s si le prévol confirme l'encodeur
+et le muxeur compatibles. Sinon l'opération échoue sans encoder de sortie.
+Les deux flux sont mappés explicitement; aucun sous-titre, flux de données ou
+métadonnée implicite n'est ajouté. Le WAV est
+PCM16 mono ou stéréo, 8–48 kHz; sa fréquence et ses canaux sont conservés.
+Une capacité manquante, un codec vidéo incompatible ou une sortie dont les
+flux, compteurs, durée ou bornes ne concordent pas doit faire échouer
+l'opération sans repli silencieux ni artefact partiel. L'AAC est avec perte;
+le rapport expose le profil et les mesures de sortie, mais ne garantit ni
+qualité perceptuelle ni synchronisation labiale.
+
+Les plafonds contractuels sont : MP4 silencieux ≤256 MiB, WAV ≤128 MiB, plan
+≤1 MiB, rapport J155 ≤4 MiB et entrées ≤389 MiB au total; MP4 produit ≤272
+MiB et rapport J156 ≤4 MiB (sorties ≤276 MiB); staging média ≤656 MiB et
+buffers JSON ≤9 MiB. Le rapport JSON est compté dans le budget JSON, séparé du
+staging média.
+La durée est ≤300 s, un thread est utilisé et la deadline coopérative est de
+600 s. Cette deadline ne préempte pas nécessairement une lecture système déjà
+bloquée; les limites ne constituent pas une estimation de coût ni de temps
+réel. Tout le traitement s'exécute localement, sans contact avec Vast.ai,
+installation, téléchargement de codec ou GPU.
+Le contrat et les validations comportementales restent à vérifier; la
+validation réelle de l'encodage et du muxage demeure **`DEFERRED_USER`**. Voir
+le [guide J155/J156](docs/usage/lipsync-correction.md#j156--muxage-audiovisuel-local).
+
 Le plugin facultatif `examples/plugins/karaoke_reference/` ajoute le pont J22
 `timeline_sync.json` v2 → cues karaoké canoniques → ASS, ainsi que l'extraction
 ASS → cues sur le seul profil ASS qu'il génère. `\kf` porte une durée entière
