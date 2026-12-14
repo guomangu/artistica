@@ -17,8 +17,9 @@
 - [ ] Un `null` ou une chaîne non parsable après validation du schéma produit
   `not_evaluated`. Une propriété requise absente ou d'un type invalide rend
   l'entrée `schema_invalid` avant les bindings.
-- [ ] Une date RFC3339 avec l'offset `-00:00` produit `not_evaluated`, car elle
-  indique un décalage local inconnu plutôt qu'un instant UTC connu.
+- [ ] RFC3339 `-00:00` signifie que l'heure UTC est connue mais que le décalage
+  local ne l'est pas; il normalise vers UTC+00:00 et peut donc correspondre à
+  la même heure représentée par `Z` ou `+00:00`.
 - [ ] Ces statuts informatifs ne participent pas aux gates de volume/delta et
   ne valident ni la fraîcheur ni la validité actuelle d'une offre; aucune
   requête fournisseur n'est faite.
