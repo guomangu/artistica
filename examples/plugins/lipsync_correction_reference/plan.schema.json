@@ -1,0 +1,334 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:owow:schema:segmented-lipsync-correction-plan:1.0.0",
+  "title": "OWOW segmented lip-sync correction plan v1",
+  "description": "Closed structure for a user-editable, provider-neutral correction plan. This is a contract-only reference with no usable engine. It binds exact working-video and selected-audio artifact hashes, global stream indexes, declared durations, a required manual audio_offset_ms, declared_use and declared_use_description, targets, generic settings, explicit bounded segments/gaps, and a per-run selected_segment_ids scope. The future handler must enforce exact-byte hash equality, duration/stream correspondence, selected IDs as a subset, target references and normalized box bounds, ordered non-overlapping segments and exact gap records so segments plus gaps partition [0, video_duration_ms] with no holes/overlap. Only selected_segment_ids are corrected; unselected candidate segments are reused from a bound prior generation when eligible or passed through unchanged, while gaps are never interpolated. For each segment it must verify the exact integer audio interval [start_ms + audio_offset_ms, end_ms + audio_offset_ms) within the selected audio duration. It must reject incoherent axes; no audio/video synchronization is inferred or corrected automatically. The three optional prior hashes must be all null or all exact hashes matching the supplied prior plan/video/report. Detailed intended-use context is explicit and must match the prior context for reuse, or receive explicit current-run license reapproval. No JSON Schema relation is a substitute for these inter-artifact and arithmetic checks.",
+  "type": "object",
+  "properties": {
+    "format": {
+      "const": "owow-segmented-lipsync-correction-plan-v1"
+    },
+    "schema_version": {
+      "const": "1.0.0"
+    },
+    "working_video_sha256": {
+      "$ref": "#/$defs/sha256"
+    },
+    "selected_audio_track_sha256": {
+      "$ref": "#/$defs/sha256"
+    },
+    "video_stream_index": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 7
+    },
+    "audio_stream_index": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 7
+    },
+    "video_duration_ms": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 300000
+    },
+    "audio_duration_ms": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 300000
+    },
+    "audio_offset_ms": {
+      "type": "integer",
+      "minimum": -300000,
+      "maximum": 300000,
+      "description": "Explicit manual mapping: audio interval = video interval + audio_offset_ms. Zero is permitted only when explicitly supplied; no synchronization is inferred."
+    },
+    "prior_video_sha256": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/sha256"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "prior_report_sha256": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/sha256"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "targets": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 128,
+      "items": {
+        "$ref": "#/$defs/target"
+      },
+      "description": "Explicit user-selected face-track targets; target_id uniqueness and use by segments are handler invariants."
+    },
+    "settings": {
+      "$ref": "#/$defs/settings"
+    },
+    "segments": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 4096,
+      "items": {
+        "$ref": "#/$defs/segment"
+      },
+      "description": "Explicit positive half-open candidate correction spans, ordered and non-overlapping in integer milliseconds. Target reference, bounds against source durations and segment ID uniqueness are handler invariants. Together with exact gap intervals, segments partition the full video timeline; selection controls which candidate segments are corrected."
+    },
+    "gaps": {
+      "type": "array",
+      "minItems": 0,
+      "maxItems": 4097,
+      "items": {
+        "$ref": "#/$defs/interval"
+      },
+      "description": "Explicit positive no-correction intervals. A future handler requires exactly one interval for each positive hole before, between or after ordered segments; segments plus gaps must partition [0, video_duration_ms] without holes or overlaps. Gaps are preserved and never interpolated."
+    },
+    "selected_segment_ids": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 4096,
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/$defs/id"
+      },
+      "description": "Required explicit per-run scope; the future handler must process only these IDs and reject IDs absent from segments. No default means “all”."
+    },
+    "prior_plan_sha256": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/sha256"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "SHA-256 of exact prior plan bytes, present exactly with prior_video_sha256 and prior_report_sha256. Future handler verifies prior_report.plan_sha256 equals this hash."
+    },
+    "declared_use": {
+      "type": "string",
+      "enum": [
+        "commercial",
+        "noncommercial"
+      ],
+      "description": "Explicit intended use for license compatibility review; no default."
+    },
+    "declared_use_description": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512,
+      "description": "Required detailed intended-use context (for example personal, research, academic, or commercial). No default; future handler also enforces a UTF-8 byte limit of 512."
+    }
+  },
+  "required": [
+    "format",
+    "schema_version",
+    "working_video_sha256",
+    "selected_audio_track_sha256",
+    "video_stream_index",
+    "audio_stream_index",
+    "video_duration_ms",
+    "audio_duration_ms",
+    "audio_offset_ms",
+    "prior_plan_sha256",
+    "prior_video_sha256",
+    "prior_report_sha256",
+    "declared_use",
+    "declared_use_description",
+    "targets",
+    "settings",
+    "segments",
+    "gaps",
+    "selected_segment_ids"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 32,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$"
+    },
+    "settings": {
+      "type": "object",
+      "properties": {
+        "correction_strength_ppm": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000000,
+          "description": "Requested generic correction intensity in parts per million."
+        },
+        "identity_preservation_ppm": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000000,
+          "description": "Requested generic identity-preservation weight in parts per million."
+        },
+        "expression_preservation_ppm": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000000,
+          "description": "Requested generic expression-preservation weight in parts per million."
+        },
+        "temporal_smoothing_ppm": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000000,
+          "description": "Requested generic temporal-smoothing weight in parts per million."
+        }
+      },
+      "required": [
+        "correction_strength_ppm",
+        "identity_preservation_ppm",
+        "expression_preservation_ppm",
+        "temporal_smoothing_ppm"
+      ],
+      "additionalProperties": false,
+      "description": "All values are explicit and use generic normalized ppm units; no provider/model-specific default or interpretation is embedded in this plan."
+    },
+    "box": {
+      "type": "object",
+      "properties": {
+        "x_ppm": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000000
+        },
+        "y_ppm": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000000
+        },
+        "width_ppm": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000000
+        },
+        "height_ppm": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000000
+        }
+      },
+      "required": [
+        "x_ppm",
+        "y_ppm",
+        "width_ppm",
+        "height_ppm"
+      ],
+      "additionalProperties": false,
+      "description": "Normalized user-marked reference box in ppm; x+width and y+height within 1000000 are handler checks."
+    },
+    "target": {
+      "type": "object",
+      "properties": {
+        "target_id": {
+          "$ref": "#/$defs/id"
+        },
+        "target_kind": {
+          "const": "face_track"
+        },
+        "reference_box_ppm": {
+          "$ref": "#/$defs/box"
+        }
+      },
+      "required": [
+        "target_id",
+        "target_kind",
+        "reference_box_ppm"
+      ],
+      "additionalProperties": false
+    },
+    "interval": {
+      "type": "object",
+      "properties": {
+        "start_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 300000
+        },
+        "end_ms": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 300000
+        }
+      },
+      "required": [
+        "start_ms",
+        "end_ms"
+      ],
+      "additionalProperties": false,
+      "description": "Explicit positive half-open no-correction interval. A future handler requires exact ordered gaps for every positive hole before, between or after segments, so segments plus gaps partition [0, video_duration_ms] without holes or overlaps."
+    },
+    "segment": {
+      "type": "object",
+      "properties": {
+        "segment_id": {
+          "$ref": "#/$defs/id"
+        },
+        "start_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 300000
+        },
+        "end_ms": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 300000
+        },
+        "target_id": {
+          "$ref": "#/$defs/id"
+        }
+      },
+      "required": [
+        "segment_id",
+        "start_ms",
+        "end_ms",
+        "target_id"
+      ],
+      "additionalProperties": false,
+      "description": "Explicit positive half-open candidate correction interval in the video timeline. The handler requires start<end, strict temporal order/non-overlap, target membership and an in-bounds audio interval after adding the manual audio offset. Segments together with exact explicit gaps partition the full video timeline. Only IDs in selected_segment_ids are corrected; other candidate segments are passed through or reused from a hash-bound prior generation."
+    }
+  },
+  "oneOf": [
+    {
+      "properties": {
+        "prior_plan_sha256": {
+          "type": "null"
+        },
+        "prior_video_sha256": {
+          "type": "null"
+        },
+        "prior_report_sha256": {
+          "type": "null"
+        }
+      }
+    },
+    {
+      "properties": {
+        "prior_plan_sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "prior_video_sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "prior_report_sha256": {
+          "$ref": "#/$defs/sha256"
+        }
+      }
+    }
+  ]
+}
