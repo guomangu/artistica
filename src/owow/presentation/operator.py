@@ -6,7 +6,8 @@ dependency on the CLI, runtime, storage, filesystem, or plugin loader.
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sized
+from itertools import islice
 from typing import Any
 
 
@@ -150,6 +151,35 @@ def _items(value: object) -> list[object]:
     return [value]
 
 
+def _bounded_items(value: object, *, limit: int = 20) -> tuple[list[object], bool]:
+    """Return a bounded preview and whether an additional item exists."""
+
+    if value is None:
+        return [], False
+    if isinstance(value, str):
+        return [value], False
+    if isinstance(value, Iterable) and not isinstance(value, Mapping):
+        items = list(islice(iter(value), limit + 1))
+        return items[:limit], len(items) > limit
+    return [value], False
+
+
+def _bounded_item_count(value: object, *, limit: int = 20) -> str:
+    """Count Sized values exactly and cap consumption of other iterables."""
+
+    if value is None:
+        return "0"
+    if isinstance(value, str):
+        return "1"
+    if isinstance(value, Mapping) or not isinstance(value, Iterable):
+        return "1"
+    if isinstance(value, Sized):
+        return str(len(value))
+    items, truncated = _bounded_items(value, limit=limit)
+    count = len(items)
+    return f"{count}+" if truncated else str(count)
+
+
 def _text(value: object, default: str = "inconnu") -> str:
     if value is None:
         return default
@@ -178,7 +208,7 @@ def _safe_detail(value: object, *, depth: int = 0) -> str:
             if _is_hidden_key(key_text) or key_text not in _SAFE_METADATA_KEYS:
                 continue
             if key_text == "losses":
-                parts.append(f"losses_count={len(_items(item))}")
+                parts.append(f"losses_count={_bounded_item_count(item)}")
                 continue
             rendered = (
                 _format_format_ids(item)
@@ -188,9 +218,9 @@ def _safe_detail(value: object, *, depth: int = 0) -> str:
             parts.append(f"{key_text}={rendered}")
         return "; ".join(parts) if parts else "(aucune métadonnée affichable)"
     if isinstance(value, (list, tuple, set, frozenset)):
-        values = list(value)
-        rendered = [_safe_detail(item, depth=depth + 1) for item in values[:20]]
-        if len(values) > 20:
+        values, truncated = _bounded_items(value)
+        rendered = [_safe_detail(item, depth=depth + 1) for item in values]
+        if truncated:
             rendered.append("…")
         return ", ".join(rendered)
     if isinstance(value, str):
@@ -231,9 +261,14 @@ def _safe_format_id(value: object) -> str:
 
 
 def _format_format_ids(value: object) -> str:
-    formats = [_safe_format_id(item) for item in _items(value)]
+    values, truncated = _bounded_items(value)
+    formats = [_safe_format_id(item) for item in values]
     visible = [item for item in formats if item != "[omis]"]
-    return ", ".join(visible) if visible else "(formats omis)"
+    if truncated:
+        visible.append("…")
+    if visible:
+        return ", ".join(visible)
+    return "(formats omis), …" if truncated else "(formats omis)"
 
 
 def _safe_package_name(value: object) -> str:
