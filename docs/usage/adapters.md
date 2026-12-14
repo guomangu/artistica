@@ -190,7 +190,7 @@ valide et n'ajoute pas de chemin de transformation. Sans signature ou contrat
 compatible, le fichier reste opaque. De même, voir `video/mp4` dans un manifeste
 ne veut pas dire que le noyau sait décoder ou rendre ce format.
 
-## Rapport technique WAV PCM16 (J136, plugin facultatif)
+## Rapport technique WAV PCM16 (J136–J139, plugin facultatif)
 
 Le plugin standard-library `examples/plugins/pcm_wav_reference/` expose
 `audio.analyze.pcm16-wav-signal-report`: un WAV PCM16 RIFF/WAVE strict du profil
@@ -216,6 +216,19 @@ pris pour ce canal : `frame_count` pour l'ensemble du WAV, ou
 est donc toujours ≤ `sample_count`; même lorsque le signal est nul,
 `sample_count` conserve la longueur mesurée tandis que les mesures d'amplitude
 et le compte pleine échelle valent zéro.
+
+J139 ajoute le schéma fermé JSON Schema Draft 2020-12 plugin-owned
+[`pcm16-signal-report.schema.json`](../../examples/plugins/pcm_wav_reference/pcm16-signal-report.schema.json)
+pour `owow.pcm16-wav-signal-report.v1`. Il décrit les clés, constantes, types
+et plages structurelles, ferme les objets et borne les tableaux de métriques
+et de fenêtres. La limite sérialisée de 16 Kio reste une responsabilité de
+l'opération/manifeste. Le schéma ne prouve pas les relations entre tableaux et
+champs : alignement des métriques avec le nombre de canaux, couverture et
+ordre des fenêtres, égalité de `window_frames` avec `sample_rate`, règles de
+`sample_count`, compte pleine échelle ou formules des mesures. Ces invariants
+relèvent de la sémantique du rapport et ne sont pas déclarés comme garantis
+par JSON Schema seul. Le writer et son format restent inchangés; les
+validations comportementales demeurent **`DEFERRED_USER`**.
 
 ## Plugin Wavefront OBJ ↔ glTF (J15, facultatif)
 

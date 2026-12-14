@@ -229,6 +229,34 @@ un silence selon un seuil, le rythme, les paroles ou une qualité musicale. Le
 rapport est un dérivé technique et n'est pas une correction du WAV. Voir aussi
 le [benchmark conceptuel FFmpeg `astats` et librosa RMS](../../BENCHMARKS.md).
 
+### Schéma JSON du rapport (J139)
+
+Le plugin publie le schéma fermé JSON Schema Draft 2020-12
+[`pcm16-signal-report.schema.json`](../../examples/plugins/pcm_wav_reference/pcm16-signal-report.schema.json)
+pour le profil `owow.pcm16-wav-signal-report.v1`. Il fixe la version, le profil,
+le format d'échantillons et l'échelle, ainsi que les types et plages des
+champs numériques. Il borne notamment les canaux (`channels` vaut 1 ou 2),
+les index de canaux, les tableaux de métriques à deux éléments au plus, les
+fenêtres à trente au plus, et chaque objet aux clés déclarées. Le schéma
+refuse les champs supplémentaires, mais ne modifie ni le writer ni le JSON
+émis. Le manifeste et le handler gardent le plafond sérialisé du rapport à
+16 Kio.
+
+Le schéma contrôle la forme et les limites locales; il ne garantit pas à lui
+seul les relations entre champs. Le producteur doit aussi assurer que
+`frame_count <= sample_rate × 30`, que le nombre d'entrées de métriques
+correspond à `channels` et que les index de canal sont contigus. Il doit
+garantir `window_frames == sample_rate`, que le nombre de fenêtres vaut
+`ceil(frame_count / window_frames)`, et que leurs intervalles contigus couvrent
+exactement `frame_count` avec un dernier bucket éventuellement plus court. Il
+doit relier `sample_count` à `frame_count` ou à la longueur de l'intervalle de
+frames et garder
+`full_scale_sample_count <= sample_count`. Les égalités des métriques avec
+leurs formules, leur calcul par canal et leur cohérence avec le WAV source
+restent aussi des invariants sémantiques; JSON Schema ne les affirme pas.
+Le schéma seul ne valide donc ni le contenu PCM d'origine ni le comportement
+du handler. Ces vérifications fonctionnelles restent **`DEFERRED_USER`**.
+
 ## Dépendances et ressources
 
 Le plugin n'utilise que la bibliothèque standard Python et n'ajoute ni

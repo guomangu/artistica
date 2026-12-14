@@ -61,7 +61,10 @@ true-peak n'est calculé. Le plugin n'écoute pas le son et ne comprend pas de
 prose, transcription ou intention musicale. Il rejette les WAV compressés,
 flottants, extensibles et les chunks hors profil. Voir le
 [guide du plugin WAV PCM](docs/usage/wav-pcm.md); toutes les validations
-fonctionnelles restent **`DEFERRED_USER`**.
+fonctionnelles restent **`DEFERRED_USER`**. J139 ajoute un
+[schéma JSON Schema Draft 2020-12 fermé](examples/plugins/pcm_wav_reference/pcm16-signal-report.schema.json)
+pour le rapport; les invariants inter-champs restent à valider selon la
+sémantique du writer.
 
 Les ponts J13/J135 ajoutent au plugin FFmpeg facultatif des opérations
 composables : des PNG et un WAV PCM16 deviennent un MP4 avec audio AAC; un
@@ -1000,6 +1003,7 @@ restent **`DEFERRED_USER`** jusqu'à une demande ultérieure d'utilisation
 concrète. Consulte les grilles d'acceptation [J11](docs/acceptance/milestone11.md),
 [J12](docs/acceptance/milestone12.md), [J13](docs/acceptance/milestone13.md),
 [J136](docs/acceptance/milestone136.md),
+[J139](docs/acceptance/milestone139.md),
 [J137](docs/acceptance/milestone137.md),
 [J14](docs/acceptance/milestone14.md), [J15](docs/acceptance/milestone15.md),
 [J16](docs/acceptance/milestone16.md), [J19](docs/acceptance/milestone19.md),
