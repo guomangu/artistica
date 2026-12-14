@@ -484,7 +484,7 @@ def _parse_audio_transcript(raw: bytes, *, granularity: str) -> list[_Cue]:
 
     cues: list[_Cue] = []
     previous_segment_end_ms = -1
-    total_word_cues = 0
+    total_annotated_words = 0
     for index, segment in enumerate(segments):
         label = f"segments[{index}]"
         if not isinstance(segment, dict):
@@ -539,19 +539,18 @@ def _parse_audio_transcript(raw: bytes, *, granularity: str) -> list[_Cue]:
                 word_start_ms, word_end_ms, word_text = _validate_transcript_word(
                     word, duration_ms=duration_ms, label=word_label
                 )
-                if granularity == "word":
-                    if word_start_ms < start_ms or word_end_ms > end_ms:
-                        raise SubtitleAdapterError(f"Les mots de {label} doivent rester dans leur segment.")
-                    if word_start_ms < previous_word_end_ms:
-                        raise SubtitleAdapterError("Les mots doivent être ordonnés et non chevauchants.")
-                    previous_word_end_ms = word_end_ms
+                if word_start_ms < start_ms or word_end_ms > end_ms:
+                    raise SubtitleAdapterError(f"Les mots de {label} doivent rester dans leur segment.")
+                if word_start_ms < previous_word_end_ms:
+                    raise SubtitleAdapterError("Les mots doivent être ordonnés et non chevauchants.")
+                previous_word_end_ms = word_end_ms
+                total_annotated_words += 1
+                if total_annotated_words > _MAX_CUES:
+                    raise SubtitleAdapterError("Le transcript dépasse 4 096 mots annotés au total.")
                 validated_words.append(_Cue(word_start_ms, word_end_ms, word_text))
             if granularity == "word":
                 if not validated_words:
                     raise SubtitleAdapterError("Le mode word exige au moins un mot par segment.")
-                total_word_cues += len(validated_words)
-                if total_word_cues > _MAX_CUES:
-                    raise SubtitleAdapterError("Le mode word dépasse 4 096 cues exportés.")
                 cues.extend(validated_words)
         elif granularity == "word":
             raise SubtitleAdapterError("Le mode word exige des mots pour chaque segment.")
