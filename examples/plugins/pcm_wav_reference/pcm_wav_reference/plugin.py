@@ -497,6 +497,7 @@ def _signal_metrics(accumulator: Mapping[str, int], channel_index: int) -> dict[
     dc_offset_full_scale_ppm = dc_sign * _round_half_up_ratio(abs(dc_numerator), dc_denominator)
     return {
         "channel_index": channel_index,
+        "sample_count": sample_count,
         "peak_abs_sample": peak_abs_sample,
         "peak_full_scale_ppm": _round_half_up_ratio(
             peak_abs_sample * _SIGNAL_REPORT_SCALE,
