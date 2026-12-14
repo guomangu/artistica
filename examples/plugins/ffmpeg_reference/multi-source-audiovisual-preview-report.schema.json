@@ -568,7 +568,8 @@
           "const": "aac"
         },
         "audio_bitrate_kbps": {
-          "const": 128
+          "const": 128,
+          "description": "Configured AAC target bitrate in the fixed FFmpeg profile; it is not a measured average bitrate and the handler does not claim exact encoded bitrate."
         },
         "audio_sample_rate_hz": {
           "const": 48000,
