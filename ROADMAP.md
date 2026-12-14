@@ -1,6 +1,6 @@
 # Roadmap Autonome — uniw
 
-_Dernière mise à jour : 2026-12-14T17:11:42+01:00_
+_Dernière mise à jour : 2026-12-14T17:15:18+01:00_
 
 - [x] **Jalon 1 — Architecture bidirectionnelle & contrats** (`DONE` — 2026-12-12T02:53:42+01:00)
   - Contrats du graphe bidirectionnel, exemples UX, grille d’acceptation statique et quatre schémas JSON intégrés. Revue statique propre; aucune exécution ni aucun test du projet.
@@ -683,3 +683,8 @@ _Dernière mise à jour : 2026-12-14T17:11:42+01:00_
   - L’audit post-J170 a trouvé deux recalculs par étape du SHA-256 JSON déjà produit : création de run et vérification/restauration du cache; `_approval_requests` reconstruisait aussi un index équivalent. J171 réutilise un index unique en mémoire, sans modifier les digests. I=7,A=10,E=2,S=35. Aucun paquet ajouté; revue statique PASS.
 - [x] **Jalon 171 — réutiliser le digest de paramètres pour le run** (`DONE` — 2026-12-14T17:11:42+01:00)
   - Intégré sur `main` au merge commit `a777f73` (backend `795a1ff`/`cf5f3ef`; grille `0fc1574`/`e0d13a3`). Une table `sequence → SHA-256` est bâtie après `_parameter_hashes` puis réutilisée par `_approval_requests`, `_execute_step` et `_restored_steps` pour `run_id` et cache. La liste complète des digests reste disponible aux checkpoints et contextes persistés; aucun hash paramètre n’est recalculé dans les boucles run/restored/cache. Le chemin no-op et les valeurs persistées sont inchangés. Deux fichiers dans deux dossiers. Revue indépendante PASS, diff-check et AST sans import PASS. Aucun test/build/import/installation/CLI/runtime/média/provider/Vast/SSH/réseau/modèle/téléchargement/GPU. Services inactifs, aucun démon/run; worktrees propres/synchronisés sur `a777f73`. Readiness Non évalué, gate fermé, comportement `DEFERRED_USER`; budget futur clip 5,00 USD.
+
+- [ ] **Cycle d’amélioration continue — réutiliser les octets canonisés des paramètres** (`IN_PROGRESS` — 2026-12-14T17:15:18+01:00)
+  - Audit après J170/J171 : `ExecutionRequest` canonise déjà chaque snapshot de paramètres pour appliquer le plafond cumulatif, puis `_parameter_hashes` appelle `sha256_json(params)` et sérialise les mêmes données une seconde fois au runtime. Calculer le digest depuis les octets canoniques déjà bornés et le réutiliser, tout en gardant la revalidation/snapshot runtime contre les mutations. I=7,A=10,E=3,S≈23,3; benchmark interne J170/J171; aucune dépendance.
+- [ ] **Jalon 172 — dériver les SHA des paramètres des octets bornés** (`IN_PROGRESS` — 2026-12-14T17:15:18+01:00)
+  - Lors du snapshot de `parameters_by_step`, garder le SHA-256 des octets canoniques retournés par le contrôle borné. À l’entrée runtime, recalculer ce snapshot/digest après les mutations possibles depuis la construction de `ExecutionRequest`, puis fournir les digests frais à `_parameter_hashes`/index J171 sans nouvelle canonisation des paramètres. Les hashes JSON ordinaires doivent rester identiques; valeur par défaut `{}` inchangée; table interne non persistée; chemins no-op, approvals, run/cache, checkpoints et reprise inchangés. Grille statique; `git diff --check` et AST sans import seulement; aucun test/build/import/runtime, comportement `DEFERRED_USER`.
