@@ -67,6 +67,9 @@ _SAFE_REPORT_KEYS = frozenset(
         "inventory_schema_valid", "plan_schema_valid", "plan_id_status",
         "provider_offer_quote_status", "cost_plan_provider_quote_status",
         "transfer_item_quote_bindings",
+        "provider_offer_ingress_rate_binding_status",
+        "provider_offer_egress_rate_binding_status", "transfer_item_rate_bindings",
+        "applicable_rate_binding_status",
         "ingress_volume_status", "egress_volume_status", "reconciliation_scope",
         "ingress_wire_bytes_delta", "ingress_wire_bytes_delta_status",
         "egress_wire_bytes_delta", "egress_wire_bytes_delta_status",
@@ -331,6 +334,32 @@ def _safe_report_value(value: Any, key: str | None = None) -> Any:
                     }
                 )
             return safe_bindings
+        if key == "transfer_item_rate_bindings":
+            allowed_fields = {
+                "item_index", "direction", "applicable_rate_binding_status",
+            }
+            safe_bindings: list[dict[str, Any]] = []
+            for binding in value:
+                if not isinstance(binding, Mapping) or set(binding) != allowed_fields:
+                    continue
+                item_index = binding.get("item_index")
+                direction = binding.get("direction")
+                binding_status = binding.get("applicable_rate_binding_status")
+                if (
+                    type(item_index) is not int or not 1 <= item_index <= 4_096
+                    or type(direction) is not str or direction not in {"ingress", "egress"}
+                    or type(binding_status) is not str
+                    or binding_status not in {"matched", "mismatch", "not_evaluated"}
+                ):
+                    continue
+                safe_bindings.append(
+                    {
+                        "item_index": item_index,
+                        "direction": direction,
+                        "applicable_rate_binding_status": binding_status,
+                    }
+                )
+            return safe_bindings
         if key == "transfer_estimates":
             base_fields = {
                 "item_index", "direction", "ideal_seconds_ceiling", "ideal_seconds_status",
@@ -464,6 +493,12 @@ def _safe_string(key: str | None, value: Any) -> str | None:
     if key in {"ideal_seconds_status", "estimated_seconds_with_margin_status"}:
         return value if value in {"estimated", "not_evaluated"} else None
     if key in {"offer_quote_binding_status", "direction_speed_binding_status"}:
+        return value if value in {"matched", "mismatch", "not_evaluated"} else None
+    if key in {
+        "provider_offer_ingress_rate_binding_status",
+        "provider_offer_egress_rate_binding_status",
+        "applicable_rate_binding_status",
+    }:
         return value if value in {"matched", "mismatch", "not_evaluated"} else None
     if key in {"plan_id_status", "provider_offer_quote_status", "cost_plan_provider_quote_status"}:
         return value if value in {"matched", "mismatch", "not_evaluated"} else None
@@ -1039,6 +1074,25 @@ def main(argv: Sequence[str] | None = None) -> int:
                         f"offer_quote_binding_status : {binding['offer_quote_binding_status']}",
                     ]
                 )
+            if "provider_offer_ingress_rate_binding_status" in safe_report:
+                lines.extend(
+                    [
+                        "provider_offer_ingress_rate_binding_status : "
+                        f"{safe_report['provider_offer_ingress_rate_binding_status']}",
+                        "provider_offer_egress_rate_binding_status : "
+                        f"{safe_report['provider_offer_egress_rate_binding_status']}",
+                    ]
+                )
+                for binding in safe_report.get("transfer_item_rate_bindings", []):
+                    lines.extend(
+                        [
+                            "transfer_item_rate_binding :",
+                            f"item_index : {binding['item_index']}",
+                            f"direction : {binding['direction']}",
+                            "applicable_rate_binding_status : "
+                            f"{binding['applicable_rate_binding_status']}",
+                        ]
+                    )
             validation_code = safe_report.get("validation_code")
             if isinstance(validation_code, str):
                 lines.append(f"validation_code : {validation_code}")

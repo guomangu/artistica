@@ -529,6 +529,16 @@ def _reconciliation_decimal(value: Any, *, integer: bool = False) -> Decimal | N
     return number
 
 
+def _reconciliation_numeric_match_status(left: Any, right: Any) -> str:
+    """Compare bounded JSON numbers exactly without exposing either value."""
+
+    left_number = _reconciliation_decimal(left)
+    right_number = _reconciliation_decimal(right)
+    if left_number is None or right_number is None:
+        return "not_evaluated"
+    return "matched" if left_number == right_number else "mismatch"
+
+
 def _reconciliation_decimal_ratio(value: Decimal) -> tuple[int, int]:
     """Convert a bounded Decimal exactly to a numerator/denominator pair."""
 
@@ -620,6 +630,9 @@ def _remote_transfer_reconciliation_report(
     egress_wire_bytes_delta: int | None = None,
     egress_wire_bytes_delta_status: str = "not_evaluated",
     transfer_item_quote_bindings: Sequence[Mapping[str, Any]] | None = None,
+    provider_offer_ingress_rate_binding_status: str | None = None,
+    provider_offer_egress_rate_binding_status: str | None = None,
+    transfer_item_rate_bindings: Sequence[Mapping[str, Any]] | None = None,
 ) -> dict[str, Any]:
     report: dict[str, Any] = {
         "status": status,
@@ -642,6 +655,16 @@ def _remote_transfer_reconciliation_report(
         report["validation_code"] = validation_code
     if transfer_item_quote_bindings is not None:
         report["transfer_item_quote_bindings"] = list(transfer_item_quote_bindings)
+    if provider_offer_ingress_rate_binding_status is not None:
+        report["provider_offer_ingress_rate_binding_status"] = (
+            provider_offer_ingress_rate_binding_status
+        )
+    if provider_offer_egress_rate_binding_status is not None:
+        report["provider_offer_egress_rate_binding_status"] = (
+            provider_offer_egress_rate_binding_status
+        )
+    if transfer_item_rate_bindings is not None:
+        report["transfer_item_rate_bindings"] = list(transfer_item_rate_bindings)
     return report
 
 
@@ -1842,6 +1865,53 @@ class OperatorService:
                     }
                 )
 
+        provider_offer_ingress_rate_binding_status: str | None = None
+        provider_offer_egress_rate_binding_status: str | None = None
+        transfer_item_rate_bindings: list[dict[str, Any]] | None = None
+        if inventory_version == "1.1.0":
+            inventory_rates = (
+                inventory_snapshot.get("rates_usd")
+                if isinstance(inventory_snapshot, Mapping)
+                else None
+            )
+            provider_rates = (
+                provider_offer.get("rates")
+                if isinstance(provider_offer, Mapping)
+                else None
+            )
+            if not isinstance(inventory_rates, Mapping):
+                inventory_rates = {}
+            if not isinstance(provider_rates, Mapping):
+                provider_rates = {}
+            provider_offer_ingress_rate_binding_status = (
+                _reconciliation_numeric_match_status(
+                    inventory_rates.get("ingress_usd_per_tb"),
+                    provider_rates.get("ingress_usd_per_tb"),
+                )
+            )
+            provider_offer_egress_rate_binding_status = (
+                _reconciliation_numeric_match_status(
+                    inventory_rates.get("egress_usd_per_tb"),
+                    provider_rates.get("egress_usd_per_tb"),
+                )
+            )
+            transfer_item_rate_bindings = []
+            for item_index, item in enumerate(inventory["transfer_items"], start=1):
+                direction = item["direction"]
+                snapshot_rate = inventory_rates.get(f"{direction}_usd_per_tb")
+                transfer_item_rate_bindings.append(
+                    {
+                        "item_index": item_index,
+                        "direction": direction,
+                        "applicable_rate_binding_status": (
+                            _reconciliation_numeric_match_status(
+                                item.get("applicable_rate_usd_per_tb"),
+                                snapshot_rate,
+                            )
+                        ),
+                    }
+                )
+
         ingress_volume_status = "not_evaluated"
         egress_volume_status = "not_evaluated"
         ingress_wire_bytes_delta: int | None = None
@@ -1890,6 +1960,13 @@ class OperatorService:
                         egress_wire_bytes_delta=egress_wire_bytes_delta,
                         egress_wire_bytes_delta_status=egress_wire_bytes_delta_status,
                         transfer_item_quote_bindings=transfer_item_quote_bindings,
+                        provider_offer_ingress_rate_binding_status=(
+                            provider_offer_ingress_rate_binding_status
+                        ),
+                        provider_offer_egress_rate_binding_status=(
+                            provider_offer_egress_rate_binding_status
+                        ),
+                        transfer_item_rate_bindings=transfer_item_rate_bindings,
                     )
                 byte_totals, _ = byte_totals_result
                 if direction == "ingress":
@@ -1937,6 +2014,13 @@ class OperatorService:
                 egress_wire_bytes_delta=egress_wire_bytes_delta,
                 egress_wire_bytes_delta_status=egress_wire_bytes_delta_status,
                 transfer_item_quote_bindings=transfer_item_quote_bindings,
+                provider_offer_ingress_rate_binding_status=(
+                    provider_offer_ingress_rate_binding_status
+                ),
+                provider_offer_egress_rate_binding_status=(
+                    provider_offer_egress_rate_binding_status
+                ),
+                transfer_item_rate_bindings=transfer_item_rate_bindings,
             )
 
         return _remote_transfer_reconciliation_report(
@@ -1953,6 +2037,13 @@ class OperatorService:
             egress_wire_bytes_delta=egress_wire_bytes_delta,
             egress_wire_bytes_delta_status=egress_wire_bytes_delta_status,
             transfer_item_quote_bindings=transfer_item_quote_bindings,
+            provider_offer_ingress_rate_binding_status=(
+                provider_offer_ingress_rate_binding_status
+            ),
+            provider_offer_egress_rate_binding_status=(
+                provider_offer_egress_rate_binding_status
+            ),
+            transfer_item_rate_bindings=transfer_item_rate_bindings,
         )
 
     @staticmethod
