@@ -175,7 +175,7 @@ Aucun code de bibliothèque ni dépendance RFC 6902 n'est intégré.
 
 Source primaire : [RFC 6902, JavaScript Object Notation (JSON) Patch](https://www.rfc-editor.org/info/rfc6902/). Référence conceptuelle consultée avant J141; aucune recherche réseau n'a été faite pour ce jalon.
 
-## FFmpeg `loudnorm` — mesures de loudness R128 (J143–J144)
+## FFmpeg `loudnorm` — mesures et normalisation linéaire (J143–J145)
 
 ### Concepts retenus
 
@@ -202,6 +202,15 @@ Le producteur émet depuis J144 `schema_version: "1.1.0"` et ajoute
 staging) et `channels`. Le schéma fermé conserve la lecture des rapports
 historiques v1.0.0, où ces deux champs sont absents; en v1.1.0 ils sont requis.
 
+J145 consomme les mesures exactes liées à cette empreinte et les paramètres de
+cible explicites pour `loudnorm` en mode linéaire (`linear=true`) avec
+`dual_mono=false`. La mesure de sortie doit confirmer
+`normalization_type=linear`; un fallback dynamique ou `output_tp` supérieur à
+la cible est refusé. L'opération produit un WAV PCM16 au taux/canaux source et
+un rapport de provenance fermé qui empreinte le rapport d'analyse et le WAV,
+enregistre les cibles et les métriques de sortie. Il ne réencode pas en AAC.
+L'exécution linéaire n'ajoute pas de compression dynamique ni de contenu.
+
 ### Limites et non-applicabilité
 
 Un résultat R128 décrit les métriques calculées sur le signal traité; il ne
@@ -213,12 +222,13 @@ n'est repris de la documentation ou du code source de référence.
 
 Sources primaires : [documentation du filtre `loudnorm`](https://ffmpeg.org/ffmpeg-filters.html#loudnorm) et [code source de `af_loudnorm.c`](https://www.ffmpeg.org/doxygen/trunk/af__loudnorm_8c_source.html).
 Références fournies et consultées avant J143; aucune recherche réseau
-additionnelle n'a été effectuée pour J144.
+additionnelle n'a été effectuée pour J144–J145.
 
 ## Réutilisation
 
 Ces benchmarks ont été examinés pour comparer des idées uniquement. **Aucun
 code source, fichier de spécification, schéma ou dépendance de DVC, in-toto,
-SLSA, Whisper, JSON Schema, FFmpeg `volume` ou RFC 6902 n’a été repris dans OWOW.** Les
+SLSA, Whisper, JSON Schema, FFmpeg `volume`/`loudnorm` ou RFC 6902 n’a été
+repris dans OWOW.** Les
 liens et licences ci-dessus servent à identifier les sources consultées; ils
 ne changent pas la licence du projet OWOW ni ses exigences.

@@ -601,6 +601,7 @@ Le plugin de référence est fourni sous
 | `audio.analyze.mp4-stream-to-pcm16-wav` | `video` (MP4), paramètres explicites `audio_stream_index`, `sample_rate`, `channels` → `wav` (WAV PCM16 J12) | Extrait uniquement le flux audio indexé; refuse le flux absent et la piste complète de plus de 30 s. |
 | `audio.analyze.aac-adts-window-to-pcm16-wav` | `audio` (AAC ADTS standalone), paramètres `start_ms`, `duration_ms`, `sample_rate`, `channels` → `wav` (PCM16 J12) | Décode une seule fenêtre bornée, sans sélectionner automatiquement le format ni tronquer silencieusement la sortie. |
 | `audio.analyze.aac-adts-loudness-r128` | `audio` (un AAC ADTS mono ou stéréo) → `report` (`analysis_report`, `application/json`, `owow-aac-adts-loudness-r128-report-v1`) | Mesure les champs `input_*` de `loudnorm`, sans produire d'audio normalisé. |
+| `audio.process.aac-adts-r128-normalize-linear` | `audio` (AAC ADTS) + `analysis_report` (rapport R128 v1.1) + cibles explicites → `wav` (PCM16) + `normalization_report` (JSON) | Applique un gain linéaire selon des mesures liées à la source; refuse tout fallback dynamique ou vrai pic de sortie au-dessus de la cible. |
 | `video.synthesize.webvtt-to-mp4` | `video` (MP4) + `captions` (WebVTT) → `video` (MP4) | Copie l'unique vidéo source et tous ses flux audio mappés; ajoute les cues en piste `mov_text`; ne crée ni ne comprend du texte. |
 | `video.analyze.mp4-subtitles-to-webvtt` | `video` (MP4), paramètre explicite `subtitle_stream_index` → `captions` (`text.subtitle_track`, `text/vtt`, `webvtt`) | Extrait un flux textuel `mov_text` choisi; refuse les flux bitmap, codecs non déclarés et indices absents. |
 | `video.synthesize.webvtt-to-burned-mp4` | `captions` (WebVTT strict) → `video` (MP4) | Crée une vidéo noire silencieuse de 640 × 360 à 24 fps, grave les cues avec `subtitles`/libass et ajoute une piste réextractible `mov_text`; aucune création sémantique. |
@@ -750,6 +751,57 @@ pour mesurer le true peak en mode dynamique, bien que l'audio de sortie soit
 jeté. Les comportements réels restent **`DEFERRED_USER`**; voir aussi le
 [schéma du rapport](../../examples/plugins/ffmpeg_reference/aac-adts-loudness-r128-report.schema.json)
 et le [guide audiovisuel](audiovisual-bridge.md).
+
+J145 ajoute `audio.process.aac-adts-r128-normalize-linear`. Cette conversion
+exige exactement un AAC ADTS mono/stéréo et le rapport d'analyse J144
+`owow-aac-adts-loudness-r128-report-v1` en `schema_version: "1.1.0"`. Elle
+revalide le SHA-256 minuscule des octets AAC exacts, la durée et les canaux;
+un rapport v1.0 historique, périmé, non mesurable, nul ou non fini est refusé.
+Le rapport R128 est une entrée séparée et est lui-même empreint par
+`source_report_sha256` dans la provenance de sortie.
+
+Les trois paramètres requis sont des entiers exacts en centi-unités :
+
+| Paramètre | Plage entière | Unité native |
+| --- | ---: | --- |
+| `target_i_centi_lufs` | -7000 à -500 | LUFS (−70,00 à −5,00) |
+| `target_lra_centi_lu` | 100 à 5000 | LU (1,00 à 50,00) |
+| `target_tp_centi_dbtp` | -900 à 0 | dBTP (−9,00 à 0,00) |
+
+Aucune cible par défaut ni propriété supplémentaire n'est acceptée; un booléen
+ne compte pas comme entier. Le handler fournit à `loudnorm` les mesures
+`input_i`, `input_lra`, `input_tp` et `input_thresh` du rapport sous forme de
+`measured_I`, `measured_LRA`, `measured_TP` et `measured_thresh`. Le filtre
+reçoit explicitement `linear=true` et `dual_mono=false`. Toute valeur
+manquante ou non finie, une réponse de filtre manquante/incohérente, un mode
+`dynamic` ou un `output_tp` supérieur à la cible provoque un échec fermé.
+
+La sortie est un nouvel artefact WAV PCM16 au taux d'échantillonnage et au
+nombre de canaux validés sur la source. Il n'y a pas de réencodage AAC ni
+d'écriture de la source. Le WAV temporaire est contrôlé avec les statistiques
+FFmpeg avant toute publication; une sortie invalide, tronquée, trop grande ou
+un échec de normalisation n'émet aucun artefact. Le WAV est plafonné à 128 Mio,
+avec un plafond calculé plus strict si la durée, la cadence et les canaux
+impliquent un volume PCM inférieur. Le délai global est de 600 s et un thread
+au plus est demandé. Ces limites n'imposent pas de plafond dur CPU/RSS au
+processus natif.
+
+Un second artefact JSON `owow-aac-adts-r128-normalization-report-v1` porte
+`schema_version: "1.0.0"`, reste limité à 4096 octets et suit le
+[schéma fermé du rapport de normalisation](../../examples/plugins/ffmpeg_reference/aac-adts-r128-normalization-report.schema.json).
+Il conserve `source_sha256`, le SHA-256 du rapport R128 d'entrée et celui du
+WAV, ainsi que la durée, le taux/canaux, les cibles, `normalization_type` et
+les statistiques de sortie FFmpeg. Le schéma borne la forme, les clés, les
+types et les valeurs locales; le handler contrôle les correspondances aux
+entrées et les relations entre mesures et sortie.
+
+Le décodage AAC et la quantification PCM16 sont avec perte, mais la sortie
+reste PCM et n'est pas réencodée en AAC. Le gain linéaire ne doit créer ni
+nouveau contenu ni nouvelle dynamique; ce n'est pas un mastering perceptuel,
+une correction de mix ou un jugement de qualité musicale. Les exécutables
+`ffprobe`/`ffmpeg` doivent déjà être installés localement; approbations du
+plugin et de l'opération restent requises. Les comportements réels restent
+**`DEFERRED_USER`**.
 
 Le pont J14 étend le même plugin avec `video.synthesize.webvtt-to-mp4` et
 `video.analyze.mp4-subtitles-to-webvtt`; il ne change pas les contrats J9, J13

@@ -199,6 +199,20 @@ qualité du mastering et ne corrige pas le signal. Les plafonds, le schéma et l
 [guide audiovisuel](docs/usage/audiovisual-bridge.md);
 les validations comportementales restent **`DEFERRED_USER`**.
 
+J145 ajoute `audio.process.aac-adts-r128-normalize-linear`: à partir d'un
+AAC ADTS mono/stéréo et de son rapport R128 exact v1.1, des cibles entières
+centi-LUFS/LU/dBTP explicites pilotent `loudnorm` avec `linear=true` et
+`dual_mono=false`. Le handler refuse les rapports périmés/non mesurables, tout
+fallback dynamique et un vrai pic de sortie supérieur à la cible. Il produit
+un nouveau WAV PCM16 au taux et aux canaux source, plus un rapport JSON de
+provenance avec les hash source/analyse/WAV, les cibles et les statistiques
+FFmpeg; la source reste intacte et n'est pas réencodée en AAC. Les caps sont
+128 Mio au plus pour le WAV, une limite de taille PCM calculée selon durée,
+taux et canaux, un thread et 600 s de deadline. Décoder AAC et quantifier en
+PCM16 est avec perte; le gain linéaire n'est ni un mastering perceptuel ni une
+création de contenu ou de dynamique. Détails et validation différée :
+[guide audiovisuel](docs/usage/audiovisual-bridge.md).
+
 Le plugin facultatif `examples/plugins/karaoke_reference/` ajoute le pont J22
 `timeline_sync.json` v2 → cues karaoké canoniques → ASS, ainsi que l'extraction
 ASS → cues sur le seul profil ASS qu'il génère. `\kf` porte une durée entière
