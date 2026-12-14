@@ -1328,7 +1328,8 @@ nuls sont admis; rotation non nulle ou side data inconnues/ambiguës sont
 refusées. Le rapport atteste `sample_aspect_ratio: "1:1"` et
 `display_rotation_degrees: 0`.
 
-Le WAV PCM entier est rééchantillonné à 48 kHz puis encodé AAC natif à
+Le WAV PCM16 mono/stéréo doit avoir un taux d'échantillonnage de
+8 000–192 000 Hz. Il est rééchantillonné à 48 kHz puis encodé AAC natif à
 128 kb/s; la vidéo utilise MPEG-4 Part 2 natif qscale fixe 5. Le compte de
 frames de sortie est l'arrondi au plus proche de
 `pcm_frame_count × fps_num / fps_den`, avec égalités demi-frame éloignées de
@@ -1348,9 +1349,8 @@ Le bloc `output` conserve `profile_id`, `fit_mode` et `gap_color` même sans
 gap, `filter_graph_input_mode` et l'orientation validée. Ce dernier champ vaut
 `filter_complex_script` si `-h full` annonce l'alias legacy, sinon
 `slash_filter_complex` pour `-/filter_complex`; les deux valeurs sont exactement
-fermées dans le rapport. Si aucun mode n'est déclaré,
-l'opération échoue avant encodage. `audio_bitrate_kbps: 128` est configuré,
-pas mesuré.
+fermées dans le rapport. Le handler ne sonde pas séparément la prise en charge
+du préfixe moderne. `audio_bitrate_kbps: 128` est configuré, pas mesuré.
 Il conserve hashes du plan/rapport J152, transcript, WAV/rapport J145, chaque
 source/catalogue J149 et MP4, PTS/time_base, erreurs start/end/durée, frames
 PCM/rate/canaux, gaps/couleur, sortie vidéo/AAC et deltas rationnels exacts
@@ -1391,15 +1391,19 @@ deadline coopérative de 3600 s. La mémoire estimée
 est 1024 Mio, non garantie par une limite RSS de l'OS; la deadline ne préempte
 pas un read synchrone bloqué. Aucun Vast.ai n'est contacté.
 
-Le build doit déclarer les filtres `trim`, `scale`, `pad`, `fps`, `concat` et
-`color`, les démuxeurs MP4/WAV, le muxeur MP4 et les encodeurs natifs MPEG-4
-Part 2 et AAC. Après `-h full`, le handler utilise l'option
+Le prévol explicite se limite aux cinq sorties `-filters`, `-encoders`,
+`-muxers`, `-h muxer=mp4` et `-h full`, bornées à 1 Mio chacune; il ne
+constitue pas un inventaire exhaustif du build. Les démuxeurs MP4/WAV et le
+périphérique d'entrée `lavfi` sont validés par l'unique invocation
+d'encodage. Leur absence fait échouer cette invocation sans retry, fallback
+ni artefact partiel. Après `-h full`, le handler utilise l'option
 `-filter_complex_script` si elle est annoncée, sinon la forme moderne
 `-/filter_complex`; le mode est consigné par `filter_graph_input_mode`. Si
-aucune forme n'est annoncée, l'opération échoue sans encoder. Cette sélection
-de syntaxe n'est pas un fallback d'encodeur. Une capacité manquante ou source
-non admise fait échouer le handler sans installation, téléchargement ou
-encodeur alternatif. Le proxy
+l'option sélectionnée est rejetée par le build, l'unique invocation échoue
+sans fallback, retry ou artefact. Le handler ne vérifie pas séparément la
+prise en charge du préfixe moderne. Cette sélection de syntaxe n'est pas un
+fallback d'encodeur. Une capacité manquante ou source non admise fait échouer
+le handler sans installation, téléchargement ou encodeur alternatif. Le proxy
 réencode les scènes MPEG-4 Part 2 qscale 5 et l'audio AAC à 128 kb/s; il est
 avec perte et ne remplace ni les sources ni un master. FFmpeg est sous LGPL
 par défaut, mais les composants optionnels du build peuvent relever de GPL.

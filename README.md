@@ -434,7 +434,8 @@ cadence rationnelle réduite de 1 à 30 fps et `gap_color` canonique `#RRGGBB`
 en majuscules. Les huit paramètres exacts sont `profile_id`, `width_px`,
 `height_px`, `fps_num`, `fps_den`, `pixel_format`, `fit_mode`, `gap_color`.
 Le proxy utilise MPEG-4 Part 2 qscale 5 et AAC natif à 128 kb/s
-(audio rééchantillonné explicitement à 48 kHz). Les paramètres sont tous
+(PCM16 mono/stéréo en entrée, 8–192 kHz, rééchantillonné explicitement à
+48 kHz). Les paramètres sont tous
 requis, sans valeur par défaut ni propriété supplémentaire. Les MP4 doivent
 être progressifs, SDR BT.709 avec métadonnées explicites et formats pixels
 YUV 8 bits `yuv420p,yuv422p,yuv444p,nv12,nv21,yuyv422,uyvy422`; `yuvj420p`,
@@ -465,15 +466,20 @@ placements et 9000 frames. Le MP4 de sortie est limité à 256 Mio, rapport à
 940 048 384 octets (896 Mio +512 Kio); le
 filtergraph UTF-8 stagé est ≤512 Kio. L'estimation mémoire est 1024 Mio, non
 imposée par l'OS. Un thread, un encodage, cinq listings de capacités (1 Mio
-chacun), neuf probes au plus (1 Mio chacun), captures cumulées 16 Mio, au plus
-15 processus enfants et deadline coopérative de 3600 s. Le graph utilise
+chacun : `-filters`, `-encoders`, `-muxers`, `-h muxer=mp4`, `-h full`), neuf
+probes au plus (1 Mio chacun), captures cumulées 16 Mio, au plus 15 processus
+enfants et deadline coopérative de 3600 s. Ces listings sont les checks de
+capacité explicitement prévolés, pas un inventaire exhaustif du build. Les
+démuxeurs MP4/WAV et le périphérique d'entrée `lavfi` sont éprouvés par
+l'unique invocation d'encodage; leur absence fait échouer cette invocation
+sans retry, fallback ni artefact. Le graph utilise
 `-filter_complex_script` s'il est annoncé par `-h full`, sinon
-`-/filter_complex`; aucun mode disponible ou échec de préflight bloque avant
-l'encodage. Le rapport enregistre `filter_graph_input_mode` (`filter_complex_script`
+`-/filter_complex`; le handler ne sonde pas séparément la prise en charge du
+préfixe moderne. Le rapport enregistre `filter_graph_input_mode` (`filter_complex_script`
 ou `slash_filter_complex`), le SAR source et la rotation nulle;
 `audio_bitrate_kbps: 128` est une valeur configurée, pas une mesure. Détails
-et protocoles de
-refus dans le
+et protocoles de refus : si l'option sélectionnée est rejetée par le build,
+l'unique invocation échoue sans fallback ni artefact. Voir le
 [guide audiovisuel](docs/usage/audiovisual-bridge.md#proxy-audiovisuel-multi-source-de-revue-jalon-153),
 le [contrat des adaptateurs](docs/usage/adapters.md#proxy-audiovisuel-depuis-un-plan-j152-jalon-153)
 et la [grille d'acceptation statique](docs/acceptance/milestone153.md).
