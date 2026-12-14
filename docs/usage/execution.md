@@ -57,40 +57,53 @@ L'appelant transmet dans `approvals` la décision associée au digest exact.
 
 ## Entrées de requête bornées
 
-Avant toute lecture d'artefact, activation de plugin ou appel de handler, le
-runtime prend un snapshot détaché des paramètres et de la politique. Les
-paramètres ordinaires sont un `dict` builtin exact indexé par des entiers
+La construction de `ExecutionRequest` valide et détache les paramètres,
+approbations et politique. `OperatorService.execute` effectue aussi le
+préflight avant l'accès au registre ou l'activation de plugin. Le chemin direct
+de `RuntimeEngine` refait son propre snapshot avant toute lecture d'artefact ou
+appel de handler; son registre est déjà injecté à ce stade. Une mutation
+ultérieure par l'appelant ne modifie donc pas les valeurs utilisées par le hash,
+le stockage et le handler. Les paramètres ordinaires sont un `dict` builtin
+exact indexé par des entiers
 positifs ou nuls (les booléens ne sont pas des indexes); chaque valeur est un
 objet `dict` builtin exact à clés chaîne. Les valeurs sont des données JSON
 strictes dans des `dict`, `list` et `tuple` builtin exacts; les tuples sont
 canonisés comme des tableaux. Les clés des paramètres ne sont pas converties
-implicitement en chaînes. Une mutation ultérieure par l'appelant ne modifie
-donc pas le snapshot utilisé par le hash, le stockage et le handler.
+implicitement en chaînes.
 
 La politique de ressource peut être fournie comme instance `ResourcePolicy` ou
-comme mapping JSON borné. Les approbations du chemin service sont un itérable
-de digests SHA-256; chaque item doit être une chaîne builtin exacte de 64
-caractères hexadécimaux minuscules, et sa présence signifie l'accord. L'itérable
-est consommé une seule fois, validé et copié avant l'accès au registre ou
-l'activation d'un plugin. Un appel direct au runtime fournit un mapping builtin
-`dict` exact digest → booléen exact pour ces décisions.
+comme mapping JSON borné. Si la clé `route_priorities` est présente, elle doit
+contenir une `list` builtin exacte; une instance `ResourcePolicy` exacte est
+clonée et revalidée. Les approbations du chemin service sont un itérable de
+digests SHA-256; chaque item doit être une chaîne builtin exacte de 64 caractères
+hexadécimaux minuscules, et sa présence signifie l'accord. L'itérable est
+consommé une seule fois et détaché avant l'accès au registre ou l'activation
+d'un plugin. Un appel direct au runtime fournit un mapping builtin `dict`
+exact digest → booléen exact pour ces décisions.
 
-Les paramètres et la politique partagent le budget de requête hérité de J169 :
-100 000 nœuds, profondeur 32, texte UTF-8 cumulé de 8 Mio et somme des octets
-canoniques des maps de paramètres et de politique de 8 Mio au plus. Le nombre
-d'approbations est plafonné à 49 999 par le budget de 100 000 nœuds (racine,
-clé et booléen par décision); dans le chemin service, un 50 000e élément de
-lookahead est consommé au plus pour détecter le dépassement. Les digests sont
-des SHA-256 de 64 caractères hexadécimaux minuscules; les décisions d'un
-mapping direct comptent aussi dans le budget structurel de la requête, hors
-somme des octets canoniques. Les doublons suivent la sémantique historique de
-construction du mapping (dernière valeur conservée). Les conteneurs
+Paramètres, politique et mapping d'approbations partagent le budget hérité de
+J169 : 100 000 nœuds, profondeur 32, texte UTF-8 cumulé de 8 Mio et somme des
+octets canoniques des paramètres par étape, des approbations et de la politique
+de 8 Mio au plus. Le nombre d'approbations est plafonné à 49 999, borne dérivée
+du budget de nœuds avec deux racines réservées et deux nœuds par décision
+(clé et booléen; `(100000 - 2) // 2`); les paramètres et la politique peuvent
+réduire la marge restante. Le service consomme au plus un 50 000e élément de
+lookahead pour détecter le dépassement.
+Chaque digest est un SHA-256 de 64 caractères hexadécimaux minuscules; les
+doublons sont consommés/comptés puis dédupliqués comme dans la construction
+historique du mapping (dernière valeur conservée). Les conteneurs
 personnalisés imbriqués dans les paramètres ou la politique, cycles, objets non
 JSON, clés de paramètre non chaîne, indexes invalides, dépassements, items
 d'approbation incorrects ou erreurs d'itération sont refusés avant tout effet.
-Le refus reste générique et ne reprend ni valeur d'entrée ni exception libre
-dans le rapport. La validation de `ResourcePolicy` précède la lecture
-d'artefacts source.
+Une entrée invalide à la construction de `ExecutionRequest` ou au préflight de
+`OperatorService.execute` lève une `ValueError` générique; le préflight service
+précède la découverte d'adaptateurs et de plugins. Si l'enveloppe est altérée
+après sa construction, la revalidation du snapshot par `RuntimeEngine` renvoie
+un `ExecutionResult` au statut `blocked`.
+Pour un parcours avec étapes, `ResourcePolicy` est validée avant la lecture des
+artefacts source; le no-op historique n'utilise pas cette politique. Les
+erreurs d'approbation inconnue/séquence n'exposent que le compte, jamais les
+digests. Aucune valeur d'entrée ni exception libre n'est divulguée.
 
 La canonisation et le digest des paramètres existants restent inchangés pour
 les entrées JSON ordinaires. Ces contrôles ne transforment pas les permissions
