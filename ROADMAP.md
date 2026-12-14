@@ -1,6 +1,6 @@
 # Roadmap Autonome — uniw
 
-_Dernière mise à jour : 2026-12-14T15:45:42+01:00_
+_Dernière mise à jour : 2026-12-14T15:48:40+01:00_
 
 - [x] **Jalon 1 — Architecture bidirectionnelle & contrats** (`DONE` — 2026-12-12T02:53:42+01:00)
   - Contrats du graphe bidirectionnel, exemples UX, grille d’acceptation statique et quatre schémas JSON intégrés. Revue statique propre; aucune exécution ni aucun test du projet.
@@ -668,3 +668,8 @@ _Dernière mise à jour : 2026-12-14T15:45:42+01:00_
   - La branche non prête calcule maintenant son SHA-256 directement depuis les octets déjà produits par la canonisation du plan, sans sérialisation identique supplémentaire. I=5,A=10,E=1,S=50; aucune dépendance/recherche externe. Revue indépendante PASS statique.
 - [x] **Jalon 168 — hacher les octets déjà canonisés des plans non prêts** (`DONE` — 2026-12-14T15:45:42+01:00)
   - Intégré sur `main` au merge commit `58af000` (backend `d2375e2`, grille `c44baaf`). Le digest de la branche `status != ready` est `hashlib.sha256(plan_bytes).hexdigest()`, identique par définition à `sha256_json(plan)`; retours et autres branches inchangés. Deux fichiers dans deux dossiers. `git diff --check`, AST sans import et revue indépendante PASS statique. Aucun test/build/import/installation/runtime/CLI/média/provider/Vast/SSH/réseau/modèle/téléchargement/GPU. Worktrees propres/synchronisés; aucun démon/run. Readiness Non évalué, gate fermé, `DEFERRED_USER`; budget futur clip 5,00 USD.
+
+- [ ] **Cycle d’amélioration continue — borner la normalisation des plans runtime directs** (`IN_PROGRESS` — 2026-12-14T15:48:40+01:00)
+  - L’audit statique révèle que `RuntimeEngine.execute()` accepte un `ExecutionRequest` direct et normalise `plan` avant JSON, sans limite de profondeur, de membres, de texte cumulé ni de détection de cycle. Le CLI borne déjà les plans lus à 8 Mio; les appels API directs contournent cette protection. Candidat sécurité/performance aligné sur le noyau sobre. I=9,A=10,E=6,S=15. Référence interne au sérialiseur snapshot borné; pas de recherche externe.
+- [ ] **Jalon 169 — borner les plans avant leur canonisation runtime** (`IN_PROGRESS` — 2026-12-14T15:48:40+01:00)
+  - Ajouter une normalisation bornée des plans directs, cohérente avec l’entrée locale : limite de canonisation 8 Mio, profondeur 32, 100 000 membres/nœuds et budget texte cumulé; rejeter les cycles et dépasser les plafonds avant d’ouvrir un artefact ou d’appeler un handler. Préserver les plans `PlanResult`/Mapping JSON valides et les rapports d’échec fermés. Documenter les limites et vérifier statiquement; aucun test/build/import/runtime, comportement `DEFERRED_USER`.
