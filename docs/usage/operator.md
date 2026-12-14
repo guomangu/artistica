@@ -294,7 +294,7 @@ et `2` en cas d'erreur; `remote-plan budget-guard` utilise `0` pour
 pour une erreur. Consulte aussi le [runbook média distant](remote-media-workflow.md)
 pour l'ordre des étapes et les limites financières.
 
-## Estimer la durée des transferts déclarés (J180/J181)
+## Estimer la durée des transferts déclarés (J180/J181/J182)
 
 `remote-plan estimate-transfer-times --inventory FILE` lit localement
 l'inventaire de transferts et produit une estimation par ligne. Par défaut,
@@ -361,6 +361,48 @@ direction (`ingress` ou `egress`). Elle ne contient ni identifiant d'artefact,
 ni identifiant de stage, ni chemin. Les valeurs de secondes sont des entiers
 nullable accompagnés chacune d'un état `estimated` ou `not_evaluated`.
 
+J182 ajoute, pour les lignes d'un inventaire v1.1 seulement, deux états de
+cohérence internes au snapshot :
+`offer_quote_binding_status` compare `offer_quote_id` de la ligne à
+`selected_offer_snapshot.quote_id`, et `direction_speed_binding_status`
+compare `declared_direction_speed_mbps` à
+`selected_offer_snapshot.declared_speed_mbps[direction]`. Les états sont
+`matched`, `mismatch` ou `not_evaluated`. Les IDs sont comparés sans être
+recopiés dans le rapport; les vitesses numériques sont comparées exactement
+avec les valeurs `Decimal`/entières bornées, sans conversion flottante. Si une
+valeur requise est explicitement `null` ou si une comparaison n'est pas
+évaluable après validation du schéma, l'état correspondant est
+`not_evaluated`; deux valeurs présentes mais différentes donnent `mismatch`.
+L'omission d'une propriété exigée par le schéma v1.1 bloque la validation
+globale (`schema_invalid`) avant la production des états par ligne.
+
+Une ligne ne reçoit des durées calculées que si ses deux états de binding sont
+`matched`. Un `mismatch` ou `not_evaluated` garde ses deux secondes à `null` avec
+`not_evaluated`, sans bloquer le rapport des autres lignes. En mode
+`--output-inventory`, les deux anciens champs de durée de cette ligne sont
+également effacés à `null`; aucune estimation périmée ne subsiste. Les états du
+rapport filtré ne révèlent ni les IDs, ni les vitesses, ni les chemins. Par
+exemple, un binding d'offre divergent peut apparaître comme suit :
+
+```json
+{
+  "item_index": 1,
+  "direction": "ingress",
+  "offer_quote_binding_status": "mismatch",
+  "direction_speed_binding_status": "matched",
+  "ideal_seconds_ceiling": null,
+  "ideal_seconds_status": "not_evaluated",
+  "estimated_seconds_with_margin_ceiling": null,
+  "estimated_seconds_with_margin_status": "not_evaluated"
+}
+```
+
+Le statut global du rapport reste `validated` lorsqu'il a été produit; le
+désaccord est propre à la ligne et ne vaut ni validation d'un devis courant ni
+autorisation d'action. La sortie v1.0/report-only conserve exactement sa forme
+historique : elle n'ajoute pas les nouveaux états de binding, ses durées restent
+`null`/`not_evaluated` et `--output-inventory` reste réservé à v1.1.
+
 Pour le format d'inventaire 1.1, le calcul utilise les octets
 `wire_bytes_estimated` de la ligne et le débit déclaré correspondant à sa
 direction dans `declared_direction_speed_mbps`. Il n'utilise jamais
@@ -392,9 +434,11 @@ un résultat calculé au-delà donne `status=blocked` et
 sans exposer de valeur brute. Aucun inventaire enrichi n'est publié sur ce
 blocage. Le rapport filtré reste disponible en mode rapport seul, avec les
 règles de non-écrasement ci-dessus.
-`status=validated` signifie uniquement qu'un rapport local a été produit. Il
-n'atteste ni une disponibilité, ni une readiness, ni un débit réellement atteint
-ou une durée garantie. `launch_authorized` reste toujours `false`; cette
+`status=validated` signifie uniquement qu'un rapport local a été produit. Les
+bindings de J182 vérifient seulement la cohérence interne entre chaque ligne et
+le snapshot sélectionné. Ils ne prouvent ni fraîcheur du snapshot, ni existence
+ou compatibilité d'une offre en direct, ni débit réellement atteint, ni prix,
+readiness ou durée garantie. `launch_authorized` reste toujours `false`; cette
 estimation n'autorise aucun lancement et ne remplace aucun prévol.
 
 ### Archiver les fichiers locaux d'un stage distant

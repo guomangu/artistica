@@ -951,6 +951,21 @@ déclaré vaut explicitement `null`, les deux durées restent
 marge est ainsi non évaluée. Une clé exigée par le schéma v1.1 qui est omise
 rend l'entrée `schema_invalid`/`blocked` et empêche la copie d'inventaire.
 
+J182 ajoute uniquement aux lignes v1.1 deux statuts filtrés :
+`offer_quote_binding_status` indique si l'ID d'offre déclaré sur la ligne
+correspond à `selected_offer_snapshot.quote_id`; `direction_speed_binding_status`
+indique si son débit correspond exactement au `declared_speed_mbps` du snapshot
+pour `direction`. Les statuts sont `matched`, `mismatch` ou `not_evaluated`.
+Les IDs et valeurs de débit ne sont jamais exposés; les nombres sont comparés
+en `Decimal`/entiers exacts, sans flottant. Une valeur nécessaire `null` ou
+inutilisable donne `not_evaluated`, tandis que deux valeurs présentes et
+différentes donnent `mismatch`. Les durées ne sont évaluées que si les deux
+statuts sont `matched`; sinon elles restent `null`/`not_evaluated`, et une
+copie d'inventaire efface aussi les anciennes durées de la ligne à `null`.
+Un mismatch n'interrompt pas les autres lignes et ne bloque pas la production
+du rapport. La sortie v1.0/report-only conserve exactement sa forme historique
+et ne reçoit pas les statuts J182.
+
 En v1.1, une durée entière calculée qui dépasse `1_000_000_000` produit
 `status=blocked` avec `validation_code=duration_out_of_bounds`; aucune valeur brute ou copie
 d'inventaire n'est publiée. En mode rapport seul, le rapport filtré bloqué

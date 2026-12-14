@@ -1280,7 +1280,7 @@ Pour comparer au plan, `model_download_bytes` est un sous-total déjà compris
 dans `ingress_bytes` : ne l'ajoute pas une seconde fois aux sommes ingress.
 Voir le [runbook de workflow distant](docs/usage/remote-media-workflow.md#séparer-les-octets-de-payload-et-les-octets-wire-j177).
 
-## Estimer les durées directionnelles et copier l'inventaire (J180/J181)
+## Estimer les durées directionnelles et copier l'inventaire (J180/J181/J182)
 
 La commande locale `remote-plan estimate-transfer-times --inventory FILE
 [--report FILE | --output-inventory FILE]` calcule, pour chaque ligne 1.1, des
@@ -1323,6 +1323,26 @@ empêche toute copie enrichie. Les valeurs d'entrée explicitement `null` sont
 admises et rendent seulement les durées dérivées qu'elles empêchent de calculer
 `null`/`not_evaluated`.
 
+Pour les lignes d'un inventaire v1.1 seulement, J182 expose aussi deux états de
+binding sans révéler les valeurs :
+`offer_quote_binding_status` indique si `offer_quote_id` correspond au
+`selected_offer_snapshot.quote_id`, et `direction_speed_binding_status` si le
+débit déclaré correspond au `declared_speed_mbps` du snapshot pour la direction
+de la ligne. Les états sont `matched`, `mismatch` ou `not_evaluated`. Les IDs
+sont comparés sans être recopiés; les nombres sont comparés exactement en
+`Decimal`/entiers, sans flottant. Une valeur nécessaire explicitement `null`
+ou non évaluable après validation de schéma donne `not_evaluated`; deux valeurs
+disponibles mais différentes donnent `mismatch`. Une propriété requise omise
+bloque le schéma avant tout statut par ligne.
+
+L'estimation d'une ligne n'est calculée que lorsque ses deux bindings sont
+`matched`. Sinon les durées restent `null`/`not_evaluated`; si une copie
+`--output-inventory` est demandée, ses anciens champs dérivés pour cette ligne
+sont effacés à `null`. Un mismatch reste local à la ligne et ne bloque pas la
+production du rapport. La sortie v1.0/report-only conserve exactement sa forme
+historique et n'ajoute pas ces états. `status=validated` ne certifie que la
+production du rapport, et `launch_authorized` demeure `false`.
+
 La source demeure immuable. L'inventaire complet est validé, le calcul borné et
 la sérialisation terminée avant une publication sans écrasement; un échec de
 schéma, une durée supérieure à `1_000_000_000` (`duration_out_of_bounds`) ou
@@ -1333,11 +1353,15 @@ collision sur `--report` renvoie une erreur générique sur stderr et interrompt
 le rapport avant stdout; le fichier existant reste intact. Quand un rapport est
 produit, stdout n'expose aucun ID ni chemin; la copie complète n'est écrite
 qu'à la destination demandée. `status=validated` ne signifie qu'un rapport
-généré, garde `launch_authorized=false` et n'autorise aucun lancement. Cette
-estimation n'est ni une mesure de débit ni une garantie de durée; la validation
-comportementale reste **`DEFERRED_USER`**. Voir le [guide opérateur](docs/usage/operator.md)
-et le [runbook distant](docs/usage/remote-media-workflow.md). Les critères
-documentaires en attente sont dans la [grille J181](docs/acceptance/milestone181.md).
+généré, garde `launch_authorized=false` et n'autorise aucun lancement. Les
+bindings de J182 vérifient seulement la cohérence interne entre les lignes et
+le snapshot sélectionné; ils ne prouvent ni sa fraîcheur, ni une offre live, ni
+le débit réel, le prix ou la readiness. Cette estimation n'est ni une mesure de
+débit ni une garantie de durée; la validation comportementale reste
+**`DEFERRED_USER`**. Voir le [guide opérateur](docs/usage/operator.md) et le
+[runbook distant](docs/usage/remote-media-workflow.md). Les critères
+documentaires en attente sont dans la [grille J181](docs/acceptance/milestone181.md)
+et la [grille J182](docs/acceptance/milestone182.md).
 
 La commande locale
 [`remote-plan budget-guard`](docs/usage/operator.md#évaluer-la-garde-budgétaire-locale)
