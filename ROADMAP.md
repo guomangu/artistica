@@ -1,6 +1,6 @@
 # Roadmap Autonome — uniw
 
-_Dernière mise à jour : 2026-12-14T16:21:02+01:00_
+_Dernière mise à jour : 2026-12-14T16:25:45+01:00_
 
 - [x] **Jalon 1 — Architecture bidirectionnelle & contrats** (`DONE` — 2026-12-12T02:53:42+01:00)
   - Contrats du graphe bidirectionnel, exemples UX, grille d’acceptation statique et quatre schémas JSON intégrés. Revue statique propre; aucune exécution ni aucun test du projet.
@@ -673,3 +673,8 @@ _Dernière mise à jour : 2026-12-14T16:21:02+01:00_
   - L’audit a trouvé que les appels directs `RuntimeEngine.execute()` contournaient la limite fichier et que `OperatorService.execute()` pouvait activer un plugin avant le contrôle structurel. Le préflight partagé ferme ces deux chemins avant artefact, registre d’exécution ou plugin. I=9,A=10,E=6,S=15. Revue indépendante PASS statique; aucune dépendance ajoutée.
 - [x] **Jalon 169 — borner les plans avant leur canonisation runtime** (`DONE` — 2026-12-14T16:21:02+01:00)
   - Intégré sur `main` au merge commit `4e90855` (backend `15a15f3`, `58056bd`, `a00c94c`, `562da8b`; grille acceptance `18efa51`, `28a8141`, `a3157e8`, `14de59b`, `cf0cfbf`). `RuntimeEngine` et `OperatorService` bornent profondeur 32, 100 000 nœuds, texte UTF-8 8 Mio et JSON canonique 8 Mio; rejettent les cycles/conteneurs personnalisés, et le service préflighte avant découverte/activation de plugin. `PlanResult.to_dict()` est précédé d’un scan partagé non matérialisant. La réponse `blocked` du runtime et la `ValueError` générique du service sont documentées. Trois fichiers dans trois dossiers. Revue indépendante PASS; `git diff --check` et AST sans import PASS. Aucun test/build/import/installation/CLI/runtime/média/provider/Vast/SSH/réseau/modèle/téléchargement/GPU. Services inactifs, aucun démon/run; worktrees propres/synchronisés sur `4e90855`. Readiness Non évalué, gate fermé, comportement `DEFERRED_USER`; budget futur clip 5,00 USD.
+
+- [ ] **Cycle d’amélioration continue — borner les options de requête runtime** (`IN_PROGRESS` — 2026-12-14T16:25:45+01:00)
+  - Audit après J169 : les champs `parameters_by_step`, `approvals` et `resource_policy` restent des mappings fournis par l’appelant; le constructeur parcourt les deux premiers sans budget et le runtime canonicalise les paramètres après avoir ouvert les sources. Les paramètres restent aussi mutables entre hash et consommation par le handler. Réutiliser conceptuellement le préflight J169 pour borner et figer cette enveloppe avant accès au stockage, handler ou activation. I=9,A=10,E=7,S≈12,9. Aucun paquet ou modèle à ajouter.
+- [ ] **Jalon 170 — borner les options de requête avant tout accès au stockage** (`IN_PROGRESS` — 2026-12-14T16:25:45+01:00)
+  - Auditer et borner le snapshot des paramètres JSON par étape, décisions d’approbation et politique de ressources aux entrées `ExecutionRequest` directes et opérateur. Viser les plafonds J169 (8 Mio canonique, profondeur 32, 100 000 nœuds, texte UTF-8 8 Mio), rejeter cycles/conteneurs personnalisés et valider les approbations avant activation plugin; préserver digests et valeurs valides. Une copie stable doit alimenter à la fois hash, stockage et handler. Décrire le résultat dans la grille. Revue statique seulement; aucun test/build/import/runtime, comportement `DEFERRED_USER`.
