@@ -1389,6 +1389,28 @@ déclaré ne mesure pas le trafic réel et ne garantit ni débit soutenu ni dur�
 Le rapport historique v1.0 reste strictement inchangé; ces statuts sont
 présents uniquement en v1.1.
 
+### Comparer les timestamps déclarés du devis (J187)
+
+Pour un inventaire `schema_version=1.1.0`,
+`reconcile-transfer-inventory` ajoute `quote_quoted_at_binding_status`,
+`quote_revalidated_at_binding_status` et `quote_valid_until_binding_status`.
+Ils comparent les trois champs UTC du snapshot — `quoted_at_utc`,
+`revalidated_at_utc`, `valid_until_utc` — aux champs correspondants
+`quoted_at`, `revalidated_at`, `valid_until` de `provider_offer` dans le plan.
+Les valeurs sont normalisées en instants UTC; des timestamps avec des offsets
+ou écritures différentes qui représentent le même instant sont `matched`.
+
+Chaque statut vaut `matched`, `mismatch` ou `not_evaluated`. Une valeur
+explicitement `null`, ou une chaîne que le comparateur ne peut pas interpréter
+après validation du schéma, donne `not_evaluated`. Une propriété requise
+absente ou d'un type invalide bloque l'entrée au niveau du schéma. Les sorties
+filtrées exposent seulement ces statuts, jamais les dates.
+
+J187 est informatif : ces comparaisons ne rejoignent pas le gate des volumes
+ou deltas et n'évaluent ni fraîcheur, ni validité actuelle, ni disponibilité
+du devis. Elles ne consultent aucune offre live. Le rapport v1.0 conserve
+strictement sa forme historique; ces champs ne sont présents qu'en v1.1.
+
 ## Estimer les durées directionnelles et copier l'inventaire (J180/J181/J182)
 
 La commande locale `remote-plan estimate-transfer-times --inventory FILE

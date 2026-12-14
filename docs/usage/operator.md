@@ -400,6 +400,28 @@ une offre live et ne prouvent pas le débit réellement atteint ni une
 performance garantie. Ils s'ajoutent uniquement au rapport v1.1; la forme
 historique v1.0 reste inchangée.
 
+### Comparer les dates du snapshot et du plan (J187)
+
+Pour un inventaire v1.1, le rapport de `reconcile-transfer-inventory` ajoute
+`quote_quoted_at_binding_status`, `quote_revalidated_at_binding_status` et
+`quote_valid_until_binding_status`. Ils relient respectivement
+`selected_offer_snapshot.quoted_at_utc` à `provider_offer.quoted_at`,
+`selected_offer_snapshot.revalidated_at_utc` à
+`provider_offer.revalidated_at`, et `selected_offer_snapshot.valid_until_utc`
+à `provider_offer.valid_until`. Chaque paire est interprétée comme un instant
+avec fuseau et normalisée en UTC; deux formats ou offsets valides qui
+représentent le même instant sont `matched`.
+
+Les statuts n'exposent aucune date et ne prennent que `matched`, `mismatch` ou
+`not_evaluated`. Une valeur explicitement `null`, ou une chaîne non interprétée
+comme timestamp après validation du schéma, donne `not_evaluated`; une
+propriété requise omise ou d'un type invalide bloque l'entrée avant les
+bindings. Ces statuts sont informatifs : ils ne modifient pas les volumes,
+deltas, estimations, coûts, readiness ou autorisation. Ils ne vérifient ni la
+fraîcheur ni la validité présente du devis et ne consultent pas le fournisseur.
+La forme historique du rapport v1.0 reste inchangée; les nouveaux champs
+existent uniquement en v1.1.
+
 ## Estimer la durée des transferts déclarés (J180/J181/J182)
 
 `remote-plan estimate-transfer-times --inventory FILE` lit localement

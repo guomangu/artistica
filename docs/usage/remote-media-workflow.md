@@ -966,6 +966,26 @@ interroger le fournisseur : une vitesse déclarée n'est ni une mesure de trafic
 réel, ni une garantie de débit soutenu ou de durée. Ces champs n'apparaissent
 qu'en v1.1; la forme du rapport v1.0 reste strictement inchangée.
 
+### Comparer les timestamps du devis (J187)
+
+Pour un inventaire v1.1, `reconcile-transfer-inventory` ajoute
+`quote_quoted_at_binding_status`, `quote_revalidated_at_binding_status` et
+`quote_valid_until_binding_status`. La commande compare
+`selected_offer_snapshot.quoted_at_utc`, `.revalidated_at_utc` et
+`.valid_until_utc` aux champs `provider_offer.quoted_at`,
+`.revalidated_at` et `.valid_until` du plan. Elle interprète chaque date avec
+son fuseau et compare l'instant après normalisation UTC; les offsets ou
+écritures ISO différentes du même instant donnent `matched`.
+
+Les valeurs publiées sont seulement `matched`, `mismatch` ou
+`not_evaluated`, sans date brute. Un `null` ou une chaîne qui n'est pas
+interprétable après validation du schéma donne `not_evaluated`; l'omission
+d'une propriété requise ou un type invalide bloque la validation du schéma.
+Ces états n'affectent ni le rapprochement de volume/delta ni les estimations.
+Ils ne disent rien sur l'âge, la validité actuelle ou la fraîcheur du devis et
+ne contactent aucun fournisseur. J187 n'ajoute ces champs qu'au rapport v1.1;
+la forme v1.0 reste strictement inchangée.
+
 ## Estimer les durées et produire une copie d'inventaire (J180/J181)
 
 Depuis le checkout local, produire une estimation consultable avant toute
