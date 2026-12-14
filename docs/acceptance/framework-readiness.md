@@ -17,10 +17,14 @@ est déjà satisfaite.
   comportement réel restent réservés à la phase d’essai post-développement déjà
   prévue; ils ne sont pas évalués par cette grille.
 
-La mise à jour J103 ne conclut pas que le framework est mature ni que le gate
-est passé : maturité et readiness restent non évaluées jusqu’à l’examen des
-preuves. Les états du développement doivent être relus dans la `ROADMAP.md`
-actuelle au moment de décider du passage.
+Les jalons J131–J133 ajoutent des repères documentaires et clarifient la
+validation du manifeste; ils ne démontrent ni la maturité du framework ni le
+passage du gate. La culture et les benchmarks orientent les décisions sans
+remplacer le `CAHIER_DES_CHARGES.md`; la documentation du validateur local
+décrit sa portée sans constituer une preuve d’exécution. Les sept conditions de
+fin ci-dessous restent **Non évalué**, le gate demeure fermé, et les états du
+développement doivent être relus dans la `ROADMAP.md` actuelle au moment de
+décider du passage.
 
 ## Conditions de fin du cahier des charges
 
@@ -31,8 +35,8 @@ actuelle au moment de décider du passage.
 | Graphe de transformations bidirectionnel | `src/owow/graph/types.py`, `src/owow/graph/planner.py`, `src/owow/graph/registry.py`, `docs/architecture/content_graph_contract.md`, `docs/architecture/workflows_bidirectionnels.md`; vérifier les directions, prérequis, coûts, pertes et possibilités de composition. | Non évalué | `DEFERRED_USER` |
 | Reprise et provenance | `src/owow/runtime/engine.py`, `src/owow/storage/store.py`, `src/owow/storage/hashing.py`, les schémas `project-manifest`, `artifact`, `transform-run` et `plan-pause-request`; vérifier historique, empreintes, checkpoints, cache déterministe lorsqu’il est possible et immutabilité des sources humaines. | Non évalué | `DEFERRED_USER` |
 | Adaptateurs déterministes documentés | `src/owow/adapters/`, `examples/plugins/`, `docs/usage/adapters.md` et guides des adaptateurs; vérifier les formats pris en charge, les résultats déterministes annoncés, les pertes, limites et prérequis. | Non évalué | `DEFERRED_USER` |
-| Interface utilisateur finale | `src/owow/operator/cli.py`, `src/owow/operator/service.py`, `src/owow/presentation/`, `docs/usage/operator.md`; vérifier le parcours opérateur complet et la cohérence des commandes, rapports et erreurs. | Non évalué | `DEFERRED_USER` |
-| Consignes d’installation | `pyproject.toml`, `docs/usage/installation.md`, les instructions d’installation du `README.md`; vérifier prérequis, dépendances facultatives, installation du noyau et limites documentées. | Non évalué | `DEFERRED_USER` |
+| Interface utilisateur finale | `src/owow/operator/cli.py`, `src/owow/operator/service.py`, `src/owow/presentation/`, `docs/usage/operator.md`, `docs/usage/remote-media-workflow.md`; vérifier le parcours opérateur complet, les commandes, les rapports et la séparation entre import d’archive et prévol distant. | Non évalué | `DEFERRED_USER` |
+| Consignes d’installation | `pyproject.toml`, `docs/usage/installation.md`, les instructions du `README.md`; vérifier les prérequis et distinguer les dépendances obligatoires du noyau des extras optionnels tels que `remote-preflight`. | Non évalué | `DEFERRED_USER` |
 
 ### Revue statique J105 — contrats de plugins
 
@@ -390,8 +394,13 @@ snapshots et copies. Le schéma valide la forme et les champs imbriqués; le cod
 reste responsable des invariants inter-champs : `files` égale
 `copy_verification`, IDs liés au stage du plan et couverts exactement, chemins,
 tailles et hashes liés aux sorties/checkpoints, et fingerprint recalculé. Le
-hash des fichiers réels est vérifié lors de l'import local. J130 ne branche pas
-un appel runtime du validateur JSON Schema dans `archive-stage`. Les
+hash des fichiers réels est vérifié lors de l'import local. J132 ajoute le
+schéma à l'allowlist de `schema_validation.py` pour qu'un appel explicite à
+`owow.remote_media.schema_validation.validate_local_schema_instance(...)`
+puisse vérifier la forme du manifeste.
+`archive-stage` utilise déjà le validateur JSON Schema pour son plan et son
+inventaire d'entrée, mais ne valide pas le manifeste de sortie. Les invariants
+sémantiques et filesystem du manifeste restent contrôlés dans `archive.py`. Les
 `maxItems: 10000` du schéma s'appliquent par tableau; la limite cumulative de
 10 000 `files` sur tous les stages est contrôlée par `_MAX_ENTRIES` au runtime
 dans `archive.py` et ne peut pas être exprimée par ces bornes locales seules.
@@ -400,8 +409,17 @@ Ce manifeste n'est ni signé ni une preuve d'authenticité ou d'origine : il ne
 fait qu'enregistrer des métadonnées et les vérifications locales de J129. La
 comparaison à in-toto Statement (sujet/digest/prédicat) et SLSA Build Provenance
 (entrées, exécution, sorties) reste conceptuelle; aucune dépendance ou code
-n'est repris. La revue J130 est statique : readiness reste **NON ÉVALUÉE**, le
-gate fermé et validation comportementale **`DEFERRED_USER`**.
+n'est repris. J131 ajoute `CULTURE.md` et `BENCHMARKS.md` comme repères
+documentaires : le cahier des charges reste autoritaire et ces comparaisons
+conceptuelles ne démontrent aucune capacité livrée ni maturité. J133 précise
+que `jsonschema` est fourni par l'extra optionnel `.[remote-preflight]`; le
+noyau ne déclare aucune dépendance obligatoire. L'API explicite lève
+`SchemaValidationUnavailable` si `jsonschema` n'est pas importable. Cet extra
+est requis pour les validations de schéma du plan et de l'inventaire dans
+`archive-stage`, mais le schéma du manifeste de sortie n'y est pas appliqué.
+Ces mises à jour et revues restent statiques : les sept états de readiness
+demeurent **Non évalué**, le gate fermé et validation comportementale
+**`DEFERRED_USER`**.
 
 Le contrôle statique ne démontre ni l’exécution correcte des conversions, ni la
 qualité des livrables, ni la compatibilité effective avec une machine donnée.
