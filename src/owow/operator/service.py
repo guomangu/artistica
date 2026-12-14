@@ -1067,7 +1067,7 @@ class OperatorService:
         except Exception:
             return _transfer_inventory_validation_report(None, False, "limits_exceeded")
 
-        schema_version = (
+        declared_schema_version = (
             inventory.get("schema_version")
             if type(inventory) is dict and type(inventory.get("schema_version")) is str
             else None
@@ -1076,11 +1076,12 @@ class OperatorService:
             "1.0.0": "remote-media-transfer-inventory.schema.json",
             "1.1.0": "remote-media-transfer-inventory-v1.1.schema.json",
         }
-        schema_name = schema_by_version.get(schema_version)
+        schema_name = schema_by_version.get(declared_schema_version)
         if schema_name is None:
             return _transfer_inventory_validation_report(
-                False, False, "schema_invalid", schema_version=schema_version
+                False, False, "schema_invalid"
             )
+        schema_version = declared_schema_version
 
         try:
             from ..remote_media.schema_validation import validate_local_schema_instance
