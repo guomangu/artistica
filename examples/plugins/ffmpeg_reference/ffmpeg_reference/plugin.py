@@ -51,6 +51,7 @@ OP_CATALOG_SCENE_INTERVALS = "video.analyze.mp4-selected-scene-intervals"
 OP_RENDER_SCENE_INTERVAL_CLIPS = "video.synthesize.selected-scene-intervals-to-mp4"
 OP_RENDER_MULTI_SOURCE_AV_PREVIEW = "video.synthesize.multi-source-scene-transcript-plan-to-mp4"
 OP_MUX_J155_SILENT_VIDEO_WAV = "video.synthesize.j155-silent-mp4-wav-to-mp4"
+OP_PACKAGE_J156_FASTSTART = "video.synthesize.j156-fragmented-mp4-to-faststart-mp4"
 
 _MAX_FRAMES = 120
 _MAX_FRAME_BYTES = 32 * 1024 * 1024
@@ -194,6 +195,25 @@ _J156_MAX_DURATION_MS = 300_000
 _J156_INT64_MIN = -(1 << 63)
 _J156_INT64_MAX = (1 << 63) - 1
 _J156_SHA256 = re.compile(r"[0-9a-f]{64}\Z")
+_J157_TIMEOUT_SECONDS = 600.0
+_J157_VIDEO_INPUT_BYTES = 272 * 1024 * 1024
+_J157_VIDEO_OUTPUT_BYTES = 272 * 1024 * 1024
+_J157_REPORT_BYTES = 4 * 1024 * 1024
+_J157_INPUT_BYTES_TOTAL = _J157_VIDEO_INPUT_BYTES + _J157_REPORT_BYTES
+_J157_OUTPUT_BYTES_TOTAL = _J157_VIDEO_OUTPUT_BYTES + _J157_REPORT_BYTES
+_J157_STAGING_MEDIA_BYTES = _J157_VIDEO_INPUT_BYTES + _J157_VIDEO_OUTPUT_BYTES
+_J157_JSON_BUFFER_BYTES = 8 * 1024 * 1024
+_J157_LISTING_BYTES = 512 * 1024
+_J157_PROBE_BYTES = 256 * 1024
+_J157_REMUX_STDERR_BYTES = 1024 * 1024
+_J157_CAPTURE_BYTES_TOTAL = 4 * 1024 * 1024
+_J157_PROCESS_COUNT_MAX = 6
+_J157_MAX_DURATION_SECONDS = 300
+_J157_FRAME_COUNT_MAX = 9000
+_J157_BOX_COUNT_MAX = 32768
+_J157_REPORT_FORMAT = "owow-j157-faststart-package-report-v1"
+_J157_METADATA_POLICY = "container_tags_chapters_not_preserved_reader_compatibility_not_universal"
+_J157_SHA256 = re.compile(r"[0-9a-f]{64}\Z")
 _J153_ALLOWED_SOURCE_PIX_FMTS = {
     "yuv420p", "yuvj420p", "yuv422p", "yuvj422p", "yuv444p", "yuvj444p",
     "nv12", "nv21", "yuyv422", "uyvy422",
@@ -258,6 +278,7 @@ def handlers() -> Mapping[str, AdapterHandler]:
         OP_RENDER_SCENE_INTERVAL_CLIPS: _render_scene_interval_clips_handler,
         OP_RENDER_MULTI_SOURCE_AV_PREVIEW: _render_multi_source_av_preview_handler,
         OP_MUX_J155_SILENT_VIDEO_WAV: _mux_j155_silent_video_wav_handler,
+        OP_PACKAGE_J156_FASTSTART: _package_j156_faststart_handler,
     }
 
 
@@ -5314,6 +5335,908 @@ def _mux_j155_silent_video_wav_handler(
         _remaining(deadline)
         lease = _J156MuxLease(
             temporary, output_path, expected_bytes=output_size, sha256=output_sha256, deadline=deadline,
+        )
+        temporary = None
+        return {"video": lease.stream(), "report": (serialized_report,)}
+    finally:
+        if temporary is not None:
+            temporary.cleanup()
+
+
+def _j157_validate_approval(parameters: Mapping[str, Any]) -> tuple[str, str]:
+    if not isinstance(parameters, Mapping) or set(parameters) != {"approval"}:
+        raise FFmpegAdapterError("J157 exige uniquement une approbation explicite liée aux deux hashes.")
+    approval = parameters.get("approval")
+    if not isinstance(approval, Mapping) or set(approval) != {"approved", "video_sha256", "report_sha256"}:
+        raise FFmpegAdapterError("L'approbation J157 doit contenir exactement approved et les deux SHA-256.")
+    if approval.get("approved") is not True:
+        raise FFmpegAdapterError("Le remux J157 exige une approbation humaine explicite à true.")
+    video_sha256 = approval.get("video_sha256")
+    report_sha256 = approval.get("report_sha256")
+    if type(video_sha256) is not str or _J157_SHA256.fullmatch(video_sha256) is None:
+        raise FFmpegAdapterError("Le SHA-256 approuvé du MP4 J156 doit être canonique.")
+    if type(report_sha256) is not str or _J157_SHA256.fullmatch(report_sha256) is None:
+        raise FFmpegAdapterError("Le SHA-256 approuvé du rapport J156 doit être canonique.")
+    return video_sha256, report_sha256
+
+
+_J157_J156_REPORT_FIELDS = {
+    "format", "schema_version", "video_sha256", "plan_sha256", "j155_report_sha256",
+    "audio_wav_sha256", "working_video_sha256", "selected_audio_track_sha256",
+    "video_stream_index", "audio_stream_index", "video_duration_ms", "audio_duration_ms",
+    "audio_offset_ms", "video", "audio", "output",
+}
+_J157_J156_OUTPUT_FIELDS = {
+    "sha256", "bytes", "container", "container_profile", "video_codec", "audio_codec",
+    "video_start_pts", "video_duration_ts", "video_time_base", "video_frame_count",
+    "audio_start_pts", "audio_duration_ts", "audio_time_base", "aac_frame_count",
+    "audio_sample_rate_hz", "audio_channels", "profile", "target_audio_bitrate_bps",
+    "measured_audio_bitrate_bps", "aac_access_unit_samples", "maximum_duration_delta_samples",
+    "maximum_duration_delta_ratio", "audio_minus_video_sample_delta", "aac_minus_pcm_sample_delta",
+    "audio_minus_video_duration",
+}
+_J157_J156_VIDEO_FIELDS = {
+    "codec_name", "width_px", "height_px", "start_pts", "duration_ts", "time_base", "frame_count",
+}
+_J157_J156_AUDIO_FIELDS = {
+    "sample_rate_hz", "channels", "input_pcm_frame_count", "input_duration_ratio", "offset_samples",
+    "offset_rounding_residual_samples", "leading_samples_discarded", "leading_silence_samples",
+    "source_samples_copied", "trailing_samples_discarded", "trailing_silence_samples",
+    "output_pcm_frame_count", "output_duration_ratio", "output_duration_rounding_residual_samples",
+}
+
+
+def _j157_read_j156_report(
+    raw: bytes,
+    *,
+    video_sha256: str,
+    video_bytes: int,
+) -> Mapping[str, Any]:
+    report = _j156_strict_json(raw, "Le rapport J156")
+    if set(report) != _J157_J156_REPORT_FIELDS:
+        raise FFmpegAdapterError("Le rapport J156 ne respecte pas ses clés fermées.")
+    if report.get("format") != "owow-j156-silent-video-audio-mux-report-v1" or report.get("schema_version") != "1.0.0":
+        raise FFmpegAdapterError("J157 accepte uniquement le rapport J156 versionné 1.0.0.")
+    for key in (
+        "video_sha256", "plan_sha256", "j155_report_sha256", "audio_wav_sha256",
+        "working_video_sha256", "selected_audio_track_sha256",
+    ):
+        _j156_sha256(report.get(key), f"Le hash {key} du rapport J156")
+    _j156_int(report.get("video_stream_index"), 0, _MAX_STREAMS - 1, "video_stream_index du rapport J156")
+    _j156_int(report.get("audio_stream_index"), 0, _MAX_STREAMS - 1, "audio_stream_index du rapport J156")
+    _j156_int(report.get("video_duration_ms"), 1, _J157_MAX_DURATION_SECONDS * 1000, "video_duration_ms du rapport J156")
+    _j156_int(report.get("audio_duration_ms"), 1, _J157_MAX_DURATION_SECONDS * 1000, "audio_duration_ms du rapport J156")
+    _j156_int(report.get("audio_offset_ms"), -_J157_MAX_DURATION_SECONDS * 1000, _J157_MAX_DURATION_SECONDS * 1000, "audio_offset_ms du rapport J156")
+    output = report.get("output")
+    if not isinstance(output, Mapping) or set(output) != _J157_J156_OUTPUT_FIELDS:
+        raise FFmpegAdapterError("La sortie fermée du rapport J156 est absente ou mal formée.")
+    video_record, audio_record = report.get("video"), report.get("audio")
+    if (
+        not isinstance(video_record, Mapping) or set(video_record) != _J157_J156_VIDEO_FIELDS
+        or not isinstance(audio_record, Mapping) or set(audio_record) != _J157_J156_AUDIO_FIELDS
+    ):
+        raise FFmpegAdapterError("Les objets vidéo/audio fermés du rapport J156 sont mal formés.")
+    _j157_validate_report_video_record(video_record)
+    _j157_validate_report_audio_record(audio_record)
+    if (
+        _j156_sha256(output.get("sha256"), "Le hash de sortie du rapport J156") != video_sha256
+        or _j156_int(output.get("bytes"), 1, _J157_VIDEO_INPUT_BYTES, "output.bytes du rapport J156") != video_bytes
+        or output.get("container") != "mp4"
+        or output.get("container_profile") != "fragmented_mp4_review"
+    ):
+        raise FFmpegAdapterError("Le rapport ne lie pas les octets exacts d'un MP4 J156 fragmented_mp4_review.")
+    if output.get("audio_codec") != "aac" or output.get("profile") != "LC":
+        raise FFmpegAdapterError("Le rapport J156 ne décrit pas le flux AAC-LC attendu.")
+    _j156_sha256(report.get("video_sha256"), "Le hash vidéo amont du rapport J156")
+    return report
+
+
+def _j157_ratio(value: Any, label: str, unit: str) -> tuple[int, int]:
+    if not isinstance(value, Mapping) or set(value) != {"numerator", "denominator", "unit"}:
+        raise FFmpegAdapterError(f"{label} doit être une fraction JSON fermée.")
+    numerator_text, denominator_text = value.get("numerator"), value.get("denominator")
+    if (
+        type(numerator_text) is not str or _J153_CANONICAL_INTEGER.fullmatch(numerator_text) is None
+        or type(denominator_text) is not str or re.fullmatch(r"[1-9][0-9]*", denominator_text) is None
+        or len(numerator_text) > 64 or len(denominator_text) > 64
+        or value.get("unit") != unit
+    ):
+        raise FFmpegAdapterError(f"{label} doit avoir des entiers rationnels canoniques et l'unité {unit}.")
+    numerator, denominator = int(numerator_text), int(denominator_text)
+    if gcd(abs(numerator), denominator) != 1:
+        raise FFmpegAdapterError(f"{label} doit être réduit au plus simple ratio.")
+    return numerator, denominator
+
+
+def _j157_validate_report_video_record(record: Mapping[str, Any]) -> None:
+    codec_name = _bounded_text(record.get("codec_name"), 32)
+    if codec_name is None:
+        raise FFmpegAdapterError("Le codec vidéo imbriqué au rapport J156 est invalide.")
+    _j156_int(record.get("width_px"), 1, _MAX_WIDTH, "largeur vidéo du rapport J156")
+    _j156_int(record.get("height_px"), 1, _MAX_HEIGHT, "hauteur vidéo du rapport J156")
+    _j156_int(record.get("start_pts"), _J156_INT64_MIN, _J156_INT64_MAX, "PTS vidéo du rapport J156")
+    _j156_int(record.get("duration_ts"), 1, _J156_INT64_MAX, "durée vidéo du rapport J156")
+    _j156_int(record.get("frame_count"), 1, _J157_FRAME_COUNT_MAX, "compte vidéo du rapport J156")
+    if _canonical_scene_time_base(record.get("time_base")) != record.get("time_base"):
+        raise FFmpegAdapterError("Le time_base vidéo du rapport J156 n'est pas canonique.")
+
+
+def _j157_validate_report_audio_record(record: Mapping[str, Any]) -> None:
+    sample_rate = _j156_int(record.get("sample_rate_hz"), _J156_SAMPLE_RATE_MIN, _J156_SAMPLE_RATE_MAX, "sample_rate_hz du rapport J156")
+    _j156_int(record.get("channels"), 1, 2, "channels du rapport J156")
+    input_frames = _j156_int(record.get("input_pcm_frame_count"), 1, _J157_MAX_DURATION_SECONDS * _J156_SAMPLE_RATE_MAX, "input_pcm_frame_count du rapport J156")
+    output_frames = _j156_int(record.get("output_pcm_frame_count"), 1, _J157_MAX_DURATION_SECONDS * _J156_SAMPLE_RATE_MAX, "output_pcm_frame_count du rapport J156")
+    _j156_int(record.get("offset_samples"), -_J157_MAX_DURATION_SECONDS * _J156_SAMPLE_RATE_MAX, _J157_MAX_DURATION_SECONDS * _J156_SAMPLE_RATE_MAX, "offset_samples du rapport J156")
+    for key in (
+        "leading_samples_discarded", "leading_silence_samples", "source_samples_copied",
+        "trailing_samples_discarded", "trailing_silence_samples",
+    ):
+        _j156_int(record.get(key), 0, _J157_MAX_DURATION_SECONDS * _J156_SAMPLE_RATE_MAX, f"{key} du rapport J156")
+    if _j157_ratio(record.get("input_duration_ratio"), "input_duration_ratio", "seconds") != (input_frames // gcd(input_frames, sample_rate), sample_rate // gcd(input_frames, sample_rate)):
+        raise FFmpegAdapterError("La durée PCM initiale du rapport J156 ne correspond pas à ses samples/rate.")
+    if _j157_ratio(record.get("output_duration_ratio"), "output_duration_ratio", "seconds") != (output_frames // gcd(output_frames, sample_rate), sample_rate // gcd(output_frames, sample_rate)):
+        raise FFmpegAdapterError("La durée PCM cible du rapport J156 ne correspond pas à ses samples/rate.")
+    _j157_ratio(record.get("offset_rounding_residual_samples"), "offset_rounding_residual_samples", "samples")
+    _j157_ratio(record.get("output_duration_rounding_residual_samples"), "output_duration_rounding_residual_samples", "samples")
+
+
+def _j157_probe_streams(raw: bytes) -> dict[str, Any]:
+    value = _strict_ffprobe_json(raw)
+    format_value, streams = value.get("format"), value.get("streams")
+    if not isinstance(format_value, Mapping) or type(streams) is not list or len(streams) != 2:
+        raise FFmpegAdapterError("Le MP4 J156/J157 doit contenir exactement deux flux.")
+    format_name = format_value.get("format_name")
+    if type(format_name) is not str or "mp4" not in format_name.split(","):
+        raise FFmpegAdapterError("ffprobe ne reconnaît pas le conteneur MP4.")
+    if any(not isinstance(stream, Mapping) for stream in streams):
+        raise FFmpegAdapterError("ffprobe a décrit un flux MP4 invalide.")
+    video, audio = streams
+    if (
+        type(video.get("index")) is not int or video.get("index") != 0 or video.get("codec_type") != "video"
+        or type(audio.get("index")) is not int or audio.get("index") != 1 or audio.get("codec_type") != "audio"
+    ):
+        raise FFmpegAdapterError("Le MP4 doit avoir exactement un flux vidéo global 0 puis un AAC global 1.")
+    video_codec = _bounded_text(video.get("codec_name"), 32)
+    audio_codec = _bounded_text(audio.get("codec_name"), 32)
+    if video_codec is None or audio_codec is None:
+        raise FFmpegAdapterError("Les codecs source/sortie MP4 sont absents ou invalides.")
+    video_time_base = _canonical_scene_time_base(video.get("time_base"))
+    audio_time_base = _canonical_scene_time_base(audio.get("time_base"))
+    video_start = _j156_int(video.get("start_pts"), _J156_INT64_MIN, _J156_INT64_MAX, "PTS de départ vidéo")
+    video_duration = _j156_int(video.get("duration_ts"), 1, _J156_INT64_MAX, "durée PTS vidéo")
+    audio_start = _j156_int(audio.get("start_pts"), _J156_INT64_MIN, _J156_INT64_MAX, "PTS de départ AAC")
+    audio_duration = _j156_int(audio.get("duration_ts"), 1, _J156_INT64_MAX, "durée PTS AAC")
+    width = _j156_int(video.get("width"), 1, _MAX_WIDTH, "largeur vidéo")
+    height = _j156_int(video.get("height"), 1, _MAX_HEIGHT, "hauteur vidéo")
+    if width * height > _MAX_WIDTH * _MAX_HEIGHT:
+        raise FFmpegAdapterError("La résolution vidéo dépasse le profil J156 de 1920×1080 pixels.")
+    video_frames_text = video.get("nb_read_frames")
+    audio_frames_text = audio.get("nb_read_frames")
+    if type(video_frames_text) is not str or re.fullmatch(r"[1-9][0-9]{0,7}", video_frames_text) is None:
+        raise FFmpegAdapterError("ffprobe -count_frames n'a pas mesuré les frames vidéo.")
+    if type(audio_frames_text) is not str or re.fullmatch(r"[1-9][0-9]{0,7}", audio_frames_text) is None:
+        raise FFmpegAdapterError("ffprobe -count_frames n'a pas mesuré les access units AAC.")
+    video_frames, audio_frames = int(video_frames_text), int(audio_frames_text)
+    if not 1 <= video_frames <= _J157_FRAME_COUNT_MAX:
+        raise FFmpegAdapterError("Le compte réel de frames vidéo est hors du profil borné J157.")
+    maximum_audio_frames = (_J157_MAX_DURATION_SECONDS * _J156_SAMPLE_RATE_MAX + _J156_AAC_FRAME_SAMPLES - 1) // _J156_AAC_FRAME_SAMPLES + 2
+    if not 1 <= audio_frames <= maximum_audio_frames:
+        raise FFmpegAdapterError("Le compte réel de frames AAC dépasse le profil 300 s/48 kHz.")
+    video_duration_num, video_duration_den = (int(part) for part in video_time_base.split("/", 1))
+    audio_duration_num, audio_duration_den = (int(part) for part in audio_time_base.split("/", 1))
+    video_duration_num *= video_duration
+    audio_duration_num *= audio_duration
+    if (
+        video_duration_num <= 0 or video_duration_num > _J157_MAX_DURATION_SECONDS * video_duration_den
+        or audio_duration_num <= 0 or audio_duration_num > (_J157_MAX_DURATION_SECONDS + 1) * audio_duration_den
+    ):
+        raise FFmpegAdapterError("La durée mesurée des flux est invalide ou dépasse le profil J157.")
+    if video_frames * video_duration_den > 30 * video_duration_num:
+        raise FFmpegAdapterError("La cadence vidéo moyenne dépasse 30 images/seconde par arithmétique rationnelle exacte.")
+    sample_rate_text = audio.get("sample_rate")
+    if type(sample_rate_text) is not str or re.fullmatch(r"[1-9][0-9]{0,5}", sample_rate_text) is None:
+        raise FFmpegAdapterError("La fréquence AAC doit être un entier décimal canonique.")
+    sample_rate = _j156_int(int(sample_rate_text), _J156_SAMPLE_RATE_MIN, _J156_SAMPLE_RATE_MAX, "fréquence AAC")
+    channels = _j156_int(audio.get("channels"), 1, 2, "canaux AAC")
+    profile = audio.get("profile")
+    if audio_codec != "aac" or profile != "LC":
+        raise FFmpegAdapterError("Le flux audio MP4 doit être AAC-LC.")
+    if video_start != 0 or audio_start != 0:
+        raise FFmpegAdapterError("Les deux flux J156 doivent commencer au PTS zéro.")
+    return {
+        "stream_count": 2,
+        "other_stream_count": 0,
+        "video": {
+            "stream_index": 0,
+            "codec_name": video_codec,
+            "width_px": width,
+            "height_px": height,
+            "start_pts": video_start,
+            "duration_ts": video_duration,
+            "time_base": video_time_base,
+            "frame_count": video_frames,
+        },
+        "audio": {
+            "stream_index": 1,
+            "codec_name": audio_codec,
+            "profile": profile,
+            "start_pts": audio_start,
+            "duration_ts": audio_duration,
+            "time_base": audio_time_base,
+            "frame_count": audio_frames,
+            "sample_rate_hz": sample_rate,
+            "channels": channels,
+        },
+    }
+
+
+def _j157_validate_j156_metrics(report: Mapping[str, Any], probe: Mapping[str, Any]) -> None:
+    output = report["output"]
+    video = probe["video"]
+    audio = probe["audio"]
+    checks = {
+        "video_codec": video["codec_name"],
+        "video_start_pts": video["start_pts"],
+        "video_duration_ts": video["duration_ts"],
+        "video_time_base": video["time_base"],
+        "video_frame_count": video["frame_count"],
+        "audio_start_pts": audio["start_pts"],
+        "audio_duration_ts": audio["duration_ts"],
+        "audio_time_base": audio["time_base"],
+        "aac_frame_count": audio["frame_count"],
+        "audio_sample_rate_hz": audio["sample_rate_hz"],
+        "audio_channels": audio["channels"],
+        "audio_codec": audio["codec_name"],
+        "profile": audio["profile"],
+    }
+    for key, expected in checks.items():
+        value = output.get(key)
+        if type(expected) is int:
+            _j156_int(value, expected, expected, f"{key} du rapport J156")
+        elif value != expected:
+            raise FFmpegAdapterError("Les PTS, durées, time_base, codecs ou compteurs diffèrent du rapport J156.")
+    measured_bitrate = _j156_int(
+        output.get("measured_audio_bitrate_bps"), 1, _J156_AAC_BITRATE_MAX_BPS,
+        "bitrate AAC mesuré du rapport J156",
+    )
+    _j156_int(output.get("video_frame_count"), 1, _J157_FRAME_COUNT_MAX, "video_frame_count du rapport J156")
+    _j156_int(output.get("aac_frame_count"), 1, (_J157_MAX_DURATION_SECONDS * _J156_SAMPLE_RATE_MAX + 1023) // 1024 + 2, "aac_frame_count du rapport J156")
+    _j156_int(output.get("target_audio_bitrate_bps"), _J156_AAC_BITRATE_BPS, _J156_AAC_BITRATE_BPS, "cible bitrate AAC du rapport J156")
+    _j156_int(output.get("aac_access_unit_samples"), _J156_AAC_FRAME_SAMPLES, _J156_AAC_FRAME_SAMPLES, "aac_access_unit_samples du rapport J156")
+    _j156_int(output.get("maximum_duration_delta_samples"), _J156_AAC_FRAME_SAMPLES, _J156_AAC_FRAME_SAMPLES, "maximum_duration_delta_samples du rapport J156")
+    for key, unit in (
+        ("maximum_duration_delta_ratio", "seconds"),
+        ("audio_minus_video_sample_delta", "samples"),
+        ("aac_minus_pcm_sample_delta", "samples"),
+        ("audio_minus_video_duration", "seconds"),
+    ):
+        _j157_ratio(output.get(key), key, unit)
+    source_video_record = report["video"]
+    if (
+        source_video_record["codec_name"] != output["video_codec"]
+        or source_video_record["width_px"] != probe["video"]["width_px"]
+        or source_video_record["height_px"] != probe["video"]["height_px"]
+        or source_video_record["frame_count"] != output["video_frame_count"]
+    ):
+        raise FFmpegAdapterError("La vidéo J156 source et sa sortie stream-copy ont des identités contradictoires.")
+    source_audio_record = report["audio"]
+    if (
+        source_audio_record["sample_rate_hz"] != output["audio_sample_rate_hz"]
+        or source_audio_record["channels"] != output["audio_channels"]
+    ):
+        raise FFmpegAdapterError("Le sample rate/canaux du PCM rapporté diffèrent de la sortie AAC J156.")
+    sample_rate = source_audio_record["sample_rate_hz"]
+    input_pcm_frames = source_audio_record["input_pcm_frame_count"]
+    output_pcm_frames = source_audio_record["output_pcm_frame_count"]
+    video_time_num, video_time_den = (int(part) for part in video["time_base"].split("/", 1))
+    audio_time_num, audio_time_den = (int(part) for part in audio["time_base"].split("/", 1))
+    video_duration_num = video["duration_ts"] * video_time_num
+    audio_duration_num = audio["duration_ts"] * audio_time_num
+    expected_output_pcm_frames = _j156_round_ratio_away_from_zero(
+        video_duration_num * sample_rate, video_time_den,
+    )
+    if output_pcm_frames != expected_output_pcm_frames:
+        raise FFmpegAdapterError("Les frames PCM préparées par J156 ne correspondent pas à la durée PTS vidéo exacte.")
+    output_rounding_residual = _j156_ratio(
+        video_duration_num * sample_rate - output_pcm_frames * video_time_den,
+        video_time_den,
+        "samples",
+    )
+    if source_audio_record["output_duration_rounding_residual_samples"] != output_rounding_residual:
+        raise FFmpegAdapterError("Le résidu d'arrondi PCM J156 ne correspond pas à la durée vidéo exacte.")
+    offset_numerator = report["audio_offset_ms"] * sample_rate
+    expected_offset_samples = _j156_round_ratio_away_from_zero(offset_numerator, 1000)
+    if source_audio_record["offset_samples"] != expected_offset_samples:
+        raise FFmpegAdapterError("Les samples d'offset J156 ne correspondent pas à son offset milliseconde exact.")
+    offset_residual = _j156_ratio(
+        offset_numerator - expected_offset_samples * 1000,
+        1000,
+        "samples",
+    )
+    if source_audio_record["offset_rounding_residual_samples"] != offset_residual:
+        raise FFmpegAdapterError("Le résidu d'arrondi de l'offset J156 est incohérent.")
+    if expected_offset_samples >= 0:
+        leading_discarded = expected_offset_samples
+        leading_silence = 0
+        if leading_discarded >= input_pcm_frames:
+            raise FFmpegAdapterError("L'offset J156 retirerait tous les samples de la piste.")
+        source_copied = min(input_pcm_frames - leading_discarded, output_pcm_frames)
+        trailing_discarded = input_pcm_frames - leading_discarded - source_copied
+        trailing_silence = output_pcm_frames - source_copied
+    else:
+        leading_silence = -expected_offset_samples
+        leading_discarded = 0
+        if leading_silence >= output_pcm_frames:
+            raise FFmpegAdapterError("L'offset J156 place tous les samples audio hors de la vidéo.")
+        source_copied = min(input_pcm_frames, output_pcm_frames - leading_silence)
+        trailing_discarded = input_pcm_frames - source_copied
+        trailing_silence = output_pcm_frames - leading_silence - source_copied
+    sample_accounting = {
+        "leading_samples_discarded": leading_discarded,
+        "leading_silence_samples": leading_silence,
+        "source_samples_copied": source_copied,
+        "trailing_samples_discarded": trailing_discarded,
+        "trailing_silence_samples": trailing_silence,
+    }
+    if any(source_audio_record[key] != expected for key, expected in sample_accounting.items()):
+        raise FFmpegAdapterError("Le compte rendu des trims/paddings PCM J156 ne correspond pas aux samples calculés.")
+    video_audio_delta_num = audio_duration_num * video_time_den - video_duration_num * audio_time_den
+    video_audio_delta_den = audio_time_den * video_time_den
+    expected_video_audio_delta = _j156_ratio(video_audio_delta_num, video_audio_delta_den, "seconds")
+    expected_video_audio_samples = _j156_ratio(
+        video_audio_delta_num * sample_rate, video_audio_delta_den, "samples",
+    )
+    expected_aac_pcm_samples = _j156_ratio(
+        audio_duration_num * sample_rate - output_pcm_frames * audio_time_den,
+        audio_time_den,
+        "samples",
+    )
+    expected_maximum_delta = _j156_ratio(_J156_AAC_FRAME_SAMPLES, sample_rate, "seconds")
+    if (
+        output["audio_minus_video_duration"] != expected_video_audio_delta
+        or output["audio_minus_video_sample_delta"] != expected_video_audio_samples
+        or output["aac_minus_pcm_sample_delta"] != expected_aac_pcm_samples
+        or output["maximum_duration_delta_ratio"] != expected_maximum_delta
+    ):
+        raise FFmpegAdapterError("Les ratios de durée AAC/vidéo du rapport J156 ne correspondent pas aux PTS mesurés.")
+    if abs(video_audio_delta_num) * sample_rate > _J156_AAC_FRAME_SAMPLES * video_audio_delta_den:
+        raise FFmpegAdapterError("L'écart AAC/vidéo J156 dépasse un access unit de 1024 samples.")
+    if abs(audio_duration_num * sample_rate - output_pcm_frames * audio_time_den) > (
+        _J156_AAC_FRAME_SAMPLES * audio_time_den
+    ):
+        raise FFmpegAdapterError("L'écart AAC/PCM J156 dépasse un access unit de 1024 samples.")
+    for field in ("start_pts", "duration_ts"):
+        record_value = source_video_record[field]
+        record_num, record_den = (int(part) for part in source_video_record["time_base"].split("/", 1))
+        output_num, output_den = (int(part) for part in output["video_time_base"].split("/", 1))
+        output_value = output["video_start_pts" if field == "start_pts" else "video_duration_ts"]
+        if record_value * record_num * output_den != output_value * output_num * record_den:
+            raise FFmpegAdapterError("La vidéo J156 source et le flux stream-copy n'ont pas les mêmes PTS rationnels.")
+    video_duration_num_text, video_duration_den_text = probe["video"]["time_base"].split("/", 1)
+    expected_video_duration_ms = _j156_round_ratio_away_from_zero(
+        probe["video"]["duration_ts"] * int(video_duration_num_text) * 1000,
+        int(video_duration_den_text),
+    )
+    declared_video_duration_ms = _j156_int(
+        report.get("video_duration_ms"), 1, _J157_MAX_DURATION_SECONDS * 1000, "durée vidéo du rapport J156",
+    )
+    if declared_video_duration_ms != expected_video_duration_ms:
+        raise FFmpegAdapterError("La durée milliseconde déclarée par J156 diffère de sa durée PTS exacte.")
+    declared_audio_duration_ms = _j156_int(
+        report.get("audio_duration_ms"), 1, _J157_MAX_DURATION_SECONDS * 1000, "durée audio du rapport J156",
+    )
+    expected_audio_duration_ms = _j156_round_ratio_away_from_zero(
+        source_audio_record["input_pcm_frame_count"] * 1000,
+        source_audio_record["sample_rate_hz"],
+    )
+    if declared_audio_duration_ms != expected_audio_duration_ms:
+        raise FFmpegAdapterError("La durée audio milliseconde déclarée par J156 diffère de ses samples PCM exacts.")
+
+
+def _j157_scan_mp4_boxes(path: Path, *, expected_bytes: int, deadline: float) -> tuple[tuple[bytes, int], ...]:
+    try:
+        info = path.lstat()
+        if not stat.S_ISREG(info.st_mode) or info.st_size != expected_bytes:
+            raise FFmpegAdapterError("Le fichier MP4 temporaire a un type ou une taille inattendus.")
+        boxes: list[tuple[bytes, int]] = []
+        with path.open("rb") as source:
+            offset = 0
+            while offset < expected_bytes:
+                _remaining(deadline)
+                if len(boxes) >= _J157_BOX_COUNT_MAX or expected_bytes - offset < 8:
+                    raise FFmpegAdapterError("La table des boîtes MP4 est tronquée ou dépasse son plafond.")
+                source.seek(offset)
+                header = source.read(8)
+                if len(header) != 8:
+                    raise FFmpegAdapterError("Une boîte MP4 n'a pas son en-tête complet.")
+                size = struct.unpack(">I", header[:4])[0]
+                box_type = header[4:8]
+                header_bytes = 8
+                if size == 1:
+                    extended = source.read(8)
+                    if len(extended) != 8:
+                        raise FFmpegAdapterError("Une boîte MP4 étendue est tronquée.")
+                    size = struct.unpack(">Q", extended)[0]
+                    header_bytes = 16
+                elif size == 0:
+                    size = expected_bytes - offset
+                if box_type == b"uuid":
+                    header_bytes += 16
+                if size < header_bytes or size > expected_bytes - offset:
+                    raise FFmpegAdapterError("Une taille de boîte MP4 sort du fichier borné.")
+                boxes.append((box_type, offset))
+                offset += size
+    except OSError as exc:
+        raise FFmpegAdapterError("Les boîtes du MP4 temporaire sont inaccessibles.") from exc
+    if not boxes or boxes[0][0] != b"ftyp":
+        raise FFmpegAdapterError("Le MP4 doit commencer par une boîte ftyp.")
+    return tuple(boxes)
+
+
+def _j157_validate_fragmented_structure(boxes: Sequence[tuple[bytes, int]]) -> None:
+    positions = {kind: [offset for box, offset in boxes if box == kind] for kind in (b"moov", b"moof", b"mdat")}
+    if len(positions[b"moov"]) != 1 or not positions[b"moof"] or not positions[b"mdat"]:
+        raise FFmpegAdapterError("La source doit être un MP4 fragmenté avec moov, moof et mdat observés.")
+    if positions[b"moov"][0] >= positions[b"moof"][0]:
+        raise FFmpegAdapterError("Le moov de la source J156 doit précéder les fragments moof.")
+
+
+def _j157_validate_faststart_structure(boxes: Sequence[tuple[bytes, int]]) -> None:
+    positions = {kind: [offset for box, offset in boxes if box == kind] for kind in (b"moov", b"moof", b"mdat")}
+    if len(positions[b"moov"]) != 1 or positions[b"moof"] or not positions[b"mdat"]:
+        raise FFmpegAdapterError("La sortie doit avoir un seul moov, au moins un mdat et aucune boîte moof.")
+    if positions[b"moov"][0] >= positions[b"mdat"][0]:
+        raise FFmpegAdapterError("Le moov du MP4 faststart doit précéder le premier mdat.")
+
+
+def _j157_staging_tree_size(root: Path, deadline: float) -> int:
+    total = 0
+    entry_count = 0
+    pending = [root]
+    try:
+        while pending:
+            directory = pending.pop()
+            with os.scandir(directory) as entries:
+                for entry in entries:
+                    _remaining(deadline)
+                    entry_count += 1
+                    if entry_count > 4096:
+                        raise FFmpegAdapterError("Le staging J157 contient trop d'entrées temporaires.")
+                    metadata = entry.stat(follow_symlinks=False)
+                    if stat.S_ISDIR(metadata.st_mode):
+                        pending.append(Path(entry.path))
+                    elif stat.S_ISREG(metadata.st_mode):
+                        total += metadata.st_size
+                        if total > _J157_STAGING_MEDIA_BYTES:
+                            raise FFmpegAdapterError("Le staging J157 dépasse son plafond de 544 Mio.")
+                    else:
+                        raise FFmpegAdapterError("Le staging J157 contient un fichier spécial inattendu.")
+    except FFmpegAdapterError:
+        raise
+    except OSError as exc:
+        raise FFmpegAdapterError("La taille du staging J157 ne peut pas être contrôlée.") from exc
+    return total
+
+
+def _j157_run_seekable_remux(
+    executable: str,
+    arguments: Sequence[str],
+    *,
+    cwd: str,
+    staging_root: Path,
+    output_path: Path,
+    deadline: float,
+    max_output_bytes: int,
+    max_stderr_bytes: int,
+) -> bytearray:
+    if os.path.lexists(output_path):
+        raise FFmpegAdapterError("Le chemin de sortie J157 doit être absent avant le mux seekable.")
+    try:
+        process = subprocess.Popen(
+            [executable, *arguments],
+            cwd=cwd,
+            env=_minimal_environment(executable, cwd),
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
+            shell=False,
+            close_fds=True,
+            start_new_session=(os.name == "posix"),
+        )
+    except OSError as exc:
+        raise FFmpegAdapterError("Le processus de remux J157 n'a pas pu démarrer.") from exc
+    assert process.stderr is not None
+    captured = bytearray()
+    lock = threading.Lock()
+    overflow = threading.Event()
+    reader_errors: list[BaseException] = []
+
+    def drain_stderr() -> None:
+        try:
+            while True:
+                chunk = process.stderr.read(_READ_CHUNK)
+                if not chunk:
+                    return
+                with lock:
+                    if len(captured) + len(chunk) > max_stderr_bytes:
+                        overflow.set()
+                    else:
+                        captured.extend(chunk)
+        except BaseException as exc:  # noqa: BLE001 - relayed to the owner thread
+            reader_errors.append(exc)
+
+    reader = threading.Thread(target=drain_stderr, name="owow-j157-stderr", daemon=True)
+    reader.start()
+    try:
+        while process.poll() is None:
+            remaining = _remaining(deadline)
+            if overflow.is_set():
+                raise FFmpegAdapterError("Le stderr du remux J157 dépasse son plafond de 1 Mio.")
+            try:
+                info = output_path.lstat()
+            except FileNotFoundError:
+                info = None
+            except OSError as exc:
+                raise FFmpegAdapterError("La taille de sortie J157 ne peut pas être contrôlée.") from exc
+            if info is not None:
+                if not stat.S_ISREG(info.st_mode) or info.st_size > max_output_bytes:
+                    raise FFmpegAdapterError("Le fichier seekable J157 dépasse son plafond ou n'est pas régulier.")
+            _j157_staging_tree_size(staging_root, deadline)
+            time.sleep(min(0.05, remaining))
+        try:
+            return_code = process.wait(timeout=_remaining(deadline))
+        except subprocess.TimeoutExpired as exc:
+            raise FFmpegAdapterError("Le délai global du remux J157 est dépassé.") from exc
+        reader.join(timeout=1.0)
+        if reader.is_alive() or reader_errors:
+            raise FFmpegAdapterError("La capture stderr du remux J157 ne s'est pas terminée proprement.")
+        if overflow.is_set():
+            raise FFmpegAdapterError("Le stderr du remux J157 dépasse son plafond de 1 Mio.")
+        if return_code != 0:
+            raise FFmpegAdapterError("Le remux J157 a échoué; aucun fallback ou artefact partiel n'est publié.")
+        try:
+            info = output_path.lstat()
+        except OSError as exc:
+            raise FFmpegAdapterError("Le remux J157 n'a pas créé son fichier temporaire seekable.") from exc
+        if not stat.S_ISREG(info.st_mode) or not 12 <= info.st_size <= max_output_bytes:
+            raise FFmpegAdapterError("Le remux J157 n'a pas produit un MP4 seekable dans les limites.")
+    except (FFmpegAdapterError, GeneratorExit):
+        _stop_process(process)
+        raise
+    finally:
+        if process.poll() is None:
+            _stop_process(process)
+        try:
+            process.stderr.close()
+        except OSError:
+            pass
+        reader.join(timeout=1.0)
+    return captured
+
+
+class _J157PackageLease:
+    def __init__(self, temporary: tempfile.TemporaryDirectory, path: Path, *, expected_bytes: int, sha256: str, deadline: float) -> None:
+        self.temporary = temporary
+        self.path = path
+        self.expected_bytes = expected_bytes
+        self.sha256 = sha256
+        self.deadline = deadline
+        self.closed = False
+
+    def close(self) -> None:
+        if not self.closed:
+            self.closed = True
+            self.temporary.cleanup()
+
+    def stream(self) -> Iterator[bytes]:
+        total = 0
+        digest = hashlib.sha256()
+        try:
+            info = self.path.lstat()
+            if not stat.S_ISREG(info.st_mode) or info.st_size != self.expected_bytes or info.st_size > _J157_VIDEO_OUTPUT_BYTES:
+                raise FFmpegAdapterError("Le MP4 J157 a changé après sa validation.")
+            with self.path.open("rb") as source:
+                while True:
+                    _remaining(self.deadline)
+                    chunk = source.read(_READ_CHUNK)
+                    if not chunk:
+                        break
+                    total += len(chunk)
+                    if total > self.expected_bytes or total > _J157_VIDEO_OUTPUT_BYTES:
+                        raise FFmpegAdapterError("Le MP4 J157 dépasse son plafond pendant le staging.")
+                    digest.update(chunk)
+                    yield chunk
+            if total != self.expected_bytes or digest.hexdigest() != self.sha256:
+                raise FFmpegAdapterError("Le hash ou la taille du MP4 J157 a changé pendant le staging.")
+        except OSError as exc:
+            raise FFmpegAdapterError("Le MP4 J157 temporaire est inaccessible pendant le staging.") from exc
+        finally:
+            self.close()
+
+    def __del__(self) -> None:
+        try:
+            self.close()
+        except Exception:
+            pass
+
+
+def _j157_stream_probe_arguments(path: Path) -> list[str]:
+    return [
+        "-nostdin", "-v", "error", "-xerror", "-protocol_whitelist", "file,pipe", "-threads", "1",
+        "-max_pixels", str(_MAX_WIDTH * _MAX_HEIGHT), "-count_frames", "-show_entries",
+        "format=format_name:stream=index,codec_type,codec_name,profile,time_base,start_pts,duration_ts,width,height,nb_read_frames,sample_rate,channels",
+        "-show_format", "-show_streams", "-of", "json", str(path),
+    ]
+
+
+def _j157_time_value(stream: Mapping[str, Any]) -> tuple[int, int, int]:
+    start = stream["start_pts"]
+    duration = stream["duration_ts"]
+    numerator_text, denominator_text = stream["time_base"].split("/", 1)
+    numerator, denominator = int(numerator_text), int(denominator_text)
+    return start * numerator, duration * numerator, denominator
+
+
+def _j157_stream_dicts_equal(source: Mapping[str, Any], output: Mapping[str, Any]) -> None:
+    source_video, output_video = source["video"], output["video"]
+    source_audio, output_audio = source["audio"], output["audio"]
+    for key in ("codec_name", "width_px", "height_px", "frame_count"):
+        if source_video[key] != output_video[key]:
+            raise FFmpegAdapterError(f"Le flux vidéo stream-copy a modifié {key}.")
+    for key in ("codec_name", "profile", "sample_rate_hz", "channels", "frame_count"):
+        if source_audio[key] != output_audio[key]:
+            raise FFmpegAdapterError(f"Le flux audio stream-copy a modifié {key}.")
+    for left, right, label in (
+        (source_video, output_video, "vidéo"),
+        (source_audio, output_audio, "AAC"),
+    ):
+        source_start, source_duration, source_den = _j157_time_value(left)
+        output_start, output_duration, output_den = _j157_time_value(right)
+        if source_start * output_den != output_start * source_den:
+            raise FFmpegAdapterError(f"L'origine PTS rationnelle du flux {label} a changé au remux.")
+        if source_duration * output_den != output_duration * source_den:
+            raise FFmpegAdapterError(f"La durée rationnelle du flux {label} a changé au remux.")
+
+
+def _j157_source_report_view(
+    video_sha256: str,
+    report_sha256: str,
+    video_bytes: int,
+    probe: Mapping[str, Any],
+) -> dict[str, Any]:
+    return {
+        "video_sha256": video_sha256,
+        "report_sha256": report_sha256,
+        "bytes": video_bytes,
+        "container_profile": "fragmented_mp4_review",
+        "stream_count": probe["stream_count"],
+        "other_stream_count": probe["other_stream_count"],
+        "fragmented_structure": {
+            "moov_before_moof": True,
+            "moof_present": True,
+            "mdat_present": True,
+        },
+        "video": probe["video"],
+        "audio": probe["audio"],
+    }
+
+
+def _j157_output_report_view(
+    output_sha256: str,
+    output_bytes: int,
+    probe: Mapping[str, Any],
+) -> dict[str, Any]:
+    return {
+        "sha256": output_sha256,
+        "bytes": output_bytes,
+        "container": "mp4",
+        "container_profile": "mp4_faststart",
+        "stream_count": probe["stream_count"],
+        "other_stream_count": probe["other_stream_count"],
+        "faststart": {
+            "moov_before_mdat": True,
+            "moof_absent": True,
+        },
+        "video": probe["video"],
+        "audio": probe["audio"],
+    }
+
+
+def _package_j156_faststart_handler(
+    inputs: Mapping[str, Sequence[AdapterInput]],
+    parameters: Mapping[str, Any],
+    context: ExecutionContext,
+) -> Mapping[str, Iterable[bytes]]:
+    """Stream-copy an approved J156 review fMP4 into a seekable faststart MP4."""
+    del context
+    approved_video_sha256, approved_report_sha256 = _j157_validate_approval(parameters)
+    ports = _exact_ports(inputs, {"video", "report"})
+    if len(ports["video"]) != 1 or len(ports["report"]) != 1:
+        raise FFmpegAdapterError("J157 exige exactement le MP4 J156 et son rapport hash-lié.")
+
+    deadline = time.monotonic() + _J157_TIMEOUT_SECONDS
+    raw_report = _read_bounded_artifact(
+        ports["report"][0], maximum=_J157_REPORT_BYTES, deadline=deadline, label="Le rapport J156",
+    )
+    if not raw_report:
+        raise FFmpegAdapterError("Le rapport J156 ne peut pas être vide.")
+    report_sha256 = hashlib.sha256(raw_report).hexdigest()
+    if report_sha256 != approved_report_sha256:
+        raise FFmpegAdapterError("L'approbation ne correspond pas aux octets exacts du rapport J156.")
+
+    temporary: tempfile.TemporaryDirectory | None = tempfile.TemporaryDirectory(prefix="owow-ffmpeg-j157-faststart-")
+    try:
+        assert temporary is not None
+        directory = Path(temporary.name)
+        input_path = directory / "approved-review.mp4"
+        input_hasher = hashlib.sha256()
+        input_bytes = _copy_bounded_reader(
+            ports["video"][0], input_path, maximum=_J157_VIDEO_INPUT_BYTES, deadline=deadline,
+            label="Le MP4 fragmented de revue J156", hasher=input_hasher,
+        )
+        if not 12 <= input_bytes <= _J157_VIDEO_INPUT_BYTES:
+            raise FFmpegAdapterError("Le MP4 J156 est vide ou dépasse 272 Mio.")
+        video_sha256 = input_hasher.hexdigest()
+        if video_sha256 != approved_video_sha256:
+            raise FFmpegAdapterError("L'approbation ne correspond pas aux octets exacts du MP4 J156.")
+        try:
+            with input_path.open("rb") as source_file:
+                if source_file.read(12)[4:8] not in _MP4_BRANDS:
+                    raise FFmpegAdapterError("La source J156 n'a pas une signature MP4 reconnue.")
+        except OSError as exc:
+            raise FFmpegAdapterError("Le MP4 J156 temporaire est inaccessible.") from exc
+        if input_bytes + len(raw_report) > _J157_INPUT_BYTES_TOTAL:
+            raise FFmpegAdapterError("Les entrées J157 dépassent 276 Mio.")
+        if input_bytes > _J157_STAGING_MEDIA_BYTES:
+            raise FFmpegAdapterError("Le staging média J157 dépasse 544 Mio.")
+
+        source_report = _j157_read_j156_report(
+            raw_report, video_sha256=video_sha256, video_bytes=input_bytes,
+        )
+        ffprobe = _resolve_binary("ffprobe")
+        ffmpeg = _resolve_binary("ffmpeg")
+        captured_bytes = 0
+        process_count = 0
+        raw_source_probe = b"".join(_stream_stdout(
+            ffprobe, _j157_stream_probe_arguments(input_path), cwd=str(directory), deadline=deadline,
+            max_bytes=_J157_PROBE_BYTES,
+        ))
+        process_count += 1
+        captured_bytes += len(raw_source_probe)
+        source_probe = _j157_probe_streams(raw_source_probe)
+        _j157_validate_j156_metrics(source_report, source_probe)
+        source_boxes = _j157_scan_mp4_boxes(input_path, expected_bytes=input_bytes, deadline=deadline)
+        _j157_validate_fragmented_structure(source_boxes)
+
+        muxers_raw = b"".join(_stream_stdout(
+            ffmpeg, ["-hide_banner", "-muxers"], cwd=str(directory), deadline=deadline,
+            max_bytes=_J157_LISTING_BYTES, capture_stderr=True,
+        ))
+        process_count += 1
+        captured_bytes += len(muxers_raw)
+        try:
+            muxers = muxers_raw.decode("utf-8", errors="strict")
+        except UnicodeDecodeError as exc:
+            raise FFmpegAdapterError("La liste des muxeurs J157 n'est pas UTF-8.") from exc
+        if not any(
+            len(fields := line.split()) >= 2 and fields[0] == "E" and fields[1] == "mp4"
+            for line in muxers.splitlines()
+        ):
+            raise FFmpegAdapterError("Le build FFmpeg n'annonce pas le muxeur MP4 requis par J157.")
+
+        mp4_help_raw = b"".join(_stream_stdout(
+            ffmpeg, ["-hide_banner", "-h", "muxer=mp4"], cwd=str(directory), deadline=deadline,
+            max_bytes=_J157_LISTING_BYTES, capture_stderr=True,
+        ))
+        process_count += 1
+        captured_bytes += len(mp4_help_raw)
+        try:
+            mp4_help = mp4_help_raw.decode("utf-8", errors="strict")
+        except UnicodeDecodeError as exc:
+            raise FFmpegAdapterError("L'aide du muxeur MP4 J157 n'est pas UTF-8.") from exc
+        if not re.search(r"(?im)^\s*faststart\b", mp4_help):
+            raise FFmpegAdapterError("Le build FFmpeg n'annonce pas faststart pour le muxeur MP4.")
+
+        version_raw = b"".join(_stream_stdout(
+            ffmpeg, ["-hide_banner", "-version"], cwd=str(directory), deadline=deadline,
+            max_bytes=_J157_LISTING_BYTES, capture_stderr=True,
+        ))
+        process_count += 1
+        captured_bytes += len(version_raw)
+        try:
+            version_text = version_raw.decode("utf-8", errors="strict")
+        except UnicodeDecodeError as exc:
+            raise FFmpegAdapterError("La version FFmpeg J157 n'est pas UTF-8.") from exc
+        version_line = version_text.splitlines()[0] if version_text.splitlines() else ""
+        if not version_line.startswith("ffmpeg version ") or len(version_line.encode("utf-8")) > 256:
+            raise FFmpegAdapterError("La ligne de version FFmpeg J157 est absente ou dépasse 256 caractères.")
+
+        if process_count + 2 > _J157_PROCESS_COUNT_MAX:
+            raise FFmpegAdapterError("Le nombre de sous-processus J157 dépasse le plafond de six.")
+        if captured_bytes > _J157_CAPTURE_BYTES_TOTAL:
+            raise FFmpegAdapterError("Les captures de listings/probes J157 dépassent 4 Mio.")
+        output_path = directory / "faststart.mp4"
+        if os.path.lexists(output_path):
+            raise FFmpegAdapterError("Le fichier de sortie temporaire J157 doit être absent.")
+        remux_arguments = [
+            "-nostdin", "-hide_banner", "-loglevel", "error", "-nostats", "-xerror", "-copyts",
+            "-protocol_whitelist", "file,pipe", "-threads", "1", "-i", str(input_path),
+            "-map", "0:0", "-map", "0:1", "-sn", "-dn", "-map_metadata", "-1", "-map_chapters", "-1",
+            "-c:v", "copy", "-c:a", "copy", "-threads", "1", "-fs", str(_J157_VIDEO_OUTPUT_BYTES),
+            "-movflags", "+faststart", "-f", "mp4", "-n", str(output_path),
+        ]
+        remux_stderr = _j157_run_seekable_remux(
+            ffmpeg, remux_arguments, cwd=str(directory), staging_root=directory, output_path=output_path, deadline=deadline,
+            max_output_bytes=_J157_VIDEO_OUTPUT_BYTES, max_stderr_bytes=_J157_REMUX_STDERR_BYTES,
+        )
+        process_count += 1
+        captured_bytes += len(remux_stderr)
+        try:
+            output_info = output_path.lstat()
+        except OSError as exc:
+            raise FFmpegAdapterError("Le MP4 seekable J157 a disparu après le remux.") from exc
+        if not stat.S_ISREG(output_info.st_mode):
+            raise FFmpegAdapterError("Le MP4 seekable J157 n'est plus un fichier régulier.")
+        output_bytes = output_info.st_size
+        if input_bytes + output_bytes > _J157_STAGING_MEDIA_BYTES:
+            raise FFmpegAdapterError("Le staging média source+sortie dépasse 544 Mio.")
+
+        output_boxes = _j157_scan_mp4_boxes(output_path, expected_bytes=output_bytes, deadline=deadline)
+        _j157_validate_faststart_structure(output_boxes)
+        raw_output_probe = b"".join(_stream_stdout(
+            ffprobe, _j157_stream_probe_arguments(output_path), cwd=str(directory), deadline=deadline,
+            max_bytes=_J157_PROBE_BYTES,
+        ))
+        process_count += 1
+        captured_bytes += len(raw_output_probe)
+        if process_count != 6 or captured_bytes > _J157_CAPTURE_BYTES_TOTAL:
+            raise FFmpegAdapterError("Les processus/captures J157 dépassent leur plafond documenté.")
+        output_probe = _j157_probe_streams(raw_output_probe)
+        _j157_stream_dicts_equal(source_probe, output_probe)
+
+        input_recheck_sha256, input_recheck_bytes = _sha256_file(
+            input_path, maximum=_J157_VIDEO_INPUT_BYTES, deadline=deadline,
+        )
+        output_sha256, output_recheck_bytes = _sha256_file(
+            output_path, maximum=_J157_VIDEO_OUTPUT_BYTES, deadline=deadline,
+        )
+        if input_recheck_sha256 != video_sha256 or input_recheck_bytes != input_bytes:
+            raise FFmpegAdapterError("Les octets du MP4 J156 ont changé pendant le remux.")
+        if output_recheck_bytes != output_bytes:
+            raise FFmpegAdapterError("La taille du MP4 faststart a changé après validation.")
+        if output_bytes + _J157_REPORT_BYTES > _J157_OUTPUT_BYTES_TOTAL:
+            raise FFmpegAdapterError("La sortie MP4 et son rapport dépassent 276 Mio.")
+        if input_bytes + output_bytes > _J157_STAGING_MEDIA_BYTES:
+            raise FFmpegAdapterError("Le staging média J157 dépasse 544 Mio.")
+        output_report = {
+            "format": _J157_REPORT_FORMAT,
+            "schema_version": "1.0.0",
+            "approval": {
+                "approved": True,
+                "video_sha256": video_sha256,
+                "report_sha256": report_sha256,
+            },
+            "source": _j157_source_report_view(video_sha256, report_sha256, input_bytes, source_probe),
+            "output": _j157_output_report_view(output_sha256, output_bytes, output_probe),
+            "ffmpeg_version": version_line,
+            "metadata_policy": _J157_METADATA_POLICY,
+        }
+        try:
+            serialized_report = json.dumps(
+                output_report, ensure_ascii=True, allow_nan=False, separators=(",", ":"),
+            ).encode("utf-8", errors="strict")
+        except (TypeError, ValueError, UnicodeEncodeError, RecursionError) as exc:
+            raise FFmpegAdapterError("Le rapport J157 ne peut pas être sérialisé en JSON strict.") from exc
+        if len(serialized_report) > _J157_REPORT_BYTES:
+            raise FFmpegAdapterError("Le rapport J157 dépasse 4 Mio.")
+        if len(raw_report) + len(serialized_report) > _J157_JSON_BUFFER_BYTES:
+            raise FFmpegAdapterError("Les buffers JSON J157 dépassent 8 Mio.")
+        tree_bytes = _j157_staging_tree_size(directory, deadline)
+        if tree_bytes > _J157_STAGING_MEDIA_BYTES:
+            raise FFmpegAdapterError("Le staging temporaire J157 dépasse 544 Mio.")
+        _remaining(deadline)
+        lease = _J157PackageLease(
+            temporary, output_path, expected_bytes=output_bytes, sha256=output_sha256, deadline=deadline,
         )
         temporary = None
         return {"video": lease.stream(), "report": (serialized_report,)}
