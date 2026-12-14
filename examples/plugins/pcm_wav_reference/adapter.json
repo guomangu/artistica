@@ -687,7 +687,7 @@
     {
       "operation_id": "audio.process.pcm16-wav-linear-gain",
       "implementation_available": true,
-      "direction": "process",
+      "direction": "convert",
       "formats": [
         "wav"
       ],
@@ -707,7 +707,7 @@
           "version": "0.1.0",
           "entrypoint": "pcm_wav_reference.plugin:handlers"
         },
-        "direction": "process",
+        "direction": "convert",
         "description": "Exige le paramètre gain_ppm explicite et applique gain_ppm / 1000000 à chaque sample PCM16. Le calcul est entier et arrondi au plus proche, égalités éloignées de zéro. Tous les samples résultants sont prévalidés avant sérialisation; si un sample dépasse [-32768,32767], l'opération entière échoue sans clipping ni artefact partiel. La sortie est un nouveau WAV canonique et le WAV source reste inchangé.",
         "inputs": [
           {
