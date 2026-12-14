@@ -632,16 +632,18 @@ Ses identifiants sont directionnels : SSH direct ne figure que parmi les
 candidats d'ingress; `vastai_copy_docker_*` et
 `cloud_sync_docker_supported_endpoints` ne s'appliquent qu'aux transferts
 Docker compatibles. Ils ne suggèrent aucun staging hôte↔VM ni Cloud Sync pour
-une VM, à moins que la documentation explicite des endpoints et de l'offre ne
-confirme ce support.
+une VM : le schéma v1.0 n'accepte et le template ne propose aucun candidat
+Cloud Sync VM. Une prise en charge future nécessiterait une nouvelle version
+du schéma après preuve officielle des endpoints et de l'offre.
 
 Vast.ai `copy` utilise rsync en interne et reste un transfert à lien unique;
 ce n'est pas une méthode multi-liens garantie. Pour une instance Docker, il
 peut transférer entre le poste local et l'instance ou un chemin compatible;
 Cloud Sync peut aussi convenir pour Docker si ses sources/destinations et
-l'offre le permettent. Pour une VM, le template ne propose pas Cloud Sync par
-défaut; ne l'envisager que si la documentation explicite des endpoints et de
-l'offre confirme son support. Pour une instance VM, `copy` sert à migrer le
+l'offre le permettent. Pour une VM, le schéma v1.0 n'accepte et le template ne
+propose aucun candidat Cloud Sync; une prise en charge future exigerait une
+nouvelle version du schéma après preuve officielle des endpoints et de
+l'offre. Pour une instance VM, `copy` sert à migrer le
 disque entier entre instances VM; il ne copie pas un sous-chemin et ne
 transfère pas entre le PC et une VM, donc ne le choisissez pas pour le staging
 local de cette dernière.
@@ -663,6 +665,54 @@ corrections ou copies. Copier chaque sortie d'étape requise sur l'hôte et
 vérifier octets et SHA-256 avant `Destroy`; conserver les checkpoints locaux.
 Le plafond cumulatif reste **5,00 USD**, avec une réserve couvrant les lignes
 et incertitudes applicables.
+
+## Valider la forme de l'inventaire de transferts (J176)
+
+La commande facultative ci-dessous vérifie localement la structure de
+`remote-media-transfer-inventory.json` contre le schéma versionné; son global
+`--output-format {json,text}` est facultatif et JSON reste le défaut :
+
+```sh
+PROJECT=./workspace/mon-projet
+TRANSFER_INVENTORY="$PROJECT/remote-media-transfer-inventory.json"
+owow --project "$PROJECT" remote-plan validate-transfer-inventory \
+  --inventory "$TRANSFER_INVENTORY"
+```
+
+La taille du fichier fourni est vérifiée par `fstat` avant lecture et limitée
+à 1 MiB; le parser borne aussi la profondeur à 32, le graphe à 100 000 nœuds,
+chaque chaîne à 16 KiB UTF-8 et chaque objet à 128 propriétés. Le texte UTF-8
+cumulé est limité à 1 MiB, chaque tableau à 4 096 éléments, les nombres à 64
+chiffres/exposant et les entiers à 64 bits.
+Le JSON Schema local contrôle les clés, types, ranges et limites par collection
+ou champ qu'il déclare, y compris les candidats permis par direction et type
+d'instance; le handler ajoute les limites de lecture/parsing, profondeur/nœuds,
+nombres, budget de texte UTF-8 cumulé et unicité des identifiants, et vérifie
+que chaque `chosen_method` non nul appartient à `candidate_methods`. Le
+contrôle requiert
+l'extra optionnel `remote-preflight` pour `jsonschema`; le noyau ne gagne aucune
+dépendance obligatoire. Si le schéma ou le validateur local est indisponible,
+la commande échoue fermé.
+
+Seul le fichier d'inventaire et le schéma local sont lus. Les chemins d'artefacts
+et checkpoints inscrits dans la fiche ne sont ni ouverts, ni statés, ni hachés;
+aucun fichier n'est modifié. Le rapport distingue `schema_valid` (`true`,
+`false` ou `null` si l'évaluation est impossible) de `inventory_valid` (schéma,
+unicités handler et appartenance des méthodes choisies valides),
+`budget_readiness=not_evaluated` et `remote_verification=not_evaluated`, et
+garde toujours `launch_authorized=false`; seul `inventory_valid=true` rend le
+code 0, sinon le code est 2. Une sélection finale n'est pas requise :
+`chosen_method=null` reste valide, mais toute valeur renseignée doit être une
+candidate de la même entrée. Une violation d'appartenance peut être signalée
+par `chosen_method_not_candidate` avec `schema_valid=true` et
+`inventory_valid=false`. Un résultat de forme valide ne
+calcule aucun devis, ne confirme aucun transfert ni coût et ne donne aucune
+autorisation de lancement. Les décisions de budget, capacité d'offre,
+vérification distante et lancement restent des étapes séparées et humaines.
+Le runbook recommande `scp` via proxy pour les petits transferts (<1 GB) et
+SSH direct pour les gros ingress; ces seuils sont des conseils opérateur et ne
+sont pas évalués par la commande. Elle ne juge pas la taille adaptée, la
+méthode optimale, la disponibilité/compatibilité de l'offre ou les coûts.
 
 ## Prévol financier du compte fournisseur
 

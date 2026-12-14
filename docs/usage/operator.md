@@ -40,6 +40,7 @@ python -m owow --project PATH resume --plan PLAN.json [--approval-digest SHA256 
 python -m owow --project PATH export --artifact-id ID --output PATH
 python -m owow --project PATH export-run --run-id ID --output-dir PATH
 python -m owow --project PATH remote-plan preflight --plan PLAN --max-quote-age-seconds N [--max-total-usd AMOUNT]
+python -m owow --project PATH remote-plan validate-transfer-inventory --inventory FILE
 python -m owow --project PATH remote-plan guard-snapshot --plan PLAN --observation OBS --policy POLICY --output SNAPSHOT [--max-total-usd AMOUNT]
 python -m owow --project PATH remote-plan budget-guard --snapshot PATH [--report PATH]
 python -m owow --project PATH remote-plan archive-stage --plan PLAN --stage-id ID --source-dir PATH --inventory FILE --workspace-root PATH --max-total-bytes N
@@ -110,6 +111,50 @@ une erreur générique sur stderr avec code `2`, sans rapport de prévol. N'util
 donc pas le seul fait qu'un rapport JSON a été émis comme signal de réussite.
 Le code `1` signale un blocage exploitable, tandis que le code `2` signale que
 le prévol n'a pas pu valider de façon fiable l'entrée ou son infrastructure.
+
+`remote-plan validate-transfer-inventory --inventory FILE` valide uniquement
+la forme de la fiche de transferts contre le JSON Schema local
+`remote-media-transfer-inventory.schema.json` (format `schema_version=1.0.0`).
+La syntaxe installée (options globales avant la sous-commande) est :
+
+```text
+owow --project PATH [--output-format json|text] remote-plan validate-transfer-inventory --inventory FILE
+```
+
+`--output-format` ne change que stdout.
+L'extra optionnel `.[remote-preflight]` fournit `jsonschema`; le noyau n'ajoute
+aucune dépendance obligatoire. La commande lit le fichier d'inventaire borné
+à 1 MiB, après vérification de sa taille par `fstat`, mais n'ouvre, ne vérifie
+et ne hache aucun chemin local ou distant déclaré dans ses entrées. Elle ne
+modifie aucun fichier, ne calcule aucun devis réel et ne contacte ni le
+fournisseur ni une instance.
+
+Le fichier JSON est borné à 1 MiB; le parser borne aussi la profondeur à 32,
+le graphe à 100 000 nœuds, chaque chaîne à 16 KiB UTF-8 et chaque objet à 128
+propriétés; le texte UTF-8 cumulé est limité à 1 MiB et chaque tableau à 4 096
+éléments. Les nombres sont bornés en longueur lexicale (64 chiffres/exposant)
+et les entiers doivent tenir dans 64 bits. Ce budget textuel borne le parsing;
+il ne représente pas un budget financier ni une readiness budgétaire. Le JSON
+Schema local contrôle les clés/types/ranges déclarés et les limites par
+collection/champ, y compris les
+candidats permis par direction et type d'instance; le handler ajoute les
+bornes de parsing/profondeur/nœuds, les limites de nombres, l'unicité des
+identifiants et vérifie que chaque `chosen_method` non nul appartient à
+`candidate_methods`. Le rapport stdout distingue `schema_valid`
+(`true`, `false` ou `null` si la lecture, les caps ou le validateur empêchent
+l'évaluation) et `inventory_valid` (vrai seulement si le schéma, les
+identifiants uniques et l'appartenance de chaque méthode choisie passent) de
+`budget_readiness=not_evaluated` et `remote_verification=not_evaluated`;
+`launch_authorized` reste toujours `false`. Le code `0` n'est retourné que si
+`inventory_valid=true`; le code `2` couvre `inventory_valid=false`, une erreur
+de lecture/JSON/structure ou un validateur absent/invalide. Une fiche valide
+n'est donc ni un budget vérifié, ni une vérification distante, ni une
+autorisation de lancement. Les rapports d'échec restent génériques et
+n'exposent ni contenu brut ni chemin fourni; `chosen_method_not_candidate`
+signale une méthode non nulle absente de ses candidates.
+Les conseils `<1 GB` pour `scp` via proxy et `large ingress` pour SSH direct
+restent des recommandations opérateur : cette commande ne vérifie ni seuils de
+taille, ni optimalité, ni compatibilité/disponibilité de l'offre, ni coûts.
 
 Les codes des commandes voisines gardent un sens distinct : `guard-snapshot`
 retourne `0` lorsque le snapshot est créé, même si `preflight_status=blocked`,

@@ -697,9 +697,11 @@ single-link; sur Docker il permet les transferts local↔instance/chemin pris en
 charge, tandis que Cloud Sync est présenté dans la section Docker et dépend
 des emplacements source/destination et des capacités de l'offre. Le template
 ne propose donc `cloud_sync_docker_supported_endpoints` que pour Docker; sur
-VM, ne pas envisager Cloud Sync sans documentation explicite des endpoints et
-de l'offre. Sur VM, `copy` ne fait qu'une migration de disque entier VM↔VM :
-ni sous-chemin ni transfert PC↔VM, donc pas de staging local.
+VM, le schéma v1.0 n'accepte aucun candidat Cloud Sync et le runbook n'en
+propose pas; une future prise en charge nécessiterait une nouvelle version
+après preuve officielle des endpoints et de l'offre. Sur VM, `copy` ne fait
+qu'une migration de disque entier VM↔VM : ni sous-chemin ni transfert PC↔VM,
+donc pas de staging local.
 SSH via proxy peut être lent; `scp` via proxy convient aux petits transferts
 sous 1 GB; SSH direct est recommandé pour gros ingress uniquement, pas pour
 l'egress. Le template a donc des candidats distincts par sens; il n'inclut
