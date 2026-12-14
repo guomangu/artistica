@@ -5,14 +5,13 @@
 La revue vérifie que l’entrée directe de `RuntimeEngine.execute()` est
 normalisée avant toute vérification/ouverture d’artefact source, activation de
 plugin ou entrée de handler. La normalisation accepte les `PlanResult` connus
-et les mappings JSON ordinaires. Pour un `PlanResult`, elle inspecte sans
-matérialisation son graphe de dataclasses connues avant l’appel à `to_dict()`;
-ce graphe n’accepte que les conteneurs builtin exacts `dict`, `list` et `tuple`.
-Les mappings/listes/tuples personnalisés y sont refusés afin d’éviter leur
-réitération pendant la sérialisation. Pour une entrée Mapping autonome, les
-valeurs sont copiées récursivement dans le budget; les dataclasses et
-serialiseurs `to_dict()` arbitraires y sont refusés. Les cycles sont refusés
-sans sérialiser le plan brut dans le blocker.
+et les graphes de données JSON utilisant uniquement les conteneurs builtin
+exacts `dict`, `list` et `tuple`; les mappings/conteneurs personnalisés et
+leurs sous-classes sont refusés. Pour un `PlanResult`, elle inspecte sans
+matérialisation son graphe de dataclasses connues avant l’appel à `to_dict()`.
+Pour une entrée JSON autonome, les valeurs sont copiées récursivement dans le
+budget; les dataclasses et serialiseurs `to_dict()` arbitraires y sont refusés.
+Les cycles sont refusés sans sérialiser le plan brut dans le blocker.
 
 Le contrat local de normalisation borne la structure à 100 000 nœuds, à une
 profondeur maximale de 32, et aux clés/valeurs textuelles à un total maximal de
