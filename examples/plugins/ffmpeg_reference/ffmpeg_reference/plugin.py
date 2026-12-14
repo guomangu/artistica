@@ -39,6 +39,7 @@ OP_MUX_AUDIO = "video.synthesize.png-sequence-wav-to-mp4"
 OP_EXTRACT_AUDIO = "audio.analyze.mp4-stream-to-pcm16-wav"
 OP_EXTRACT_AAC_WINDOW = "audio.analyze.aac-adts-window-to-pcm16-wav"
 OP_ANALYZE_AAC_LOUDNESS = "audio.analyze.aac-adts-loudness-r128"
+OP_NORMALIZE_AAC_LOUDNESS = "audio.process.aac-adts-r128-normalize-linear"
 OP_MUX_WEBVTT = "video.synthesize.webvtt-to-mp4"
 OP_EXTRACT_WEBVTT = "video.analyze.mp4-subtitles-to-webvtt"
 OP_BURN_WEBVTT = "video.synthesize.webvtt-to-burned-mp4"
@@ -70,6 +71,10 @@ _AAC_LOUDNESS_TIMEOUT_SECONDS = 600.0
 _AAC_LOUDNESS_OUTPUT_BYTES = 64 * 1024
 _MAX_AAC_LOUDNESS_REPORT_BYTES = 4096
 _MAX_AAC_LOUDNESS_DECIMAL_CHARS = 32
+_AAC_NORMALIZATION_TIMEOUT_SECONDS = 600.0
+_AAC_NORMALIZATION_PROCESS_OUTPUT_BYTES = 64 * 1024
+_MAX_AAC_NORMALIZED_WAV_BYTES = 128 * 1024 * 1024
+_MAX_AAC_NORMALIZATION_REPORT_BYTES = 4096
 _LOUDNESS_DECIMAL = re.compile(r"-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?\Z")
 _DURATION_DECIMAL = re.compile(r"(?:0|[1-9][0-9]*)(?:\.[0-9]+)?\Z")
 _MAX_WEBVTT_BYTES = 1024 * 1024
@@ -119,6 +124,7 @@ def handlers() -> Mapping[str, AdapterHandler]:
         OP_EXTRACT_AUDIO: _extract_audio_handler,
         OP_EXTRACT_AAC_WINDOW: _extract_aac_window_handler,
         OP_ANALYZE_AAC_LOUDNESS: _analyze_aac_loudness_handler,
+        OP_NORMALIZE_AAC_LOUDNESS: _normalize_aac_loudness_handler,
         OP_MUX_WEBVTT: _mux_webvtt_handler,
         OP_EXTRACT_WEBVTT: _extract_webvtt_handler,
         OP_BURN_WEBVTT: _burn_webvtt_handler,
@@ -1065,6 +1071,104 @@ class _PNGSequenceStream:
             pass
 
 
+class _AACNormalizedWavLease:
+    """Keep a fully validated WAV in temporary storage until its artifact is staged."""
+
+    def __init__(
+        self,
+        temporary: tempfile.TemporaryDirectory,
+        path: Path,
+        *,
+        maximum_bytes: int,
+        expected_bytes: int,
+        deadline: float,
+    ) -> None:
+        self.temporary = temporary
+        self.path = path
+        self.maximum_bytes = maximum_bytes
+        self.expected_bytes = expected_bytes
+        self.deadline = deadline
+        self.closed = False
+
+    def stream(self) -> "_AACNormalizedWavStream":
+        return _AACNormalizedWavStream(self)
+
+    def close(self) -> None:
+        if not self.closed:
+            self.closed = True
+            self.temporary.cleanup()
+
+    def __del__(self) -> None:
+        try:
+            self.close()
+        except Exception:
+            pass
+
+
+class _AACNormalizedWavStream:
+    """Bounded file-backed WAV stream with cancellation and cleanup handling."""
+
+    def __init__(self, lease: _AACNormalizedWavLease) -> None:
+        self.lease = lease
+        self.source: Any = None
+        self.total = 0
+        self.closed = False
+        self.completed = False
+
+    def __iter__(self) -> "_AACNormalizedWavStream":
+        return self
+
+    def __next__(self) -> bytes:
+        if self.closed:
+            raise StopIteration
+        if self.lease.closed:
+            self.close()
+            raise FFmpegAdapterError("Le staging du WAV normalisé a été fermé avant lecture complète.")
+        try:
+            if self.source is None:
+                initial_size = self.lease.path.stat().st_size
+                if initial_size != self.lease.expected_bytes or initial_size > self.lease.maximum_bytes:
+                    raise FFmpegAdapterError("Le WAV a changé après sa validation ou dépasse son plafond.")
+                self.source = self.lease.path.open("rb")
+            _remaining(self.lease.deadline)
+            chunk = self.source.read(_READ_CHUNK)
+        except OSError as exc:
+            self.close()
+            raise FFmpegAdapterError("Le WAV normalisé temporaire ne peut pas être lu.") from exc
+        except BaseException:
+            self.close()
+            raise
+        if chunk:
+            self.total += len(chunk)
+            if self.total > self.lease.maximum_bytes or self.total > self.lease.expected_bytes:
+                self.close()
+                raise FFmpegAdapterError("Le WAV normalisé temporaire dépasse sa limite validée.")
+            return chunk
+        if self.total != self.lease.expected_bytes:
+            self.close()
+            raise FFmpegAdapterError("Le WAV normalisé temporaire est incomplet pendant son staging.")
+        self.completed = True
+        self.close()
+        raise StopIteration
+
+    def close(self) -> None:
+        if self.closed:
+            return
+        self.closed = True
+        try:
+            if self.source is not None:
+                self.source.close()
+        finally:
+            # There is only one output stream backed by this temporary tree.
+            self.lease.close()
+
+    def __del__(self) -> None:
+        try:
+            self.close()
+        except Exception:
+            pass
+
+
 def _extract_frame_sequence_handler(
     inputs: Mapping[str, Sequence[AdapterInput]],
     parameters: Mapping[str, Any],
@@ -1643,6 +1747,185 @@ def _loudnorm_metrics(raw: bytes) -> dict[str, int | None]:
     return metrics
 
 
+def _read_bounded_artifact(
+    reader: AdapterInput,
+    *,
+    maximum: int,
+    deadline: float,
+    label: str,
+) -> bytes:
+    data = bytearray()
+    while True:
+        _remaining(deadline)
+        requested = min(_READ_CHUNK, maximum + 1 - len(data))
+        chunk = _read_chunk(reader, requested)
+        if not chunk:
+            break
+        data.extend(chunk)
+        if len(data) > maximum:
+            raise FFmpegAdapterError(f"{label} dépasse sa limite d'octets.")
+    return bytes(data)
+
+
+def _validate_aac_r128_normalization_parameters(
+    parameters: Mapping[str, Any],
+) -> tuple[int, int, int]:
+    expected = {
+        "target_i_centi_lufs",
+        "target_lra_centi_lu",
+        "target_tp_centi_dbtp",
+    }
+    if not isinstance(parameters, Mapping) or set(parameters) != expected:
+        raise FFmpegAdapterError("La normalisation exige exactement les trois cibles R128 explicites.")
+    target_i = parameters["target_i_centi_lufs"]
+    target_lra = parameters["target_lra_centi_lu"]
+    target_tp = parameters["target_tp_centi_dbtp"]
+    if (
+        type(target_i) is not int or not -7000 <= target_i <= -500
+        or type(target_lra) is not int or not 100 <= target_lra <= 5000
+        or type(target_tp) is not int or not -900 <= target_tp <= 0
+    ):
+        raise FFmpegAdapterError("Les cibles doivent être des entiers centi-unités dans leurs plages déclarées.")
+    return target_i, target_lra, target_tp
+
+
+def _centi_units_decimal_text(value: int) -> str:
+    """Format exact hundredths as a decimal string without float conversion."""
+    sign = "-" if value < 0 else ""
+    absolute = abs(value)
+    whole, fraction = divmod(absolute, 100)
+    return f"{sign}{whole}.{fraction:02d}"
+
+
+def _validated_aac_loudness_source_report(
+    raw: bytes,
+    *,
+    source_sha256: str,
+    canonical_duration: str,
+    channels: int,
+) -> tuple[dict[str, int], str]:
+    if not raw or len(raw) > _MAX_AAC_LOUDNESS_REPORT_BYTES:
+        raise FFmpegAdapterError("Le rapport source R128 est vide ou dépasse 4 Kio.")
+    report_sha256 = hashlib.sha256(raw).hexdigest()
+    report = _strict_ffprobe_json(raw)
+    expected_keys = {
+        "schema_version",
+        "source_duration_seconds",
+        "source_sha256",
+        "channels",
+        "metric_scale",
+        "metrics",
+    }
+    if set(report) != expected_keys:
+        raise FFmpegAdapterError("Le rapport source R128 v1.1 n'a pas ses clés exactes.")
+    if report["schema_version"] != "1.1.0":
+        raise FFmpegAdapterError("La normalisation exige un rapport source R128 v1.1.0.")
+    if report["source_sha256"] != source_sha256:
+        raise FFmpegAdapterError("Le rapport R128 est périmé ou concerne un autre fichier AAC.")
+    if report["source_duration_seconds"] != canonical_duration:
+        raise FFmpegAdapterError("La durée du rapport R128 ne correspond pas à la durée AAC ffprobe.")
+    if type(report["channels"]) is not int or report["channels"] != channels:
+        raise FFmpegAdapterError("Le nombre de canaux du rapport R128 ne correspond pas à ffprobe.")
+    if channels not in (1, 2) or report["metric_scale"] != "centi":
+        raise FFmpegAdapterError("Le rapport R128 n'utilise pas le profil centi mono/stéréo attendu.")
+    metrics_value = report["metrics"]
+    metric_keys = {"input_i", "input_lra", "input_tp", "input_thresh"}
+    if not isinstance(metrics_value, Mapping) or set(metrics_value) != metric_keys:
+        raise FFmpegAdapterError("Le rapport R128 doit contenir exactement les quatre métriques d'entrée.")
+    metrics: dict[str, int] = {}
+    ranges = {
+        "input_i": (-10000, 10000),
+        "input_lra": (0, 10000),
+        "input_tp": (-10000, 10000),
+        "input_thresh": (-10000, 10000),
+    }
+    for key, (minimum, maximum) in ranges.items():
+        value = metrics_value[key]
+        if type(value) is not int or not minimum <= value <= maximum:
+            raise FFmpegAdapterError(f"Le rapport R128 a une mesure {key} absente, nulle ou hors plage.")
+        metrics[key] = value
+    return metrics, report_sha256
+
+
+def _decimal_ratio(value: Decimal) -> tuple[int, int]:
+    """Represent a finite positive Decimal exactly as a numerator/denominator."""
+    sign, digits, exponent = value.as_tuple()
+    if sign:
+        raise FFmpegAdapterError("La durée AAC doit être positive.")
+    numerator = int("".join(str(digit) for digit in digits) or "0")
+    denominator = 1
+    if exponent >= 0:
+        numerator *= 10 ** exponent
+    else:
+        denominator = 10 ** (-exponent)
+    if numerator <= 0:
+        raise FFmpegAdapterError("La durée AAC doit être positive.")
+    return numerator, denominator
+
+
+def _duration_frame_bounds(duration: Decimal, sample_rate: int) -> tuple[int, int, int]:
+    """Return exact floor, ceil and nearest frame counts without Decimal rounding."""
+    numerator, denominator = _decimal_ratio(duration)
+    scaled = numerator * sample_rate
+    floor_frames, remainder = divmod(scaled, denominator)
+    ceil_frames = floor_frames + (1 if remainder else 0)
+    nearest_frames = floor_frames + (1 if remainder * 2 >= denominator else 0)
+    return floor_frames, ceil_frames, nearest_frames
+
+
+def _normalization_report_metrics(
+    raw: bytes,
+    *,
+    source_metrics: Mapping[str, int],
+    target_tp_centi_dbtp: int,
+) -> tuple[str, dict[str, int]]:
+    report = _loudnorm_report_object(raw)
+    expected_keys = {
+        "input_i", "input_lra", "input_tp", "input_thresh",
+        "output_i", "output_lra", "output_tp", "output_thresh",
+        "normalization_type", "target_offset",
+    }
+    if set(report) != expected_keys:
+        raise FFmpegAdapterError("Le rapport FFmpeg de normalisation a des champs absents ou inconnus.")
+    if report["normalization_type"] != "linear":
+        raise FFmpegAdapterError("FFmpeg n'a pas appliqué le mode linear demandé; aucun WAV n'est publié.")
+
+    input_metrics = _loudnorm_metrics(raw)
+    if input_metrics != dict(source_metrics):
+        raise FFmpegAdapterError("Les métriques d'entrée FFmpeg ne correspondent pas au rapport R128 fourni.")
+
+    metric_ranges = {
+        "output_i": (-10000, 10000),
+        "output_lra": (0, 10000),
+        "output_tp": (-10000, 10000),
+        "output_thresh": (-10000, 10000),
+        "target_offset": (-10000, 10000),
+    }
+    output_metrics: dict[str, int] = {}
+    for key, (minimum, maximum) in metric_ranges.items():
+        value = report[key]
+        if (
+            type(value) is not str
+            or not 1 <= len(value) <= _MAX_AAC_LOUDNESS_DECIMAL_CHARS
+            or value in {"-inf", "N/A"}
+            or _LOUDNESS_DECIMAL.fullmatch(value) is None
+        ):
+            raise FFmpegAdapterError(f"La mesure FFmpeg {key} est absente, non finie ou invalide.")
+        try:
+            decimal_value = Decimal(value)
+        except InvalidOperation as exc:
+            raise FFmpegAdapterError(f"La mesure FFmpeg {key} est invalide.") from exc
+        if not decimal_value.is_finite():
+            raise FFmpegAdapterError(f"La mesure FFmpeg {key} doit être finie.")
+        centi_value = _decimal_centi_units(decimal_value)
+        if not minimum <= centi_value <= maximum:
+            raise FFmpegAdapterError(f"La mesure FFmpeg {key} dépasse sa plage centi déclarée.")
+        output_metrics[key] = centi_value
+    if output_metrics["output_tp"] > target_tp_centi_dbtp:
+        raise FFmpegAdapterError("Le true peak PCM dépasse la cible TP; aucun WAV n'est publié.")
+    return "linear", output_metrics
+
+
 def _analyze_aac_loudness_handler(
     inputs: Mapping[str, Sequence[AdapterInput]],
     parameters: Mapping[str, Any],
@@ -1731,6 +2014,257 @@ def _analyze_aac_loudness_handler(
             yield serialized
 
     return {"report": output()}
+
+
+def _validate_normalized_wav_file(
+    path: Path,
+    *,
+    sample_rate: int,
+    channels: int,
+    duration: Decimal,
+    maximum_pcm_bytes: int,
+    maximum_wav_bytes: int,
+    deadline: float,
+) -> tuple[int, int, str]:
+    try:
+        before = path.lstat()
+        if not stat.S_ISREG(before.st_mode) or path.is_symlink():
+            raise FFmpegAdapterError("La sortie normalisée doit être un fichier WAV temporaire régulier.")
+        file_size = before.st_size
+        if not 44 < file_size <= maximum_wav_bytes:
+            raise FFmpegAdapterError("Le WAV PCM16 est vide ou dépasse le plafond calculé.")
+        digest = hashlib.sha256()
+        total_bytes = 0
+        with path.open("rb") as source:
+            header = source.read(44)
+            if len(header) != 44:
+                raise FFmpegAdapterError("Le header du WAV PCM16 est tronqué.")
+            digest.update(header)
+            total_bytes += len(header)
+            if header[:4] != b"RIFF" or header[8:12] != b"WAVE":
+                raise FFmpegAdapterError("FFmpeg n'a pas produit un conteneur RIFF/WAVE classique.")
+            if int.from_bytes(header[4:8], "little") != file_size - 8:
+                raise FFmpegAdapterError("La taille RIFF déclarée ne correspond pas au WAV complet.")
+            if header[12:16] != b"fmt " or int.from_bytes(header[16:20], "little") != 16:
+                raise FFmpegAdapterError("Le WAV doit contenir le chunk fmt PCM classique de 16 octets.")
+            format_tag, wav_channels, wav_rate, byte_rate, block_align, bits = struct.unpack(
+                "<HHIIHH", header[20:36]
+            )
+            if format_tag != 1 or bits != 16:
+                raise FFmpegAdapterError("La sortie doit être du PCM entier signé 16 bits.")
+            if wav_channels != channels or wav_rate != sample_rate:
+                raise FFmpegAdapterError("Le WAV a changé le nombre de canaux ou la cadence source.")
+            expected_align = channels * 2
+            if block_align != expected_align or byte_rate != sample_rate * expected_align:
+                raise FFmpegAdapterError("Le byte-rate ou block-align du WAV est incohérent.")
+            if header[36:40] != b"data":
+                raise FFmpegAdapterError("Le WAV doit contenir un unique chunk data après fmt.")
+            data_bytes = int.from_bytes(header[40:44], "little")
+            if (
+                file_size != 44 + data_bytes
+                or data_bytes <= 0
+                or data_bytes > maximum_pcm_bytes
+                or data_bytes % expected_align
+            ):
+                raise FFmpegAdapterError("Le chunk PCM est vide, tronqué, additionnel ou hors limite.")
+            frames = data_bytes // expected_align
+            floor_frames, maximum_frames, _nearest_frames = _duration_frame_bounds(duration, sample_rate)
+            if not floor_frames <= frames <= maximum_frames:
+                raise FFmpegAdapterError("La durée/quantité de frames WAV ne correspond pas à la durée source.")
+
+            while True:
+                _remaining(deadline)
+                chunk = source.read(_READ_CHUNK)
+                if not chunk:
+                    break
+                digest.update(chunk)
+                total_bytes += len(chunk)
+                if total_bytes > maximum_wav_bytes:
+                    raise FFmpegAdapterError("Le WAV temporaire dépasse sa limite en lecture.")
+        after = path.lstat()
+        if (before.st_dev, before.st_ino, before.st_size, before.st_mtime_ns) != (
+            after.st_dev, after.st_ino, after.st_size, after.st_mtime_ns
+        ):
+            raise FFmpegAdapterError("Le WAV temporaire a changé pendant sa validation.")
+        if total_bytes != file_size:
+            raise FFmpegAdapterError("La lecture du WAV ne contient pas tous les octets déclarés.")
+    except OSError as exc:
+        raise FFmpegAdapterError("Le WAV PCM16 temporaire est inaccessible.") from exc
+    return file_size, frames, digest.hexdigest()
+
+
+def _normalize_aac_loudness_handler(
+    inputs: Mapping[str, Sequence[AdapterInput]],
+    parameters: Mapping[str, Any],
+    context: ExecutionContext,
+) -> Mapping[str, Iterable[bytes]]:
+    """Apply bounded linear R128 gain from a hash-bound v1.1 analysis report."""
+    del context
+    target_i, target_lra, target_tp = _validate_aac_r128_normalization_parameters(parameters)
+    ports = _exact_ports(inputs, {"audio", "analysis_report"})
+    if len(ports["audio"]) != 1 or len(ports["analysis_report"]) != 1:
+        raise FFmpegAdapterError("La normalisation exige exactement une source AAC et un rapport R128.")
+
+    deadline = time.monotonic() + _AAC_NORMALIZATION_TIMEOUT_SECONDS
+    ffprobe = _resolve_binary("ffprobe")
+    ffmpeg = _resolve_binary("ffmpeg")
+    temporary: tempfile.TemporaryDirectory | None = tempfile.TemporaryDirectory(
+        prefix="owow-ffmpeg-aac-r128-normalize-"
+    )
+    try:
+        assert temporary is not None
+        directory = Path(temporary.name)
+        source_path = directory / "input.aac"
+        source_hasher = hashlib.sha256()
+        source_bytes = _copy_bounded_reader(
+            ports["audio"][0],
+            source_path,
+            maximum=_MAX_VIDEO_INPUT_BYTES,
+            deadline=deadline,
+            label="Le flux AAC source",
+            hasher=source_hasher,
+        )
+        if source_bytes <= 0:
+            raise FFmpegAdapterError("Le flux AAC source est vide.")
+        source_sha256 = source_hasher.hexdigest()
+        analysis_report_raw = _read_bounded_artifact(
+            ports["analysis_report"][0],
+            maximum=_MAX_AAC_LOUDNESS_REPORT_BYTES,
+            deadline=deadline,
+            label="Le rapport d'analyse R128",
+        )
+
+        probe_arguments = [
+            "-nostdin", "-xerror", "-v", "error", "-protocol_whitelist", "file,pipe", "-threads", "1",
+            "-show_entries",
+            "format=format_name,duration:stream=index,codec_type,codec_name,duration,sample_rate,channels",
+            "-show_format", "-show_streams", "-of", "json", str(source_path),
+        ]
+        raw_probe = b"".join(
+            _stream_stdout(
+                ffprobe,
+                probe_arguments,
+                cwd=str(directory),
+                deadline=deadline,
+                max_bytes=_MAX_METADATA_BYTES,
+            )
+        )
+        duration, sample_rate, channels = _aac_adts_source_properties(raw_probe)
+        if channels not in (1, 2):
+            raise FFmpegAdapterError("La normalisation exige un fichier AAC ADTS mono ou stéréo.")
+        canonical_duration = _canonical_aac_duration(raw_probe, duration)
+        source_metrics, source_report_sha256 = _validated_aac_loudness_source_report(
+            analysis_report_raw,
+            source_sha256=source_sha256,
+            canonical_duration=canonical_duration,
+            channels=channels,
+        )
+
+        _floor_frames, maximum_frames, _nearest_frames = _duration_frame_bounds(duration, sample_rate)
+        maximum_pcm_bytes = maximum_frames * channels * 2
+        maximum_wav_bytes = 44 + maximum_pcm_bytes
+        if maximum_pcm_bytes <= 0 or maximum_wav_bytes > _MAX_AAC_NORMALIZED_WAV_BYTES:
+            raise FFmpegAdapterError("Le WAV PCM16 calculé pour la durée/cadence dépasse 128 Mio.")
+
+        target_i_text = _centi_units_decimal_text(target_i)
+        target_lra_text = _centi_units_decimal_text(target_lra)
+        target_tp_text = _centi_units_decimal_text(target_tp)
+        measured_i_text = _centi_units_decimal_text(source_metrics["input_i"])
+        measured_lra_text = _centi_units_decimal_text(source_metrics["input_lra"])
+        measured_tp_text = _centi_units_decimal_text(source_metrics["input_tp"])
+        measured_thresh_text = _centi_units_decimal_text(source_metrics["input_thresh"])
+        loudnorm_filter = (
+            "loudnorm="
+            f"I={target_i_text}:LRA={target_lra_text}:TP={target_tp_text}:"
+            f"measured_I={measured_i_text}:measured_LRA={measured_lra_text}:"
+            f"measured_TP={measured_tp_text}:measured_thresh={measured_thresh_text}:"
+            "linear=true:dual_mono=false:print_format=json"
+        )
+        output_path = directory / "normalized.wav"
+        ffmpeg_arguments = [
+            "-nostdin", "-xerror", "-hide_banner", "-loglevel", "info", "-nostats",
+            "-protocol_whitelist", "file,pipe", "-threads", "1", "-filter_threads", "1",
+            "-i", str(source_path), "-map", "0:0", "-vn", "-sn", "-dn",
+            "-map_metadata", "-1", "-map_chapters", "-1", "-af", loudnorm_filter,
+            "-ar", str(sample_rate), "-ac", str(channels), "-c:a", "pcm_s16le", "-threads", "1",
+            "-t", canonical_duration, "-fs", str(maximum_wav_bytes), "-f", "wav", str(output_path),
+        ]
+        ffmpeg_output = b"".join(
+            _stream_stdout(
+                ffmpeg,
+                ffmpeg_arguments,
+                cwd=str(directory),
+                deadline=deadline,
+                max_bytes=_AAC_NORMALIZATION_PROCESS_OUTPUT_BYTES,
+                capture_stderr=True,
+            )
+        )
+        normalization_type, output_metrics = _normalization_report_metrics(
+            ffmpeg_output,
+            source_metrics=source_metrics,
+            target_tp_centi_dbtp=target_tp,
+        )
+        output_wav_bytes, _frames, output_wav_sha256 = _validate_normalized_wav_file(
+            output_path,
+            sample_rate=sample_rate,
+            channels=channels,
+            duration=duration,
+            maximum_pcm_bytes=maximum_pcm_bytes,
+            maximum_wav_bytes=maximum_wav_bytes,
+            deadline=deadline,
+        )
+
+        normalization_report = {
+            "schema_version": "1.0.0",
+            "source_sha256": source_sha256,
+            "source_report_sha256": source_report_sha256,
+            "output_wav_sha256": output_wav_sha256,
+            "source_duration_seconds": canonical_duration,
+            "channels": channels,
+            "sample_rate_hz": sample_rate,
+            "metric_scale": "centi",
+            "targets": {
+                "target_i_centi_lufs": target_i,
+                "target_lra_centi_lu": target_lra,
+                "target_tp_centi_dbtp": target_tp,
+            },
+            "normalization_type": normalization_type,
+            "metrics": {
+                "output_i": output_metrics["output_i"],
+                "output_lra": output_metrics["output_lra"],
+                "output_tp": output_metrics["output_tp"],
+                "output_thresh": output_metrics["output_thresh"],
+                "target_offset": output_metrics["target_offset"],
+            },
+        }
+        try:
+            serialized_report = json.dumps(
+                normalization_report,
+                ensure_ascii=False,
+                allow_nan=False,
+                separators=(",", ":"),
+            ).encode("utf-8", errors="strict")
+        except (TypeError, ValueError, UnicodeEncodeError, RecursionError) as exc:
+            raise FFmpegAdapterError("Le rapport de normalisation ne peut pas être encodé en JSON UTF-8.") from exc
+        if len(serialized_report) > _MAX_AAC_NORMALIZATION_REPORT_BYTES:
+            raise FFmpegAdapterError("Le rapport de normalisation dépasse 4 Kio.")
+        _remaining(deadline)
+
+        lease = _AACNormalizedWavLease(
+            temporary,
+            output_path,
+            maximum_bytes=maximum_wav_bytes,
+            expected_bytes=output_wav_bytes,
+            deadline=deadline,
+        )
+        temporary = None
+        return {
+            "wav": lease.stream(),
+            "normalization_report": (serialized_report,),
+        }
+    finally:
+        if temporary is not None:
+            temporary.cleanup()
 
 
 def _file_chunks(
