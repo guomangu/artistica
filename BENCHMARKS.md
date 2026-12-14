@@ -758,6 +758,28 @@ sous-total de `ingress_bytes`, jamais une quantité additionnelle à sommer une
 deuxième fois. Aucune dépendance ou code externe n'est introduit par ce
 contrat.
 
+## Rapprochement déclaratif des transferts avec les volumes du plan (J178)
+
+J178 ajoute une comparaison locale entre les lignes soumises d'un inventaire
+J177 et le plan de job lié. Les montants binaires flottants ne conviennent pas
+à une comparaison de plafonds en octets : le handler utilise une arithmétique
+`Decimal` exacte sur les valeurs décimales déclarées du plan. Ce mécanisme ne
+calcule aucun prix, ne consulte aucune offre et ne mesure pas de transfert.
+
+En v1.1, le contrôle ingress compare
+`ingress_wire_bytes_estimated + model_download_bytes` à
+`ingress_tb × 10^12`; le sous-total modèle est inclus une fois, car les lignes
+de transfert soumises ne sont pas une preuve de l'acquisition des modèles. Il
+ne faut pas ajouter ce sous-total une seconde fois au volume ingress du plan.
+Le contrôle egress compare `egress_wire_bytes_estimated` à
+`egress_tb × 10^12`. Les contrôles sont `not_evaluated` si une valeur requise
+manque ou si le plan et ses quotes ne sont pas tous liés. Les valeurs sont
+issues uniquement des lignes déclarées; elles ne prouvent ni l'exhaustivité,
+ni les octets transmis/facturés. Le handler ne peut pas démontrer qu'une ligne
+soumise ne contient pas déjà ces mêmes octets de modèle; le résultat ne
+garantit donc pas l'absence de recouvrement. Aucun benchmark externe ou
+code/dépendance n'est introduit par ce rapprochement.
+
 ## Réutilisation
 
 Ces benchmarks ont été examinés pour comparer des idées uniquement. **Aucun

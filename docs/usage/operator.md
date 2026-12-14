@@ -41,6 +41,7 @@ python -m owow --project PATH export --artifact-id ID --output PATH
 python -m owow --project PATH export-run --run-id ID --output-dir PATH
 python -m owow --project PATH remote-plan preflight --plan PLAN --max-quote-age-seconds N [--max-total-usd AMOUNT]
 python -m owow --project PATH remote-plan validate-transfer-inventory --inventory FILE
+python -m owow --project PATH remote-plan reconcile-transfer-inventory --inventory FILE --plan FILE
 python -m owow --project PATH remote-plan guard-snapshot --plan PLAN --observation OBS --policy POLICY --output SNAPSHOT [--max-total-usd AMOUNT]
 python -m owow --project PATH remote-plan budget-guard --snapshot PATH [--report PATH]
 python -m owow --project PATH remote-plan archive-stage --plan PLAN --stage-id ID --source-dir PATH --inventory FILE --workspace-root PATH --max-total-bytes N
@@ -179,6 +180,66 @@ ni de payload, ni d'octets wire, ni à une somme 1.1.0. Dans le plan distant,
 `model_download_bytes` est déjà un sous-total inclus dans `ingress_bytes` : ne
 le compte pas une seconde fois au rapprochement avec les sommes ingress de
 l'inventaire.
+
+`remote-plan reconcile-transfer-inventory --inventory FILE --plan FILE`
+compare localement les déclarations de l'inventaire soumis avec les volumes
+du plan. La forme exacte des deux fichiers est validée par les schémas locaux
+correspondant à leurs versions; une lecture, une limite ou une validation de
+schéma impossible échoue fermé avec un rapport générique. Cette commande ne
+remplace pas `validate-transfer-inventory` : elle ajoute des comparaisons au
+plan sans modifier le validateur structurel existant.
+
+```text
+owow --project PATH [--output-format json|text] remote-plan reconcile-transfer-inventory --inventory FILE --plan FILE
+```
+
+`--output-format` ne change que la présentation; les noms et valeurs de
+statut restent identiques en JSON et en texte.
+
+Le rapport JSON et le texte exposent les mêmes statuts filtrés :
+`inventory_schema_valid`, `plan_schema_valid`, `plan_id_status`,
+`provider_offer_quote_status`, `cost_plan_provider_quote_status`,
+`ingress_volume_status`, `egress_volume_status`,
+`reconciliation_scope=submitted_rows_only`,
+`budget_readiness=not_evaluated`, `launch_authorized=false` et un
+`validation_code` générique. `status=validated` ou `blocked` décrit l'issue de
+la validation locale; `validated` ne signifie jamais readiness ou
+autorisation.
+L'identifiant de plan est comparé à celui du plan; le quote ID de l'inventaire
+(`selected_offer_snapshot.quote_id`) est comparé séparément à
+`provider_offer.quote_id` et `cost_plan.provider_quote_id`. Les statuts de
+liaison valent `matched`, `mismatch` ou `not_evaluated`. Un écart entre des
+valeurs présentes est un mismatch; une valeur absente, nulle ou impossible à
+évaluer reste `not_evaluated`, jamais zéro ni mismatch implicite. Les valeurs
+d'ID et les chemins bruts ne sont pas recopiés dans le rapport filtré.
+
+Pour une fiche 1.1, le contrôle ingress additionne une seule fois les
+`wire_bytes_estimated` ingress déclarés des lignes soumises et
+`cost_plan.volumes.model_download_bytes`, puis compare ce total à
+`cost_plan.volumes.ingress_tb × 10^12`. Le contrôle egress compare les
+`wire_bytes_estimated` egress déclarés à
+`cost_plan.volumes.egress_tb × 10^12`. Le sous-total des modèles complète les
+lignes de transferts soumises; il est déjà inclus dans le volume ingress du
+plan et ne doit jamais être ajouté une seconde fois à ce volume. Les
+comparaisons utilisent une arithmétique décimale exacte, sans flottant
+binaire : `covered` signifie que la déclaration ne dépasse pas le volume
+déclaré, `not_covered` qu'elle le dépasse, et `not_evaluated` qu'un champ
+nécessaire est manquant, nul ou indisponible. Ces contrôles de volume sont
+`not_evaluated` tant que les liens plan/quote ne sont pas tous `matched`; une
+comparaison de volume seule ne doit pas être attribuée à un autre plan ou
+devis. Pour la version 1.0, `byte_count` reste non qualifié; aucun contrôle de
+volume n'en est déduit et les deux statuts de volume restent
+`not_evaluated`. Le validateur ne peut pas démontrer que les octets de modèle
+ne sont pas aussi déclarés dans les lignes soumises; il rapporte seulement
+l'addition définie par le contrat, sans preuve de non-recouvrement.
+
+Le périmètre est celui des lignes effectivement soumises. Le résultat ne
+prouve pas que l'inventaire est exhaustif, que des octets ont réellement été
+transférés ou facturés, ni que l'offre ou ses tarifs sont valides. La commande
+ne lit aucun chemin d'artefact, ne calcule aucun prix, ne mesure aucun débit et
+ne vérifie aucune readiness financière. `budget_readiness` reste
+`not_evaluated` et `launch_authorized` reste toujours `false`; cette
+comparaison déclarative n'autorise aucun lancement.
 
 Les codes des commandes voisines gardent un sens distinct : `guard-snapshot`
 retourne `0` lorsque le snapshot est créé, même si `preflight_status=blocked`,

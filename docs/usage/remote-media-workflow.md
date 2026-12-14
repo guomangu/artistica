@@ -755,6 +755,70 @@ est un sous-total d'ingress déjà inclus dans `ingress_bytes`; ne l'ajouter pas
 une deuxième fois à la somme ingress. L'inventaire et le plan sont des
 déclarations distinctes : leur cohérence ne mesure pas un transfert réel.
 
+## Rapprocher l'inventaire des volumes du plan (J178)
+
+La commande facultative ci-dessous lit l'inventaire local et le plan local,
+valide chaque document avec le schéma versionné correspondant et compare
+uniquement leurs déclarations. Elle ne modifie pas
+`remote-plan validate-transfer-inventory` : cette dernière reste limitée à la
+forme de l'inventaire et à ses invariants locaux.
+
+```sh
+PROJECT=./workspace/mon-projet
+TRANSFER_INVENTORY="$PROJECT/remote-media-transfer-inventory.json"
+PLAN="$PROJECT/remote-media-job-plan.json"
+owow --project "$PROJECT" remote-plan reconcile-transfer-inventory \
+  --inventory "$TRANSFER_INVENTORY" --plan "$PLAN"
+```
+
+Les deux fichiers sont bornés et analysés en JSON strict; un schéma absent,
+invalide ou une entrée impossible à évaluer échoue fermé avec un rapport
+filtré. Seuls ces deux documents et les schémas locaux sont lus. Aucun chemin
+local ou distant décrit dans l'inventaire n'est ouvert, staté ou haché. Les
+identifiants de plan/devis et les chemins ne sont pas recopiés dans la sortie.
+Le rapport JSON et texte expose les mêmes champs : `status=validated` ou
+`blocked`, `inventory_schema_valid`, `plan_schema_valid`, `plan_id_status`,
+`provider_offer_quote_status`, `cost_plan_provider_quote_status`,
+`ingress_volume_status`, `egress_volume_status`,
+`reconciliation_scope=submitted_rows_only`,
+`budget_readiness=not_evaluated`, `launch_authorized=false` et un
+`validation_code` générique. `validated` décrit l'issue de la comparaison
+locale, pas une readiness.
+
+La concordance compare l'`inventory.plan_id` au `plan_id` du plan, puis
+`selected_offer_snapshot.quote_id` à la fois avec
+`provider_offer.quote_id` et `cost_plan.provider_quote_id`. Ces comparaisons
+ne consultent aucune offre ni aucun fournisseur. Un écart entre des valeurs
+présentes est un mismatch; une valeur manquante, nulle ou impossible à
+évaluer reste `not_evaluated`.
+
+Pour un inventaire 1.1 seulement, l'ingress déclaré à comparer est la somme
+`ingress_wire_bytes_estimated` des lignes soumises, plus
+`cost_plan.volumes.model_download_bytes` une seule fois. Cette quantité est
+comparée à `cost_plan.volumes.ingress_tb × 10^12`. Le sous-total des modèles
+est distinct des lignes de transfert soumises, mais déjà compris dans le
+volume ingress du plan : ne le rajoutez pas une seconde fois à ce volume. Le
+contrôle egress compare la somme soumise `egress_wire_bytes_estimated` à
+`cost_plan.volumes.egress_tb × 10^12`. Les comparaisons utilisent une
+arithmétique décimale exacte. Elles renvoient `covered` lorsque la déclaration
+reste dans le volume déclaré, `not_covered` lorsqu'elle le dépasse, et
+`not_evaluated` si un total, volume ou sous-total requis est absent, nul ou
+indisponible. Aucune valeur manquante n'est remplacée par zéro. Pour l'ancien
+format 1.0, `byte_count` reste non qualifié : aucune comparaison de volume
+n'est calculée et les deux statuts de volume restent `not_evaluated`. Les
+statuts de volume ne sont évalués que si le plan ID et les deux quotes sont
+tous `matched`. La commande ne prouve pas que le téléchargement modèle est
+absent des lignes de transfert soumises; elle rapporte uniquement l'addition
+déclarée, sans garantie de non-recouvrement ni d'exhaustivité.
+
+Le résultat couvre seulement les lignes soumises; il ne prouve ni
+l'exhaustivité de l'inventaire, ni un transfert ou une facture réelle, ni la
+compatibilité de l'offre, de son devis ou de ses taux. La commande ne calcule
+aucun prix, ne valide aucune fraîcheur de quote, ne mesure aucun débit et ne
+confirme pas la readiness financière. `budget_readiness` reste
+`not_evaluated`; `launch_authorized` reste `false`. Cette comparaison ne
+remplace pas `remote-plan preflight` et n'autorise aucun lancement.
+
 ## Prévol financier du compte fournisseur
 
 Le calcul de `cost_plan` et son plafond concernent le job déclaré; ils ne
