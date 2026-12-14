@@ -72,6 +72,8 @@ _SAFE_REPORT_KEYS = frozenset(
         "quote_quoted_at_binding_status", "quote_revalidated_at_binding_status",
         "quote_valid_until_binding_status",
         "plan_hard_cap_vs_inventory_cap_status",
+        "storage_rate_binding_status", "storage_allocation_binding_status",
+        "storage_gb_hours_binding_status", "storage_estimated_cost_binding_status",
         "transfer_item_quote_bindings",
         "provider_offer_ingress_rate_binding_status",
         "provider_offer_egress_rate_binding_status", "transfer_item_rate_bindings",
@@ -517,6 +519,11 @@ def _safe_string(key: str | None, value: Any) -> str | None:
         return value if value in {"matched", "mismatch", "not_evaluated"} else None
     if key == "plan_hard_cap_vs_inventory_cap_status":
         return value if value in {"within_cap", "exceeds_cap", "not_evaluated"} else None
+    if key in {
+        "storage_rate_binding_status", "storage_allocation_binding_status",
+        "storage_gb_hours_binding_status", "storage_estimated_cost_binding_status",
+    }:
+        return value if value in {"matched", "mismatch", "not_evaluated"} else None
     if key in {"ingress_volume_status", "egress_volume_status"}:
         return value if value in {"covered", "not_covered", "not_evaluated"} else None
     if key in {"ingress_wire_bytes_delta_status", "egress_wire_bytes_delta_status"}:
@@ -1114,6 +1121,14 @@ def main(argv: Sequence[str] | None = None) -> int:
                     "plan_hard_cap_vs_inventory_cap_status : "
                     f"{safe_report['plan_hard_cap_vs_inventory_cap_status']}"
                 )
+            for key in (
+                "storage_rate_binding_status",
+                "storage_allocation_binding_status",
+                "storage_gb_hours_binding_status",
+                "storage_estimated_cost_binding_status",
+            ):
+                if key in safe_report:
+                    lines.append(f"{key} : {safe_report[key]}")
             for binding in safe_report.get("transfer_item_quote_bindings", []):
                 lines.extend(
                     [
