@@ -1,6 +1,6 @@
 # Roadmap Autonome — uniw
 
-_Dernière mise à jour : 2026-12-14T23:33:58+01:00_
+_Dernière mise à jour : 2026-12-14T23:34:51+01:00_
 
 - [x] **Jalon 1 — Architecture bidirectionnelle & contrats** (`DONE` — 2026-12-12T02:53:42+01:00)
   - Contrats du graphe bidirectionnel, exemples UX, grille d’acceptation statique et quatre schémas JSON intégrés. Revue statique propre; aucune exécution ni aucun test du projet.
@@ -773,3 +773,8 @@ _Dernière mise à jour : 2026-12-14T23:33:58+01:00_
   - Audit après J188 : l'inventaire stocke un taux de stockage d'offre, une allocation, des GB-heures et un coût estimé dans `storage_window`, tandis que le plan et `costing` possèdent leurs propres taux, allocation, GB-heures et ligne de coût. Aucune commande ne rapproche ces déclarations. J189 exposera les incohérences sans reconstruire ni facturer le stockage. I=8,A=10,E=8,S=10.
 - [x] **Jalon 189 — lier l'allocation et le coût de stockage au plan** (`DONE` — 2026-12-14T23:33:58+01:00)
   - Intégré sur main au merge commit 623643d (backend 52ee050; docs/grille c4f8532; merges 92d24c0/623643d; DB sans changement). Six fichiers dans quatre dossiers. Le rapport v1.1 expose `storage_rate_binding_status`, `storage_allocation_binding_status`, `storage_gb_hours_binding_status` et `storage_estimated_cost_binding_status`; comparaisons exactes Decimal/entiers, sans taux ni montant brut. `null` donne `not_evaluated`; les entrées invalides restent bloquées par le schéma. Les statuts sont informatifs : aucun calcul financier, gate volume/delta, fraîcheur d'offre ou autorisation; timestamps d'événements non confondus avec estimations. v1.0 strictement inchangé; aucun schéma/persistance/dépendance modifié. Revue indépendante statique PASS, `git diff --check` et AST sans import PASS. Aucun test/build/import/runtime/média/API/provider/réseau/Vast/SSH/GPU/modèle/téléchargement; validation comportementale `DEFERRED_USER`. Services inactifs, 0 run actif, quatre worktrees propres/synchronisés sur 623643d. MCP de merge absent; merges Git ordinaires effectués après préflight propre.
+
+- [ ] **Cycle d’amélioration continue — lier le tarif compute du devis à l'inventaire** (`IN_PROGRESS` — 2026-12-14T23:34:51+01:00)
+  - Audit après J189 : les contrôles de taux rapprochent déjà ingress, egress et storage entre snapshot et plan, mais pas `compute_instance_usd_per_hour`. J190 signalera cet écart sans estimer la dépense réellement facturée. I=9,A=10,E=4,S=22.5.
+- [ ] **Jalon 190 — comparer le taux horaire compute du snapshot au plan** (`IN_PROGRESS` — 2026-12-14T23:34:51+01:00)
+  - Comparer en v1.1 `selected_offer_snapshot.rates_usd.compute_instance_usd_per_hour` à `provider_offer.rates.compute_instance_usd_per_hour`. Égalité exacte Decimal/entier => `matched`, différence => `mismatch`, null/non-évaluable => `not_evaluated`; statut seul, sans tarif brut. Informatif uniquement : aucun effet sur le coût prévu, les totaux, le budget, les gates volume/delta ou l'autorisation; ne prouve ni offre live ni montant réellement facturé. v1.0 report shape inchangé; aucun schéma/persistance/dépendance. Revue statique seulement, comportemental `DEFERRED_USER`.
