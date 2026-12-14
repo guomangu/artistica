@@ -17,14 +17,14 @@ est déjà satisfaite.
   comportement réel restent réservés à la phase d’essai post-développement déjà
   prévue; ils ne sont pas évalués par cette grille.
 
-Les jalons J131–J133 ajoutent des repères documentaires et clarifient la
-validation du manifeste; ils ne démontrent ni la maturité du framework ni le
-passage du gate. La culture et les benchmarks orientent les décisions sans
-remplacer le `CAHIER_DES_CHARGES.md`; la documentation du validateur local
-décrit sa portée sans constituer une preuve d’exécution. Les sept conditions de
-fin ci-dessous restent **Non évalué**, le gate demeure fermé, et les états du
-développement doivent être relus dans la `ROADMAP.md` actuelle au moment de
-décider du passage.
+Les jalons J131–J133 ajoutent des repères documentaires; J158 relie le
+validateur local au parcours d'archive. Ces jalons ne démontrent ni la maturité
+du framework ni le passage du gate. La culture et les benchmarks orientent les
+décisions sans remplacer le `CAHIER_DES_CHARGES.md`; la documentation du
+validateur local décrit sa portée sans constituer une preuve d’exécution. Les
+sept conditions de fin ci-dessous restent **Non évalué**, le gate demeure
+fermé, et les états du développement doivent être relus dans la `ROADMAP.md`
+actuelle au moment de décider du passage.
 
 ## Conditions de fin du cahier des charges
 
@@ -397,13 +397,30 @@ tailles et hashes liés aux sorties/checkpoints, et fingerprint recalculé. Le
 hash des fichiers réels est vérifié lors de l'import local. J132 ajoute le
 schéma à l'allowlist de `schema_validation.py` pour qu'un appel explicite à
 `owow.remote_media.schema_validation.validate_local_schema_instance(...)`
-puisse vérifier la forme du manifeste.
-`archive-stage` utilise déjà le validateur JSON Schema pour son plan et son
-inventaire d'entrée, mais ne valide pas le manifeste de sortie. Les invariants
-sémantiques et filesystem du manifeste restent contrôlés dans `archive.py`. Les
-`maxItems: 10000` du schéma s'appliquent par tableau; la limite cumulative de
-10 000 `files` sur tous les stages est contrôlée par `_MAX_ENTRIES` au runtime
-dans `archive.py` et ne peut pas être exprimée par ces bornes locales seules.
+puisse vérifier la forme du manifeste. À l'état historique de J132, cet appel
+était explicite et ne faisait pas encore partie du parcours de `archive-stage`.
+
+J133 précise que `jsonschema` est fourni par l'extra optionnel
+`.[remote-preflight]`; le noyau ne déclare aucune dépendance obligatoire.
+L'API explicite lève `SchemaValidationUnavailable` si `jsonschema` n'est pas
+importable. À l'état historique de J133, cet extra était utilisé par
+`archive-stage` pour valider le plan et l'inventaire d'entrée, pas le manifeste
+d'archive. J158 a depuis relié la validation au manifeste : l'état historique
+J132/J133 ci-dessus ne décrit donc plus le comportement actuel de ce parcours.
+
+État actuel documenté par J158 : `archive-stage` appelle
+`validate_local_schema_instance('remote-media-archive-manifest.schema.json',
+manifest)` sur le manifeste existant avant un retour idempotent, sur le
+manifeste fusionné avant sa publication, et sur le manifeste concurrent relu
+après une collision avant de décider s'il peut retourner idempotemment. La
+validation JSON Schema complète `_validate_manifest_and_files` et les contrôles
+filesystem; elle ne les remplace pas. Une violation ou une indisponibilité du
+validateur échoue fermé via une erreur d'archive générique. La forme et les
+champs imbriqués du schéma ne prouvent ni l'authenticité ni l'origine des
+fichiers. Les `maxItems: 10000` du schéma s'appliquent par tableau; la limite
+cumulative de 10 000 `files` sur tous les stages est contrôlée par
+`_MAX_ENTRIES` dans `archive.py`, car une borne locale seule ne peut exprimer
+ce total.
 
 Ce manifeste n'est ni signé ni une preuve d'authenticité ou d'origine : il ne
 fait qu'enregistrer des métadonnées et les vérifications locales de J129. La
@@ -411,15 +428,10 @@ comparaison à in-toto Statement (sujet/digest/prédicat) et SLSA Build Provenan
 (entrées, exécution, sorties) reste conceptuelle; aucune dépendance ou code
 n'est repris. J131 ajoute `CULTURE.md` et `BENCHMARKS.md` comme repères
 documentaires : le cahier des charges reste autoritaire et ces comparaisons
-conceptuelles ne démontrent aucune capacité livrée ni maturité. J133 précise
-que `jsonschema` est fourni par l'extra optionnel `.[remote-preflight]`; le
-noyau ne déclare aucune dépendance obligatoire. L'API explicite lève
-`SchemaValidationUnavailable` si `jsonschema` n'est pas importable. Cet extra
-est requis pour les validations de schéma du plan et de l'inventaire dans
-`archive-stage`, mais le schéma du manifeste de sortie n'y est pas appliqué.
-Ces mises à jour et revues restent statiques : les sept états de readiness
-demeurent **Non évalué**, le gate fermé et validation comportementale
-**`DEFERRED_USER`**.
+conceptuelles ne démontrent aucune capacité livrée ni maturité. Les faits
+historiques J130–J133 et l'état courant J158 sont distingués ci-dessus; ces
+revues restent statiques. Les sept états de readiness demeurent **Non évalué**,
+le gate fermé et la validation comportementale **`DEFERRED_USER`**.
 
 Le contrôle statique ne démontre ni l’exécution correcte des conversions, ni la
 qualité des livrables, ni la compatibilité effective avec une machine donnée.
