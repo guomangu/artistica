@@ -56,6 +56,8 @@ _SAFE_REPORT_KEYS = frozenset(
         "external_charge_ledger", "charge_id", "category", "coverage",
         "planned_usd", "confirmed_spend_usd", "remaining_usd",
         "plan_id", "stage_id",
+        "schema_valid", "inventory_valid", "validation_code", "budget_readiness", "remote_verification",
+        "launch_authorized",
         "recommendation", "reason_codes", "spend_basis", "prior_spend_basis",
         "preflight_binding_basis", "component_amounts_usd", "amounts_usd", "window_seconds",
         "preflight_status",
@@ -103,7 +105,7 @@ _OPERATOR_REPORT_STATUSES = frozenset(
         "activated_for_this_process", "blocked", "ready_for_operator_review",
         "archived", "indeterminate", "created", "pause_requested", "approved",
         "denied", "exported", "scaffolded_placeholder", "planned", "running",
-        "succeeded", "failed", "cancelled", "stale", "skipped_cache",
+        "succeeded", "failed", "cancelled", "stale", "skipped_cache", "validated",
         "awaiting_approval", "paused", "not_started",
     }
 )
@@ -302,7 +304,7 @@ def _safe_report_value(value: Any, key: str | None = None) -> Any:
         return value if type(value) is int and 0 <= value <= 7200 else None
     if key in {
         "actual_spend_verified", "provider_quote_fetched", "launch_performed",
-        "checkpoint_performed", "destroy_performed",
+        "checkpoint_performed", "destroy_performed", "launch_authorized",
     }:
         return False if value is False else None
     if isinstance(value, float) and not math.isfinite(value):
@@ -331,6 +333,14 @@ def _safe_string(key: str | None, value: Any) -> str | None:
         return value if value in {"continue", "checkpoint_and_destroy", "manual_intervention"} else None
     if key == "preflight_status":
         return value if value in {"ready_for_operator_review", "blocked"} else None
+    if key in {"budget_readiness", "remote_verification"}:
+        return value if value == "not_evaluated" else None
+    if key == "validation_code":
+        return value if value in {
+            "schema_valid", "schema_invalid", "schema_validator_unavailable",
+            "input_invalid", "limits_exceeded", "duplicate_identifier",
+            "chosen_method_not_candidate",
+        } else None
     if key == "reason_codes":
         return value if value in _GUARD_REASON_CODES and _PREFLIGHT_CODE_RE.fullmatch(value) else None
     if key in _ID_KEYS or key in {
@@ -622,6 +632,14 @@ def _parser() -> argparse.ArgumentParser:
         "--max-total-bytes", required=True, type=_positive_integer,
         help="Limite positive explicite du total des octets copiés.",
     )
+    remote_transfer_inventory = remote_plan_commands.add_parser(
+        "validate-transfer-inventory",
+        help="Valider la structure locale d’un inventaire, sans ouvrir les chemins déclarés ni vérifier budget ou remote.",
+    )
+    remote_transfer_inventory.add_argument(
+        "--inventory", required=True, type=Path,
+        help="Fichier JSON local d’inventaire; validation structurelle seulement.",
+    )
     return parser
 
 
@@ -668,6 +686,8 @@ def _add_run_arguments(parser: argparse.ArgumentParser) -> None:
 
 
 def _dispatch(args: argparse.Namespace) -> dict[str, Any]:
+    if args.command == "remote-plan" and args.remote_plan_command == "validate-transfer-inventory":
+        return OperatorService.validate_remote_transfer_inventory(args.inventory)
     if args.command == "remote-plan" and args.remote_plan_command == "budget-guard":
         return OperatorService.evaluate_remote_budget_guard(args.snapshot)
     if args.command == "remote-plan" and args.remote_plan_command == "guard-snapshot":
@@ -763,6 +783,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         is_remote_preflight = args.command == "remote-plan" and args.remote_plan_command == "preflight"
         is_budget_guard = args.command == "remote-plan" and args.remote_plan_command == "budget-guard"
         is_archive_stage = args.command == "remote-plan" and args.remote_plan_command == "archive-stage"
+        is_transfer_inventory = (
+            args.command == "remote-plan"
+            and args.remote_plan_command == "validate-transfer-inventory"
+        )
         if is_budget_guard:
             # Validate the final allowlisted object before either publishing it
             # on stdout or creating the optional no-clobber report file.
@@ -770,7 +794,27 @@ def main(argv: Sequence[str] | None = None) -> int:
         if is_budget_guard and args.report is not None:
             # Keep the optional file artifact independent from stdout format.
             OperatorService.write_local_report_no_clobber(args.report, safe_report)
-        if args.output_format == "text":
+        if is_transfer_inventory and args.output_format == "text":
+            schema_valid = safe_report.get("schema_valid")
+            inventory_valid = safe_report.get("inventory_valid") is True
+            validation_code = safe_report.get("validation_code")
+            schema_status = (
+                "true" if schema_valid is True
+                else "false" if schema_valid is False
+                else "not_evaluated"
+            )
+            lines = [
+                "OWOW — validation locale de l’inventaire des transferts",
+                f"schema_valid : {schema_status}",
+                f"inventory_valid : {'true' if inventory_valid else 'false'}",
+                "budget_readiness : not_evaluated",
+                "remote_verification : not_evaluated",
+                "launch_authorized : false",
+            ]
+            if isinstance(validation_code, str):
+                lines.append(f"validation_code : {validation_code}")
+            stdout_report = "\n".join(lines) + "\n"
+        elif args.output_format == "text":
             # Import only on explicit request. The formatter receives the
             # already-filtered report, never the service's raw result.
             from ..presentation.operator import format_operator_report
@@ -805,6 +849,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                 return 2
         if is_archive_stage:
             return 0 if safe_report.get("status") == "archived" else 2
+        if is_transfer_inventory:
+            return 0 if safe_report.get("inventory_valid") is True else 2
         if args.command in {"run", "resume"}:
             return _execution_exit_code(safe_report)
         return 0
