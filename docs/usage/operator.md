@@ -243,6 +243,35 @@ volume n'en est déduit et les deux statuts de volume restent
 ne sont pas aussi déclarés dans les lignes soumises; il rapporte seulement
 l'addition définie par le contrat, sans preuve de non-recouvrement.
 
+#### Comparer les octets wire observés et estimés (J179)
+
+Pour une fiche `schema_version=1.1.0`, le rapport ajoute les champs
+`ingress_wire_bytes_delta`, `ingress_wire_bytes_delta_status`,
+`egress_wire_bytes_delta` et `egress_wire_bytes_delta_status`. Dans chaque
+direction, le delta signé exact en octets est la somme déclarée
+`wire_bytes_observed` moins la somme `wire_bytes_estimated` des lignes
+soumises, calculée comme entier signé dans la borne
+`[-INT64_MAX, INT64_MAX]`, sans flottant ni arrondi. Il s'agit d'une
+comparaison indépendante des statuts de volume
+`covered`/`not_covered`/`not_evaluated` et ne change pas la couverture du plan.
+
+Les deltas sont calculés uniquement en v1.1 et si les trois liaisons
+`plan_id_status`, `provider_offer_quote_status` et
+`cost_plan_provider_quote_status` valent toutes `matched`. Pour chaque
+direction, il faut au moins une ligne soumise et des valeurs `observed` et
+`estimated` présentes pour chaque ligne. Sinon le delta est `null` et le
+statut `not_evaluated`; `null` signifie inconnu/incomplet et n'est jamais
+converti en zéro. En v1.0, `byte_count` reste non qualifié et n'alimente aucun
+delta.
+
+Pour un delta évalué, `observed_above_estimate` indique une différence
+positive, `matched` une différence nulle et `observed_below_estimate` une
+différence négative; `not_evaluated` couvre les cas précédents. `matched`
+qualifie ici l'égalité des deux totaux déclarés. `wire_bytes_observed` est une
+valeur locale déclarée par l'utilisateur, pas une télémétrie OWOW ou
+fournisseur. Le résultat reste limité à `submitted_rows_only`; il n'établit
+ni trafic réseau réel, exhaustivité, prix, readiness ou facture.
+
 Les champs numériques du plan respectent aussi les limites de `costing` : le
 coefficient décimal comporte au plus 256 chiffres, avec `abs(exponent) <= 1000`
 et `abs(adjusted) <= 1000`. Un dépassement renvoie `status=blocked`, le code

@@ -1231,6 +1231,20 @@ n'alimente aucun contrôle de volume; les deux statuts de volume restent
 n'est pas aussi inclus dans les lignes soumises; il rapporte seulement
 l'addition définie, sans garantie de non-recouvrement.
 
+En J179, le même rapport ajoute `ingress_wire_bytes_delta` et
+`egress_wire_bytes_delta`, chacun avec son champ `*_status`. En v1.1, le delta
+signé exact d'une direction est la somme `wire_bytes_observed` moins la somme
+`wire_bytes_estimated` des lignes soumises. Il n'est calculé que si le plan ID
+et les deux quotes sont tous `matched` et si chaque total requis de la
+direction est présent; sinon le delta est `null` et son statut
+`not_evaluated`. `null` reste inconnu et ne vaut jamais zéro. Un delta positif
+est `observed_above_estimate`, nul `matched`, et négatif
+`observed_below_estimate`. En v1.0, `byte_count` reste non qualifié et produit
+`null`/`not_evaluated`. `wire_bytes_observed` est une déclaration locale de
+l'utilisateur, pas une télémétrie. Cette comparaison porte sur
+`submitted_rows_only`; elle ne prouve ni trafic réseau réel, prix, readiness,
+exhaustivité ou facture et ne change pas les statuts de volume.
+
 Ce rapprochement couvre uniquement les lignes effectivement soumises; il ne
 prouve pas l'exhaustivité, un volume réel ou facturé, la disponibilité ou les
 tarifs d'une offre. Il ne lit aucun chemin d'artefact, ne mesure aucun débit,

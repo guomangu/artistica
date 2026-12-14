@@ -25,6 +25,21 @@ a vérifié la reproductibilité.
 
 Sources primaires : [exécution des pipelines DVC](https://doc.dvc.org/user-guide/pipelines/running-pipelines), [structure de projet DVC](https://doc.dvc.org/user-guide/project-structure) et [licence DVC](https://github.com/treeverse/dvc/blob/main/LICENSE) (**Apache-2.0**).
 
+### DVC `metrics diff` — comparaison conceptuelle de métriques (J179)
+
+La commande `dvc metrics diff` fournit un repère conceptuel pour comparer des
+métriques entre révisions. J179 applique uniquement l'idée générale d'une
+différence signée aux totaux `wire_bytes_observed` et
+`wire_bytes_estimated` déclarés par direction. OWOW ne reprend ni le modèle,
+ni le format, ni le code de DVC, et n'ajoute pas de dépendance DVC.
+
+Cette comparaison ne transforme pas les déclarations OWOW en télémétrie :
+DVC ne fournit aucune preuve de trafic réseau OWOW ni de sa facturation, et
+`wire_bytes_observed` reste une déclaration locale de l'utilisateur. La
+licence du projet DVC est **Apache-2.0**. Sources primaires : [DVC
+`metrics diff`](https://s.dvc.org/command-reference/metrics/diff) et [licence
+upstream](https://github.com/treeverse/dvc/blob/main/LICENSE).
+
 ## in-toto — sujet, empreinte et prédicat
 
 ### Concepts retenus
