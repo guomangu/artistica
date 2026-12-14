@@ -1,0 +1,119 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:owow:schema:scene-transcript-edit-plan:1.0.0",
+  "title": "OWOW scene and transcript edit plan v1",
+  "description": "Closed structural schema for the user-editable source plan. The handler also validates exact input hashes, candidate and transcript references, candidate-index uniqueness and strict ordering, transcript segment/word semantics, 0 <= timeline_start_ms <= transcript.duration_ms, and timeline_start_ms = resolved anchor_ms + offset_ms. Segment and word bounds/order/non-overlap and the cumulative 4096-word cap are semantic transcript checks, not guarantees of this plan schema. Positions and signed offsets are entered explicitly by the user; no timing, lip-sync, phoneme, BPM, or artistic intent is inferred.",
+  "type": "object",
+  "properties": {
+    "format": {
+      "const": "owow-scene-transcript-edit-plan-v1"
+    },
+    "schema_version": {
+      "const": "1.0.0"
+    },
+    "source_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "SHA-256 of exact source MP4 bytes."
+    },
+    "interval_report_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "SHA-256 of exact J149 selected-scene interval catalog bytes."
+    },
+    "transcript_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "SHA-256 of exact J137/J141/J142 transcript JSON bytes."
+    },
+    "video_stream_index": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 7,
+      "description": "Global video stream index; the handler requires exact agreement with the J149 report."
+    },
+    "time_base": {
+      "type": "string",
+      "maxLength": 32,
+      "pattern": "^[1-9][0-9]*/[1-9][0-9]*$",
+      "description": "Positive rational time_base copied from the J149 report; its exact equality is checked by the handler."
+    },
+    "entries": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 32,
+      "items": {
+        "$ref": "#/$defs/entry"
+      },
+      "description": "Explicitly placed scene-to-transcript mappings. The handler requires candidate_index values to be distinct and strictly increasing."
+    }
+  },
+  "required": [
+    "format",
+    "schema_version",
+    "source_sha256",
+    "interval_report_sha256",
+    "transcript_sha256",
+    "video_stream_index",
+    "time_base",
+    "entries"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "entry": {
+      "type": "object",
+      "properties": {
+        "candidate_index": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4095,
+          "description": "Zero-based candidate_index from a J149 interval row. The handler requires indexes in this plan to be unique and strictly increasing."
+        },
+        "segment_index": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4095,
+          "description": "Zero-based index into the supplied transcript segments array."
+        },
+        "word_index": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 4095,
+          "description": "Required explicit choice: null anchors to the referenced segment; an integer anchors to that word in the referenced segment."
+        },
+        "anchor_edge": {
+          "type": "string",
+          "enum": [
+            "start",
+            "end"
+          ],
+          "description": "Selects the explicitly named start_ms or end_ms of the referenced segment or word."
+        },
+        "offset_ms": {
+          "type": "integer",
+          "minimum": -86400000,
+          "maximum": 86400000,
+          "description": "User-entered signed offset in integer milliseconds."
+        },
+        "timeline_start_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 359999999,
+          "description": "User-entered timeline placement in integer milliseconds. The handler also requires timeline_start_ms <= the supplied transcript duration and exact equality to resolved anchor_ms + offset_ms."
+        }
+      },
+      "required": [
+        "candidate_index",
+        "segment_index",
+        "word_index",
+        "anchor_edge",
+        "offset_ms",
+        "timeline_start_ms"
+      ],
+      "additionalProperties": false
+    }
+  }
+}
