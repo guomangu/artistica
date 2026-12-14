@@ -477,12 +477,32 @@ ou tarif inattendu, une erreur de liaison opérateur, ou une consommation
 facturée avant que le fournisseur l’affiche. Une requête `Destroy` ne prouve
 pas que l’instance ou son stockage a effectivement été détruit; il faut une
 confirmation séparée. Les tarifs marketplace restent
-dynamiques. Vast indique que le compute est facturé à la seconde, le stockage
-jusqu’à `Destroy` même si l’instance est arrêtée, et que les mises à jour de
-facturation/solde peuvent être retardées de quelques secondes; `Loading`
-n’est pas facturé, tandis que le temps `Running` et les transferts peuvent
-engendrer des coûts. Voir les [tarifs](https://github.com/vast-ai/docs/blob/main/guides/instances/pricing.mdx)
-et la [documentation de facturation](https://github.com/vast-ai/docs/blob/main/guides/reference/billing.mdx).
+dynamiques. La documentation Billing sépare le compute actif/connecté,
+facturé à la seconde, le stockage et le bandwidth facturés selon leurs lignes
+et unités respectives. L'estimation du stockage part de la création de
+l'allocation et va jusqu'à la confirmation de `Destroy`, y compris un arrêt
+intermédiaire. Tous les octets transférés entre l'opérateur et l'instance
+(entrées, modèles téléchargés une fois `Running`, résultats) sont comptés aux
+tarifs ingress/egress de l'offre, sans remise liée à l'état; les mises à jour
+de facturation/solde peuvent être retardées de quelques secondes.
+
+La portée de `Loading` reste ambiguë : la FAQ dit que « not charged » sans
+préciser quelle ligne de facturation elle vise, tandis que Managing Instances
+décrit le téléchargement de l'image Docker comme non facturé. Ces pages
+n'établissent ni la source/le payeur de ce transfert ni son traitement dans
+chaque ligne; n'affirmez donc ni qu'il est facturé à l'utilisateur ni qu'il est
+gratuit par catégorie. Elles ne prouvent pas non plus que tout l'état
+`Loading`, son stockage ou les autres transferts sont gratuits. N'accordez
+aucune économie `Loading` au prévisionnel, ne réduisez ni le `hard_cap` ni la
+réserve sur cette base. Si le poste ne peut pas être clarifié, l'opérateur
+laisse le plan bloqué ou ajoute une couverture conservative dans les durées,
+montants ou la réserve avant qu'un prévol hors ligne puisse l'autoriser. Le
+CLI hors ligne ne détecte pas automatiquement l'état `Loading` ni la ligne de
+facturation concernée. Les sources primaires
+[Pricing](https://github.com/vast-ai/docs/blob/main/guides/instances/pricing.mdx),
+[Billing](https://github.com/vast-ai/docs/blob/main/guides/reference/billing.mdx)
+et [Managing Instances](https://github.com/vast-ai/docs/blob/main/guides/instances/manage-instances.mdx)
+ont été consultées le **2026-12-14**; les tarifs restent à revalider.
 
 Chaque évaluation est une borne prédictive sur les données reçues à cet
 instant. Elle n’interroge ni l’API billing ni l’offre, ne vérifie pas la

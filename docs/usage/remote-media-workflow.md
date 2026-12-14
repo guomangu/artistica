@@ -446,15 +446,22 @@ passent leurs planchers, alors que le rapport global demeure bloqué. Ces
 vérifications utilisent les débits déclarés du plan; elles ne consultent aucune
 offre live ni ne mesurent le réseau.
 
-`ingress_transfer` couvre tout le trafic entrant compté dans `ingress_tb`,
-notamment les modèles, outils, runtimes et conteneurs acquis à distance, les
-entrées utilisateur, ainsi que retries et reprises. `model_download_bytes` est
-déjà inclus dans `ingress_tb`; ne pas ajouter les mêmes octets une seconde fois.
-`model_download` est une sous-phase de cet ingress; son temps peut chevaucher
-d'autres activités et ne doit pas être ajouté une seconde fois au temps
-d'ingress ou à
+`ingress_transfer` couvre les transferts entrants de l'opérateur vers
+l'instance et les téléchargements de modèles, outils ou runtimes expressément
+prévus par le job, lorsqu'ils sont tarifés à l'utilisateur par l'offre, ainsi
+que les retries et reprises. `model_download_bytes` est déjà inclus dans
+`ingress_tb`; ne pas ajouter les mêmes octets une seconde fois. `model_download`
+est une sous-phase de cet ingress; son temps peut chevaucher d'autres activités
+et ne doit pas être ajouté une seconde fois au temps d'ingress ou à
 `instance_active`. De même, ne pas sommer les durées directionnelles pour
 reconstituer la durée active lorsque les transferts se chevauchent.
+
+Le téléchargement d'une image Docker gérée par le fournisseur pendant
+`Loading` n'est pas attribué automatiquement à `ingress_tb`: les sources
+citées ne déterminent ni sa source, ni son payeur, ni sa ligne de facturation.
+Ne le déclarez ni facturé au job ni gratuit. L'opérateur doit clarifier son
+traitement, laisser le gate bloqué ou couvrir prudemment l'exposition avant
+qu'un prévol hors ligne puisse autoriser le lancement.
 
 Cette borne de débit idéal est nécessaire, mais elle ne garantit ni le débit
 atteint ni la durée réelle : latence, contention, protocoles, reprises et autres
@@ -580,14 +587,30 @@ revalidation absente ou un dépassement apparaître dans
 `cost_plan.launch_gate.blockers` avec `launch_allowed=false`; la forme JSON
 seule ne valide ni fraîcheur de quote, ni arithmétique, ni respect du plafond.
 
-La documentation Vast.ai indique que compute, stockage et bandwidth sont des
-lignes distinctes; le compute actif est facturé à la seconde. Le stockage
-continue de coûter sur une instance arrêtée; détruire l'instance est nécessaire
-pour couper cette charge. La FAQ de gestion indique que l'état `Loading` du
-conteneur Docker n'est pas facturé. Une fois l'instance `Running`, setup et
-téléchargement des modèles utilisent le temps compute actif et leur trafic
-compte dans bandwidth. Séparer ces phases dans `cost_plan`, prévoir leur durée
-et revalider l'état réel au lancement.
+La documentation Vast.ai sépare compute actif/connecté (facturé à la seconde),
+stockage et bandwidth (compté selon les octets transférés et les tarifs
+applicables). Estimer le stockage conservativement depuis la création de
+l'allocation jusqu'à la confirmation de `Destroy`, même si l'instance est
+arrêtée entre-temps. Compter les transferts opérateur→instance et
+instance→opérateur (entrées, modèles téléchargés une fois `Running`, résultats)
+selon les tarifs ingress/egress de l'offre, sans remise liée à l'état.
+
+La portée de `Loading` n'est pas résolue par les textes cités : la FAQ de
+gestion indique « not charged » sans nommer la ligne de facturation; la page
+Managing Instances rattache une déclaration de non-facturation au
+téléchargement de l'image Docker. Ces pages n'établissent ni la source ni le
+payeur de ce transfert, ni la ligne concernée : n'affirmez donc pas qu'il est
+facturé à l'utilisateur ou gratuit par catégorie. Elles ne permettent pas non
+plus de conclure que tout l'état `Loading` est gratuit ni que compute,
+stockage et bandwidth y sont exonérés. Ne retranchez aucune économie `Loading`
+du prévisionnel, du plafond global de **5,00 USD** ou de la réserve. Le CLI de
+prévol hors ligne ne détecte pas automatiquement cet état ni sa ligne de coût.
+Tant que l'opérateur n'a pas clarifié l'exposition, il garde le gate bloqué ou
+inclut une couverture conservative dans les durées et montants ou la réserve
+avant que le prévol hors ligne puisse autoriser. Si l'intervalle `Loading`
+n'est pas attribuable avec certitude, provisionnez sa durée compute au taux
+applicable ou traitez cette exposition comme un risque réservé; ne le traitez
+pas comme une période gratuite.
 
 Choisir le transfert après comparaison des offres de copie locale/Vast,
 Cloud Sync, `scp`/`sftp` ou `rsync`, des débits observés/estimés et des tarifs
@@ -1053,7 +1076,7 @@ le gate fermé et validation/test/runtime **`DEFERRED_USER`**.
 
 ## Sources officielles Vast.ai et OCI
 
-Consultées le **2026-12-13**; les tarifs restent dynamiques et doivent être
+Consultées le **2026-12-14**; les tarifs restent dynamiques et doivent être
 relevés à nouveau au moment du lancement.
 
 - [Pricing — modèle marketplace, compute, stockage et bandwidth](https://github.com/vast-ai/docs/blob/main/guides/instances/pricing.mdx)
