@@ -159,14 +159,18 @@ RFC 6902 distingue une opération `test`, qui exige qu'une valeur existe à un
 JSON Pointer donné, et `replace`, qui substitue la valeur de cette cible.
 Cette distinction éclaire le patch de correction OWOW : chaque cible autorisée
 porte sa valeur précédente `expected` et sa nouvelle `value`, puis la source
-est revalidée après application complète.
+est revalidée après application complète. J142 l'étend au remplacement d'une
+liste complète de mots à `/segments/i/words`, avec `expected` égal à l'array
+entier ou `null` si absent. Cette cible parent entre en conflit avec tout
+chemin enfant vers un mot et le patch OWOW les refuse ensemble.
 
 ### Limites et non-applicabilité
 
 Le format `owow-audio-transcript-correction-v1` est un contrat spécifique et
 fermé. Il n'est pas un document RFC 6902 et ne revendique pas sa conformité :
 il n'accepte ni opérations JSON Patch arbitraires, ni chemins libres. Son
-allowlist, son hash source, ses limites et sa validation sont propres à OWOW.
+allowlist, sa migration de schema_version 1.0.0 vers 1.1.0, son hash source,
+les conflits parent/enfant, ses limites et sa validation sont propres à OWOW.
 Aucun code de bibliothèque ni dépendance RFC 6902 n'est intégré.
 
 Source primaire : [RFC 6902, JavaScript Object Notation (JSON) Patch](https://www.rfc-editor.org/info/rfc6902/). Référence conceptuelle consultée avant J141; aucune recherche réseau n'a été faite pour ce jalon.

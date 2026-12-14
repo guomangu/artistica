@@ -262,3 +262,57 @@ d'horodatage n'est appelé.
 Le fichier source est limité à 1 Mio, le patch à 1 Mio (2 Mio cumulés), la
 liste à 4096 corrections et la sortie JSON à 1 Mio. Les limites et tous les
 contrôles restent **`DEFERRED_USER`** jusqu'à une validation comportementale.
+
+## Remplacement complet d'une liste de mots (J142)
+
+Le patch garde la version `schema_version: "1.0.0"` et ses chemins
+scalaires existants. La version `1.1.0` ajoute uniquement la cible
+`/segments/i/words`, qui remplace la liste facultative entière du segment.
+Un lecteur strict v1.0 continue d'accepter les anciens patchs v1.0 et refuse
+la version v1.1 ou ce nouveau chemin; aucune migration implicite n'a lieu.
+
+Pour ce chemin, `expected` vaut `null` si `words` est absent, sinon contient
+l'array de mots complet actuellement présent, avec les mêmes objets dans le
+même ordre. `value` est une nouvelle liste complète de 0 à 4096 objets mot,
+ou `null` pour retirer le champ facultatif. Un mot a `start_ms`, `end_ms` et
+`text`, avec `confidence_ppm` facultatif. La liste n'est ni fusionnée avec
+l'ancienne ni triée automatiquement.
+
+Exemple de remplacement en v1.1 (le hash fictif doit être remplacé par le
+SHA-256 exact de la source; les mots doivent tenir dans le segment ciblé) :
+
+~~~json
+{
+  "schema_version": "1.1.0",
+  "source_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "corrections": [
+    {
+      "path": "/segments/0/words",
+      "expected": [
+        {"start_ms": 1200, "end_ms": 1500, "text": "J'ai", "confidence_ppm": 910000},
+        {"start_ms": 1510, "end_ms": 1800, "text": "vu"}
+      ],
+      "value": [
+        {"start_ms": 1200, "end_ms": 1500, "text": "J'ai", "confidence_ppm": 910000},
+        {"start_ms": 1510, "end_ms": 1820, "text": "vu"},
+        {"start_ms": 1830, "end_ms": 2050, "text": "ça"}
+      ]
+    }
+  ]
+}
+~~~
+
+Le même chemin peut ajouter `words` avec `expected: null`, ou supprimer la
+liste existante avec `value: null`. Un patch sans correction, une correction
+où `expected` et `value` sont identiques, un chemin répété, ou des chemins
+parent/enfant qui se chevauchent (par exemple `/segments/0/words` et
+`/segments/0/words/0/text`) est refusé. Un patch v1.1 peut combiner le
+remplacement d'une liste avec d'autres cibles indépendantes; aucune autre
+cible ne peut être modifiée implicitement.
+
+Après toutes les corrections, le transcript entier est revalidé : chaque
+tableau local contient au plus 4096 mots et le total de mots annotés dans tous
+les segments ne dépasse pas 4096. Les types et intervalles doivent rester
+valides, chaque mot dans son segment parent, et les segments comme les mots
+ordonnés et non chevauchants. Aucun résultat n'est émis si une seule règle
+échoue; la source et le patch restent inchangés et présents comme provenance.

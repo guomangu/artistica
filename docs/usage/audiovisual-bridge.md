@@ -232,6 +232,15 @@ et le format du patch sont détaillés dans le
 [guide des sous-titres](subtitle-bridge.md). Le contrôle comportemental reste
 **`DEFERRED_USER`**.
 
+Depuis J142, un patch v1.1 peut aussi remplacer la liste `words` complète d'un
+segment, en vérifiant l'array source attendu ou `null` si la propriété est
+absente. Un `null` de remplacement retire le champ. La correction est
+appliquée avec les autres cibles indépendantes avant la revalidation complète
+des temps, de l'ordre et des plafonds de mots; les patchs v1.0 gardent leur
+allowlist scalaire stricte. Les chemins identiques, parents/enfants qui se
+chevauchent et patchs sans effet sont refusés. La sortie complète seule peut
+alimenter les étapes WebVTT/vidéo suivantes.
+
 ### Profil WebVTT vers MP4
 
 L'entrée WebVTT est limitée à 1 Mio, 4096 cues et 16 Kio de texte par cue.
