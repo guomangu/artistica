@@ -125,7 +125,7 @@
         "video": { "$ref": "#/$defs/video_stream" },
         "audio": { "$ref": "#/$defs/audio_stream" }
       },
-      "description": "Measured input MP4 and exact J156 report. Hashes must match the approval parameters and J156 output report; J156 container_profile must be fragmented_mp4_review; stream set is exactly one video and one AAC-LC audio stream."
+      "description": "Measured input MP4 and exact J156 report. source.video_sha256 is the J156 MP4 output hash and must equal J156 report.output.sha256 and the approval video_sha256; source.report_sha256 must equal approval.report_sha256. The J156 report's top-level video_sha256 instead identifies its silent upstream input and is retained only as lineage, never compared to this J157 input. J156 output.container_profile must be fragmented_mp4_review; stream set is exactly one video and one AAC-LC audio stream."
     },
     "output": {
       "type": "object",
