@@ -202,6 +202,17 @@ disponible.
 | `video.synthesize.webvtt-to-mp4` | `video` (MP4) + `captions` (WebVTT) → `video` (MP4) | Valide des cues bornés puis ajoute une piste textuelle `mov_text`; mappe explicitement et copie l'unique flux vidéo et tous les flux audio source. |
 | `video.analyze.mp4-subtitles-to-webvtt` | `video` (MP4) → `captions` (`text.subtitle_track`, `text/vtt`, `webvtt`) | Extrait en VTT brut le flux `mov_text` sélectionné par l'index global explicite `subtitle_stream_index`. |
 
+Le plugin subtitle facultatif fournit aussi une étape texte en amont : le
+transcript JSON éditable `owow-audio-transcript-v1` peut être exporté en
+WebVTT avec le choix explicite `granularity=segment` ou `granularity=word`.
+Le fichier WebVTT dérivé peut alors alimenter les opérations vidéo ci-dessus.
+Conserve le JSON source à côté du VTT : voix, confiance et données de mots
+peuvent ne pas apparaître dans l'export, et une correction doit repartir du
+transcript structuré. Cette étape transporte uniquement le texte et les temps
+fournis; elle ne transcrit ni n'analyse l'audio. Le [guide du transcript et de
+l'export](subtitle-bridge.md) décrit le format, le schéma versionné et les
+contrôles.
+
 ### Profil WebVTT vers MP4
 
 L'entrée WebVTT est limitée à 1 Mio, 4096 cues et 16 Kio de texte par cue.

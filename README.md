@@ -145,6 +145,17 @@ standard, sans FFmpeg, sous-processus, réseau ou GPU. Voir le
 [guide SRT ↔ WebVTT](docs/usage/subtitle-bridge.md); toutes les validations
 fonctionnelles restent **`DEFERRED_USER`**.
 
+Le même plugin expose `text.convert.audio-transcript-to-webvtt` pour projeter
+le format JSON corrigeable `owow-audio-transcript-v1` vers un WebVTT dérivé.
+Le paramètre `granularity` doit choisir explicitement `segment` ou `word`;
+aucun texte ni minutage n'est généré. Conserve le transcript JSON source
+séparément de l'export pour pouvoir corriger les paroles et retrouver les
+champs de voix, de confiance ou de mots. La structure versionnée est décrite
+par le [schéma JSON Schema Draft 2020-12 du plugin](examples/plugins/subtitle_reference/audio-transcript.schema.json)
+et les plafonds, refus et pertes sont détaillés dans le
+[guide des sous-titres](docs/usage/subtitle-bridge.md). Les contrôles
+comportementaux restent **`DEFERRED_USER`**.
+
 Le plugin facultatif `examples/plugins/karaoke_reference/` ajoute le pont J22
 `timeline_sync.json` v2 → cues karaoké canoniques → ASS, ainsi que l'extraction
 ASS → cues sur le seul profil ASS qu'il génère. `\kf` porte une durée entière
@@ -985,6 +996,7 @@ restent **`DEFERRED_USER`** jusqu'à une demande ultérieure d'utilisation
 concrète. Consulte les grilles d'acceptation [J11](docs/acceptance/milestone11.md),
 [J12](docs/acceptance/milestone12.md), [J13](docs/acceptance/milestone13.md),
 [J136](docs/acceptance/milestone136.md),
+[J137](docs/acceptance/milestone137.md),
 [J14](docs/acceptance/milestone14.md), [J15](docs/acceptance/milestone15.md),
 [J16](docs/acceptance/milestone16.md), [J19](docs/acceptance/milestone19.md),
 [J20](docs/acceptance/milestone20.md) et

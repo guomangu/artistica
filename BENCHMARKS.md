@@ -93,10 +93,34 @@ ne reprend ni code, ni dépendance, ni format de rapport de FFmpeg ou librosa.
 
 Sources primaires : [documentation FFmpeg `astats`](https://ffmpeg.org/ffmpeg-filters.html), [licence et configuration FFmpeg](https://ffmpeg.org/legal.html), [documentation librosa RMS](https://librosa.org/doc/0.10.2/feature.html), [licence librosa](https://github.com/librosa/librosa/blob/main/LICENSE.md) et [configuration upstream librosa](https://github.com/librosa/librosa/blob/main/setup.cfg). Consultées le **2026-12-14**.
 
+## OpenAI Whisper — forme des segments et minutage de mots
+
+### Concepts retenus
+
+L'implémentation upstream de Whisper représente les résultats de transcription
+avec des segments dotés de `start`, `end` et `text`; l'option
+`word_timestamps` ajoute des minutages au niveau des mots. Cette forme fournit
+un repère pour le transcript structuré `owow-audio-transcript-v1`, qui sépare
+les segments, leurs mots optionnels et les métadonnées éditables. La
+configuration Python upstream consultée énumère notamment NumPy, Numba et
+PyTorch : cette pile constitue seulement un repère de forme et de coût
+d'intégration, pas une dépendance prévue pour le plugin subtitle.
+
+### Limites, licences et non-applicabilité
+
+Le plugin subtitle de OWOW ne charge pas Whisper et n'analyse pas de son. Il
+convertit uniquement les textes et horodatages déjà présents dans le JSON
+source vers un WebVTT dérivé; aucune parole ni aucun timing n'est généré ou
+corrigé. Aucun code, paquet, modèle ou poids n'est intégré. La licence MIT du
+dépôt upstream couvre le code soumis à cette licence; elle ne permet pas de
+présumer la licence ou les conditions des poids de modèle associés.
+
+Sources primaires : [fonction de transcription Whisper](https://github.com/openai/whisper/blob/main/whisper/transcribe.py), [licence upstream](https://github.com/openai/whisper/blob/main/LICENSE) et [dépendances Python déclarées](https://github.com/openai/whisper/blob/main/pyproject.toml). Consultées le **2026-12-14**.
+
 ## Réutilisation
 
 Ces benchmarks ont été examinés pour comparer des idées uniquement. **Aucun
-code source, fichier de spécification, schéma ou dépendance de DVC, in-toto ou
-SLSA n’a été repris dans OWOW.** Les liens et licences ci-dessus servent à
-identifier les sources consultées; ils ne changent pas la licence du projet
-OWOW ni ses exigences.
+code source, fichier de spécification, schéma ou dépendance de DVC, in-toto,
+SLSA ou Whisper n’a été repris dans OWOW.** Les liens et licences ci-dessus
+servent à identifier les sources consultées; ils ne changent pas la licence
+du projet OWOW ni ses exigences.

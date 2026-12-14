@@ -147,3 +147,45 @@ La documentation et la grille [d'acceptation J21](../acceptance/milestone21.md)
 décrivent les contrôles attendus. Les validations de parsing, des tailles, des
 allers-retours et des pertes restent **`DEFERRED_USER`**. Aucun test, build,
 import OWOW, CLI, runtime, handler, plugin ou média n'a été exécuté.
+
+## Transcript audio structuré et export WebVTT (J137)
+
+Le plugin facultatif accepte aussi l'artefact JSON versionné
+`owow-audio-transcript-v1`, décrit par le schéma fermé
+[JSON Schema Draft 2020-12](../../examples/plugins/subtitle_reference/audio-transcript.schema.json).
+Le document source porte `schema_version: "1.0.0"`, une `duration_ms`
+déclarée et jusqu'à 4096 segments; une liste de segments vide est valide.
+Chaque segment contient `start_ms`, `end_ms` et `text`, avec éventuellement
+des mots temporisés, `speaker_id` et `confidence_ppm`. Chaque mot contient ses
+propres `start_ms`, `end_ms`, `text` et éventuellement `confidence_ppm`.
+Les confiances sont des entiers en parties par million entre 0 et 1 000 000.
+
+L'opération `text.convert.audio-transcript-to-webvtt` exige le paramètre
+`granularity`, explicitement égal à `segment` ou `word`; aucun mode implicite
+n'est choisi. `segment` émet un cue par segment et ne projette ni la voix, ni
+la confiance, ni les mots individuels. `word` émet un cue par mot et exige
+une liste de mots pour chaque segment. Ces valeurs restent dans le JSON source
+conservé séparément; le WebVTT est un export dérivé et n'est pas le document de
+correction. Corriger le transcript consiste à éditer puis sauvegarder ce JSON
+source avant de refaire l'export.
+
+Le plugin n'infère et ne corrige aucun texte ni minutage : il utilise
+uniquement les données fournies. Le JSON est UTF-8 strict et plafonné à 1 Mio;
+les champs et types sont fermés, les booléens ne comptent pas comme des
+entiers, les contrôles et le markup non pris en charge sont refusés. Les
+temps sont des entiers en millisecondes, chaque début précède sa fin et reste
+dans la durée déclarée; les segments exportables sont triés et non
+chevauchants. En mode `word`, les mots sont aussi triés, non chevauchants et
+contenus dans leur segment. L'export respecte les limites existantes : 4096
+cues, 16 Kio UTF-8 par cue et 8 Mio pour le WebVTT canonique. Les caractères
+`&` sont encodés `&amp;` comme dans l'autre conversion du plugin.
+
+Le JSON source et le WebVTT dérivé doivent être archivés comme deux artefacts
+distincts pour conserver les champs qui n'existent pas dans WebVTT et rendre
+les corrections révisables. Ce pont n'analyse pas un fichier audio et ne
+produit pas de transcription; l'exactitude des paroles et de leurs temps reste
+à la charge de l'auteur ou d'un outil amont.
+
+Les contrôles comportementaux de J137 restent **`DEFERRED_USER`**. Aucun test,
+build, import, exécution de plugin, fichier média ou outil audio n'a été
+utilisé pour cette documentation.
