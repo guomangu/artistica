@@ -8,6 +8,8 @@ style markup, or subtitle presentation metadata.
 
 from __future__ import annotations
 
+import copy
+import hashlib
 import json
 import re
 from collections.abc import Iterable, Mapping, Sequence
@@ -20,10 +22,13 @@ from owow.adapters.base import AdapterHandler, AdapterInput, ExecutionContext
 OP_SRT_TO_WEBVTT = "text.convert.srt-to-webvtt"
 OP_WEBVTT_TO_SRT = "text.convert.webvtt-to-srt"
 OP_AUDIO_TRANSCRIPT_TO_WEBVTT = "text.convert.audio-transcript-to-webvtt"
+OP_AUDIO_TRANSCRIPT_PATCH = "text.correct.audio-transcript-patch"
 
 _MAX_INPUT_BYTES = 1 * 1024 * 1024
 _MAX_OUTPUT_BYTES = 8 * 1024 * 1024
+_MAX_CORRECTED_TRANSCRIPT_BYTES = 1 * 1024 * 1024
 _MAX_CUES = 4_096
+_MAX_CORRECTIONS = 4_096
 _MAX_CUE_TEXT_BYTES = 16 * 1024
 _MAX_TRANSCRIPT_DURATION_MS = 359_999_999
 _MAX_CONFIDENCE_PPM = 1_000_000
@@ -38,6 +43,9 @@ _SRT_TIMING = re.compile(
 _WEBVTT_TIMING = re.compile(
     r"([0-9]{2}):([0-5][0-9]):([0-5][0-9])\.([0-9]{3}) --> "
     r"([0-9]{2}):([0-5][0-9]):([0-5][0-9])\.([0-9]{3})\Z"
+)
+_CORRECTION_POINTER = re.compile(
+    r"/segments/(0|[1-9][0-9]*)(?:/words/(0|[1-9][0-9]*))?/(text|start_ms|end_ms)\Z"
 )
 _ASS_OVERRIDE = re.compile(r"\{\\[^{}\n]*\}")
 
@@ -60,6 +68,7 @@ def handlers() -> Mapping[str, AdapterHandler]:
         OP_SRT_TO_WEBVTT: _srt_to_webvtt_handler,
         OP_WEBVTT_TO_SRT: _webvtt_to_srt_handler,
         OP_AUDIO_TRANSCRIPT_TO_WEBVTT: _audio_transcript_to_webvtt_handler,
+        OP_AUDIO_TRANSCRIPT_PATCH: _audio_transcript_patch_handler,
     }
 
 
@@ -369,7 +378,7 @@ def _unique_json_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
     result: dict[str, Any] = {}
     for key, value in pairs:
         if key in result:
-            raise SubtitleAdapterError("Le JSON du transcript contient une clé dupliquée.")
+            raise SubtitleAdapterError("Le document JSON contient une clé dupliquée.")
         result[key] = value
     return result
 
@@ -578,3 +587,200 @@ def _audio_transcript_to_webvtt_handler(
     reader = _one_reader(inputs, "transcript")
     cues = _parse_audio_transcript(_read_bounded(reader), granularity=granularity)
     return {"webvtt": _chunks(_to_webvtt(cues))}
+
+
+def _two_readers(
+    inputs: Mapping[str, Sequence[AdapterInput]],
+    first_port: str,
+    second_port: str,
+) -> tuple[AdapterInput, AdapterInput]:
+    expected_ports = {first_port, second_port}
+    if not isinstance(inputs, Mapping) or set(inputs) != expected_ports:
+        raise SubtitleAdapterError("Les ports ne correspondent pas au contrat de correction.")
+    readers: list[AdapterInput] = []
+    for port_id in (first_port, second_port):
+        values = inputs.get(port_id)
+        if not isinstance(values, Sequence) or len(values) != 1:
+            raise SubtitleAdapterError("La correction exige un artefact par entrée.")
+        reader = values[0]
+        if not callable(getattr(reader, "read", None)):
+            raise SubtitleAdapterError("Le lecteur d'entrée de correction est invalide.")
+        readers.append(reader)
+    return readers[0], readers[1]
+
+
+def _parse_correction_patch(raw: bytes) -> dict[str, Any]:
+    if len(raw) > _MAX_INPUT_BYTES:
+        raise SubtitleAdapterError("Le patch de correction dépasse 1 Mio.")
+    try:
+        source = raw.decode("utf-8", errors="strict")
+    except UnicodeDecodeError as exc:
+        raise SubtitleAdapterError("Le patch de correction doit être en UTF-8 valide.") from exc
+    if source.startswith("\ufeff"):
+        raise SubtitleAdapterError("Le patch de correction ne peut pas commencer par un BOM.")
+    try:
+        patch = json.loads(
+            source,
+            object_pairs_hook=_unique_json_object,
+            parse_constant=_reject_json_constant,
+        )
+    except SubtitleAdapterError:
+        raise
+    except (json.JSONDecodeError, RecursionError, ValueError) as exc:
+        raise SubtitleAdapterError("Le patch de correction n'est pas un JSON valide.") from exc
+    if not isinstance(patch, dict):
+        raise SubtitleAdapterError("Le patch de correction doit être un objet JSON.")
+    _require_exact_keys(
+        patch,
+        required={"schema_version", "source_sha256", "corrections"},
+        label="la racine du patch de correction",
+    )
+    if patch["schema_version"] != "1.0.0":
+        raise SubtitleAdapterError("Le patch doit déclarer schema_version 1.0.0.")
+    digest = patch["source_sha256"]
+    if not isinstance(digest, str) or re.fullmatch(r"[0-9a-f]{64}", digest) is None:
+        raise SubtitleAdapterError("source_sha256 doit contenir 64 chiffres hexadécimaux minuscules.")
+    corrections = patch["corrections"]
+    if not isinstance(corrections, list) or len(corrections) > _MAX_CORRECTIONS:
+        raise SubtitleAdapterError("corrections doit être une liste bornée à 4 096 éléments.")
+
+    seen_paths: set[str] = set()
+    for index, correction in enumerate(corrections):
+        label = f"corrections[{index}]"
+        if not isinstance(correction, dict):
+            raise SubtitleAdapterError(f"{label} doit être un objet JSON.")
+        _require_exact_keys(
+            correction,
+            required={"path", "expected", "value"},
+            label=label,
+        )
+        path = correction["path"]
+        if not isinstance(path, str) or _CORRECTION_POINTER.fullmatch(path) is None:
+            raise SubtitleAdapterError(
+                f"{label}.path doit viser uniquement text, start_ms ou end_ms d'un segment ou mot."
+            )
+        if path in seen_paths:
+            raise SubtitleAdapterError("Le patch ne peut pas corriger deux fois le même chemin.")
+        seen_paths.add(path)
+    return patch
+
+
+def _correction_path_parts(path: str) -> tuple[int, int | None, str]:
+    match = _CORRECTION_POINTER.fullmatch(path)
+    if match is None:
+        raise SubtitleAdapterError("Le chemin du patch n'est pas autorisé.")
+    segment_token, word_token, field = match.groups()
+    # Transcript arrays have at most 4,096 items, so a longer canonical index
+    # cannot identify an existing target and need not be converted to int.
+    if len(segment_token) > 4 or (word_token is not None and len(word_token) > 4):
+        raise SubtitleAdapterError("L'indice JSON Pointer ne vise aucun élément existant.")
+    segment_index = int(segment_token)
+    word_index = int(word_token) if word_token is not None else None
+    return segment_index, word_index, field
+
+
+def _source_target(
+    document: Mapping[str, Any],
+    segment_index: int,
+    word_index: int | None,
+    field: str,
+) -> Any:
+    segments = document["segments"]
+    if segment_index >= len(segments):
+        raise SubtitleAdapterError("Le JSON Pointer vise un segment inexistant.")
+    segment = segments[segment_index]
+    if word_index is None:
+        return segment[field]
+    words = segment.get("words")
+    if not isinstance(words, list) or word_index >= len(words):
+        raise SubtitleAdapterError("Le JSON Pointer vise un mot inexistant.")
+    word = words[word_index]
+    return word[field]
+
+
+def _validated_correction_values(
+    patch: Mapping[str, Any],
+    source_document: Mapping[str, Any],
+) -> list[tuple[int, int | None, str, Any]]:
+    corrections: list[tuple[int, int | None, str, Any]] = []
+    for index, correction in enumerate(patch["corrections"]):
+        path = correction["path"]
+        segment_index, word_index, field = _correction_path_parts(path)
+        current = _source_target(source_document, segment_index, word_index, field)
+        expected = correction["expected"]
+        value = correction["value"]
+        if field == "text":
+            if type(current) is not str or type(expected) is not str or type(value) is not str:
+                raise SubtitleAdapterError(f"corrections[{index}] doit fournir des chaînes pour {field}.")
+            _transcript_text(expected, label=f"corrections[{index}].expected")
+            _transcript_text(value, label=f"corrections[{index}].value")
+        else:
+            if type(current) is not int or type(expected) is not int or type(value) is not int:
+                raise SubtitleAdapterError(f"corrections[{index}] doit fournir des entiers stricts pour {field}.")
+            _transcript_integer(
+                expected,
+                minimum=0,
+                maximum=_MAX_TRANSCRIPT_DURATION_MS,
+                label=f"corrections[{index}].expected",
+            )
+            _transcript_integer(
+                value,
+                minimum=0,
+                maximum=_MAX_TRANSCRIPT_DURATION_MS,
+                label=f"corrections[{index}].value",
+            )
+        if type(current) is not type(expected) or current != expected:
+            raise SubtitleAdapterError(f"corrections[{index}] ne correspond pas à la valeur source attendue.")
+        corrections.append((segment_index, word_index, field, value))
+    return corrections
+
+
+def _apply_transcript_corrections(
+    source_raw: bytes,
+    patch_raw: bytes,
+) -> bytes:
+    # Validate the source transcript before inspecting any target path.
+    _parse_audio_transcript(source_raw, granularity="segment")
+    source_document = _parse_transcript_json(source_raw)
+    patch = _parse_correction_patch(patch_raw)
+    if patch["source_sha256"] != hashlib.sha256(source_raw).hexdigest():
+        raise SubtitleAdapterError("Le patch est périmé : source_sha256 ne correspond pas aux octets reçus.")
+    corrections = _validated_correction_values(patch, source_document)
+
+    corrected = copy.deepcopy(source_document)
+    for segment_index, word_index, field, value in corrections:
+        segment = corrected["segments"][segment_index]
+        target = segment if word_index is None else segment["words"][word_index]
+        target[field] = value
+
+    try:
+        output = json.dumps(
+            corrected,
+            ensure_ascii=False,
+            allow_nan=False,
+            separators=(",", ":"),
+        ).encode("utf-8", errors="strict")
+    except (TypeError, ValueError, UnicodeEncodeError, RecursionError) as exc:
+        raise SubtitleAdapterError("Le transcript corrigé ne peut pas être sérialisé en UTF-8.") from exc
+    if len(output) > _MAX_CORRECTED_TRANSCRIPT_BYTES:
+        raise SubtitleAdapterError("Le transcript corrigé dépasse 1 Mio.")
+    # Re-parse and validate every segment and any supplied word record before
+    # exposing a new artifact. Segment granularity keeps words optional.
+    _parse_audio_transcript(output, granularity="segment")
+    return output
+
+
+def _audio_transcript_patch_handler(
+    inputs: Mapping[str, Sequence[AdapterInput]],
+    parameters: Mapping[str, Any],
+    context: ExecutionContext,
+) -> Mapping[str, Iterable[bytes]]:
+    """Apply a strict hash-bound correction patch without changing either input."""
+
+    del context
+    _no_parameters(parameters)
+    transcript_reader, patch_reader = _two_readers(inputs, "transcript", "patch")
+    transcript_raw = _read_bounded(transcript_reader)
+    patch_raw = _read_bounded(patch_reader)
+    corrected_raw = _apply_transcript_corrections(transcript_raw, patch_raw)
+    return {"corrected_transcript": _chunks(corrected_raw)}
