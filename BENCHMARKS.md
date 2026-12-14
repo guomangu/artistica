@@ -25,7 +25,7 @@ a vérifié la reproductibilité.
 
 Sources primaires : [exécution des pipelines DVC](https://doc.dvc.org/user-guide/pipelines/running-pipelines), [structure de projet DVC](https://doc.dvc.org/user-guide/project-structure) et [licence DVC](https://github.com/treeverse/dvc/blob/main/LICENSE) (**Apache-2.0**).
 
-### DVC `metrics diff` — comparaison conceptuelle de métriques (J179)
+### DVC fichiers de métriques et `metrics diff` — comparaison conceptuelle (J179/J181)
 
 La commande `dvc metrics diff` fournit un repère conceptuel pour comparer des
 métriques entre révisions. J179 applique uniquement l'idée générale d'une
@@ -39,6 +39,15 @@ DVC ne fournit aucune preuve de trafic réseau OWOW ni de sa facturation, et
 licence du projet DVC est **Apache-2.0**. Sources primaires : [DVC
 `metrics diff`](https://s.dvc.org/command-reference/metrics/diff) et [licence
 upstream](https://github.com/treeverse/dvc/blob/main/LICENSE).
+
+J181 réutilise ces références uniquement comme repères conceptuels : consulter
+des métriques exposées par une commande de type [DVC `metrics show`](https://dvc.org/doc/command-reference/metrics/show),
+puis les comparer avec `metrics diff`. Sa copie locale d'inventaire v1.1 suit
+le contrat JSON OWOW et ne reprend aucun format de fichier, modèle, code,
+schéma ou dépendance DVC. Les valeurs d'estimation restent dérivées des
+déclarations locales; cette copie n'atteste ni transfert, ni débit, ni résultat
+réel. La licence DVC demeure **Apache-2.0**; les sources primaires et la
+licence citées pour J179 sont celles réutilisées ici.
 
 ## in-toto — sujet, empreinte et prédicat
 

@@ -42,7 +42,7 @@ python -m owow --project PATH export-run --run-id ID --output-dir PATH
 python -m owow --project PATH remote-plan preflight --plan PLAN --max-quote-age-seconds N [--max-total-usd AMOUNT]
 python -m owow --project PATH remote-plan validate-transfer-inventory --inventory FILE
 python -m owow --project PATH remote-plan reconcile-transfer-inventory --inventory FILE --plan FILE
-python -m owow --project PATH remote-plan estimate-transfer-times --inventory FILE [--report FILE]
+python -m owow --project PATH remote-plan estimate-transfer-times --inventory FILE [--report FILE | --output-inventory FILE]
 python -m owow --project PATH remote-plan guard-snapshot --plan PLAN --observation OBS --policy POLICY --output SNAPSHOT [--max-total-usd AMOUNT]
 python -m owow --project PATH remote-plan budget-guard --snapshot PATH [--report PATH]
 python -m owow --project PATH remote-plan archive-stage --plan PLAN --stage-id ID --source-dir PATH --inventory FILE --workspace-root PATH --max-total-bytes N
@@ -294,18 +294,67 @@ et `2` en cas d'erreur; `remote-plan budget-guard` utilise `0` pour
 pour une erreur. Consulte aussi le [runbook média distant](remote-media-workflow.md)
 pour l'ordre des étapes et les limites financières.
 
-## Estimer la durée des transferts déclarés (J180)
+## Estimer la durée des transferts déclarés (J180/J181)
 
-`remote-plan estimate-transfer-times --inventory FILE [--report FILE]` lit
-localement l'inventaire de transferts et produit une estimation par ligne. La
-commande ne contacte ni fournisseur ni instance, n'ouvre aucun chemin déclaré
-dans les lignes et ne modifie pas l'inventaire. Le rapport facultatif est créé
-uniquement si son chemin n'existe pas déjà; une cible existante n'est jamais
-remplacée.
+`remote-plan estimate-transfer-times --inventory FILE` lit localement
+l'inventaire de transferts et produit une estimation par ligne. Par défaut,
+l'inventaire reste inchangé. La commande ne contacte ni fournisseur ni
+instance, et n'ouvre aucun chemin déclaré dans les lignes. `--report FILE` et
+`--output-inventory FILE` sont mutuellement exclusifs : le premier conserve le
+mode rapport seul; le second demande une nouvelle copie JSON complète de
+l'inventaire v1.1. Une destination existante n'est jamais remplacée.
 
 ```text
-owow --project PATH [--output-format json|text] remote-plan estimate-transfer-times --inventory FILE [--report FILE]
+owow --project PATH [--output-format json|text] remote-plan estimate-transfer-times --inventory FILE [--report FILE | --output-inventory FILE]
 ```
+
+En mode rapport seul, `--report FILE` est facultatif et son fichier est créé
+sans écrasement. En mode `--output-inventory FILE`, seule la version
+`schema_version=1.1.0` est admise : la destination reçoit une copie JSON
+complète, dont seuls `transfer_items[*].estimate.ideal_seconds` et
+`transfer_items[*].estimate.estimated_seconds_with_margin` sont recalculés.
+Tous les autres champs et valeurs, y compris `margin_percent`, ainsi que
+l'ordre des propriétés et des tableaux, dont les lignes de transfert, sont
+préservés. La sérialisation peut normaliser l'espacement JSON. Si
+`wire_bytes_estimated` ou le débit déclaré vaut explicitement `null`, les deux
+champs dérivés copiés sont `null`; si `margin_percent` vaut `null`, seul
+`estimated_seconds_with_margin` est `null` et l'idéal reste calculable quand
+ses entrées sont présentes. Le rapport associe à ces valeurs le statut
+`not_evaluated`. Les valeurs source de `ideal_seconds` et
+`estimated_seconds_with_margin` sont des dérivés périmés possibles, pas des
+entrées du calcul : J181 les recalcule et les remplace même si elles sont
+elles-mêmes `null`. L'inventaire source reste immuable.
+Le schéma v1.1 garde sa forme `number|null` pour ces champs et peut donc
+continuer à accepter des valeurs fractionnaires historiques; J181 ne matérialise
+que des plafonds en secondes entières, dans la borne du schéma de
+`1_000_000_000`, sans changement de schéma ni nouvelle version.
+
+En v1.1, le schéma exige la présence de `wire_bytes_estimated`,
+`declared_direction_speed_mbps`, de l'objet `estimate` et de tous ses membres
+requis. Une propriété requise omise rend le schéma invalide
+(`status=blocked`, `validation_code=schema_invalid`) et aucune copie
+d'inventaire enrichie n'est publiée. Les valeurs d'entrée explicitement
+`null` sont admissibles et rendent non évaluables les durées qu'elles
+empêchent de calculer; le statut de chaque durée est `not_evaluated`.
+
+La version 1.0 reste en mode rapport seul. Si `--output-inventory` est
+demandé, la commande le refuse : `byte_count` demeure non qualifié et ne sert
+jamais au calcul ni à la copie de valeurs dérivées. La publication de la copie
+v1.1 intervient seulement après validation complète de l'inventaire, calculs
+bien bornés et sérialisation complète. Une erreur de schéma, un dépassement ou
+une destination de copie déjà présente ne crée ni ne remplace aucune copie
+d'inventaire. La validation/sérialisation précède la publication sans
+écrasement. En mode rapport seul, la destination `--report FILE`, si demandée,
+est écrite sans écrasement avant stdout. Un résultat bloqué est donc disponible
+comme rapport J180 filtré sur stdout et dans le fichier si la destination est
+libre. Si elle est déjà présente, la collision produit une erreur générique sur
+stderr et interrompt le rapport avant stdout; le fichier existant reste intact.
+
+Quand un rapport est produit, stdout conserve uniquement le rapport J180
+filtré. Il identifie les transferts par index commençant à 1 et direction; il
+n'expose ni ID, ni chemin. La copie d'inventaire, lorsqu'elle est demandée,
+est écrite uniquement à sa destination et n'est jamais imprimée sur stdout.
+Le choix du format `json` ou `text` ne change pas cette séparation.
 
 Chaque ligne du rapport est repérée par son index commençant à 1 et sa
 direction (`ingress` ou `egress`). Elle ne contient ni identifiant d'artefact,
@@ -327,14 +376,22 @@ with_margin_seconds = ceil(bytes * 8 * (100 + margin) / (Mbps * 1_000_000 * 100)
 
 La marge est appliquée au ratio idéal avant l'unique arrondi supérieur; elle
 n'est pas ajoutée après avoir arrondi les secondes idéales. Une marge de 0 %
-est valide. Une taille connue égale à zéro donne une durée de 0 seconde. Toute
-valeur requise absente ou `null` reste inconnue : les secondes concernées sont
-`null` et leur statut `not_evaluated`, jamais zéro. Pour l'inventaire 1.0,
+est valide. Une taille connue égale à zéro donne une durée de 0 seconde. Si
+`wire_bytes_estimated` ou le débit déclaré vaut explicitement `null`, les deux
+durées sont `null`/`not_evaluated`; si `margin_percent` vaut `null`, seule la
+durée avec marge est `null`/`not_evaluated`, jamais zéro par défaut. Si une clé
+exigée par le schéma v1.1 est omise, l'inventaire est bloqué comme
+`schema_invalid` au lieu de traiter l'absence comme une valeur nulle. Pour
+l'inventaire 1.0,
 `byte_count` reste non qualifié; aucune durée n'en est déduite et les champs de
 durée restent `null`/`not_evaluated`.
 
-Les secondes sont bornées par `INT64_MAX`; un résultat calculé hors de cette
-borne bloque le rapport avec un motif générique, sans exposer de valeur brute.
+En v1.1, les secondes sont bornées par `1_000_000_000`, comme dans le schéma;
+un résultat calculé au-delà donne `status=blocked` et
+`validation_code=duration_out_of_bounds`,
+sans exposer de valeur brute. Aucun inventaire enrichi n'est publié sur ce
+blocage. Le rapport filtré reste disponible en mode rapport seul, avec les
+règles de non-écrasement ci-dessus.
 `status=validated` signifie uniquement qu'un rapport local a été produit. Il
 n'atteste ni une disponibilité, ni une readiness, ni un débit réellement atteint
 ou une durée garantie. `launch_authorized` reste toujours `false`; cette
