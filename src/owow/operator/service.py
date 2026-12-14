@@ -31,6 +31,7 @@ from ..graph.planner import TransformationPlanner
 from ..graph.registry import TransformRegistry
 from ..graph.types import ArtifactTarget, ResourcePolicy
 from ..runtime import ExecutionRequest, RuntimeEngine
+from ..runtime.engine import _preflight_json_plan_input
 from ..storage.hashing import canonical_json_bytes, sha256_json
 from ..storage.store import ProjectStore
 
@@ -1046,6 +1047,15 @@ class OperatorService:
         plan = _read_json(plan_path, maximum=_MAX_PLAN_BYTES)
         if not isinstance(plan, Mapping):
             raise ValueError("Le plan JSON doit être un objet.")
+        try:
+            # Reject over-budget plans before registry discovery can import or
+            # activate an explicitly requested plugin. RuntimeEngine repeats
+            # this validation for callers that bypass OperatorService.
+            _preflight_json_plan_input(plan)
+        except Exception as exc:
+            raise ValueError(
+                "Le plan JSON est invalide ou dépasse les limites autorisées."
+            ) from exc
         activations = tuple(plugin_activations) + ((plugin_activation,) if plugin_activation else ())
         manifests = tuple(item[0] for item in activations)
         transforms, adapters = self._registry(manifests)

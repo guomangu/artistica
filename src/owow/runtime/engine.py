@@ -422,6 +422,23 @@ def _normalize_plan_input(value: Any) -> Any:
     return _plain(value)
 
 
+def _canonical_plan_bytes(plan: Mapping[str, Any]) -> bytes:
+    try:
+        plan_bytes = canonical_json_bytes(plan)
+    except (TypeError, ValueError, RecursionError, UnicodeError) as exc:
+        raise _PlanNormalizationFailure("plan is not canonical JSON") from exc
+    if len(plan_bytes) > _MAX_PLAN_CANONICAL_BYTES:
+        raise _PlanNormalizationFailure("canonical plan size limit exceeded")
+    return plan_bytes
+
+
+def _preflight_json_plan_input(plan: Mapping[str, Any]) -> None:
+    """Bound a parsed JSON plan before the operator discovers or activates plugins."""
+
+    _preflight_plan_value(plan, _PlanNormalizationBudget())
+    _canonical_plan_bytes(plan)
+
+
 def _items(value: Any) -> tuple[Any, ...]:
     if value is None:
         return ()
@@ -511,11 +528,9 @@ class RuntimeEngine:
         if not isinstance(plan, Mapping):
             raise _Blocked("invalid_plan", "Le plan doit être un objet ou un PlanResult.")
         try:
-            plan_bytes = canonical_json_bytes(plan)
-        except (TypeError, ValueError, RecursionError, UnicodeError) as exc:
+            plan_bytes = _canonical_plan_bytes(plan)
+        except _PlanNormalizationFailure as exc:
             raise _Blocked("invalid_plan", "Le plan ne peut pas être normalisé en JSON.") from exc
-        if len(plan_bytes) > _MAX_PLAN_CANONICAL_BYTES:
-            raise _Blocked("invalid_plan", "Le plan dépasse la taille maximale autorisée.")
         if plan.get("status") != "ready":
             return self._not_started_result(
                 plan,
