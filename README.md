@@ -1204,7 +1204,8 @@ Le rapport filtré, en texte ou JSON, expose `inventory_schema_valid`,
 `plan_hard_cap_vs_inventory_cap_status` (v1.1),
 `storage_rate_binding_status`, `storage_allocation_binding_status`,
 `storage_gb_hours_binding_status` et `storage_estimated_cost_binding_status`
-(v1.1), `ingress_volume_status`,
+(v1.1), `provider_offer_compute_rate_binding_status` (v1.1),
+`ingress_volume_status`,
 `egress_volume_status`, `reconciliation_scope=submitted_rows_only`,
 `budget_readiness=not_evaluated`, `launch_authorized=false`, `status=validated`
 ou `blocked` et un code `validation_code` générique. `validated` ne signifie
@@ -1461,6 +1462,24 @@ fournisseur n'est interrogé; ces comparaisons ne prouvent ni le prix ou
 l'allocation réellement facturés, ni la suffisance du budget. Le rapport v1.0
 conserve strictement sa forme historique; ces champs ne sont présents qu'en
 v1.1.
+
+### Rapprocher le tarif compute déclaré (J190)
+
+Pour un inventaire `schema_version=1.1.0`, `reconcile-transfer-inventory`
+ajoute `provider_offer_compute_rate_binding_status`. Il compare exactement
+`selected_offer_snapshot.rates_usd.compute_instance_usd_per_hour` à
+`provider_offer.rates.compute_instance_usd_per_hour` avec les nombres
+`Decimal`/entiers. Le rapport filtré ne contient que `matched`, `mismatch` ou
+`not_evaluated`; une valeur explicitement `null` ou non évaluable après le
+schéma donne `not_evaluated`. Une propriété requise absente ou d'un type
+invalide bloque l'entrée au niveau du schéma (`schema_invalid`). Aucun tarif
+brut n'est exposé.
+
+Ce statut est informatif : il ne modifie ni le poste de coût compute, ni les
+totaux ou le budget du plan, et ne rejoint aucun gate de volume/delta ou
+d'autorisation. Il ne prouve ni l'offre live ni la dépense réellement facturée.
+Le rapport historique v1.0 conserve strictement sa forme; le champ n'est
+présent qu'en v1.1.
 
 ## Estimer les durées directionnelles et copier l'inventaire (J180/J181/J182)
 

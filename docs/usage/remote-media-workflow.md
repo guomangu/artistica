@@ -784,7 +784,8 @@ Le rapport JSON et texte expose les mêmes champs : `status=validated` ou
 `plan_hard_cap_vs_inventory_cap_status` (v1.1),
 `storage_rate_binding_status`, `storage_allocation_binding_status`,
 `storage_gb_hours_binding_status`, `storage_estimated_cost_binding_status`
-(v1.1), `ingress_volume_status`, `egress_volume_status`,
+(v1.1), `provider_offer_compute_rate_binding_status` (v1.1),
+`ingress_volume_status`, `egress_volume_status`,
 `reconciliation_scope=submitted_rows_only`,
 `budget_readiness=not_evaluated`, `launch_authorized=false` et un
 `validation_code` générique. `validated` décrit l'issue de la comparaison
@@ -1040,6 +1041,22 @@ Aucun fournisseur n'est interrogé; les déclarations locales ne prouvent ni
 l'allocation ou le coût réellement facturés ni la suffisance du budget. Les
 quatre champs sont présents seulement en v1.1; la forme historique v1.0
 reste strictement inchangée.
+
+### Rapprocher le tarif compute déclaré (J190)
+
+Pour un inventaire v1.1, la réconciliation ajoute
+`provider_offer_compute_rate_binding_status` en comparant exactement
+`selected_offer_snapshot.rates_usd.compute_instance_usd_per_hour` à
+`provider_offer.rates.compute_instance_usd_per_hour`. Les nombres sont
+comparés en `Decimal`/entiers; seuls les statuts `matched`, `mismatch` et
+`not_evaluated` sont publiés. `null` ou une valeur non évaluable après schéma
+donne `not_evaluated`; une propriété requise omise ou mal typée bloque avant
+le rapprochement. Le rapport n'expose aucun tarif.
+
+Cette comparaison est informative : elle ne change pas le coût compute, les
+totaux ou le budget, ne gate pas les volumes/deltas ou l'autorisation, et ne
+prouve ni le tarif d'une offre live ni les dépenses facturées. La forme du
+rapport v1.0 reste inchangée; ce statut n'apparaît qu'en v1.1.
 
 ## Estimer les durées et produire une copie d'inventaire (J180/J181)
 
