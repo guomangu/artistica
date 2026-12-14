@@ -355,7 +355,9 @@ Avec `time_base = num/den`, la fin se compare par l'arithmétique entière
 `end_scaled = timeline_start_ms * den + duration_pts * num * 1000`, avec
 `end_scaled <= transcript.duration_ms * den` et, pour la ligne suivante,
 `next_timeline_start_ms * den >= end_scaled`; aucun flottant ni arrondi
-n'intervient. Une échéance globale de 600 s borne la validation.
+n'intervient. L'échéance globale de 600 s est contrôlée de façon coopérative
+entre les lectures synchrones; elle ne préempte pas une lecture bloquée et
+n'est pas une borne système dure.
 Le MP4 est uniquement haché en streaming, sans décodage, ffprobe, rendu, coupe
 ou entrée audio. L'étape ne prouve pas que le transcript correspond à la
 musique, n'infère ni synchro labiale, phonème, BPM ni intention et ne choisit
