@@ -246,7 +246,10 @@ class RuntimeEngine:
                 hashlib.sha256(plan_bytes).hexdigest(),
                 (_failure("invalid_steps", "Les étapes du plan doivent former une liste."),),
             )
-        steps_data = tuple(_plain(step) for step in raw_steps)
+        # The enclosing plan was already recursively normalized by _plain and
+        # validated by canonical_json_bytes above. Reuse its ordered steps
+        # instead of walking and copying each JSON-compatible subtree again.
+        steps_data = tuple(raw_steps)
         raw_source_ids = plan.get("source_artifact_ids", ())
         if not isinstance(raw_source_ids, (list, tuple)) or any(
             not isinstance(item, str) or not item for item in raw_source_ids
