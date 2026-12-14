@@ -2340,12 +2340,12 @@
           "minimum_memory_mb": 1024,
           "notes": [
             "ffprobe et ffmpeg sont des prérequis locaux fournis par l’opérateur. Aucun binaire, filtre, package ou modèle n’est installé ou téléchargé automatiquement; la disponibilité des filtres dépend de la build FFmpeg.",
-            "Le profil de preview reprend la limite vidéo établie par J9: MP4 de 128 MiB et 300 s au plus, au plus huit flux, vidéo sélectionnée de 1920 × 1080 au plus. Cette résolution maximale volontaire garde les previews dans le profil mémoire existant.",
-            "Le rapport d’entrée doit être J147 schema_version 1.1.0. Le handler compare le SHA-256 des octets exacts du MP4, l’index global vidéo et le time_base au probe courant; le rapport J147 1.0.0 historique est refusé pour cette opération.",
+            "Le profil source reprend la limite vidéo établie par J9: MP4 de 128 MiB et 300 s au plus, au plus huit flux, vidéo sélectionnée de 1920 × 1080 au plus. Une frame pivotée peut être portrait; chaque côté de sortie est limité à 1920 pixels et l’aire à 2 073 600 pixels carrés.",
+            "Le rapport d’entrée doit être J147 schema_version 1.1.0. Le handler compare le SHA-256 des octets exacts du MP4, l’index global vidéo et le time_base au probe courant; le rapport J147 1.0.0 historique est refusé pour cette opération. `timestamp_seconds` du rapport J147 est une valeur décimale d’affichage seulement; l’extraction n’exige aucune égalité rationnelle avec PTS × time_base et utilise le PTS entier signé comme seule position d’image.",
             "candidate_indexes est obligatoire, contient de 1 à 32 entiers JSON exacts zéro-based, distincts et strictement croissants. Un booléen ne compte pas comme entier. Chaque index doit pointer vers un candidat du rapport; aucun index ni timestamp n’est choisi par défaut ou fourni librement.",
-            "Le filtre select de FFmpeg évalue pts avec AVExpr en double. Pour une comparaison exacte, le handler refuse avant décodage tout PTS dont la valeur absolue dépasse 9007199254740992 (2^53); aucun arrondi de PTS n’est permis. Il emploie -copyts, vérifie le time_base showinfo, puis confronte les PTS entiers émis au tableau demandé, en compte et en ordre stricts.",
-            "Au plus 32 PNG sont produites; chacune est limitée à 16 MiB et le total à 128 MiB. Dimensions de sortie au plus 1920 × 1080. Le rapport fermé UTF-8 est limité à 256 KiB. Aucun flux audio ou sous-titre n’est muxé.",
-            "L’entrée MP4 stagée et les images de sortie occupent au plus 256 MiB temporaires; le rapport scène est validé depuis une mémoire tampon bornée à 512 KiB et n’est pas dupliqué sur disque. Le tout utilise un thread, un délai global de 600 s, des journaux bornés et les protocoles file/pipe seulement. Chaque image doit être validée avant que le lot et le rapport soient retournés; erreur, sortie manquante, extra, réordonnée, invalide ou trop grande échoue sans artefact partiel.",
+            "Pour chaque candidat, le handler calcule d’abord exactement `seek_us = floor(PTS × tb_num × 1 000 000 / tb_den)` en arithmétique entière signée et vérifie avant tout sous-processus que ce résultat tient dans l’entier AV_TIME_BASE signé int64 du parseur. Il le formate exactement en secondes décimales à six chiffres, sans float ni arrondi, pour `-ss <valeur>` placé avant `-i`; `-seek_timestamp 1`, `-copyts`, `-accurate_seek` et `-t 3` sont également des options d’entrée avant `-i`. `select(pts)` reste l’autorité exacte et refuse toute valeur absolue supérieure à 9007199254740992 (2^53). `showinfo` doit confirmer le time_base attendu et produire exactement une frame/PTS égal à la cible pour chaque commande.",
+            "Au plus 32 PNG sont produites; chacune est limitée à 16 MiB et le total à 128 MiB. Pour supporter la rotation, chaque côté d’une sortie peut atteindre 1920 pixels, mais l’aire est au plus 2 073 600 pixels. Le rapport fermé UTF-8 est limité à 256 KiB; ce plafond est inclus dans `max_output_bytes`.",
+            "Une seule deadline monotone de 600 s couvre toute l’opération: validation/staging de la source et du rapport, le probe, jusqu’à 32 invocations FFmpeg (une par cible), validation du lot et sérialisation du rapport. Chaque commande et le probe ont des captures bornées; une erreur, une cible sans frame, une sortie extra/réordonnée, un PTS/time_base différent, une PNG invalide ou un dépassement de plafond fait échouer le lot entier sans aucun artefact. Le staging disque plafonné à 256 MiB contient au plus le MP4 source (128 MiB) et les PNGs (128 MiB); les rapports (entrée ≤512 KiB et sortie ≤256 KiB) restent en mémoire, hors staging temporaire. Le traitement utilise un thread et les protocoles file/pipe seulement. CPU/RSS natifs non confinés.",
             "Les images sont des repères visuels bas niveau. Elles exposent le contenu des seuls candidats choisis; elles ne constituent ni un storyboard, ni une sélection sémantique, ni un plan de clip. Le choix reste humain."
           ]
         },
@@ -2417,7 +2417,7 @@
             "preview_report_format": "owow-mp4-scene-preview-report-v1",
             "preview_report_schema_version": "1.0.0",
             "preview_report_schema_path": "mp4-scene-preview-report.schema.json",
-            "preview_report_schema_scope": "closed structural fields/types/ranges; selected candidate-index membership/order, exact source and report hashes, source-stream/time_base equality, AVExpr exact-representation bound, frame PTS equality/order/cardinality, valid PNG content/dimensions and no-partial publication are enforced by handler",
+            "preview_report_schema_scope": "closed structural fields/types/ranges; selected candidate-index membership/order, exact source and report hashes, source-stream/time_base equality, AVExpr exact-representation bound, frame PTS equality/order/cardinality, valid PNG content, per-side dimensions, aggregate pixel area and no-partial publication are enforced by handler",
             "preview_report_maximum_bytes": 262144,
             "preview_report_fields": [
               "schema_version",
@@ -2446,7 +2446,6 @@
               "minimum_selected_candidates": 1,
               "candidate_index_minimum": 0,
               "candidate_index_maximum": 4095,
-              "exact_avexpr_pts_absolute_maximum": 9007199254740992,
               "ffprobe_json_bytes_maximum": 1048576,
               "ffmpeg_captured_output_bytes_maximum": 1048576,
               "maximum_frame_png_bytes": 16777216,
@@ -2458,7 +2457,16 @@
               "allowed_protocols": [
                 "file",
                 "pipe"
-              ]
+              ],
+              "maximum_candidate_ffmpeg_invocations": 32,
+              "maximum_ffprobe_invocations": 1,
+              "operation_deadline_scope": "one global monotonic 600-second deadline for all validation/staging, one ffprobe, up to 32 candidate FFmpeg invocations, complete output validation and report serialization",
+              "ffmpeg_captured_output_cap_scope": "per invocation; only one bounded log capture is processed at a time",
+              "maximum_preview_width_px": 1920,
+              "maximum_preview_height_px": 1920,
+              "maximum_preview_pixel_area": 2073600,
+              "maximum_preview_avexpr_pts_absolute_value": 9007199254740992,
+              "temporary_disk_budget_basis": "staged MP4 <=128 MiB plus output PNGs <=128 MiB; both preview report JSON buffers are memory-only and outside temporary disk staging"
             },
             "output_order": "one_png_per_candidate_indexes_entry_in_same_order; report.frames mirrors selected indexes exactly",
             "source_mutability": "read_only; all frames and the report are new artifacts",
@@ -2468,8 +2476,14 @@
             },
             "selection_policy": "explicit_human_indexes_only; no semantic ranking, default selection, or free-form timestamps",
             "cache_disabled_reason": "Le décodeur, les filtres, la version et la configuration système de FFmpeg/ffprobe ne sont pas fingerprintés par le cache OWOW.",
-            "enforcement_notes": "Le handler valide les rapports J147 v1.1, le MP4 exact, l’index et le time_base, refuse les PTS non représentables exactement par AVExpr, puis extrait et valide tout le lot en staging. Il compare le time_base showinfo et chaque PTS de sortie à la liste sélectionnée avant publication; aucun artefact partiel n’est retourné. Le plafond temporaire couvre MP4 stagé + PNGs; le rapport scène et le rapport de sortie sont gardés en mémoire bornée. CPU/RSS natifs non confinés.",
-            "preview_report_worst_case": "At most 32 entries: candidate indexes <=4095, PTS <=17 characters, hashes exactly 64 lowercase hex characters, widths/heights <=4 digits and time_base <=32 characters; the compact UTF-8 envelope is below 8 KiB, within the 262144-byte cap."
+            "enforcement_notes": "Le handler valide les rapports J147 v1.1, le MP4 exact, l’index et le time_base. `timestamp_seconds` y est seulement une valeur d’affichage. Avant tout sous-processus, il calcule pour chaque PTS exact seek_us=floor(PTS × tb_num × 1 000 000 / tb_den) et vérifie la plage signed int64 AV_TIME_BASE; les microsecondes sont rendues en secondes exactes à six décimales. Chaque cible utilise -ss avant -i avec -seek_timestamp 1, -copyts, -accurate_seek et -t 3 en options d’entrée. Une unique deadline monotone de 600 s couvre staging, probe, jusqu’à 32 commandes FFmpeg, validation et sérialisation. Le filtre select refuse les PTS hors ±2^53; showinfo doit produire exactement une frame au time_base attendu et au PTS demandé par commande. Le lot complet est validé en staging, puis retourné seulement si chaque cible et PNG est valide; aucun artefact partiel. Le plafond temporaire couvre MP4 stagé + PNGs; rapports et journaux bornés. CPU/RSS natifs non confinés.",
+            "preview_report_worst_case": "At most 32 entries: candidate indexes <=4095, PTS <=17 characters, hashes exactly 64 lowercase hex characters, widths/heights <=4 digits and time_base <=32 characters; the compact UTF-8 envelope is below 8 KiB, within the 262144-byte cap.",
+            "frame_seek_strategy": "For each selected candidate PTS, compute seek_us = floor(PTS * tb_num * AV_TIME_BASE / tb_den) exactly as signed integer microseconds; require int64 range, format as exact seconds with six fractional digits, and pass as input-side -ss before -i together with -seek_timestamp 1, -copyts, -accurate_seek, and -t 3. Filter select(pts) then matches the exact report PTS.",
+            "seek_arithmetic": "mathematical_floor_on_signed_integer_rational_scaled_by_AV_TIME_BASE_1000000; no float or decimal rounding",
+            "seek_parser_preflight": "all seek_us values are calculated before launching any subprocess and must fit signed int64 AV_TIME_BASE parser range; decimal -ss values preserve those exact integer microseconds with six fractional digits",
+            "timestamp_seconds_policy": "J147 input timestamp_seconds is display-only; no equality with PTS*time_base is required or used; exact signed PTS and time_base control extraction",
+            "ffmpeg_invocation_policy": "one FFmpeg invocation per selected candidate, maximum 32; a single global 600-second operation deadline includes validation/staging, one ffprobe, all FFmpeg invocations, output validation and report serialization",
+            "per_candidate_output_validation": "each invocation must report exactly one showinfo frame with expected time_base and exact requested integer PTS, and yield exactly one valid PNG; the complete set must match the requested candidate order"
           }
         }
       }
