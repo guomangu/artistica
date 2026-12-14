@@ -3631,7 +3631,7 @@
       "capabilities": [
         "video.synthesize.j155-silent-mp4-wav-to-mp4"
       ],
-      "description": "Muxes the normalized PCM16 WAV selected by a hash-bound J155 plan/report into its validated silent MP4. The video stream is copied without re-encoding; only AAC audio at an explicit 320000 bit/s profile is encoded. The J155 plan audio_offset_ms is the sole offset source; no offset parameter or default exists.",
+      "description": "Muxes the normalized PCM16 WAV selected by a hash-bound J155 plan/report into its validated silent MP4. The video stream is copied without re-encoding; only AAC-LC audio is encoded with an explicit 320000 bit/s target, and the measured bitrate is separately bounded/reported. The output is a fragmented MP4 review artifact; player compatibility and final-master suitability are not promised.",
       "input_mode": "stream",
       "contract": {
         "schema_version": "1.0.0",
@@ -3643,7 +3643,7 @@
           "entrypoint": "ffmpeg_reference.plugin:handlers"
         },
         "direction": "synthesize",
-        "description": "Consumes one silent J155 MP4, its exact editable plan and correction report, and the PCM16 WAV selected by the J155 plan. Validates SHA-256 and J155 provenance, confirms the input MP4 has exactly one video stream and no audio/other streams, then stream-copies that video while encoding only the aligned WAV audio as AAC-LC with a configured target bitrate of 320000 bit/s. Positive plan.audio_offset_ms trims initial audio samples; negative offset inserts leading silence. Offset conversion uses exact nearest/ties-away-from-zero arithmetic with a rational residual; audio is then trimmed/padded to video duration. Sources remain immutable; unsupported codec/profile/container combinations fail closed without fallback.",
+        "description": "Consumes one silent J155 MP4, its exact editable plan and correction report, and the PCM16 WAV selected by the J155 plan. Validates SHA-256 and J155 provenance, confirms the input MP4 has exactly one video stream and no audio/other streams, then stream-copies that video while encoding only the aligned WAV audio as AAC-LC with a configured target bitrate of 320000 bit/s. Positive plan.audio_offset_ms trims initial audio samples; negative offset inserts leading silence. Offset conversion uses exact nearest/ties-away-from-zero arithmetic with a rational residual; audio is then trimmed/padded to video duration. Sources remain immutable; unsupported codec/profile/container combinations fail closed without fallback. Output is fragmented MP4 profile fragmented_mp4_review, intended for review only; player compatibility is unverified and it is not promised as a final master.",
         "inputs": [
           {
             "port_id": "video",
@@ -3752,11 +3752,11 @@
           "gpu": "not_required",
           "minimum_memory_mb": 512,
           "notes": [
-            "Aucune dépendance/provider/installation/téléchargement ni fallback. FFmpeg et ffprobe doivent être préinstallés. Le handler prévalide seulement la présence des exécutables, de l’encodeur AAC et du muxer MP4 à partir des deux listings bornés `-encoders` et `-muxers`. Il ne prévalide ni la compatibilité du codec vidéo avec MP4, ni les filtres audio `atrim/asetpts/adelay/apad`, ni la combinaison exacte profile/bitrate AAC. Ces capacités sont exercées par l’unique invocation FFmpeg; un codec vidéo incompatible, filtre absent ou option AAC non prise en charge échoue sans retry/fallback ni artefact partiel.",
+            "No dependency/provider/install/download or fallback. FFmpeg and ffprobe must be preinstalled. The handler prevalidates only executable presence and three bounded capability listings: `-filters` must include `atrim`, `adelay`, `apad`, `asetpts`; `-encoders` must include `aac`; `-muxers` must include `mp4`. These listings do not prove source-video codec compatibility or support for the exact AAC profile/bitrate at every sample-rate/channel combination; the single FFmpeg invocation applies those settings and fails closed if unsupported, without retry, fallback or partial output.",
             "Les quatre artefacts sont distincts et les hashes couvrent exactement les octets lus: le MP4 silencieux doit égaler report.output_video_sha256 et porter output_audio_policy=video_only_no_audio; le plan J155 doit égaler report.plan_sha256; le WAV PCM16 doit égaler à la fois plan.selected_audio_track_sha256 et report.selected_audio_track_sha256. Le rapport et plan J155 doivent concorder sur le hash de la vidéo de travail, indexes de flux, durées et audio_offset_ms. L’opération refuse une source MP4 qui ne contient pas exactement un flux vidéo et aucun autre flux.",
             "L’unique offset est plan.audio_offset_ms, lié par hash au plan J155; aucun paramètre d’offset indépendant n’est accepté. Pour un instant vidéo t, la lecture audio provient de t+audio_offset_ms. La conversion exacte en samples est nearest integer avec égalités éloignées de zéro; le résidu signé est conservé comme fraction rationnelle réduite. Offset positif retire les samples initiaux; offset négatif insère du silence initial; la piste est ensuite ajustée strictement à la durée vidéo par trim ou padding, sans modification de la source WAV.",
-            "Le WAV d’entrée est obligatoirement PCM16 little-endian mono/stéréo, sample rate 8000–48000 Hz, durée ≤300 s et taille ≤128 MiB. Le MP4 silencieux ≤256 MiB et durée ≤300 s; plan J155 ≤1 MiB et rapport J155 ≤4 MiB. Le total d’entrée est plafonné à 389 MiB. Le MP4 de sortie est ≤272 MiB, le rapport ≤4 MiB, maximum total de sortie 276 MiB. Le staging temporaire média est ≤656 MiB (256 MiB vidéo source +128 MiB WAV +272 MiB sortie); buffers JSON ≤9 MiB.",
-            "Le MP4 final conserve le seul flux vidéo par stream-copy et contient exactement un flux AAC-LC, profile mesuré `LC`, configuré avec une cible de 320000 bit/s; le rapport distingue cette cible du `bit_rate` positif réellement mesuré par ffprobe. Aucun autre flux n’est copié. Le codec vidéo doit être compatible avec le muxer MP4 en stream-copy. L’encodeur AAC absent ou une option profile/bitrate non prise en charge fait échouer l’unique invocation sans fallback. La conversion audio vers AAC est lossy et les changements de trim/padding sont consignés. L’encodage AAC peut ajouter priming/padding: l’écart absolu durée audio AAC/vidéo est plafonné à 1024 samples/sample_rate; le rapport consigne le delta rationnel exact en secondes et en samples, ainsi que l’écart AAC/PCM. Aucun réencodage vidéo ou modification du fichier source n’est autorisé.",
+            "The final output contains exactly one video stream copied without re-encoding and one AAC-LC audio stream. Encoder profile `aac_low` and target 320000 bit/s are explicit; the measured stream profile must be LC and its measured bitrate is reported as a positive integer no greater than 512000 b/s, which may differ from the target. Stream-copy codec/container incompatibility fails during the sole mux invocation. AAC priming/padding may cause an absolute AAC/video duration delta up to 1024 samples/sample_rate; the exact reduced rational seconds and sample deltas, target/measured bitrate, and trim/pad counts are reported. The MP4 uses fragmented review flags `frag_keyframe+empty_moov+default_base_moof`; player compatibility is not evaluated and no final-master suitability is promised. AAC conversion is lossy; no video re-encode or source mutation is allowed.",
+            "One thread and a cooperative global 600 s deadline cover read/hash, staging, validation, preflight, one mux invocation, output validation/hash and report. At most six children: source ffprobe, three capability listings, one mux, output ffprobe. Each listing ≤512 KiB, each ffprobe capture ≤256 KiB, mux stderr ≤1 MiB and total captured output ≤4 MiB (worst-case 3 MiB). The deadline cannot preempt a blocked system read or impose hard native CPU/RSS limits.",
             "Un seul thread et un délai coopératif global de 600 s couvrent lecture/hash, staging, validation ffprobe, préflight de capacités, mux/encodage, validation/hash de sortie et rapport. Les captures de sous-processus sont plafonnées à 4 MiB au total et à cinq processus enfants. La deadline ne préempte pas un read système bloqué et n’impose pas de limite dure CPU/RSS native."
           ]
         },
@@ -3822,7 +3822,7 @@
             ],
             "input_video_policy": "exactly-one-video-stream-no-audio-or-other-streams",
             "output_video_policy": "stream-copy-only-no-fallback",
-            "output_audio_policy": "exactly-one-aac-lc-stream-target-320000-bps-with-measured-bitrate-reported",
+            "output_audio_policy": "exactly-one-aac-lc-stream-target-320000-bps-with-measured-bitrate-reported-and-capped-512000",
             "audio_offset_source": "j155-plan.audio_offset_ms",
             "rounding": "nearest integer samples; ties away from zero; exact integer/rational arithmetic only",
             "cache_disabled_reason": "The local FFmpeg/ffprobe builds and codec configuration are not fingerprinted by the OWOW cache.",
@@ -3851,11 +3851,34 @@
               "thread_count_maximum": 1,
               "operation_timeout_seconds": 600,
               "captured_process_output_bytes_maximum": 4194304,
-              "child_process_count_maximum": 5,
+              "child_process_count_maximum": 6,
               "ffprobe_output_bytes_maximum": 262144,
-              "ffmpeg_listing_output_bytes_maximum": 1048576,
-              "encode_stderr_bytes_maximum": 1048576
-            }
+              "ffmpeg_listing_output_bytes_maximum": 524288,
+              "encode_stderr_bytes_maximum": 1048576,
+              "video_width_px_maximum": 1920,
+              "video_height_px_maximum": 1080,
+              "measured_audio_bitrate_bps_maximum": 512000,
+              "ffmpeg_capability_listings_maximum": 3
+            },
+            "required_audio_filters": [
+              "atrim",
+              "adelay",
+              "apad",
+              "asetpts"
+            ],
+            "capability_preflight_listings": [
+              "-filters",
+              "-encoders",
+              "-muxers"
+            ],
+            "container_profile": "fragmented_mp4_review",
+            "container_flags": [
+              "frag_keyframe",
+              "empty_moov",
+              "default_base_moof"
+            ],
+            "player_compatibility": "not_evaluated",
+            "final_master_promise": false
           }
         }
       }

@@ -181,11 +181,15 @@
         },
         "width_px": {
           "type": "integer",
-          "minimum": 1
+          "minimum": 1,
+          "maximum": 1920,
+          "description": "Source and output profile limit: at most 1920 pixels wide."
         },
         "height_px": {
           "type": "integer",
-          "minimum": 1
+          "minimum": 1,
+          "maximum": 1080,
+          "description": "Source and output profile limit: at most 1080 pixels tall."
         },
         "start_pts": {
           "$ref": "#/$defs/signed_int64"
@@ -379,7 +383,8 @@
         "measured_audio_bitrate_bps": {
           "type": "integer",
           "minimum": 1,
-          "description": "Positive stream bitrate measured from output ffprobe; may differ from the configured target."
+          "description": "Positive stream bitrate measured from output ffprobe; may differ from the configured target.",
+          "maximum": 512000
         },
         "aac_access_unit_samples": {
           "const": 1024,
@@ -400,12 +405,17 @@
         "aac_minus_pcm_sample_delta": {
           "$ref": "#/$defs/ratio_samples",
           "description": "Exact measured AAC stream duration minus the PCM frames presented to the encoder, expressed in samples."
+        },
+        "container_profile": {
+          "const": "fragmented_mp4_review",
+          "description": "The output uses FFmpeg fragmented MP4 review flags; player compatibility is unverified and this is not promised as a final master."
         }
       },
       "required": [
         "sha256",
         "bytes",
         "container",
+        "container_profile",
         "video_codec",
         "audio_codec",
         "profile",
@@ -429,7 +439,7 @@
         "aac_minus_pcm_sample_delta"
       ],
       "additionalProperties": false,
-      "description": "Measured output structure. The handler requires exactly one copied video and one AAC-LC audio stream, both starting at PTS zero, reports the configured bitrate target separately from measured stream bitrate, and validates stream durations and audio/video delta. AAC priming/padding may cause a duration difference of at most 1024 samples; the exact rational duration and sample deltas are recorded."
+      "description": "Measured output structure for fragmented_mp4_review. The handler requires exactly one copied video and one AAC-LC audio stream, both starting at PTS zero, reports the configured bitrate target separately from measured bitrate, and validates stream durations and audio/video delta. AAC priming/padding may cause a duration difference of at most 1024 samples; exact rational deltas are recorded. The output is for review, with player compatibility unverified and no final-master promise."
     }
   }
 }
