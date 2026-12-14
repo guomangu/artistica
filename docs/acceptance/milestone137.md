@@ -1,0 +1,39 @@
+# J137 — transcript audio structuré et export WebVTT
+
+## Grille d’acceptation statique
+
+| Critère | État statique | Preuve à inspecter après intégration |
+| --- | --- | --- |
+| Le plugin de sous-titres déclare `text.convert.audio-transcript-to-webvtt`, expose le capability `text.subtitle.convert.audio-transcript-to-webvtt` et lie cette opération à un handler. L’entrée est un artefact JSON `data.transcript` en format `owow-audio-transcript-v1`; la sortie est un artefact WebVTT dérivé `text.subtitle_track`, `text/vtt`, format `webvtt`. | Revue statique requise | `examples/plugins/subtitle_reference/adapter.json`; `subtitle_reference/plugin.py` (`handlers` et handler d’export). |
+| Le format source est versionné avec `schema_version = "1.0.0"`, un `duration_ms` entier fini et une liste `segments` qui peut être vide et contient au plus 4096 éléments. La durée et les temps sont limités à la plage WebVTT couverte par le formatage existant (0–359 999 999 ms). | Revue statique requise | `audio-transcript.schema.json`; validations du handler; extensions et limites du manifeste. |
+| Chaque segment a exactement `start_ms`, `end_ms` et `text` parmi ses champs requis; les champs facultatifs sont `words`, `speaker_id` et `confidence_ppm`. Chaque mot a `start_ms`, `end_ms`, `text` et, facultativement, `confidence_ppm`. Les confiances sont des entiers ppm de 0 à 1 000 000; les booléens ne comptent pas comme entiers. | Revue statique requise | Schéma plugin-owned; validations du handler; guide de conversion. |
+| Le schéma JSON Schema Draft 2020-12 est versionné, fermé à chaque niveau et décrit la forme de base. Les invariants inter-champs (temps, ordre, non-chevauchement, contenu des segments) demeurent validés par l’opération. Aucun changement n’est fait au validateur central, aux schémas globaux ou au runtime. | Revue statique requise | `$schema`, identifiant/version et `additionalProperties: false` dans `audio-transcript.schema.json`; diff des fichiers centralisés. |
+| L’entrée fait au plus 1 MiB, est décodée comme UTF-8 strict et contient uniquement des clés connues. Les objets avec clé répétée, les champs inconnus, les constantes JSON non standard et les booléens dans les champs numériques sont refusés; aucune clé ou donnée inconnue n’est ignorée silencieusement. | Revue statique requise | Lecture bornée et décodage JSON strict du handler; contrat de manifeste. |
+| Pour chaque segment, `start_ms` et `end_ms` sont des entiers, `start_ms < end_ms`, et les deux sont bornés par la durée déclarée. Tous les segments sont déjà triés et non chevauchants; aucune opération ne les trie ou ne les réécrit. | Revue statique requise | Validateur temporel du handler; exigences documentées. |
+| En mode `word`, chaque segment contient au moins un mot. Chaque mot a un intervalle strictement positif, est contenu dans son segment et les mots sont triés et non chevauchants dans leur segment. La conversion refuse les données ambiguës sans modifier les textes ou les temps. | Revue statique requise | Branche `word` et validations du handler; contrat et guide. |
+| L’export exige explicitement le paramètre `granularity`, de valeur exacte `segment` ou `word`; aucun défaut n’est déclaré et les paramètres supplémentaires ou l’absence de valeur sont refusés. `segment` produit un cue par segment; `word` produit un cue par mot. Le nombre de cues exportés ne dépasse jamais 4096. | Revue statique requise | Schéma des paramètres du manifeste; validation des paramètres et projection du handler. |
+| Le texte exporté respecte le profil texte brut WebVTT: UTF-8 valide, non vide, sans lignes vides, contrôles ou markup/tags non pris en charge. Le plafond de chaque cue est 16 KiB UTF-8 et le document final est au plus 8 MiB. Chaque `&` littéral est rendu `&amp;` comme dans le convertisseur WebVTT existant. | Revue statique requise | Validation des cues, échappement et sérialisation bornée du handler; profil et plafonds du manifeste. |
+| L’export n’invente ni ne corrige les paroles ou les temps et ne fait appel à aucun modèle. Les champs `speaker_id`, `confidence_ppm` et les mots non exportés en mode `segment` restent présents dans le JSON source immuable; le WebVTT est une nouvelle sortie dérivée, jamais un remplacement du JSON éditable. | Revue statique requise | Handler en lecture seule et politique de sortie; manifeste et guides. |
+| Le benchmark Whisper décrit uniquement la structure de sortie (`start`, `end`, `text`, avec horodatage au mot optionnel) et les dépendances amont comme repères. Il attribue MIT au code du dépôt seulement, sans étendre cette licence aux poids; aucun code, modèle, poids ni dépendance n’est ajouté. | Revue documentaire requise | `BENCHMARKS.md` et les trois références upstream qui y figurent. |
+
+## Scénarios comportementaux réservés
+
+| Cas à valider ultérieurement | Résultat attendu | État |
+| --- | --- | --- |
+| Transcript JSON valide avec segments ordonnés et non chevauchants, puis transcript avec `segments: []` | Export segment valide et déterministe; la liste vide donne le WebVTT vide canonique; l’entrée source demeure inchangée. | `DEFERRED_USER` |
+| Paramètre `granularity` absent, différent de `segment`/`word`, de mauvais type ou accompagné d’une clé supplémentaire | Rejet fermé; aucun choix implicite de granularité et aucun artefact partiel. | `DEFERRED_USER` |
+| Mode `segment` avec métadonnées et mots fournis; mode `word` avec des mots sur chaque segment | Le premier émet les textes/temps des segments; le second émet les textes/temps des mots; les métadonnées et le JSON source sont conservés sans réécriture. | `DEFERRED_USER` |
+| Mode `word` avec un segment sans `words`, avec `words: []`, ou avec des mots inversés, chevauchants, hors segment ou hors durée | Rejet fermé sans tri, correction ou génération de mots/temps. | `DEFERRED_USER` |
+| Segments inversés, chevauchants, durée manquante, intervalle vide/inversé ou borne au-delà de `duration_ms` | Rejet fermé avant publication de WebVTT. | `DEFERRED_USER` |
+| JSON contenant des doublons de clés, clés inconnues, NaN/Infinity, booléens numériques, UTF-8 invalide, caractères de contrôle ou markup WebVTT | Rejet fermé conformément au profil exact; aucune suppression silencieuse. | `DEFERRED_USER` |
+| Limites juste sous, égales et au-dessus de 1 MiB JSON, 4096 cues, 16 KiB UTF-8/cue et 8 MiB WebVTT | Les valeurs aux limites sont acceptées si les autres invariants tiennent; tout dépassement est refusé sans sortie tronquée. | `DEFERRED_USER` |
+| Texte contenant `&`, caractères Unicode, caractères `<`/`>` ou ligne blanche | `&` est échappé sans ambiguïté; caractères Unicode valides sont encodés en UTF-8; le markup et la ligne blanche sont refusés. | `DEFERRED_USER` |
+| Répéter l’export avec la même source et la même granularité | La sortie WebVTT est identique; aucun modèle, lecture média ou service distant n’est appelé. | `DEFERRED_USER` |
+
+## Limites de validation
+
+- J137 est limité à une revue statique et documentaire. L’exécution de tests comportementaux est volontairement différée jusqu’à la phase de tests concrets autorisée par l’utilisateur.
+- Aucun test automatisé, build, installation, import ou runtime n’est exécuté pour ce jalon. Aucun média n’est lu ou traité; aucun outil FFmpeg/audio/vidéo, API/Vast.ai, SSH, modèle, téléchargement ou GPU n’est utilisé.
+- Aucun parcours d’interface ni revue BrowserOS n’est dans ce jalon.
+- Le schéma décrit la structure de base, mais ne certifie pas à lui seul les invariants inter-champs ou le comportement du handler. La transcription réelle, la qualité des paroles et la précision des temps, les cas limites, les caps à l’exécution et la compatibilité réelle restent **`DEFERRED_USER`**.
+- Readiness comportementale : **NON ÉVALUÉE**; les critères ci-dessus ne valent pas rapport de tests exécutés.
