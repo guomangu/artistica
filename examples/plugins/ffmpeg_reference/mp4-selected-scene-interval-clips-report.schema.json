@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:owow:schema:mp4-selected-scene-interval-clips-report:v1",
   "title": "OWOW MP4 selected scene interval clips report v1",
-  "description": "Closed structural schema for a batch of independently encoded silent MP4 clips. Values tied to input reports, exact PTS/time_base association, candidate membership/order, output hashes and atomic completeness are validated by the handler.",
+  "description": "Closed structural schema for a batch of independently encoded silent MP4 proxy clips. Each interval’s source PTS values are restricted to the exact-integer range used by FFmpeg AVExpr/setpts. The report binds source interval provenance to output files but does not assert output frame-count or exact end-coverage equivalence. Cross-artifact equality, selection order and output validation are enforced by the handler.",
   "type": "object",
   "properties": {
     "schema_version": {
@@ -75,21 +75,21 @@
           },
           "start_pts": {
             "type": "integer",
-            "minimum": -9223372036854775808,
-            "maximum": 9223372036854775807,
-            "description": "Exact source start PTS in the top-level source time_base."
+            "minimum": -9007199254740992,
+            "maximum": 9007199254740992,
+            "description": "Exact source PTS in the source time_base, constrained to ±2^53 so FFmpeg AVExpr can compare it without integer-rounding."
           },
           "end_pts_exclusive": {
             "type": "integer",
-            "minimum": -9223372036854775808,
-            "maximum": 9223372036854775807,
-            "description": "Exact exclusive source end PTS in the top-level source time_base."
+            "minimum": -9007199254740992,
+            "maximum": 9007199254740992,
+            "description": "Exact source PTS in the source time_base, constrained to ±2^53 so FFmpeg AVExpr can compare it without integer-rounding."
           },
           "duration_pts": {
             "type": "integer",
             "minimum": 1,
-            "maximum": 18446744073709551615,
-            "description": "Exact positive source-tick duration=end_pts_exclusive-start_pts; handler uses integer arithmetic and checks this relation."
+            "maximum": 9007199254740992,
+            "description": "Exact positive source-tick duration=end_pts_exclusive-start_pts, capped at 2^53 for exact setpts arithmetic; handler checks the relation with integer arithmetic."
           },
           "output_sha256": {
             "type": "string",
@@ -129,7 +129,7 @@
             "type": "string",
             "maxLength": 32,
             "pattern": "^[1-9][0-9]*/[1-9][0-9]*$",
-            "description": "Exact positive rational time_base measured by ffprobe on this output clip."
+            "description": "Exact positive rational time_base measured by ffprobe on this output clip; distinct from the source time_base."
           },
           "output_start_pts": {
             "const": 0,
@@ -154,7 +154,7 @@
         "additionalProperties": false,
         "description": "One output artifact per requested candidate, in candidate_indexes order. Handler verifies the clip count, exact source interval, output time_base/start PTS, dimensions, codec, pixel format, zero origin and hashes."
       },
-      "description": "One output artifact per requested candidate, in candidate_indexes order. Handler verifies the clip count, exact source interval, dimensions, codec, pixel format, zero origin and hashes."
+      "description": "One output proxy per requested candidate, in candidate_indexes order. Handler verifies the clip count, source interval association and output codec/time_base/zero start/dimensions/hash, but does not verify output frame count or end coverage against the source interval."
     }
   },
   "required": [

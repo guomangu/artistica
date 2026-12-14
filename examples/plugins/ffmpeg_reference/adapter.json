@@ -2779,7 +2779,7 @@
           "entrypoint": "ffmpeg_reference.plugin:handlers"
         },
         "direction": "synthesize",
-        "description": "Consomme exactement un MP4 et son catalogue fermé J149 v1.0.0, valide la chaîne de hashes, le flux global, le time_base et les intervalles en unités PTS source. Le paramètre obligatoire candidate_indexes indique explicitement les intervalles à encoder, dans un ordre strictement croissant; chaque borne de fin est exclusive. Le handler produit un MP4 silencieux par intervalle retenu et un rapport de provenance fermé. Un changement de sélection nécessite un nouveau run avec les indexes corrigés; aucun choix ou placement automatique n’est fait.",
+        "description": "Consomme exactement un MP4 et son catalogue fermé J149 v1.0.0, valide la chaîne de hashes, le flux global, le time_base et les intervalles en unités PTS source. Le paramètre obligatoire candidate_indexes indique explicitement les intervalles à encoder, dans un ordre strictement croissant; chaque borne de fin est exclusive. Le handler produit un MP4 silencieux par intervalle retenu et un rapport de provenance fermé. Un changement de sélection nécessite un nouveau run avec les indexes corrigés; aucun choix ou placement automatique n’est fait. Les valeurs PTS et duration doivent aussi rester dans la plage entière exacte ±2^53 d’AVExpr/setpts; toute valeur hors plage échoue fermé avant tout encodage.",
         "inputs": [
           {
             "port_id": "video",
@@ -2858,12 +2858,13 @@
           "notes": [
             "ffmpeg et ffprobe doivent déjà être fournis localement par l’opérateur. Le handler préflight les listings limités de l’encodeur MPEG-4 Part 2 natif `mpeg4` et du muxer MP4; il échoue fermé si l’un manque. Aucun codec, paquet, modèle, téléchargement ou GPU n’est requis ou installé. Aucune connexion ni opération Vast.ai n’est effectuée.",
             "Le profil fixe est `mpeg4 -q:v 5 -pix_fmt yuv420p`, un encodage vidéo avec perte MPEG-4 Part 2 dans un MP4 fragmenté. Le muxage fragmenté permet de borner exactement les octets écrits en stdout avant staging; certains lecteurs/éditeurs peuvent être moins compatibles que pour un MP4 conventionnel finalisé. Le profil natif ne requiert pas libx264/GPL ni NVENC. Un thread, sans audio source; l’image peut perdre de la précision chromatique en 4:2:0.",
-            "Le MP4 source est limité à 128 MiB, 300 s, huit flux et 1920×1080. Le rapport J149 exact est limité à 256 KiB. candidate_indexes est obligatoire, comporte de 1 à 32 entiers JSON non booléens, uniques et strictement croissants; chaque valeur doit désigner un intervalle existant du rapport. Aucun intervalle n’est choisi par défaut.",
+            "Le MP4 source est limité à 128 MiB, 300 s, huit flux et 1920×1080. Le rapport J149 exact est limité à 256 KiB. candidate_indexes est obligatoire, comporte de 1 à 32 entiers JSON non booléens, uniques et strictement croissants; chaque valeur est un candidate_index présent dans l’array intervals du rapport. Aucun intervalle n’est choisi par défaut.",
             "Le handler compare le hash SHA-256 des octets exacts du MP4 à source_sha256 et celui du rapport J149 aux valeurs de provenance. Il valide J149 v1.0.0, le flux global/time_base et la correspondance des candidate_indexes avec les candidate_index présents dans intervals. Les hashes J147/J148 hérités sont conservés comme lignée transitive depuis J149; leurs rapports ne sont pas des entrées directes ni relus par J150.",
-            "Chaque sortie MP4 est bornée à 256 MiB et le lot complet à 512 MiB. Le staging temporaire maximum est 640 MiB: 128 MiB de source + 512 MiB de clips; rapports et sorties de probe/listing restent en mémoire avec plafonds. Une deadline monotone globale de 3600 s couvre lecture/hash, staging, 1 ffprobe source, deux listings FFmpeg, jusqu’à 32 encodages et 32 ffprobe de sortie, validation/hash et sérialisation. Ce plafond est non benchmarké et ne garantit pas la durée réelle.",
+            "Chaque sortie MP4 est bornée à 256 MiB et le lot complet à 512 MiB. Le staging temporaire maximum est 640 MiB: 128 MiB de source + 512 MiB de clips; rapports, JSON ffprobe et listings restent dans leurs captures mémoire bornées. Une deadline monotone globale de 3600 s couvre lecture/hash, staging, 1 ffprobe source, deux listings FFmpeg, jusqu’à 32 encodages et 32 ffprobe de sortie, validation/hash et sérialisation. Ce plafond est non benchmarké et ne garantit pas la durée réelle.",
+            "Tous les indexes, PTS et durées sélectionnés sont prévalidés en arithmétique entière avant le premier encodage. J149 permet des PTS int64, mais J150 échoue fermé si start_pts/end_pts_exclusive sortent de [-9007199254740992,9007199254740992] ou duration_pts dépasse 9007199254740992: select/AVExpr et setpts s’appuient sur des nombres double qui ne représentent pas exactement tous les entiers au-delà de 2^53. Aucun PTS n’est arrondi silencieusement.",
             "Tous les clips sont construits et validés en staging privé puis publiés ensemble en ordre candidate_indexes uniquement si le lot complet réussit. En cas d’échec, aucun clip ni rapport partiel n’est retourné. Pour reprendre après correction, lancer explicitement les indexes voulus avec le rapport J149 corrigé; cette opération ne sélectionne pas de scène et n’assemble pas les clips en montage final.",
-            "Les fichiers MP4, rapports et choix source restent immuables. Les clips encodés peuvent dépendre de la version/configuration locale FFmpeg et ne sont donc pas cacheables ni garantis identiques entre machines. CPU/RSS des processus natifs ne sont pas confinés.",
-            "Le handler vérifie chaque clip stagé avec ffprobe avant retour: exactement une piste vidéo, mpeg4/yuv420p, dimensions bornées, time_base positif mesuré et start_pts=0. Les tailles, hashes et métadonnées mesurés sont repris dans le rapport; la chaîne complète et l’ordre des sorties doivent correspondre à candidate_indexes."
+            "Le handler vérifie chaque clip stagé avec ffprobe avant retour: exactement une piste vidéo, mpeg4/yuv420p, dimensions bornées, time_base positif mesuré et start_pts=0. Une branche showinfo interne à chaque encodage compare le time_base du filtre et le premier PTS à la source J149. Le rapport associe le clip proxy à l’intervalle source demandé, mais ne valide pas indépendamment le nombre de frames ni la couverture exacte de sa fin; il ne promet pas que le proxy contient la même couverture temporelle/frame-count.",
+            "Les fichiers MP4, rapport J149 et choix source restent immuables. Les clips encodés peuvent dépendre de la version/configuration locale FFmpeg et ne sont donc pas cacheables ni garantis identiques entre machines. CPU/RSS des processus natifs ne sont pas confinés. ffprobe stdout JSON est borné à 1 MiB pour la source et 64 KiB par sortie; son stderr est redirigé vers DEVNULL et n’est pas capturé."
           ]
         },
         "cost_profile": {
@@ -2964,7 +2965,7 @@
               "output_time_base",
               "output_start_pts"
             ],
-            "report_schema_scope": "closed structure, exact integer/hash ranges and per-file size/dimensions; source MP4 and J149 exact-byte hash equality, J149 validation, transitive J147/J148 lineage copied from J149, stream/time_base equality, requested candidate membership/order, exact interval association, output content and atomic batch completeness are handler invariants",
+            "report_schema_scope": "closed structure, source endpoint and duration integer ranges restricted to ±2^53, hashes and per-file size/dimensions; source MP4 and J149 exact-byte hash equality, transitive J147/J148 lineage copied from J149, stream/time_base equality, requested candidate membership/order, exact source interval association and output codec/time_base/zero-start/dimension/hash checks are handler invariants. The report binds the requested source interval to a lossy proxy but does not independently verify output frame count or end coverage.",
             "encoding_profile": "ffmpeg-mpeg4-qv5-yuv420p-fragmented-mp4",
             "output_timestamp_origin": "zero_based_after_source_pts_trim",
             "resource_limits": {
@@ -2988,7 +2989,7 @@
               ],
               "maximum_ffprobe_invocations": 33,
               "maximum_encoded_clips": 32,
-              "operation_deadline_scope": "one monotonic 3600-second deadline covers J149 report read, MP4 staging/hash, one source ffprobe, two bounded FFmpeg encoder/muxer listings, up to 32 encodes with streamed byte caps, up to 32 output ffprobes, output hash/validation, and report serialization",
+              "operation_deadline_scope": "one monotonic 3600-second deadline covers J149 report read, MP4 staging/hash, one source ffprobe, two bounded FFmpeg encoder/muxer listings, up to 32 encodes (each with an internal showinfo time_base/first-PTS branch), up to 32 output ffprobes, output hash/validation, and report serialization",
               "atomic_batch_policy": "retain all clip outputs in private staging and emit clips plus report only after the complete batch passes all per-clip and aggregate caps",
               "input_bytes_arithmetic": "128 MiB MP4 + 256 KiB J149 report = 134479872 bytes",
               "temporary_disk_arithmetic": "128 MiB source + 512 MiB aggregate clip staging = 640 MiB; bounded reports/probe/listing text remain in memory",
@@ -2997,19 +2998,31 @@
               "maximum_output_width_px": 1920,
               "maximum_output_height_px": 1920,
               "maximum_output_pixel_area": 2073600,
-              "output_verification": "one bounded ffprobe per staged output; verify one video stream, codec mpeg4, pixel_format yuv420p, output start_pts exactly 0, positive rational output time_base, dimensions and file size",
+              "output_verification": "one bounded ffprobe per staged output; verify one video stream, codec mpeg4, pixel_format yuv420p, output start_pts exactly 0, positive rational output time_base, dimensions and file size. It does not verify output frame count or exact end coverage against the source interval.",
               "fragmented_mp4_policy": "Chaque clip est capturé en MP4 fragmenté sur stdout borné puis écrit en staging privé afin que le cap de taille soit exact avant écriture. La compatibilité de certains lecteurs/éditeurs peut être moindre que celle d’un MP4 conventionnel finalisé.",
               "maximum_ffmpeg_invocations": 34,
               "maximum_ffmpeg_preflight_listings": 2,
-              "maximum_ffmpeg_listing_output_bytes_per_command": 1048576,
-              "maximum_ffmpeg_listing_output_bytes_total": 2097152,
-              "maximum_ffmpeg_stderr_bytes_per_encode": 65536,
-              "maximum_ffmpeg_encode_stderr_bytes_total": 2097152,
-              "maximum_ffprobe_json_bytes_per_invocation": 1048576,
               "maximum_ffmpeg_stdout_clip_bytes": 268435456,
               "maximum_output_capture_policy": "cap clip stdout to min(256 MiB per clip, remaining 512 MiB aggregate) before writing to private staging",
               "ffprobe_invocation_arithmetic": "one source probe + one output probe per clip, at most 32 output clips = 33",
-              "ffmpeg_invocation_arithmetic": "two capability listing invocations (`-encoders`, `-muxers`) + at most 32 clip encodes = 34"
+              "ffmpeg_invocation_arithmetic": "two capability listing invocations (`-encoders`, `-muxers`) + at most 32 clip encodes; showinfo checks run inside those encode invocations; total at most 34 FFmpeg processes",
+              "maximum_exact_avexpr_pts_abs": 9007199254740992,
+              "maximum_exact_setpts_duration_pts": 9007199254740992,
+              "prevalidate_all_selected_pts_and_durations_before_first_encode": true,
+              "fail_closed_on_pts_outside_exact_double_integer_range": true,
+              "maximum_output_ffprobe_json_bytes_per_invocation": 65536,
+              "maximum_source_ffprobe_json_bytes": 1048576,
+              "maximum_ffmpeg_showinfo_timebase_branches_total": 32,
+              "showinfo_execution": "one bounded split/showinfo branch inside each clip encode validates filter input time_base and first source PTS; it adds no FFmpeg process",
+              "maximum_output_ffprobe_invocations": 32,
+              "maximum_ffmpeg_showinfo_timebase_branches_per_encoded_clip": 1,
+              "maximum_ffmpeg_listing_combined_stdout_stderr_bytes_per_command": 1048576,
+              "maximum_ffmpeg_listing_combined_stdout_stderr_bytes_total": 2097152,
+              "diagnostic_capture_policy": "FFmpeg encode stderr (including the internal showinfo branch) is capped at 64 KiB per encode and 2 MiB cumulatively; capability listings capture combined stdout/stderr separately at 1 MiB per command and 2 MiB total; ffprobe JSON stdout is capped to 1 MiB for source and 64 KiB per output probe; ffprobe stderr is redirected to DEVNULL and not captured",
+              "maximum_ffmpeg_encode_stderr_bytes_total": 2097152,
+              "ffprobe_stderr_policy": "redirect_to_DEVNULL; not captured and no stderr cap is claimed",
+              "maximum_ffmpeg_encode_stderr_bytes_per_invocation": 65536,
+              "maximum_additional_ffmpeg_filter_timebase_probe_processes": 0
             },
             "source_mutability": "read_only; MP4 source and J149 input report remain unchanged; only new clip/report artifacts are produced",
             "media_streams": {
@@ -3021,15 +3034,17 @@
             "automatic_audio_placement": false,
             "automatic_final_assembly": false,
             "interval_endpoint_rules": {
-              "start_pts": "exact selected J149 interval start_pts in source time_base",
-              "end_pts_exclusive": "exact selected J149 exclusive end_pts_exclusive in source time_base; no seconds rounding",
-              "output_timestamp_origin": "after exact source-PTS trim, rebase each independent clip presentation timeline to zero"
+              "start_pts": "exact selected J149 interval start_pts in source time_base, requiring abs(value) <= 2^53",
+              "end_pts_exclusive": "exact selected J149 exclusive end_pts_exclusive in source time_base, requiring abs(value) <= 2^53; no seconds rounding",
+              "duration_pts": "end_pts_exclusive - start_pts exact integer, positive and <=2^53 before encode",
+              "output_timestamp_origin": "after exact source-PTS trim, rebase each independent clip presentation timeline to zero",
+              "coverage_limit": "report binds the requested source interval to the produced proxy but does not independently validate output frame count or exact end coverage"
             },
             "interval_integer_ranges": {
-              "pts_endpoints": "signed int64",
-              "duration_pts": "positive unsigned integer range 1..18446744073709551615; handler checks exact end-start arithmetic without float conversion"
+              "pts_endpoints": "source start_pts and end_pts_exclusive must each be within signed exact-integer range [-9007199254740992,9007199254740992] (±2^53) for FFmpeg AVExpr select precision; the underlying J149 source may contain wider signed-int64 values, which J150 rejects before encoding",
+              "duration_pts": "positive integer 1..9007199254740992 (2^53) so setpts duration arithmetic remains exactly representable; handler validates exact end-start using integers and refuses out-of-range values before encoding"
             },
-            "retry_policy": "cache disabled; rerun only explicit corrected candidate_indexes with a matching corrected J149 report",
+            "retry_policy": "cache disabled; rerun only explicit corrected candidate_indexes with a matching corrected J149 report; selected endpoints/durations outside the exact ±2^53 AVExpr/setpts range fail closed before any encode",
             "remote_execution": "not_performed_by_adapter; no Vast.ai API, SSH, upload or instance launch"
           }
         }
