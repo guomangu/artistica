@@ -500,15 +500,30 @@ versionnés `owow-segmented-lipsync-correction-plan-v1` et
 `owow-segmented-lipsync-correction-report-v1`. `implementation_available: false`
 et l'absence d'entrypoint signifient qu'aucun moteur n'est utilisable ou
 activé, aucun modèle n'est téléchargé et aucun défaut ne choisit fournisseur
-ou segments. Les entrées et sorties sont hash-liées; les sources vidéo/audio
-restent immuables et les sorties sont nouvelles. Le rapport sépare
-`processed_segment_ids` (`selected_segment_ids`), `reused_segment_ids` (repris depuis le
-couple hash-bound vidéo/rapport antérieur) et `preserved_segment_ids` (copiés
-inchangés depuis la vidéo de travail); ces ensembles disjoints couvrent tous
-les candidats. Les gaps pass-through ne sont jamais interpolés. Un seul axe
+ou segments. `declared_use` (`commercial` ou `noncommercial`) et
+`declared_use_description` (1–512 caractères, ≤512 octets UTF-8) sont requis.
+Ces champs figurent au plan et au rapport. `license_review` est obligatoire au
+rapport, avec validation manuelle, approbateur, horodatage UTC, justification,
+référence et action de contexte antérieur. Les
+entrées et sorties sont hash-liées; les sources vidéo/audio restent immuables
+et les sorties sont nouvelles. `prior_plan`, `prior_video` et `prior_report`
+sont absents ensemble
+ou présents ensemble et hash-liés, dont le hash du plan précédent est repris
+dans le plan et le rapport courants. Le rapport sépare
+`processed_segment_ids` (`selected_segment_ids`), `reused_segment_ids`
+(repris du triplet antérieur seulement si sa provenance et la compatibilité du
+plan sont vérifiées; un contexte d'usage changé exige l'action
+`reapproved_prior_context` dans la revue manuelle courante) et
+`preserved_segment_ids` (copiés inchangés depuis la
+vidéo de travail); ces ensembles disjoints couvrent tous les candidats. Les
+gaps pass-through ne sont jamais interpolés. Les entrées sont ≤646 MiB avec
+le triplet de reprise ou ≤385 MiB sans; buffers JSON ≤10 MiB, staging média
+≤896 MiB, sorties ≤260 MiB. Un seul axe
 vidéo et `audio_offset_ms` signé explicite projettent chaque plage vidéo vers
 la piste audio par addition entière; aucune synchronisation automatique ni
-égalité de durées n'est exigée. Segments
+égalité de durées n'est exigée. Une licence inconnue ou incompatible, ou un
+usage non commercial sans autorisation explicite, bloque l'approbation.
+Segments
 candidats et gaps/pass-through explicites partitionnent l'axe vidéo complet,
 mais seuls les IDs choisis doivent être recalculés; overlaps et plages audio
 hors durée sont refusés. Voir les

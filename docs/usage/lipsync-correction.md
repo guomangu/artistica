@@ -21,9 +21,15 @@ plugin-owned sont [plan.schema.json](../../examples/plugins/lipsync_correction_r
 et [report.schema.json](../../examples/plugins/lipsync_correction_reference/report.schema.json).
 Le plan lie par SHA-256 les octets exacts de la vidéo MP4 et de la piste audio
 choisie (WAV ou AAC), et déclare explicitement leurs index de flux globaux
-0–7 ainsi que leurs durées, chacune au plus 300 000 ms. Il peut référencer les
-empreintes d'une vidéo et d'un rapport antérieurs; ces hashes sont nuls s'il
-n'y a pas de reprise.
+0–7 ainsi que leurs durées, chacune au plus 300 000 ms. Le champ obligatoire
+`declared_use` vaut explicitement `commercial` ou `noncommercial` dans le plan
+et le rapport, sans défaut.
+`declared_use_description` est obligatoire dans le plan et le rapport (1–512
+caractères, avec un plafond de 512 octets UTF-8).
+En reprise, le triplet `prior_plan`, `prior_video` et `prior_report` est fourni
+ensemble ou absent ensemble. Le plan lie l'ancien plan avec
+`prior_plan_sha256`; le rapport courant consigne aussi le hash exact de ce plan
+antérieur.
 
 La piste `selected_audio_track` et `audio_offset_ms` servent uniquement à
 borner et mapper les fenêtres audio utilisées par la correction visuelle des
@@ -54,26 +60,45 @@ couverture structurelle n'impose pas de traiter tous les candidats :
 `selected_segment_ids` désigne explicitement les segments à recalculer et peut
 être un sous-ensemble strict. Le rapport classe les candidats en
 `processed_segment_ids` (identiques à la sélection), `reused_segment_ids`
-(non sélectionnés réutilisés uniquement depuis la vidéo et le rapport
-antérieurs liés par hash) et `preserved_segment_ids` (les autres candidats
+(non sélectionnés réutilisés uniquement depuis le triplet antérieur lié par
+hash) et `preserved_segment_ids` (les autres candidats
 non sélectionnés, copiés inchangés depuis la vidéo source de travail). Ces
 trois ensembles doivent être deux à deux disjoints et leur union doit égaler
 l'ensemble de tous les `segment_id` du plan; c'est un invariant requis du
 futur handler. Les gaps pass-through sont distincts et ne sont jamais
 interpolés. Les segments et gaps déclarés ne peuvent pas se chevaucher.
+Un candidat n'est réutilisable que si le plan antérieur a le même `segment_id`,
+les mêmes bornes, cible/boîte et réglages; le rapport antérieur doit relier le
+plan et la vidéo antérieurs ainsi que les mêmes hashes source, flux, durées et
+`audio_offset_ms`. Il doit aussi classer l'ID comme `processed_segment_ids` ou
+`reused_segment_ids`. Le contexte `declared_use` et sa description doivent
+correspondre, ou la revue courante doit réapprouver explicitement le contexte
+antérieur. Toute autre incompatibilité laisse l'ID `preserved_segment_ids`,
+inchangé depuis la vidéo de travail. Le gate de licence est réévalué à chaque
+run et consigné dans `license_review`, un objet
+fermé obligatoire du rapport : `manual_approval: true`, `approved_by`,
+`reviewed_at_utc` (UTC avec suffixe `Z`), `rationale`, `approval_reference` et
+`prior_context_action` (`not_applicable`, `matched_prior` ou
+`reapproved_prior_context`). Sans reprise, l'action est `not_applicable`; un
+contexte antérieur identique est marqué `matched_prior`; tout contexte changé
+exige une réapprobation explicite et `reapproved_prior_context`. Une licence
+inconnue ou incompatible, ou un usage non commercial sans autorisation
+explicite, bloque l'approbation. Cette revue est une décision humaine
+déclarée, pas une preuve juridique.
 Les bornes, unicités, références de cibles et cohérences entre sources sont
 des contraintes inter-champs; sans moteur, leur validation comportementale
 n'a pas été démontrée.
 
 Les empreintes identifient les octets retenus, mais ne prouvent ni leur
 authenticité, ni leur origine, ni l'accord du titulaire des droits. Le rapport
-lie les hashes vidéo, audio, plan, rapport antérieur et nouvelle sortie. Il
-enregistre `processed_segment_ids`, `reused_segment_ids` et
-`preserved_segment_ids` séparément. Une reprise n'est valide qu'avec les deux
-artefacts antérieurs ensemble et leur provenance concordante; les segments
-sélectionnés sont recalculés depuis la vidéo de travail, ceux réutilisés
-proviennent du lot antérieur hash-bound, et les autres restent inchangés depuis
-la vidéo de travail.
+lie les hashes vidéo, audio, plan, rapport antérieur, plan antérieur et
+nouvelle sortie, ainsi que l'usage déclaré et la revue de licence de ce run.
+Il enregistre `processed_segment_ids`, `reused_segment_ids` et
+`preserved_segment_ids` séparément. Une reprise n'est valide qu'avec les
+trois artefacts antérieurs ensemble et leur provenance concordante; les
+segments sélectionnés sont recalculés depuis la vidéo de travail, ceux
+réutilisés proviennent du triplet antérieur hash-bound, et les autres restent
+inchangés depuis la vidéo de travail. Le gate licence s'applique à chaque run.
 
 Les sources vidéo/audio restent immuables. Toute correction ultérieure crée
 des artefacts dérivés distincts, qui gardent leur propre provenance et ne
@@ -88,13 +113,15 @@ nouvelle sortie pour la portée de segments choisie.
 | `source_video` | 1 | MP4, ≤256 MiB |
 | `selected_audio_track` | 1 | WAV ou AAC, ≤128 MiB |
 | `plan` | 1 | JSON, ≤1 MiB |
-| `prior_video` | 0–1 | MP4, ≤256 MiB; fourni avec `prior_report` ou absent avec lui |
-| `prior_report` | 0–1 | JSON, ≤4 MiB; fourni avec `prior_video` ou absent avec lui |
+| `prior_plan` | 0–1 | JSON, ≤1 MiB; fourni avec la vidéo et le rapport antérieurs ou absent avec eux |
+| `prior_video` | 0–1 | MP4, ≤256 MiB; fourni avec le plan et le rapport antérieurs ou absent avec eux |
+| `prior_report` | 0–1 | JSON, ≤4 MiB; fourni avec le plan et la vidéo antérieurs ou absent avec eux |
 | `video` | 1 | nouveau MP4 vidéo seule, ≤256 MiB |
 | `report` | 1 | provenance JSON, ≤4 MiB |
 
-Le total d'entrées est ≤645 MiB (676 331 520 octets), les sorties ≤260 MiB
-(272 629 760 octets), le staging média ≤896 MiB et les buffers JSON ≤9 MiB.
+Le total d'entrées est ≤646 MiB (677 380 096 octets) avec le triplet de reprise
+et ≤385 MiB (403 701 760 octets) sans lui. Les sorties sont ≤260 MiB
+(272 629 760 octets), le staging média ≤896 MiB et les buffers JSON ≤10 MiB.
 La durée est ≤300 s et le plan contient ≤4096 segments. Ce sont des plafonds
 contractuels, pas une estimation de mémoire d'un moteur ni une promesse de
 temps d'exécution ou de débit. Comme aucun moteur n'est disponible, le

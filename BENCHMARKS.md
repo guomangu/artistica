@@ -482,19 +482,40 @@ unique et un `audio_offset_ms` signé obligatoire pour mapper les plages vidéo
 vers l'audio par addition exacte en millisecondes; les durées des fichiers
 peuvent différer et aucun auto-sync n'est inféré. Segments candidats et gaps
 pass-through explicites partitionnent tout l'axe vidéo; la sélection peut
-rester un sous-ensemble des candidats. `processed_segment_ids` est la sélection;
-`reused_segment_ids` provient uniquement d'une vidéo et d'un rapport antérieurs
-hash-bound; `preserved_segment_ids` contient les autres candidats copiés sans
-changement depuis la source de travail. Ces trois ensembles sont disjoints et
-leur union couvre tous les IDs candidats. Les gaps ne sont jamais interpolés;
+rester un sous-ensemble des candidats. `declared_use` est obligatoire
+(`commercial` ou `noncommercial`), ainsi que `declared_use_description` de
+1–512 caractères (≤512 octets UTF-8); les deux figurent dans le plan et le
+rapport.
+`prior_plan`, `prior_video` et
+`prior_report` sont hash-bound et fournis ensemble ou absents ensemble.
+`prior_plan_sha256` figure dans le plan courant et le hash du plan précédent
+dans le rapport courant. `processed_segment_ids` est la sélection;
+`reused_segment_ids` provient d'un triplet antérieur hash-bound uniquement si
+le segment conserve le même ID, les bornes, cible/boîte et réglages, et si le
+rapport antérieur confirme les mêmes hashes sources, index de flux, durées et
+offset; le contexte d'usage doit être identique ou réapprouvé dans le rapport
+courant.
+Seuls les IDs précédemment `processed` ou `reused` sont admissibles au reuse;
+les autres non sélectionnés forment `preserved_segment_ids`, copiés sans
+changement depuis la vidéo de travail. Ces trois ensembles sont disjoints et
+leur union couvre tous les IDs candidats. Chaque rapport contient une
+`license_review` fermée et requise, avec `manual_approval: true`,
+`approved_by`, `reviewed_at_utc`, `rationale`, `approval_reference` et
+`prior_context_action` (`not_applicable`, `matched_prior` ou
+`reapproved_prior_context`). Le gate de licence est réévalué humainement à
+chaque run; inconnue, incompatible ou non
+commerciale sans autorisation bloque.
+Les gaps ne sont jamais interpolés;
 les overlaps et les plages audio hors limites sont refusés. La sortie prévue
 est une vidéo seule de revue (`output_audio_policy=video_only_no_audio`), pas
 un clip audiovisuel final : audio/offset ne font que borner les fenêtres de
 correction; le muxage final est séparé et hors J155. Le rapport lie par hash
 le plan, les sources et la sortie, consigne la provenance du moteur, et sépare
-les scores, la revue visuelle et le jugement de chant. Les plafonds
-d'entrée/sortie et les règles de reprise sont propres au contrat OWOW; ils ne
-constituent ni un benchmark de performance ni une estimation de mémoire d'un moteur. Voir le
+les scores, la revue visuelle et le jugement de chant. Les caps J155 sont
+646 MiB (677 380 096 octets) d'entrées avec reprise, 385 MiB (403 701 760
+octets) sans, 260 MiB de sorties, 896 MiB de staging média et 10 MiB de
+buffers JSON. Ce sont des plafonds du contrat, pas un benchmark de performance
+ni une estimation de mémoire d'un moteur. Voir le
 [guide des formats et limites J155](docs/usage/lipsync-correction.md).
 
 Les licences doivent être évaluées séparément pour le code, les poids, les
