@@ -403,9 +403,10 @@
             "Python 3.10+ standard library only. Input must satisfy the strict J12 RIFF/WAVE PCM format-tag-1, 16-bit, mono/stereo profile; WAV ≤8 MiB, PCM ≤5 760 000 bytes and duration ≤30 seconds.",
             "One bounded-buffer WAV produces exactly one JSON analysis_report, format owow-pcm16-signal-report-v1, with schema_version 1.0.0 and profile owow.pcm16-wav-signal-report.v1. The input source remains an unchanged, separate artifact.",
             "Global metrics are reported independently per channel. Windows are contiguous, non-overlapping half-open ranges [frame_start, frame_end_exclusive), each sample_rate frames (one second); the final bucket may be shorter. window_index starts at zero.",
-            "Chaque métrique est un entier fini. peak_abs_sample est 0–32768; peak_full_scale_ppm = round(abs(peak_sample) × scale / 32768); rms_full_scale_ppm = round(sqrt(sum(sample²) / sample_count) × scale / 32768); dc_offset_full_scale_ppm = round((sum(samples) / sample_count) × scale / 32768); scale=1 000 000. Tous les arrondis vont à l’entier le plus proche, avec les égalités éloignées de zéro. full_scale_sample_count compte exactement les valeurs −32768 ou 32767. Un signal entièrement nul donne zéro pour toutes les métriques et les comptes.",
+            "Chaque métrique est un entier fini. peak_abs_sample est 0–32768; peak_full_scale_ppm = round(peak_abs_sample × scale / 32768); rms_full_scale_ppm = round(sqrt(sum(sample²) / sample_count) × scale / 32768); dc_offset_full_scale_ppm = round((sum(samples) / sample_count) × scale / 32768); scale=1 000 000. Tous les arrondis vont à l’entier le plus proche, avec les égalités éloignées de zéro. full_scale_sample_count compte exactement les valeurs −32768 ou 32767. Pour un signal entièrement nul, sample_count reste égal à frame_count (global) ou end-frame_start (bucket); peak_abs_sample, les trois ppm et full_scale_sample_count valent zéro.",
             "Full-scale sample count is only an exact sample-domain indicator; it is not proof of audible clipping. The report does not measure LUFS, inter-sample true peak, silence, perceived quality, rhythm, speech, or musical intent, and does not change the WAV.",
-            "The JSON report is capped at 16 KiB. At most 30 one-second buckets and two channels are emitted. Analysis and serialization use bounded integer arithmetic and no external process, native package, codec, network, GPU, model, installation, or external cost."
+            "The JSON report is capped at 16 KiB. At most 30 one-second buckets and two channels are emitted. Analysis and serialization use bounded integer arithmetic and no external process, native package, codec, network, GPU, model, installation, or external cost.",
+            "Chaque élément de windows contient exactement window_index, frame_start, frame_end_exclusive et metrics_by_channel; les intervalles sont demi-ouverts. Dans les formules par canal, sample_count vaut frame_count pour global_metrics et frame_end_exclusive − frame_start pour metrics_by_channel."
           ]
         },
         "cost_profile": {
@@ -509,7 +510,17 @@
             "maximum_frame_count": 1440000,
             "peak_full_scale_ppm_formula": "round_half_away_from_zero(peak_abs_sample * scale / 32768)",
             "rms_full_scale_ppm_formula": "round_half_away_from_zero(sqrt(sum(sample^2) / sample_count) * scale / 32768)",
-            "dc_offset_full_scale_ppm_formula": "round_half_away_from_zero((sum(samples) / sample_count) * scale / 32768)"
+            "dc_offset_full_scale_ppm_formula": "round_half_away_from_zero((sum(samples) / sample_count) * scale / 32768)",
+            "window_fields": [
+              "window_index",
+              "frame_start",
+              "frame_end_exclusive",
+              "metrics_by_channel"
+            ],
+            "metric_sample_count_rule": {
+              "global_metrics": "frame_count",
+              "windows.metrics_by_channel": "frame_end_exclusive - frame_start"
+            }
           }
         }
       }
