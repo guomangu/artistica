@@ -417,9 +417,9 @@ Les statuts n'exposent aucune date et ne prennent que `matched`, `mismatch` ou
 comme timestamp après validation du schéma, donne `not_evaluated`. RFC3339
 `-00:00` signifie que l'heure UTC est connue, mais que le décalage local ne
 l'est pas; l'instant est normalisé à UTC+00:00 et peut correspondre à la même
-heure notée `Z` ou `+00:00`. Une propriété requise omise ou d'un type invalide
-bloque l'entrée avant les bindings. Ces statuts sont informatifs : ils ne
-modifient pas les volumes,
+heure notée `Z` ou `+00:00`. Voir [RFC 9557 §2.2](https://www.rfc-editor.org/rfc/rfc9557.html).
+Une propriété requise omise ou d'un type invalide bloque l'entrée avant les
+bindings. Ces statuts sont informatifs : ils ne modifient pas les volumes,
 deltas, estimations, coûts, readiness ou autorisation. Ils ne vérifient ni la
 fraîcheur ni la validité présente du devis et ne consultent pas le fournisseur.
 La forme historique du rapport v1.0 reste inchangée; les nouveaux champs
