@@ -14,6 +14,7 @@ import secrets
 import stat
 import sys
 import unicodedata
+from copy import deepcopy
 from contextlib import ExitStack, contextmanager
 from datetime import datetime, timezone
 from decimal import Decimal
@@ -718,6 +719,55 @@ def _bounded_snapshot_json_bytes(value: Any) -> bytes:
     return payload
 
 
+def _transfer_inventory_json_bytes(value: Any) -> bytes:
+    """Serialize an updated transfer inventory without reordering its fields."""
+
+    item_count = 0
+
+    def encode(item: Any, depth: int) -> str:
+        nonlocal item_count
+        item_count += 1
+        if item_count > _MAX_TRANSFER_INVENTORY_NODES or depth > _MAX_TRANSFER_INVENTORY_DEPTH:
+            raise ValueError("L’inventaire dépasse les bornes de sérialisation autorisées.")
+        if item is None:
+            return "null"
+        if item is True:
+            return "true"
+        if item is False:
+            return "false"
+        if type(item) is int:
+            if abs(item) > _MAX_TRANSFER_INVENTORY_INTEGER:
+                raise ValueError("L’inventaire dépasse les bornes numériques autorisées.")
+            return str(item)
+        if isinstance(item, Decimal):
+            return _bounded_decimal_json_token(item)
+        if isinstance(item, str):
+            return json.dumps(item, ensure_ascii=True, separators=(",", ":"))
+        if type(item) is dict:
+            if len(item) > _MAX_TRANSFER_INVENTORY_OBJECT_PROPERTIES or any(
+                type(key) is not str for key in item
+            ):
+                raise ValueError("L’inventaire contient un objet JSON invalide.")
+            pairs = (
+                f"{json.dumps(key, ensure_ascii=True)}:{encode(child, depth + 1)}"
+                for key, child in item.items()
+            )
+            return "{" + ",".join(pairs) + "}"
+        if type(item) is list:
+            if len(item) > _MAX_TRANSFER_INVENTORY_ARRAY_ITEMS:
+                raise ValueError("L’inventaire contient une collection trop grande.")
+            return "[" + ",".join(encode(child, depth + 1) for child in item) + "]"
+        raise ValueError("L’inventaire contient une valeur JSON non prise en charge.")
+
+    try:
+        payload = (encode(value, 0) + "\n").encode("utf-8", errors="strict")
+    except (RecursionError, UnicodeError, ArithmeticError) as exc:
+        raise ValueError("L’inventaire ne peut pas être sérialisé de façon sûre.") from exc
+    if len(payload) > _MAX_JSON_BYTES:
+        raise ValueError("L’inventaire dépasse la taille maximale autorisée.")
+    return payload
+
+
 def _write_snapshot_no_clobber(path: str | Path, payload: bytes) -> None:
     """Atomically publish a complete local JSON file without replacing a name.
 
@@ -1400,14 +1450,20 @@ class OperatorService:
         )
 
     @staticmethod
-    def estimate_remote_transfer_times(inventory_path: str | Path) -> dict[str, Any]:
+    def estimate_remote_transfer_times(
+        inventory_path: str | Path,
+        *,
+        output_inventory_path: str | Path | None = None,
+    ) -> dict[str, Any]:
         """Estimate conservative transfer durations from a local inventory.
 
         Only the existing local inventory schemas are accepted. Version 1.0
         remains recognizable, but its unqualified ``byte_count`` is never
         interpreted. Version 1.1 calculations use only the operator-declared
         wire-byte estimate, declared directional speed, and margin. This is a
-        calculation report, not a readiness or launch decision.
+        calculation report, not a readiness or launch decision. An optional
+        v1.1 output inventory is a full local copy with only the two derived
+        estimate fields changed.
         """
 
         try:
@@ -1466,6 +1522,11 @@ class OperatorService:
                 schema_version=schema_version,
                 validation_code=invariant_error,
             )
+
+        if output_inventory_path is not None and schema_version != "1.1.0":
+            raise ValueError("La sortie d’inventaire exige un inventaire v1.1 valide.")
+
+        output_inventory = deepcopy(inventory) if output_inventory_path is not None else None
 
         transfer_items = inventory.get("transfer_items")
         if type(transfer_items) is not list:
@@ -1541,13 +1602,33 @@ class OperatorService:
                     "estimated_seconds_with_margin_status": margined_status,
                 }
             )
+            if output_inventory is not None:
+                output_estimate = output_inventory["transfer_items"][item_index - 1]["estimate"]
+                # Always overwrite both fields. Missing or null inputs above
+                # deliberately clear any stale estimate already in the file.
+                output_estimate["ideal_seconds"] = ideal_seconds
+                output_estimate["estimated_seconds_with_margin"] = margined_seconds
 
-        return _transfer_time_estimate_report(
+        report = _transfer_time_estimate_report(
             status="validated",
             schema_version=schema_version,
             validation_code="calculation_report",
             transfer_estimates=estimates,
         )
+        if output_inventory is not None:
+            try:
+                from ..remote_media.schema_validation import validate_local_schema_instance
+
+                output_is_valid = validate_local_schema_instance(
+                    "remote-media-transfer-inventory-v1.1.schema.json", output_inventory
+                )
+            except Exception:
+                raise RuntimeError("La validation locale de l’inventaire de sortie est indisponible.") from None
+            if output_is_valid is not True:
+                raise RuntimeError("L’inventaire calculé ne respecte pas son schéma local.")
+            payload = _transfer_inventory_json_bytes(output_inventory)
+            _write_snapshot_no_clobber(output_inventory_path, payload)
+        return report
 
     @staticmethod
     def reconcile_remote_transfer_inventory(

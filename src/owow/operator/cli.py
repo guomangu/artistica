@@ -731,9 +731,14 @@ def _parser() -> argparse.ArgumentParser:
         "--inventory", required=True, type=Path,
         help="Fichier JSON local borné d’inventaire de transferts.",
     )
-    remote_estimate_transfer_times.add_argument(
+    transfer_estimate_outputs = remote_estimate_transfer_times.add_mutually_exclusive_group()
+    transfer_estimate_outputs.add_argument(
         "--report", type=Path,
         help="Écrire le rapport allowlisté dans un nouveau fichier local; une destination existante est refusée.",
+    )
+    transfer_estimate_outputs.add_argument(
+        "--output-inventory", type=Path,
+        help="Créer une copie v1.1 de l’inventaire avec les durées calculées; une destination existante est refusée.",
     )
     remote_reconcile_transfer_inventory = remote_plan_commands.add_parser(
         "reconcile-transfer-inventory",
@@ -796,7 +801,10 @@ def _dispatch(args: argparse.Namespace) -> dict[str, Any]:
     if args.command == "remote-plan" and args.remote_plan_command == "validate-transfer-inventory":
         return OperatorService.validate_remote_transfer_inventory(args.inventory)
     if args.command == "remote-plan" and args.remote_plan_command == "estimate-transfer-times":
-        return OperatorService.estimate_remote_transfer_times(args.inventory)
+        return OperatorService.estimate_remote_transfer_times(
+            args.inventory,
+            output_inventory_path=args.output_inventory,
+        )
     if args.command == "remote-plan" and args.remote_plan_command == "reconcile-transfer-inventory":
         return OperatorService.reconcile_remote_transfer_inventory(args.inventory, args.plan)
     if args.command == "remote-plan" and args.remote_plan_command == "budget-guard":
