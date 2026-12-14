@@ -330,8 +330,9 @@ corrections J141/J142 créent un nouveau transcript dont le hash diffère; il
 faut alors réviser les hashes et références du plan avant de le valider.
 
 Le plan ne génère ni ne corrige texte ou minutage, et l'étape ne lit aucun
-audio. Le hash lie le transcript choisi sans prouver qu'il correspond aux
-paroles ou à la musique. Il n'y a pas de synchronisation labiale, phonème ou
+audio. Le hash lie les octets du transcript choisi sans prouver qu'il
+correspond aux paroles ou à la musique; un SHA-256 n'est pas une signature ni
+une preuve d'authenticité. Il n'y a pas de synchronisation labiale, phonème ou
 inférence de rythme. Voir le [guide vidéo](video-frame-extraction.md#plan-de-scènes-relié-au-transcript-jalon-151)
 et le [guide audiovisuel](audiovisual-bridge.md#plan-editable-de-scènes-et-transcript-jalon-151).
 Le comportement réel reste **`DEFERRED_USER`**.

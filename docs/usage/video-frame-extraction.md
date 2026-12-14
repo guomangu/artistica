@@ -278,16 +278,25 @@ J149 et un transcript J137/J141/J142; il ne découpe ni ne rend de vidéo. Le
 contrat des entrées est `video`, `interval_report`, `transcript` et `plan`
 (`data.timeline`), et la seule sortie est `report` (`analysis_report`).
 
-Le plan `owow-scene-transcript-edit-plan-v1` v1.0.0 sélectionne 1 à 32
-`candidate_index` distincts et strictement croissants. Chaque entrée nomme
-explicitement un segment et un bord `start`/`end`; `word_index: null` désigne
-un bord de segment et un index mot désigne un bord de ce mot. `offset_ms` est
-manuel, signé et limité à ±86 400 000; `timeline_start_ms` est également
+Le plan `owow-scene-transcript-edit-plan-v1` v1.0.0 contient 1 à 32 entrées
+dans l'ordre du montage. Les `candidate_index` J149 sont uniques, sans
+contrainte de tri, afin de permettre le réordonnancement non linéaire. Chaque
+entrée nomme explicitement un segment et un bord `start`/`end`;
+`word_index: null` désigne un bord de segment et un index mot désigne un bord
+de ce mot. `offset_ms` est manuel, signé et limité à ±86 400 000;
+`timeline_start_ms` est également
 obligatoire, limité à 0–359 999 999 et ne dépasse pas le `duration_ms` du
 transcript. Le handler résout le temps d'ancre et exige exactement
-`timeline_start_ms = anchor_ms + offset_ms`.
-Le lien est donc une association et une position choisies par l'utilisateur,
-pas une estimation de synchronisation.
+`timeline_start_ms = anchor_ms + offset_ms`; ces positions sont strictement
+croissantes dans l'ordre des entrées. Chaque scène emploie la durée complète de
+l'intervalle J149 à vitesse d'origine, sur un track unique sans transition ni
+overlay. Les gaps sont admis, mais tout chevauchement ou fin après la durée du
+transcript est refusé. Pour `time_base = num/den`, l'étape calcule en entiers
+`end_scaled = timeline_start_ms * den + duration_pts * num * 1000`, vérifie
+`end_scaled <= transcript.duration_ms * den`, puis exige pour l'entrée suivante
+`next_timeline_start_ms * den >= end_scaled`. Aucun flottant ni arrondi ne
+convertit les PTS en millisecondes. Le lien est une association et une position
+choisies par l'utilisateur, pas une estimation de synchronisation.
 
 Le plan source et le rapport de sortie ont chacun un schéma fermé
 plugin-owned; le rapport hash-bound lie les octets source du MP4, du catalogue,
@@ -297,7 +306,9 @@ correspondre à J149. Caps : MP4 128 Mio, J149 256 Kio, transcript 1 Mio, plan
 256 Kio, rapport de sortie 256 Kio, entrées cumulées 135 790 592 octets. Les
 temps du transcript/placement restent en ms entières tandis que les intervalles
 vidéo gardent leur PTS et `time_base` exacts; aucune conversion ni arrondi
-entre ces unités n'est effectué.
+entre ces unités n'est effectué. Une deadline globale de 600 s borne la
+validation. Les SHA-256 identifient les octets précis, sans signature ni preuve
+d'authenticité.
 
 Les schémas JSON fermés plugin-owned sont
 [`edit-plan.schema.json`](../../examples/plugins/scene_transcript_plan_reference/edit-plan.schema.json)

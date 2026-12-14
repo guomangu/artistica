@@ -1159,20 +1159,30 @@ exige `format: "owow-scene-transcript-edit-plan-v1"`,
 [schéma fermé du rapport](../../examples/plugins/scene_transcript_plan_reference/selected-scene-transcript-edit-plan-report.schema.json)
 décrit le dérivé `owow-scene-transcript-edit-plan-report-v1`.
 
-Le plan demande explicitement de 1 à 32 entrées. Leurs
-`candidate_index` J149 sont distincts et strictement croissants. Chaque ligne
-référence un `segment_index`, un `word_index` obligatoire entier ou `null`, et
-`anchor_edge` égal à `start` ou `end`; `null` ancre un bord du segment, sinon
+Le plan demande explicitement de 1 à 32 entrées dans l'ordre du montage. Les
+`candidate_index` J149 doivent être uniques, mais peuvent suivre n'importe
+quel ordre afin de permettre un montage non linéaire. Les
+`timeline_start_ms` suivent cet ordre et sont strictement croissants. Chaque
+ligne référence un `segment_index`, un `word_index` obligatoire entier ou
+`null`, et `anchor_edge` égal à `start` ou `end`; `null` ancre un bord du segment, sinon
 le bord du mot visé. Les entrées demandent également `offset_ms` signé dans
 [-86 400 000, 86 400 000] et `timeline_start_ms` explicite dans [0,
 359 999 999], qui ne peut dépasser le `duration_ms` du transcript. Le handler
 résout le temps de bord depuis le transcript et exige l'égalité entière exacte
-`timeline_start_ms = anchor_ms + offset_ms`. Il revalide les invariants de
-temps/ordre du transcript requis pour les références, refuse les booléens en
-nombres, les indexes/ancres invalides, les hashes périmés, les clés inconnues,
-les scènes non ordonnées ou les valeurs hors cap. Le schéma décrit les formes
-et bornes locales; la correspondance des hashes, des index et des ancrages est
-vérifiée par l'opération.
+`timeline_start_ms = anchor_ms + offset_ms`. Les scènes utilisent chacune
+l'intervalle J149 complet à vitesse d'origine, sur un track unique, sans
+transition ni overlay. Des gaps sont autorisés; les chevauchements et les fins
+après `transcript.duration_ms` sont refusés. Pour `time_base = num/den`, la
+borne de fin de la ligne est calculée sans flottant :
+`end_scaled = timeline_start_ms * den + duration_pts * num * 1000`. Elle doit
+respecter `end_scaled <= transcript.duration_ms * den`; la ligne suivante
+respecte `next_timeline_start_ms * den >= end_scaled`. Il n'y a pas d'arrondi
+entre les PTS vidéo et les millisecondes du transcript. Le handler revalide
+les invariants de temps/ordre du transcript nécessaires aux références,
+refuse les booléens en nombres, les indexes/ancres invalides, les hashes
+périmés, les clés inconnues ou les valeurs hors cap. Le schéma décrit les
+formes et bornes locales; les correspondances entre hashes, index et ancrages
+relèvent de l'opération.
 
 Les plafonds sont MP4 ≤128 Mio, J149 ≤256 Kio, transcript ≤1 Mio, plan ≤256
 Kio, rapport de sortie ≤256 Kio et entrées ≤135 790 592 octets cumulés. Le
@@ -1181,7 +1191,9 @@ transcript respecte aussi ≤4096 segments, ≤4096 mots cumulés et une durée
 staging, décodage ou ffprobe; J149 est l'autorité des bornes PTS et du
 `time_base`. Le rapport conserve PTS et time_base entiers exacts et les
 placements en millisecondes entières; ils ne sont pas convertis les uns dans
-les autres. Le JSON source du plan, le transcript et les rapports d'entrée
+les autres. Une deadline globale de 600 s borne l'opération. Les SHA-256
+identifient les octets hachés, mais ne sont pas une signature ni une preuve
+d'authenticité. Le JSON source du plan, le transcript et les rapports d'entrée
 restent immuables; une modification manuelle du plan produit une nouvelle
 validation/provenance.
 

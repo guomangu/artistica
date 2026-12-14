@@ -579,25 +579,42 @@ Le document source porte `format: "owow-scene-transcript-edit-plan-v1"`,
 `interval_report_sha256`, `transcript_sha256`, `video_stream_index`,
 `time_base` et `entries`, en plus de `format` et `schema_version`.
 Le plan lie les SHA-256 du MP4, du catalogue et du transcript, l'index global
-du flux vidéo et le `time_base` de J149. Il contient de 1 à 32 entrées dont
-les `candidate_index` sont distincts et strictement croissants. Chaque entrée
-nomme un intervalle J149 et un `segment_index` du transcript; `word_index`
-est soit `null` pour ancrer le segment, soit l'index explicite d'un mot. Le
-champ `anchor_edge` choisit `start` ou `end` de ce segment/mot; aucun ancrage
+du flux vidéo et le `time_base` de J149. Il contient 1 à 32 entrées dans
+l'ordre voulu du montage. Les `candidate_index` doivent être uniques, mais
+peuvent être arbitraires pour permettre le réordonnancement non linéaire des
+scènes. Chaque entrée nomme un intervalle J149 et un `segment_index` du
+transcript; `word_index` est soit `null` pour ancrer le segment, soit l'index
+explicite d'un mot. Le champ `anchor_edge` choisit `start` ou `end` de ce
+segment/mot; aucun ancrage
 n'est déduit du contenu. `offset_ms` est signé dans [-86 400 000,
 86 400 000] et `timeline_start_ms` doit être fourni dans [0, 359 999 999] et
-rester inférieur ou égal au `duration_ms` du transcript. Le handler résout le temps de l'ancre depuis le transcript et vérifie exactement
+rester inférieur ou égal au `duration_ms` du transcript. Le handler résout
+le temps de l'ancre depuis le transcript et vérifie exactement
 `timeline_start_ms = anchor_ms + offset_ms`, sans arrondi. Il refuse les
 hashes périmés, références/indexes invalides, clés inconnues, doublons et
 valeurs numériques booléennes. Le rapport garde les bornes vidéo en PTS
 entiers avec leur `time_base`; les temps transcript et placements restent en
 millisecondes entières. Ces unités distinctes ne sont pas converties l'une
-dans l'autre.
+dans l'autre. Le placement forme un seul track, sans transitions ni overlays;
+chaque scène utilise l'intervalle J149 complet à sa vitesse d'origine. Les
+gaps sont permis; les chevauchements et les fins hors de la durée du transcript
+sont refusés. Les lignes suivent l'ordre de montage et leurs
+`timeline_start_ms` sont strictement croissants.
+
+Les contrôles de durée et de chevauchement utilisent des entiers exacts, sans
+`float` ni arrondi. Pour `time_base = num/den`, une ligne de début
+`timeline_start_ms` et durée vidéo `duration_pts` a une borne de fin mise à
+l'échelle `end_scaled = timeline_start_ms * den + duration_pts * num * 1000`.
+Le handler exige `end_scaled <= transcript.duration_ms * den`; pour chaque
+ligne suivante il vérifie `next_timeline_start_ms * den >= end_scaled`. Le
+`time_base` de J149 reste l'autorité et la durée vidéo n'est pas arrondie en
+millisecondes.
 
 L'opération hache les octets du MP4 en flux sans le décoder, puis compare le
 hash exact, les métadonnées de flux/time_base et les intervalles fournis par
-J149; elle ne relance pas ffprobe. Les plafonds du manifeste sont : MP4 128
-Mio, catalogue 256 Kio, transcript 1 Mio, plan 256 Kio, rapport de sortie
+J149; elle ne relance pas ffprobe. Les SHA-256 lient des octets précis, mais
+ne constituent ni une signature ni une preuve d'authenticité. Les plafonds du
+manifeste sont : MP4 128 Mio, catalogue 256 Kio, transcript 1 Mio, plan 256 Kio, rapport de sortie
 256 Kio et 135 790 592 octets cumulés pour les entrées. Le transcript conserve
 ses limites J137 de 4096 segments et 4096 mots cumulés, et son `duration_ms`
 ne dépasse pas 359 999 999.
@@ -611,8 +628,9 @@ ultérieur devra lier explicitement un audio et sa provenance. Cette étape
 n'infère pas de synchro labiale, phonèmes, BPM, rythme, intention artistique
 ni choix narratif. Elle ne rend, ne coupe ou ne réencode aucune vidéo et ne
 traite pas l'audio. Elle ne publie le rapport qu'après validation complète;
-une erreur n'émet pas de sortie partielle. Elle ne contacte pas Vast.ai. Les
-validations de comportement et la pertinence artistique restent
+une erreur n'émet pas de sortie partielle. Une deadline globale de 600 s
+borne l'opération. Elle ne contacte pas Vast.ai. Les validations de
+comportement et la pertinence artistique restent
 **`DEFERRED_USER`**.
 
 ## Prérequis, consentement et limites

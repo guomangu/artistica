@@ -293,8 +293,11 @@ révisable distinct du rendu. Le modèle `RationalTime` sérialise toutefois
 entiers signés et le `time_base` qui attestent les frames OWOW. J149 garde le
 catalogue en PTS entier et time_base, tandis que J151 relie par hashes un
 intervalle choisi à une ancre de transcript explicite et un placement manuel
-en millisecondes entières; aucun nombre flottant n'est utilisé pour convertir
-ces unités l'une dans l'autre. Le plan reste un document OWOW autonome et
+en millisecondes entières. Le montage suit les lignes du plan, conserve chaque
+intervalle complet à vitesse d'origine, permet les gaps et refuse les
+overlaps. Les bornes sont comparées en arithmétique entière après
+cross-multiplication avec `time_base`; aucun flottant ne convertit les PTS en
+millisecondes. Le plan reste un document OWOW autonome et
 éditable, sans dépendance OpenTimelineIO ni reprise de code. Un
 `time_base` unique au niveau supérieur du catalogue s'applique à tous les
 intervalles OWOW semi-ouverts en PTS : les scènes choisies s'arrêtent
@@ -305,8 +308,10 @@ lie les trois sources et chaque aperçu par hash, mais ne transporte aucun
 média et ne réalise ni découpe ni rendu. J151 ajoute les hashes exacts du
 transcript et du plan éditable, plus les indexes d'ancrage et les offsets
 explicitement fournis; l'association vidéo/transcript n'est pas une preuve de
-synchro labiale ou de correspondance aux paroles. Aucune piste audio n'est
-jointe à ce plan.
+synchro labiale ou de correspondance aux paroles. Les SHA-256 sont des
+empreintes d'octets, pas des signatures d'authenticité. Aucune piste audio
+n'est jointe à ce plan; une étape future devra y lier explicitement sa
+provenance.
 
 Sources primaires consultées le 2026-12-14 : [dépôt et aperçu du modèle
 OpenTimelineIO](https://github.com/AcademySoftwareFoundation/OpenTimelineIO),
