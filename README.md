@@ -336,6 +336,38 @@ défaut et certains composants optionnels sont GPL. La validation réelle reste
 **`DEFERRED_USER`**; voir le [guide vidéo](docs/usage/video-frame-extraction.md)
 et le [guide audiovisuel](docs/usage/audiovisual-bridge.md).
 
+J151 ajoute le plugin standard-library facultatif
+`examples/plugins/scene_transcript_plan_reference/` et
+`video.package.selected-scene-transcript-edit-plan`. Le plan JSON éditable
+`owow-scene-transcript-edit-plan-v1` choisit explicitement 1 à 32 indexes J149
+uniques, qui peuvent être réordonnés librement, et les lie à des ancres
+segment/mot du transcript J137/J141/J142. Les lignes suivent l'ordre de
+montage sur un track unique sans transition ni overlay; leur
+`timeline_start_ms` est strictement croissant. Chaque ligne conserve toute la
+durée de son intervalle vidéo à vitesse d'origine. Les gaps sont permis, les
+overlaps et toute fin après la durée du transcript sont refusés.
+Le MP4, le catalogue, le transcript et le plan sont hash-bound; les PTS et le
+`time_base` restent exacts en unités vidéo, tandis que les temps/placements du
+transcript sont des millisecondes entières. Chaque entrée donne un bord
+`start`/`end`, un `offset_ms` manuel et un `timeline_start_ms` explicite que le
+handler vérifie comme `anchor_ms + offset_ms` et dans la durée du transcript.
+Avec `time_base = num/den`, la fin se compare par l'arithmétique entière
+`end_scaled = timeline_start_ms * den + duration_pts * num * 1000`, avec
+`end_scaled <= transcript.duration_ms * den` et, pour la ligne suivante,
+`next_timeline_start_ms * den >= end_scaled`; aucun flottant ni arrondi
+n'intervient. Une échéance globale de 600 s borne la validation.
+Le MP4 est uniquement haché en streaming, sans décodage, ffprobe, rendu, coupe
+ou entrée audio. L'étape ne prouve pas que le transcript correspond à la
+musique, n'infère ni synchro labiale, phonème, BPM ni intention et ne choisit
+aucune scène automatiquement. Pour corriger le plan, modifier son JSON source
+puis relancer la validation; un changement de source rend ses hashes caducs.
+Les caps sont 128 Mio MP4, 256 Kio J149, 1 Mio transcript, 256 Kio plan,
+256 Kio rapport et 135 790 592 octets cumulés pour les entrées. Aucun audio
+n'est lié; les SHA-256 seuls n'authentifient pas les fichiers. Tout rendu futur
+devra inclure explicitement l'audio et sa provenance. Détails et validation différée : [guide vidéo](docs/usage/video-frame-extraction.md#plan-de-scènes-relié-au-transcript-jalon-151),
+[guide audiovisuel](docs/usage/audiovisual-bridge.md#plan-editable-de-scènes-et-transcript-jalon-151)
+et [contrat des adaptateurs](docs/usage/adapters.md#plan-éditable-de-scènes-et-transcript-jalon-151).
+
 Le plugin facultatif `examples/plugins/karaoke_reference/` ajoute le pont J22
 `timeline_sync.json` v2 → cues karaoké canoniques → ASS, ainsi que l'extraction
 ASS → cues sur le seul profil ASS qu'il génère. `\kf` porte une durée entière
@@ -1181,6 +1213,7 @@ concrète. Consulte les grilles d'acceptation [J11](docs/acceptance/milestone11.
 [J137](docs/acceptance/milestone137.md),
 [J141](docs/acceptance/milestone141.md),
 [J142](docs/acceptance/milestone142.md),
+[J151](docs/acceptance/milestone151.md),
 [J143](docs/acceptance/milestone143.md),
 [J144](docs/acceptance/milestone144.md),
 [J14](docs/acceptance/milestone14.md), [J15](docs/acceptance/milestone15.md),

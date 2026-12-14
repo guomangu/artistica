@@ -9,8 +9,8 @@ sont installés et ne lit pas les fichiers multimédias.
 
 `format_adapter_inventory(manifests, requested_formats=...)` accepte des
 manifestes ou des objets de contrat par leur structure publique. Il affiche les
-formats, les directions (`analyze`, `synthesize`, `convert`), les ports, les
-capacités, les dépendances déclarées, la disponibilité déclarée de
+formats, les directions (`analyze`, `synthesize`, `convert`, `package`), les
+ports, les capacités, les dépendances déclarées, la disponibilité déclarée de
 l'implémentation et les pertes. `format_format_support(format, manifests)`
 explique si un adaptateur cite ce format; en son absence, le format reste
 opaque. La comparaison porte sur les identifiants de format déclarés, jamais
@@ -1132,6 +1132,78 @@ l'ensemble du binaire de la GPL. OWOW ne fournit ni ne redistribue ces
 exécutables : l'opérateur vérifie la licence et la configuration du binaire
 local qu'il choisit. Voir les
 [considérations légales officielles de FFmpeg](https://www.ffmpeg.org/legal.html).
+
+## Plan éditable de scènes et transcript (Jalon 151, plugin facultatif)
+
+Le plugin standard-library
+`examples/plugins/scene_transcript_plan_reference/` expose
+`video.package.selected-scene-transcript-edit-plan` (`direction: package`,
+capability `video.package.scene-transcript-edit-plan`). Il vérifie un plan
+éditable avec un MP4, un rapport d'intervalles J149 et un transcript
+J137/J141/J142; il produit un rapport JSON seulement, sans média, découpe, rendu, audio, FFmpeg ou
+ffprobe.
+
+| Port | Type d'artefact | Contenu |
+| --- | --- | --- |
+| `video` | MP4 vidéo | Source dont les octets exacts sont hachés en streaming. |
+| `interval_report` | Rapport d'analyse | `owow-mp4-scene-intervals-report-v1` J149; sa source, son flux, son `time_base` et ses intervalles sont vérifiés. |
+| `transcript` | `data.transcript` | `owow-audio-transcript-v1`, y compris un transcript révisé par J141/J142. |
+| `plan` | `data.timeline` | Source JSON éditable `owow-scene-transcript-edit-plan-v1`. |
+| `report` | `analysis_report` | `owow-scene-transcript-edit-plan-report-v1`, provenance et ancrages résolus. |
+
+Le [schéma fermé du plan](../../examples/plugins/scene_transcript_plan_reference/edit-plan.schema.json)
+exige `format: "owow-scene-transcript-edit-plan-v1"`,
+`schema_version: "1.0.0"`, les hashes `source_sha256`,
+`interval_report_sha256`, `transcript_sha256`, `video_stream_index`,
+`time_base` et `entries`; aucun champ supplémentaire n'est accepté. Le
+[schéma fermé du rapport](../../examples/plugins/scene_transcript_plan_reference/selected-scene-transcript-edit-plan-report.schema.json)
+décrit le dérivé `owow-scene-transcript-edit-plan-report-v1`.
+
+Le plan demande explicitement de 1 à 32 entrées dans l'ordre du montage. Les
+`candidate_index` J149 doivent être uniques, mais peuvent suivre n'importe
+quel ordre afin de permettre un montage non linéaire. Les
+`timeline_start_ms` suivent cet ordre et sont strictement croissants. Chaque
+ligne référence un `segment_index`, un `word_index` obligatoire entier ou
+`null`, et `anchor_edge` égal à `start` ou `end`; `null` ancre un bord du segment, sinon
+le bord du mot visé. Les entrées demandent également `offset_ms` signé dans
+[-86 400 000, 86 400 000] et `timeline_start_ms` explicite dans [0,
+359 999 999], qui ne peut dépasser le `duration_ms` du transcript. Le handler
+résout le temps de bord depuis le transcript et exige l'égalité entière exacte
+`timeline_start_ms = anchor_ms + offset_ms`. Les scènes utilisent chacune
+l'intervalle J149 complet à vitesse d'origine, sur un track unique, sans
+transition ni overlay. Des gaps sont autorisés; les chevauchements et les fins
+après `transcript.duration_ms` sont refusés. Pour `time_base = num/den`, la
+borne de fin de la ligne est calculée sans flottant :
+`end_scaled = timeline_start_ms * den + duration_pts * num * 1000`. Elle doit
+respecter `end_scaled <= transcript.duration_ms * den`; la ligne suivante
+respecte `next_timeline_start_ms * den >= end_scaled`. Il n'y a pas d'arrondi
+entre les PTS vidéo et les millisecondes du transcript. Le handler revalide
+les invariants de temps/ordre du transcript nécessaires aux références,
+refuse les booléens en nombres, les indexes/ancres invalides, les hashes
+périmés, les clés inconnues ou les valeurs hors cap. Le schéma décrit les
+formes et bornes locales; les correspondances entre hashes, index et ancrages
+relèvent de l'opération.
+
+Les plafonds sont MP4 ≤128 Mio, J149 ≤256 Kio, transcript ≤1 Mio, plan ≤256
+Kio, rapport de sortie ≤256 Kio et entrées ≤135 790 592 octets cumulés. Le
+transcript respecte aussi ≤4096 segments, ≤4096 mots cumulés et une durée
+≤359 999 999 ms. Le MP4 est lu uniquement pour un SHA-256 streaming, sans
+staging, décodage ou ffprobe; J149 est l'autorité des bornes PTS et du
+`time_base`. Le rapport conserve PTS et time_base entiers exacts et les
+placements en millisecondes entières; ils ne sont pas convertis les uns dans
+les autres. Une deadline globale de 600 s borne l'opération. Les SHA-256
+identifient les octets hachés, mais ne sont pas une signature ni une preuve
+d'authenticité. Le JSON source du plan, le transcript et les rapports d'entrée
+restent immuables; une modification manuelle du plan produit une nouvelle
+validation/provenance.
+
+Cette association ne prétend pas effectuer de synchronisation labiale, de
+phonèmes, de BPM, de détection de rythme ou d'intention artistique. Aucun
+choix de scène ou d'ancre n'est implicite. Aucune piste audio n'est liée à ce
+plan; son rapport ne prouve pas que le transcript correspond à la musique. Un
+rendu futur devra associer explicitement un audio et sa provenance.
+L'opération ne compose pas de rendu. Les validations de comportement restent
+**`DEFERRED_USER`**.
 
 ## Plugin de conversion SRT ↔ WebVTT (J21, facultatif)
 

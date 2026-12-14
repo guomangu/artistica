@@ -267,3 +267,62 @@ sort de `[-2^53, 2^53]` ou si `duration_pts > 2^53`. Le ffprobe de sortie ne
 prouve pas que toutes les frames ou la borne de fin sont couvertes; les bornes
 sont prévalidées avant tout encodage, sans arrondi. Le rapport lie l'intervalle
 source demandé à un proxy avec perte.
+
+## Plan de scènes relié au transcript (Jalon 151)
+
+Le plugin facultatif `examples/plugins/scene_transcript_plan_reference/`
+ajoute `video.package.selected-scene-transcript-edit-plan` (`package`,
+capability `video.package.scene-transcript-edit-plan`). Il vérifie et
+canonicalise un plan JSON éditable avec un MP4, son catalogue d'intervalles
+J149 et un transcript J137/J141/J142; il ne découpe ni ne rend de vidéo. Le
+contrat des entrées est `video`, `interval_report`, `transcript` et `plan`
+(`data.timeline`), et la seule sortie est `report` (`analysis_report`).
+
+Le plan `owow-scene-transcript-edit-plan-v1` v1.0.0 contient 1 à 32 entrées
+dans l'ordre du montage. Les `candidate_index` J149 sont uniques, sans
+contrainte de tri, afin de permettre le réordonnancement non linéaire. Chaque
+entrée nomme explicitement un segment et un bord `start`/`end`;
+`word_index: null` désigne un bord de segment et un index mot désigne un bord
+de ce mot. `offset_ms` est manuel, signé et limité à ±86 400 000;
+`timeline_start_ms` est également
+obligatoire, limité à 0–359 999 999 et ne dépasse pas le `duration_ms` du
+transcript. Le handler résout le temps d'ancre et exige exactement
+`timeline_start_ms = anchor_ms + offset_ms`; ces positions sont strictement
+croissantes dans l'ordre des entrées. Chaque scène emploie la durée complète de
+l'intervalle J149 à vitesse d'origine, sur un track unique sans transition ni
+overlay. Les gaps sont admis, mais tout chevauchement ou fin après la durée du
+transcript est refusé. Pour `time_base = num/den`, l'étape calcule en entiers
+`end_scaled = timeline_start_ms * den + duration_pts * num * 1000`, vérifie
+`end_scaled <= transcript.duration_ms * den`, puis exige pour l'entrée suivante
+`next_timeline_start_ms * den >= end_scaled`. Aucun flottant ni arrondi ne
+convertit les PTS en millisecondes. Le lien est une association et une position
+choisies par l'utilisateur, pas une estimation de synchronisation.
+
+Le plan source et le rapport de sortie ont chacun un schéma fermé
+plugin-owned; le rapport hash-bound lie les octets source du MP4, du catalogue,
+du transcript et du plan. Le MP4 est haché en streaming sans staging ni
+décodage; aucun ffprobe n'est lancé, le flux et le `time_base` du plan doivent
+correspondre à J149. Caps : MP4 128 Mio, J149 256 Kio, transcript 1 Mio, plan
+256 Kio, rapport de sortie 256 Kio, entrées cumulées 135 790 592 octets. Les
+temps du transcript/placement restent en ms entières tandis que les intervalles
+vidéo gardent leur PTS et `time_base` exacts; aucune conversion ni arrondi
+entre ces unités n'est effectué. Une deadline globale de 600 s borne la
+validation. Les SHA-256 identifient les octets précis, sans signature ni preuve
+d'authenticité.
+
+Les schémas JSON fermés plugin-owned sont
+[`edit-plan.schema.json`](../../examples/plugins/scene_transcript_plan_reference/edit-plan.schema.json)
+et
+[`selected-scene-transcript-edit-plan-report.schema.json`](../../examples/plugins/scene_transcript_plan_reference/selected-scene-transcript-edit-plan-report.schema.json).
+
+Éditer l'artefact plan source puis relancer l'opération permet de changer les
+scènes, les ancres ou leurs placements; les sources et plans précédents restent
+intacts et un changement d'octets invalide les hashes. Aucune synchro labiale,
+phonème, BPM, intention ou sélection narrative n'est déduite. Aucun audio
+n'est fourni à cette opération : son rapport relie le transcript choisi sans
+attester qu'il correspond à la musique. Un rendu futur devra lier explicitement
+l'audio et sa provenance. Cette opération ne traite pas le son, n'émet aucun
+clip et ne contacte pas Vast.ai. Les
+comportements restent **`DEFERRED_USER`**. Voir le
+[guide audiovisuel](audiovisual-bridge.md#plan-editable-de-scènes-et-transcript-jalon-151)
+pour le contrat détaillé.
