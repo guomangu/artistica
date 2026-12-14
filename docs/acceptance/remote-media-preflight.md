@@ -187,11 +187,14 @@ validation comportementale différée.
   création jusqu’à `Destroy` et bandwidth compté selon les octets transférés.
 - [x] Il conserve explicitement l’ambiguïté de `Loading`: la FAQ ne nomme pas
   la ligne visée par « not charged », tandis que Managing Instances parle du
-  téléchargement d’image Docker. Il n’en déduit pas que l’état entier est
-  gratuit et n’accorde aucune économie Loading au prévisionnel, au plafond
-  global de 5,00 USD ou à la réserve; la ligne ambiguë bloque ou requiert une
-  réserve conservative. Le stockage est évalué jusqu’à `Destroy` même après
-  arrêt, et `Destroy` supprime les données.
+  téléchargement d’image Docker; les pages n’établissent ni sa source/payeur
+  ni sa ligne comptable. Le runbook n’attribue donc pas ce transfert au
+  bandwidth utilisateur et ne le déclare pas gratuit par ligne. Il n’en déduit
+  pas que l’état entier est gratuit et n’accorde aucune économie Loading au
+  prévisionnel, au plafond global de 5,00 USD ou à la réserve. Le CLI hors ligne
+  ne détecte pas cet état : l’opérateur laisse le gate bloqué ou couvre
+  conservativement l’exposition avant qu’il puisse autoriser. Le stockage est
+  évalué jusqu’à `Destroy` même après arrêt, et `Destroy` supprime les données.
 - [x] Les références pointent vers les pages officielles Pricing, Billing,
   Managing Instances, Templates et Data Movement.
 

@@ -584,20 +584,24 @@ La documentation Vast.ai sépare compute actif/connecté (facturé à la seconde
 stockage et bandwidth (compté selon les octets transférés et les tarifs
 applicables). Estimer le stockage conservativement depuis la création de
 l'allocation jusqu'à la confirmation de `Destroy`, même si l'instance est
-arrêtée entre-temps. Compter tout le trafic ingress/egress, y compris les
-téléchargements et transferts pendant `Loading`, selon les tarifs applicables,
-sans déduction liée à l'état.
+arrêtée entre-temps. Compter les transferts opérateur→instance et
+instance→opérateur (entrées, modèles téléchargés une fois `Running`, résultats)
+selon les tarifs ingress/egress de l'offre, sans remise liée à l'état.
 
 La portée de `Loading` n'est pas résolue par les textes cités : la FAQ de
 gestion indique « not charged » sans nommer la ligne de facturation; la page
-Managing Instances décrit le téléchargement de l'image Docker et indique que
-ce téléchargement n'est pas facturé. Cela ne permet pas de conclure que tout
-l'état `Loading` est gratuit ni que le compute, le stockage et le bandwidth y
-sont tous exonérés. Ne retranchez aucune économie `Loading` du prévisionnel,
-du plafond global de **5,00 USD** ou de la réserve. Tant que la ligne concernée
-reste ambiguë, le prévol doit bloquer ou la réserve doit couvrir de façon
-conservative les coûts plausibles. Si l'intervalle `Loading` n'est pas
-attribuable avec certitude, incluez sa durée dans la prévision compute au taux
+Managing Instances rattache une déclaration de non-facturation au
+téléchargement de l'image Docker. Ces pages n'établissent ni la source ni le
+payeur de ce transfert, ni la ligne concernée : n'affirmez donc pas qu'il est
+facturé à l'utilisateur ou gratuit par catégorie. Elles ne permettent pas non
+plus de conclure que tout l'état `Loading` est gratuit ni que compute,
+stockage et bandwidth y sont exonérés. Ne retranchez aucune économie `Loading`
+du prévisionnel, du plafond global de **5,00 USD** ou de la réserve. Le CLI de
+prévol hors ligne ne détecte pas automatiquement cet état ni sa ligne de coût.
+Tant que l'opérateur n'a pas clarifié l'exposition, il garde le gate bloqué ou
+inclut une couverture conservative dans les durées et montants ou la réserve
+avant que le prévol hors ligne puisse autoriser. Si l'intervalle `Loading`
+n'est pas attribuable avec certitude, provisionnez sa durée compute au taux
 applicable ou traitez cette exposition comme un risque réservé; ne le traitez
 pas comme une période gratuite.
 

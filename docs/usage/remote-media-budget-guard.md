@@ -481,18 +481,24 @@ dynamiques. La documentation Billing sépare le compute actif/connecté,
 facturé à la seconde, le stockage et le bandwidth facturés selon leurs lignes
 et unités respectives. L'estimation du stockage part de la création de
 l'allocation et va jusqu'à la confirmation de `Destroy`, y compris un arrêt
-intermédiaire. Tous les octets ingress/egress sont comptés aux tarifs
-applicables, quel que soit l'état de l'instance; les mises à jour de
-facturation/solde peuvent être retardées de quelques secondes.
+intermédiaire. Tous les octets transférés entre l'opérateur et l'instance
+(entrées, modèles téléchargés une fois `Running`, résultats) sont comptés aux
+tarifs ingress/egress de l'offre, sans remise liée à l'état; les mises à jour
+de facturation/solde peuvent être retardées de quelques secondes.
 
 La portée de `Loading` reste ambiguë : la FAQ dit que « not charged » sans
 préciser quelle ligne de facturation elle vise, tandis que Managing Instances
-décrit le téléchargement de l'image Docker comme non facturé. Cela ne prouve
-pas que tout l'état `Loading`, son stockage ou ses transferts sont gratuits.
-N'accordez aucune économie `Loading` au prévisionnel, ne réduisez ni le
-`hard_cap` ni la réserve sur cette base; si le poste concerné ne peut pas être
-clarifié, bloquez le lancement ou provisionnez dans la réserve une couverture
-conservative de tous les coûts plausibles. Les sources primaires
+décrit le téléchargement de l'image Docker comme non facturé. Ces pages
+n'établissent ni la source/le payeur de ce transfert ni son traitement dans
+chaque ligne; n'affirmez donc ni qu'il est facturé à l'utilisateur ni qu'il est
+gratuit par catégorie. Elles ne prouvent pas non plus que tout l'état
+`Loading`, son stockage ou les autres transferts sont gratuits. N'accordez
+aucune économie `Loading` au prévisionnel, ne réduisez ni le `hard_cap` ni la
+réserve sur cette base. Si le poste ne peut pas être clarifié, l'opérateur
+laisse le plan bloqué ou ajoute une couverture conservative dans les durées,
+montants ou la réserve avant qu'un prévol hors ligne puisse l'autoriser. Le
+CLI hors ligne ne détecte pas automatiquement l'état `Loading` ni la ligne de
+facturation concernée. Les sources primaires
 [Pricing](https://github.com/vast-ai/docs/blob/main/guides/instances/pricing.mdx),
 [Billing](https://github.com/vast-ai/docs/blob/main/guides/reference/billing.mdx)
 et [Managing Instances](https://github.com/vast-ai/docs/blob/main/guides/instances/manage-instances.mdx)
