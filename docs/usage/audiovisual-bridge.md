@@ -1042,7 +1042,8 @@ chaque source acceptée.
 La durée de la piste audio est calculée exactement comme
 `pcm_frame_count / sample_rate_hz` depuis le WAV; `source_duration_seconds`
 du rapport J145 décrit l'AAC d'origine, est arrondi et reste informatif. Le
-WAV PCM complet est rééchantillonné à 48 kHz et encodé AAC sans `-shortest`.
+WAV PCM16 mono/stéréo doit avoir un `sample_rate_hz` de 8 000 à 192 000 Hz;
+il est rééchantillonné explicitement à 48 kHz et encodé AAC sans `-shortest`.
 Le nombre de frames vidéo est l'arrondi au plus proche de
 `pcm_frame_count × fps_num / fps_den`, avec égalité demi-frame éloignée de
 zéro. Chaque début absolu du plan J152 et chaque fin PTS J149 sont arrondis
@@ -1069,9 +1070,10 @@ Le bloc `output` conserve toujours `profile_id`, `fit_mode` et `gap_color`,
 même si aucun gap n'est présent; il enregistre aussi
 `filter_graph_input_mode`. Cette valeur est `filter_complex_script` si `-h full`
 l'annonce, sinon `slash_filter_complex` pour l'option moderne
-`-/filter_complex`; si aucune syntaxe n'est annoncée, l'opération échoue avant
-encodage. `audio_bitrate_kbps: 128` est la valeur AAC configurée, pas un débit
-mesuré. `muxed_audio_minus_input_delta` conserve le delta rationnel signé AAC
+`-/filter_complex`; le handler ne sonde pas séparément la prise en charge du
+préfixe moderne. Si l'option sélectionnée est rejetée par le build, l'unique
+invocation échoue sans fallback ni artefact. `audio_bitrate_kbps: 128` est la
+valeur AAC configurée, pas un débit mesuré. `muxed_audio_minus_input_delta` conserve le delta rationnel signé AAC
 muxé moins PCM d'entrée; le delta vidéo moins AAC muxé est également mesuré.
 `audio.declared_source_duration_seconds` garde la durée J145 comme métadonnée
 d'origine informative; la durée audio est toujours calculée depuis les frames
