@@ -378,6 +378,28 @@ v1.0 reste strictement inchangée. Ces comparaisons portent sur des déclaration
 locales; elles ne consultent pas le fournisseur et ne valident ni la fraîcheur
 ou la disponibilité de l'offre, ni un prix, une readiness ou une autorisation.
 
+### Comparer les vitesses déclarées au plan (J186)
+
+Pour un inventaire v1.1, le rapport de `reconcile-transfer-inventory` ajoute
+`selected_host_ingress_speed_binding_status` et
+`selected_host_egress_speed_binding_status`. Ces champs comparent
+`selected_offer_snapshot.declared_speed_mbps.ingress` à
+`resources.selected_host.ingress_mbps`, et
+`selected_offer_snapshot.declared_speed_mbps.egress` à
+`resources.selected_host.egress_mbps`. Les comparaisons sont exactes en
+`Decimal`/entiers, sans flottant, et le rapport filtré ne contient que les
+statuts `matched`, `mismatch` ou `not_evaluated`, jamais les valeurs
+numériques. Une valeur explicitement `null` donne `not_evaluated`; une
+propriété obligatoire absente ou mal typée bloque l'entrée au niveau du
+schéma avant les bindings.
+
+Ces statuts de cohérence déclarative ne bloquent ni ne modifient les volumes
+ou deltas J183/J185, les estimations de durée J180–J182, les prix, la
+readiness ou l'autorisation (`launch_authorized=false`). Ils ne consultent pas
+une offre live et ne prouvent pas le débit réellement atteint ni une
+performance garantie. Ils s'ajoutent uniquement au rapport v1.1; la forme
+historique v1.0 reste inchangée.
+
 ## Estimer la durée des transferts déclarés (J180/J181/J182)
 
 `remote-plan estimate-transfer-times --inventory FILE` lit localement
