@@ -851,6 +851,37 @@ temporelles entre éléments ni le total des mots imbriqués.
 Voir le [guide du transcript et de l'export](subtitle-bridge.md).
 Les validations comportementales de J137–J138 restent **`DEFERRED_USER`**.
 
+## Patch de correction JSON du transcript (J141, facultatif)
+
+`text.correct.audio-transcript-patch` accepte un transcript source et un
+document de patch distincts, puis produit une nouvelle version du transcript.
+Le [schéma Draft 2020-12 du patch](../../examples/plugins/subtitle_reference/audio-transcript-correction.schema.json)
+ferme les clés et borne la liste à 4096 corrections.
+
+| Port / format | Fonction |
+| --- | --- |
+| `transcript` : `data.transcript`, `application/json`, `owow-audio-transcript-v1` | Source exacte dont les octets sont hachés en SHA-256. |
+| `patch` : `data.transcript_patch`, `application/json`, `owow-audio-transcript-correction-v1` | Corrections versionnées avec `path`, `expected` et `value`. |
+| `corrected_transcript` : `data.transcript`, `application/json`, `owow-audio-transcript-v1` | Nouvelle sortie JSON, créée seulement après application et revalidation complètes. |
+
+Un chemin JSON Pointer ne peut cibler que le texte, le début ou la fin d'un
+segment, ou ces mêmes champs d'un mot existant. Les indices canoniques sont
+basés sur zéro; IDs, chemins supplémentaires et cibles répétées sont refusés.
+Le hash de la source doit correspondre à ses octets exacts, et `expected` doit
+égaler exactement la valeur trouvée. Les types doivent être exacts; les
+booléens ne sont pas acceptés comme nombres. Le handler valide source et patch,
+applique les changements à une copie en mémoire, puis revalide tout le
+transcript corrigé avant d'exposer une seule nouvelle sortie. Aucun fichier
+source ou patch n'est écrasé et aucune sortie partielle n'est publiée.
+
+Chaque entrée est limitée à 1 Mio (2 Mio cumulés), la sortie à 1 Mio, avec au
+plus 4096 corrections. Le source et le patch restent deux entrées de
+provenance séparées. Cette opération ne fait pas d'ASR et n'appelle aucun
+modèle. Elle reprend conceptuellement les préconditions `test` et la
+substitution `replace` de JSON Patch, mais son document versionné OWOW est un
+format strict spécifique, sans revendication de conformité RFC 6902. Les
+validations comportementales restent **`DEFERRED_USER`**.
+
 ## Plugin karaoké ASS (J22, facultatif)
 
 `examples/plugins/karaoke_reference/` ajoute trois conversions locales en

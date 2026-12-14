@@ -220,6 +220,18 @@ le texte et les temps fournis; elle ne transcrit ni n'analyse l'audio. Le
 [guide du transcript et de l'export](subtitle-bridge.md) décrit le format, le
 schéma versionné et les contrôles.
 
+Avant d'exporter ce transcript vers WebVTT, l'opération
+`text.correct.audio-transcript-patch` peut appliquer un patch JSON borné au
+texte ou aux temps de segments et mots existants. Le patch référence le hash
+SHA-256 exact du transcript, chaque correction vérifie `expected`, et les
+cibles répétées ou hors allowlist sont refusées. La source et le patch restent
+des entrées/provenances distinctes; seul un transcript corrigé entièrement
+revalidé devient un nouvel artefact. Aucun ASR ni modèle n'intervient. Les
+plafonds (1 Mio par entrée, 2 Mio cumulés, 4096 corrections, 1 Mio en sortie)
+et le format du patch sont détaillés dans le
+[guide des sous-titres](subtitle-bridge.md). Le contrôle comportemental reste
+**`DEFERRED_USER`**.
+
 ### Profil WebVTT vers MP4
 
 L'entrée WebVTT est limitée à 1 Mio, 4096 cues et 16 Kio de texte par cue.

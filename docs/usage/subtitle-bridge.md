@@ -200,3 +200,65 @@ produit pas de transcription; l'exactitude des paroles et de leurs temps reste
 Les contrôles comportementaux de J137–J138 restent **`DEFERRED_USER`**. Aucun
 test, build, import, exécution de plugin, fichier média ou outil audio n'a été
 utilisé pour cette documentation.
+
+## Patch de correction versionné du transcript (J141)
+
+Le plugin subtitle accepte un patch JSON distinct, validé par le schéma fermé
+[JSON Schema Draft 2020-12 du patch](../../examples/plugins/subtitle_reference/audio-transcript-correction.schema.json).
+Sa forme `owow-audio-transcript-correction-v1` exige `schema_version`
+`1.0.0`, `source_sha256` et une liste `corrections` bornée à 4096 entrées.
+`source_sha256` contient 64 chiffres hexadécimaux minuscules et doit être
+calculé sur les octets exacts du document source. Espaces, ordre des clés et
+fins de ligne font donc partie de l'empreinte; le moindre changement de source
+rend le patch périmé.
+
+Chaque correction contient un JSON Pointer `path`, la valeur courante
+`expected` et la nouvelle valeur `value`. Seules ces cibles existent :
+
+- `/segments/i/text`, `/segments/i/start_ms`, `/segments/i/end_ms`;
+- `/segments/i/words/j/text`, `/segments/i/words/j/start_ms`,
+  `/segments/i/words/j/end_ms`.
+
+Les indices `i` et `j` sont des nombres décimaux canoniques à base zéro qui
+désignent des éléments existants; aucun ID ni autre chemin n'est accepté. Les
+corrections ne peuvent toucher que le texte et les bornes temporelles des
+segments ou mots. Les chemins répétés, clés ou cibles inconnues, hash périmé,
+valeur `expected` qui ne correspond pas exactement à la source, type différent
+du champ ciblé (notamment booléen à la place d'un entier) et données non
+conformes sont refusés. Aucun tri, remplissage ou remplacement silencieux
+n'a lieu.
+
+Exemple illustratif (le hash de 64 `a` est une valeur fictive à remplacer par
+le SHA-256 réel, sinon l'opération le refusera) :
+
+~~~json
+{
+  "schema_version": "1.0.0",
+  "source_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "corrections": [
+    {
+      "path": "/segments/0/text",
+      "expected": "J'ai vu la lune",
+      "value": "J'ai vu la Lune"
+    },
+    {
+      "path": "/segments/0/words/1/end_ms",
+      "expected": 2200,
+      "value": 2210
+    }
+  ]
+}
+~~~
+
+Le source et le patch sont deux entrées de provenance, conservées sans
+modification. L'opération valide d'abord chacun, vérifie le hash et chaque
+valeur attendue, applique toutes les corrections en mémoire sur une copie,
+puis revalide intégralement le transcript résultant. Elle ne publie un nouvel
+artefact JSON que si toute l'opération réussit; aucune sortie partielle
+n'est émise. Les deux entrées et leur hash restent disponibles pour corriger
+ou reprendre cette étape. Aucun ASR, modèle, génération de texte ou
+d'horodatage n'est appelé.
+
+Le fichier source est limité à 1 Mio, le patch à 1 Mio (2 Mio cumulés), la
+liste à 4096 corrections et la sortie JSON à 1 Mio. Les limites et tous les
+contrôles restent **`DEFERRED_USER`** jusqu'à une validation comportementale.

@@ -171,6 +171,15 @@ et leur nombre cumulé ne dépasse pas 4096. Le `maxItems` du schéma borne chaq
 tableau séparément; le handler vérifie le plafond global. Les contrôles
 comportementaux restent **`DEFERRED_USER`**.
 
+J141 ajoute `text.correct.audio-transcript-patch` : il prend les octets d'un
+transcript et un patch versionné haché par SHA-256, vérifie les valeurs
+attendues et ne permet de changer que le texte ou les bornes des segments et
+mots. La source et le patch restent intacts comme provenance; la sortie JSON
+n'est produite qu'après revalidation complète. Aucun modèle n'est impliqué.
+Les caps, exemples et limites figurent dans le
+[guide du patch de transcript](docs/usage/subtitle-bridge.md); les validations
+comportementales restent **`DEFERRED_USER`**.
+
 Le plugin facultatif `examples/plugins/karaoke_reference/` ajoute le pont J22
 `timeline_sync.json` v2 → cues karaoké canoniques → ASS, ainsi que l'extraction
 ASS → cues sur le seul profil ASS qu'il génère. `\kf` porte une durée entière
@@ -1014,6 +1023,7 @@ concrète. Consulte les grilles d'acceptation [J11](docs/acceptance/milestone11.
 [J139](docs/acceptance/milestone139.md),
 [J140](docs/acceptance/milestone140.md),
 [J137](docs/acceptance/milestone137.md),
+[J141](docs/acceptance/milestone141.md),
 [J14](docs/acceptance/milestone14.md), [J15](docs/acceptance/milestone15.md),
 [J16](docs/acceptance/milestone16.md), [J19](docs/acceptance/milestone19.md),
 [J20](docs/acceptance/milestone20.md) et
