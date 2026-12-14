@@ -24,19 +24,25 @@ choisie (WAV ou AAC), et déclare explicitement leurs index de flux globaux
 empreintes d'une vidéo et d'un rapport antérieurs; ces hashes sont nuls s'il
 n'y a pas de reprise.
 
-Le plan comporte 1–128 cibles de face (`face_track` et boîte en parties par
-million), quatre paramètres globaux obligatoires en ppm, 1–4096 segments
-explicites (`segment_id`, `start_ms`, `end_ms`, `target_id`), une liste
-`selected_segment_ids` explicite de 1–4096 IDs, et des intervalles `gaps`
-explicitement sans correction. Aucun segment n'est sélectionné par défaut.
+Le plan comporte 1–128 cibles de face (`face_track` et
+`reference_box_ppm:{x_ppm,y_ppm,width_ppm,height_ppm}`) et quatre réglages
+globaux obligatoires, chacun entier dans [0, 1 000 000] ppm :
+`correction_strength_ppm`, `identity_preservation_ppm`,
+`expression_preservation_ppm` et `temporal_smoothing_ppm`. Il contient
+1–4096 segments explicites (`segment_id`, `start_ms`, `end_ms`, `target_id`),
+une liste `selected_segment_ids` explicite de 1–4096 IDs et 0–4097 intervalles
+`gaps` sans correction. Aucun segment n'est sélectionné par défaut.
 Le plan impose un seul axe vidéo et un `audio_offset_ms` signé obligatoire,
 sans valeur par défaut. Pour chaque plage vidéo semi-ouverte
 `[start_ms, end_ms)`, sa plage audio correspondante est calculée par addition
 entière exacte : `[start_ms + audio_offset_ms, end_ms + audio_offset_ms)`.
 Cette plage doit rester dans la durée de la piste audio; aucune durée égale
 entre les fichiers n'est exigée et aucune synchronisation automatique n'est
-inférée. Les intervalles `gaps` marquent les plages sans correction; des gaps
+inférée. Les segments sont ordonnés et non chevauchants. Les intervalles
+`gaps` marquent des plages sans correction; ils sont facultatifs, des gaps
 entre segments non ciblés et des portions non couvertes sont permis. Les
+portions non couvertes restent inchangées et hors de la correction demandée;
+il n'est pas exigé que segments et gaps partitionnent tout l'axe vidéo. Les
 segments et gaps déclarés ne peuvent pas se chevaucher. Les bornes, unicités,
 références de cibles et cohérences entre sources sont des contraintes
 inter-champs; sans moteur, leur validation comportementale n'a pas été
