@@ -1321,9 +1321,12 @@ ne sont admis qu'en range `pc`. La plage d'entrée doit être `tv` ou `pc`.
 BT.601, HDR, RGB, entrelacé, métadonnées absentes/inconnues ou format non
 listé sont refusés. `scale` reçoit explicitement la matrice BT.709 et la plage
 mesurée, avec sortie `tv`/`yuv420p`; le handler ne retague pas les pixels.
-`-noautorotate` désactive toute rotation implicite : une display matrix absente
-ou identité/rotation nulle est admise; toute rotation non nulle ou side data
-ambiguë est refusée. Le rapport atteste `display_rotation_degrees: 0`.
+Le `sample_aspect_ratio` de la source doit être exactement `1:1`; les sources
+anamorphiques ou de SAR inconnu sont refusées. `-noautorotate` désactive toute
+rotation implicite : display matrix/tag de rotation absents ou explicitement
+nuls sont admis; rotation non nulle ou side data inconnues/ambiguës sont
+refusées. Le rapport atteste `sample_aspect_ratio: "1:1"` et
+`display_rotation_degrees: 0`.
 
 Le WAV PCM entier est rééchantillonné à 48 kHz puis encodé AAC natif à
 128 kb/s; la vidéo utilise MPEG-4 Part 2 natif qscale fixe 5. Le compte de
@@ -1342,7 +1345,12 @@ gap trailing a `before_entry_index: null`.
 Le rapport J153 `owow-multi-source-audiovisual-preview-report-v1` v1.0 utilise
 un [schéma fermé plugin-owned](../../examples/plugins/ffmpeg_reference/multi-source-audiovisual-preview-report.schema.json).
 Le bloc `output` conserve `profile_id`, `fit_mode` et `gap_color` même sans
-gap, le `container_duration_seconds` mesuré, ainsi que l'orientation validée.
+gap, `filter_graph_input_mode` et l'orientation validée. Ce dernier champ vaut
+`filter_complex_script` si `-h full` annonce l'alias legacy, sinon
+`slash_filter_complex` pour `-/filter_complex`; les deux valeurs sont exactement
+fermées dans le rapport. Si aucun mode n'est déclaré,
+l'opération échoue avant encodage. `audio_bitrate_kbps: 128` est configuré,
+pas mesuré.
 Il conserve hashes du plan/rapport J152, transcript, WAV/rapport J145, chaque
 source/catalogue J149 et MP4, PTS/time_base, erreurs start/end/durée, frames
 PCM/rate/canaux, gaps/couleur, sortie vidéo/AAC et deltas rationnels exacts
@@ -1351,10 +1359,10 @@ vidéo versus piste AAC muxée doit rester ≤ une frame vidéo +1024 échantill
 `muxed_audio_minus_input_delta` est le delta rationnel signé AAC muxé
 moins PCM source; le delta vidéo moins AAC muxé est séparément rapporté.
 `source_aac_sha256` est une provenance héritée du rapport J145; aucun AAC
-d'origine n'est lu en entrée. `declared_duration_seconds` garde la durée J145
-déclarée comme information seulement; aucun timing n'est calculé depuis cette
-chaîne. Les ratios exacts sont des chaînes entières signées/rationnelles sans
-conversion float. Le plan JSON reste inchangé.
+d'origine n'est lu en entrée. `audio.declared_source_duration_seconds` garde
+la durée J145 comme information d'origine seulement; aucun timing n'est
+calculé depuis cette chaîne. Les ratios exacts sont des chaînes entières
+signées/rationnelles sans conversion float. Le plan JSON reste inchangé.
 
 L'étape requiert les exécutables FFmpeg/ffprobe et les filtres/encodeurs
 annoncés par le build local. Un codec, filtre ou format pixel manquant échoue
@@ -1374,17 +1382,24 @@ catalogue; transcript ≤1 Mio; plan J152 ≤512 Kio; rapport J152 ≤1 Mio; WAV
 PCM16 ≤128 Mio; rapport J145 ≤4096 octets. Total exact d'entrée ≤675 811 328
 octets. Le plan contient 2–128 placements; timeline/audio ≤300 s et sortie
 ≤9000 frames. MP4 sortie ≤256 Mio, rapport ≤512 Kio, octets sortants
-≤268 959 744 et staging ≤896 Mio. Un encode FFmpeg au plus, quatre listings
-de capacités ≤1 Mio chacun, neuf probes ffprobe ≤1 Mio chacun, stderr
-d'encodage ≤2 Mio et sorties capturées ≤15 Mio au total. Au plus 14 processus
-enfants, un thread et une deadline coopérative de 3600 s. La mémoire estimée
+≤268 959 744 et staging exact ≤940 048 384 octets (896 Mio +512 Kio).
+Le filtergraph UTF-8 est écrit en fichier privé et plafonné à 512 Kio. Un encode
+FFmpeg au plus, cinq listings de capacité (y compris `-h full`) ≤1 Mio chacun,
+neuf probes ffprobe ≤1 Mio chacun, stderr d'encodage ≤2 Mio et sorties
+capturées ≤16 Mio au total. Au plus 15 processus enfants, un thread et une
+deadline coopérative de 3600 s. La mémoire estimée
 est 1024 Mio, non garantie par une limite RSS de l'OS; la deadline ne préempte
 pas un read synchrone bloqué. Aucun Vast.ai n'est contacté.
 
 Le build doit déclarer les filtres `trim`, `scale`, `pad`, `fps`, `concat` et
 `color`, les démuxeurs MP4/WAV, le muxeur MP4 et les encodeurs natifs MPEG-4
-Part 2 et AAC. Une capacité manquante ou source non admise fait échouer le
-handler sans installation, téléchargement ou encodeur alternatif. Le proxy
+Part 2 et AAC. Après `-h full`, le handler utilise l'option
+`-filter_complex_script` si elle est annoncée, sinon la forme moderne
+`-/filter_complex`; le mode est consigné par `filter_graph_input_mode`. Si
+aucune forme n'est annoncée, l'opération échoue sans encoder. Cette sélection
+de syntaxe n'est pas un fallback d'encodeur. Une capacité manquante ou source
+non admise fait échouer le handler sans installation, téléchargement ou
+encodeur alternatif. Le proxy
 réencode les scènes MPEG-4 Part 2 qscale 5 et l'audio AAC à 128 kb/s; il est
 avec perte et ne remplace ni les sources ni un master. FFmpeg est sous LGPL
 par défaut, mais les composants optionnels du build peuvent relever de GPL.
