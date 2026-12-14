@@ -1638,7 +1638,7 @@
           "notes": [
             "Prérequis système facultatifs fournis par l'opérateur: ffprobe et ffmpeg préinstallés avec le démultiplexeur AAC ADTS, le décodeur AAC et le filtre loudnorm. Aucun binaire, filtre, package, codec ou modèle n'est installé ou téléchargé automatiquement; la découverte et la planification ne lancent aucun processus.",
             "L'entrée est un seul fichier local AAC ADTS autonome, limité à 128 MiB. ffprobe doit confirmer format_name=aac, exactement un flux index 0 de type audio et codec AAC, channels=1, ainsi qu'une durée finie, positive et au plus 300 secondes. Les conteneurs M4A/MP4, les flux absents, multiples, stéréo, ambigus ou non mesurables sont refusés.",
-            "Le handler exécute FFmpeg avec loudnorm=print_format=json, un thread et une sortie null. Il ne crée ni ne publie de flux audio, et ne modifie pas l'artefact source. Le rapport contient uniquement les quatre métriques d'entrée input_i, input_lra, input_tp et input_thresh, encodées en entiers à l'échelle 1/100 de leur unité (metric_unit=centi_db); chaque valeur non mesurable explicitement signalée par -inf ou N/A devient null. Une chaîne numérique finie est convertie avec Decimal × 100 seulement si le résultat est entier exact; aucun flottant ni arrondi n'est utilisé. Toute autre valeur non finie, précision non exacte, clé manquante ou forme inattendue est refusée.",
+            "Le handler exécute FFmpeg avec loudnorm=print_format=json, un thread et une sortie null. Il ne crée ni ne publie de flux audio, et ne modifie pas l'artefact source. Le rapport contient uniquement les quatre métriques d'entrée input_i, input_lra, input_tp et input_thresh, encodées en entiers à l'échelle metric_scale=centi, soit 1/100 de l'unité native de chaque mesure: centi-LUFS pour input_i/input_thresh, centi-LU pour input_lra et centi-dBTP pour input_tp. Chaque valeur non mesurable explicitement signalée par -inf ou N/A devient null. Une chaîne numérique finie est convertie avec Decimal × 100 seulement si le résultat est entier exact; aucun flottant ni arrondi n'est utilisé. Toute autre valeur non finie, précision non exacte, clé manquante ou forme inattendue est refusée.",
             "La durée source est une chaîne décimale canonique en base 10, sans exposant, signe plus, zéros initiaux ou fraction terminale en zéros; le handler vérifie 0 < durée <= 300 s. Le schéma Draft 2020-12 fermé décrit la forme des champs, les types, la syntaxe locale et les plages; la relation à la source, la précision exacte, l'interprétation de null, la durée numérique et les caps d'exécution restent contrôlés par l'opération.",
             "Les métadonnées JSON ffprobe sont plafonnées à 1 MiB; la sortie combinée stdout/stderr FFmpeg (qui transporte les statistiques loudnorm) est plafonnée à 64 KiB; le JSON final est plafonné à 4 KiB. Rapport absent, répété, ambigu, tronqué ou invalide, dépassement de capacité, délai expiré ou code de processus non nul: échec fermé et aucun rapport partiel.",
             "Un budget de délai global explicite de 600 s couvre le staging, ffprobe, FFmpeg et la publication; la source temporaire est plafonnée à 128 MiB et seul un thread est demandé. Ces limites de taille/délai n'isolent pas le processus natif et ne garantissent pas un plafond dur CPU/RSS.",
@@ -1708,13 +1708,13 @@
             "report_fields": [
               "schema_version",
               "source_duration_seconds",
-              "metric_unit",
+              "metric_scale",
               "metrics"
             ],
             "source_duration_decimal_representation": "canonical base-10 decimal string without exponent, plus sign, leading zeroes, or trailing fractional zeroes",
             "source_duration_decimal_maximum_characters": 32,
-            "metric_unit": "centi_db",
-            "metric_scale": 100,
+            "metric_scale": "centi",
+            "metric_scale_semantics": "one hundredth of each metric field's native unit",
             "metric_fields": [
               "input_i",
               "input_lra",
