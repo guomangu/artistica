@@ -27,13 +27,20 @@ n'y a pas de reprise.
 Le plan comporte 1–128 cibles de face (`face_track` et boîte en parties par
 million), quatre paramètres globaux obligatoires en ppm, 1–4096 segments
 explicites (`segment_id`, `start_ms`, `end_ms`, `target_id`), une liste
-`selected_segment_ids` explicite de 1–4096 IDs et des intervalles `gaps`
+`selected_segment_ids` explicite de 1–4096 IDs, et des intervalles `gaps`
 explicitement sans correction. Aucun segment n'est sélectionné par défaut.
-Les segments et les gaps doivent décrire une timeline sans lacunes implicites
-ni recouvrement, dans la durée commune vidéo/audio; les durées déclarées
-doivent correspondre. Les bornes, unicités, références de cibles et
-cohérences entre sources sont des contraintes inter-champs; sans moteur, leur
-validation comportementale n'a pas été démontrée.
+Le plan impose un seul axe vidéo et un `audio_offset_ms` signé obligatoire,
+sans valeur par défaut. Pour chaque plage vidéo semi-ouverte
+`[start_ms, end_ms)`, sa plage audio correspondante est calculée par addition
+entière exacte : `[start_ms + audio_offset_ms, end_ms + audio_offset_ms)`.
+Cette plage doit rester dans la durée de la piste audio; aucune durée égale
+entre les fichiers n'est exigée et aucune synchronisation automatique n'est
+inférée. Les intervalles `gaps` marquent les plages sans correction; des gaps
+entre segments non ciblés et des portions non couvertes sont permis. Les
+segments et gaps déclarés ne peuvent pas se chevaucher. Les bornes, unicités,
+références de cibles et cohérences entre sources sont des contraintes
+inter-champs; sans moteur, leur validation comportementale n'a pas été
+démontrée.
 
 Les empreintes identifient les octets retenus, mais ne prouvent ni leur
 authenticité, ni leur origine, ni l'accord du titulaire des droits. Le rapport
@@ -93,9 +100,10 @@ les poids, dépendances, identités ou contenus.
 
 ## Références de contrat
 
-Le contrat exige le refus des gaps/overlaps non décrits et de toute incohérence
-de durée ou de timeline entre piste audio et vidéo; il ne corrige pas ces
-écarts automatiquement. Les schémas et le manifeste définissent les propriétés
-normatives; cette page explique leur portée produit sans les remplacer.
+Le contrat exige le refus des overlaps et des plages audio calculées par
+offset qui sortent de la piste; il ne corrige pas ces écarts et n'infère pas
+un offset automatiquement. Les schémas et le manifeste définissent les
+propriétés normatives; cette page explique leur portée produit sans les
+remplacer.
 L'implémentation demeure indisponible et les validations comportementales
 restent **`DEFERRED_USER`**. Aucun moteur n'est exécuté dans le cadre de J155.

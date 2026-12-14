@@ -477,7 +477,11 @@ Le contrat J155 associe l'opération/capability
 `video.synthesize.segmented-lipsync-correction` aux formats
 `owow-segmented-lipsync-correction-plan-v1` et
 `owow-segmented-lipsync-correction-report-v1`. Le plan lie vidéo/audio et
-décrit cibles, segments, portée choisie et gaps; le rapport hash-lie plan,
+décrit cibles, segments, portée choisie et gaps. Il utilise un axe vidéo
+unique et un `audio_offset_ms` signé obligatoire pour mapper les plages vidéo
+vers l'audio par addition exacte en millisecondes; les durées des fichiers
+peuvent différer et aucun auto-sync ni couverture intégrale n'est exigé. Les
+overlaps et les plages audio hors limites sont refusés. Le rapport hash-lie plan,
 sources, sortie et provenance du moteur, et sépare IDs recalculés/réutilisés,
 scores, revue visuelle et jugement de chant. Les plafonds d'entrée/sortie et
 les règles de reprise sont propres au contrat OWOW; ils ne constituent ni un

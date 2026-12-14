@@ -503,7 +503,11 @@ activé, aucun modèle n'est téléchargé et aucun défaut ne choisit fournisse
 ou segments. Les entrées et sorties sont hash-liées; les sources vidéo/audio
 restent immuables, les sorties sont nouvelles et une reprise distingue les
 segments recalculés de ceux réutilisés depuis une vidéo/rapport antérieurs
-vérifiés par hash. Voir les [formats et plafonds dans le guide](docs/usage/lipsync-correction.md).
+vérifiés par hash. Un seul axe vidéo et `audio_offset_ms` signé explicite
+projettent chaque plage vidéo vers la piste audio par addition entière; aucune
+synchronisation automatique, couverture complète ou égalité de durées n'est
+exigée, mais les overlaps et plages audio hors durée sont refusés. Voir les
+[formats et plafonds dans le guide](docs/usage/lipsync-correction.md).
 Les scores automatiques, la revue visuelle humaine et la qualité de chant ou
 musique sont séparés. Aucune garantie de lip-sync du rap français ou du chant.
 Le contrat n'active aucun rendu; son comportement réel reste
