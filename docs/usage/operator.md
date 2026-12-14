@@ -113,8 +113,8 @@ Le code `1` signale un blocage exploitable, tandis que le code `2` signale que
 le prévol n'a pas pu valider de façon fiable l'entrée ou son infrastructure.
 
 `remote-plan validate-transfer-inventory --inventory FILE` valide uniquement
-la forme de la fiche de transferts contre le JSON Schema local
-`remote-media-transfer-inventory.schema.json` (format `schema_version=1.0.0`).
+la forme de la fiche de transferts contre le JSON Schema local correspondant à
+sa version (`schema_version=1.0.0` historique ou `1.1.0`).
 La syntaxe installée (options globales avant la sous-commande) est :
 
 ```text
@@ -155,6 +155,28 @@ signale une méthode non nulle absente de ses candidates.
 Les conseils `<1 GB` pour `scp` via proxy et `large ingress` pour SSH direct
 restent des recommandations opérateur : cette commande ne vérifie ni seuils de
 taille, ni optimalité, ni compatibilité/disponibilité de l'offre, ni coûts.
+
+En version 1.1.0, une ligne représente un seul triplet
+`(stage_id, artifact_id, direction)` et couvre tous ses essais. `payload_bytes`
+décrit le contenu utile; `wire_bytes_estimated` et `wire_bytes_observed`
+décrivent séparément le total d'octets réseau, y compris les tentatives
+partielles, retries et reprises. Les compteurs de retries/reprises expliquent
+le nombre d'essais; ils ne créent pas de lignes supplémentaires et ne
+s'ajoutent pas aux totaux wire. Une taille inconnue reste `null`.
+
+Le rapport expose `ingress_payload_bytes`, `ingress_wire_bytes_estimated`,
+`ingress_wire_bytes_observed` et leurs équivalents `egress_*`. Une somme n'est
+connue que si la direction contient au moins une ligne et si chaque valeur de
+cette mesure est connue; sinon elle est `null`. Les sommes sont des additions
+exactes de déclarations, bornées à l'entier signé 64 bits; un total connu hors
+borne échoue fermé. Elles
+ne prouvent ni le volume réellement facturé, ni une mesure réseau, ni la
+complétude de l'inventaire. La version 1.0.0 reste prise en charge sans
+réinterprétation : son `byte_count` est legacy et non qualifié, donc il ne sert
+ni de payload, ni d'octets wire, ni à une somme 1.1.0. Dans le plan distant,
+`model_download_bytes` est déjà un sous-total inclus dans `ingress_bytes` : ne
+le compte pas une seconde fois au rapprochement avec les sommes ingress de
+l'inventaire.
 
 Les codes des commandes voisines gardent un sens distinct : `guard-snapshot`
 retourne `0` lorsque le snapshot est créé, même si `preflight_status=blocked`,

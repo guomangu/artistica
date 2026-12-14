@@ -697,10 +697,10 @@ single-link; sur Docker il permet les transferts local↔instance/chemin pris en
 charge, tandis que Cloud Sync est présenté dans la section Docker et dépend
 des emplacements source/destination et des capacités de l'offre. Le template
 ne propose donc `cloud_sync_docker_supported_endpoints` que pour Docker; sur
-VM, le schéma v1.0 n'accepte aucun candidat Cloud Sync et le runbook n'en
-propose pas; une future prise en charge nécessiterait une nouvelle version
-après preuve officielle des endpoints et de l'offre. Sur VM, `copy` ne fait
-qu'une migration de disque entier VM↔VM : ni sous-chemin ni transfert PC↔VM,
+VM, les schémas v1.0 et v1.1 n'acceptent aucun candidat Cloud Sync et le
+runbook n'en propose pas; une future prise en charge nécessiterait une nouvelle
+version après preuve officielle des endpoints et de l'offre. Sur VM, `copy` ne
+fait qu'une migration de disque entier VM↔VM : ni sous-chemin ni transfert PC↔VM,
 donc pas de staging local.
 SSH via proxy peut être lent; `scp` via proxy convient aux petits transferts
 sous 1 GB; SSH direct est recommandé pour gros ingress uniquement, pas pour
@@ -727,6 +727,35 @@ dans ce jalon. Les références sont comparatives, sans code, dépendance ou
 outil Vast.ai copié.
 
 Sources primaires consultées le **2026-12-14** : [Vast.ai Data Movement](https://github.com/vast-ai/docs/blob/main/guides/instances/storage/data-movement.mdx) pour copy/rsync, Cloud Sync, Docker et SSH; [Vast.ai Billing](https://github.com/vast-ai/docs/blob/main/guides/reference/billing.mdx) pour les lignes compute, stockage et bandwidth.
+
+## Inventaire de transferts avec tentatives regroupées (J177)
+
+J176 avait défini une ligne d'inventaire unique pour le triplet
+`(stage_id, artifact_id, direction)`, mais son exemple demandait aussi une
+ligne par retry/reprise. J177 conserve l'unicité du triplet et clarifie que la
+ligne décrit l'ensemble des essais; les tentatives partielles ne créent pas
+une deuxième ligne.
+
+Le format 1.1.0 distingue `payload_bytes` (taille logique de l'artefact),
+`wire_bytes_estimated` et `wire_bytes_observed` (totaux réseau pour tous les
+essais, incluant bytes partiels, retries et reprises). Les compteurs de
+retries/reprises restent des explications; ils ne s'ajoutent pas aux totaux
+wire. Le `byte_count` de 1.0.0 reste accepté selon son schéma historique, sans
+interprétation rétroactive comme payload ou wire et sans somme calculée depuis
+ce champ.
+
+Le rapport nomme les sommes `ingress_payload_bytes`,
+`ingress_wire_bytes_estimated`, `ingress_wire_bytes_observed` et leurs
+équivalents `egress_*`. Elles sont calculées indépendamment pour les trois
+mesures, par entiers exacts et sous une borne signée 64 bits. Elles sont nulles
+si la direction ne contient aucune ligne ou si une valeur de cette mesure est
+inconnue; un total connu hors borne échoue fermé. Ce sont des agrégats de
+déclarations structurées : ni mesure de trafic, ni confirmation de
+l'exhaustivité, ni facture, ni calcul de prix ou de readiness. Lors du
+rapprochement avec `remote-media-job-plan`, `model_download_bytes` est un
+sous-total de `ingress_bytes`, jamais une quantité additionnelle à sommer une
+deuxième fois. Aucune dépendance ou code externe n'est introduit par ce
+contrat.
 
 ## Réutilisation
 

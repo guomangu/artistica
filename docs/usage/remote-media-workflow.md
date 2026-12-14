@@ -632,18 +632,18 @@ Ses identifiants sont directionnels : SSH direct ne figure que parmi les
 candidats d'ingress; `vastai_copy_docker_*` et
 `cloud_sync_docker_supported_endpoints` ne s'appliquent qu'aux transferts
 Docker compatibles. Ils ne suggèrent aucun staging hôte↔VM ni Cloud Sync pour
-une VM : le schéma v1.0 n'accepte et le template ne propose aucun candidat
-Cloud Sync VM. Une prise en charge future nécessiterait une nouvelle version
-du schéma après preuve officielle des endpoints et de l'offre.
+une VM : les schémas v1.0 et v1.1 n'acceptent et les templates ne proposent
+aucun candidat Cloud Sync VM. Une prise en charge future nécessiterait une
+nouvelle version du schéma après preuve officielle des endpoints et de l'offre.
 
 Vast.ai `copy` utilise rsync en interne et reste un transfert à lien unique;
 ce n'est pas une méthode multi-liens garantie. Pour une instance Docker, il
 peut transférer entre le poste local et l'instance ou un chemin compatible;
 Cloud Sync peut aussi convenir pour Docker si ses sources/destinations et
-l'offre le permettent. Pour une VM, le schéma v1.0 n'accepte et le template ne
-propose aucun candidat Cloud Sync; une prise en charge future exigerait une
-nouvelle version du schéma après preuve officielle des endpoints et de
-l'offre. Pour une instance VM, `copy` sert à migrer le
+l'offre le permettent. Pour une VM, les schémas v1.0 et v1.1 n'acceptent et les
+templates ne proposent aucun candidat Cloud Sync; une prise en charge future
+exigerait une nouvelle version du schéma après preuve officielle des endpoints
+et de l'offre. Pour une instance VM, `copy` sert à migrer le
 disque entier entre instances VM; il ne copie pas un sous-chemin et ne
 transfère pas entre le PC et une VM, donc ne le choisissez pas pour le staging
 local de cette dernière.
@@ -713,6 +713,45 @@ Le runbook recommande `scp` via proxy pour les petits transferts (<1 GB) et
 SSH direct pour les gros ingress; ces seuils sont des conseils opérateur et ne
 sont pas évalués par la commande. Elle ne juge pas la taille adaptée, la
 méthode optimale, la disponibilité/compatibilité de l'offre ou les coûts.
+
+## Séparer les octets de payload et les octets wire (J177)
+
+Le template utilise `schema_version=1.1.0`; les schémas sont versionnés et la
+commande choisit celui qui correspond au document. Le format historique
+`1.0.0` reste lisible selon son schéma d'origine : son `byte_count` est une
+valeur legacy non qualifiée. Il n'est ni renommé implicitement en payload ou
+en trafic réseau, ni inclus dans les nouvelles sommes directionnelles.
+
+Dans la version 1.1.0, une ligne unique représente un triplet
+`(stage_id, artifact_id, direction)`. Il ne faut pas dupliquer une ligne pour
+chaque tentative, reprise ou transfert partiel. `payload_bytes` décrit la
+taille logique de l'artefact transféré. `wire_bytes_estimated` et
+`wire_bytes_observed` sont des totaux séparés d'octets réseau pour tous les
+essais de ce triplet; ils incluent les octets transmis lors des tentatives
+incomplètes, retries et reprises. Les compteurs de retries et reprises restent
+des explications du nombre d'essais et ne s'ajoutent pas aux octets wire.
+Utiliser `null` lorsqu'une mesure n'est pas connue. Les champs de
+`verification.local_byte_count` et `remote_byte_count` décrivent les tailles
+de payload déclarées aux endpoints; ce ne sont pas des compteurs wire.
+
+La validation retourne les sommes `ingress_payload_bytes`,
+`ingress_wire_bytes_estimated`, `ingress_wire_bytes_observed` et leurs
+équivalents `egress_*`. Chaque somme est une addition entière exacte des
+valeurs déclarées, dans la borne signée 64 bits. Elle n'est connue que si la
+direction comprend au moins une ligne et
+si toutes les valeurs correspondantes sont renseignées; en l'absence de ligne
+ou d'une valeur, le résultat reste `null`. Un total déclaré connu qui dépasse
+la borne échoue fermé, sans saturation ni valeur approximative. Le résultat ne
+prouve ni que la liste couvre tous les transferts, ni que les totaux ont été
+mesurés, ni qu'ils correspondent à une facture ou à l'offre retenue. Il ne
+calcule aucun prix, readiness ou autorisation de lancement.
+
+Pour rapprocher l'inventaire du `remote-media-job-plan`, comparer les sommes
+ingress aux `cost_plan.volumes.ingress_bytes` déclarés et vérifier séparément
+les catégories incluses dans ce volume. `cost_plan.volumes.model_download_bytes`
+est un sous-total d'ingress déjà inclus dans `ingress_bytes`; ne l'ajouter pas
+une deuxième fois à la somme ingress. L'inventaire et le plan sont des
+déclarations distinctes : leur cohérence ne mesure pas un transfert réel.
 
 ## Prévol financier du compte fournisseur
 
