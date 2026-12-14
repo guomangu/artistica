@@ -154,6 +154,10 @@ champs de voix, de confiance ou de mots. La structure versionnée est décrite
 par le [schéma JSON Schema Draft 2020-12 du plugin](examples/plugins/subtitle_reference/audio-transcript.schema.json)
 et les plafonds, refus et pertes sont détaillés dans le
 [guide des sous-titres](docs/usage/subtitle-bridge.md). Les contrôles
+incluent toutes les annotations de mots dans les deux modes : leurs timings
+doivent tenir dans le segment et la durée, rester ordonnés et non chevauchants,
+et leur nombre cumulé ne dépasse pas 4096. Le `maxItems` du schéma borne chaque
+tableau séparément; le handler vérifie le plafond global. Les contrôles
 comportementaux restent **`DEFERRED_USER`**.
 
 Le plugin facultatif `examples/plugins/karaoke_reference/` ajoute le pont J22

@@ -175,10 +175,21 @@ les champs et types sont fermés, les booléens ne comptent pas comme des
 entiers, les contrôles et le markup non pris en charge sont refusés. Les
 temps sont des entiers en millisecondes, chaque début précède sa fin et reste
 dans la durée déclarée; les segments exportables sont triés et non
-chevauchants. En mode `word`, les mots sont aussi triés, non chevauchants et
-contenus dans leur segment. L'export respecte les limites existantes : 4096
-cues, 16 Kio UTF-8 par cue et 8 Mio pour le WebVTT canonique. Les caractères
-`&` sont encodés `&amp;` comme dans l'autre conversion du plugin.
+chevauchants. Toute annotation `words` fournie est également validée dans les
+deux modes : leurs bornes sont des entiers millisecondes non négatifs avec
+`start_ms < end_ms`, dans la durée et le segment parent, et les mots sont
+ordonnés et non chevauchants. Le mode
+`segment` ne projette pas ces mots, mais ne les ignore pas lors de la
+validation. La somme des mots annotés dans tous les segments est limitée à
+4096, quel que soit le mode; le plafond reste aussi de 4096 cues exportés,
+16 Kio UTF-8 par cue et 8 Mio pour le WebVTT canonique. Les caractères `&`
+sont encodés `&amp;` comme dans l'autre conversion du plugin.
+
+Le schéma applique `maxItems: 4096` séparément à chaque tableau `segments` ou
+`words`. Ce mot-clé limite la longueur d'un tableau donné, pas la somme de
+tableaux `words` imbriqués dans plusieurs segments; le plafond cumulatif de
+4096 annotations est donc contrôlé par le handler. Voir la documentation
+officielle JSON Schema sur les [contraintes de tableaux et `maxItems`](https://json-schema.org/understanding-json-schema/reference/array).
 
 Le JSON source et le WebVTT dérivé doivent être archivés comme deux artefacts
 distincts pour conserver les champs qui n'existent pas dans WebVTT et rendre
@@ -186,6 +197,6 @@ les corrections révisables. Ce pont n'analyse pas un fichier audio et ne
 produit pas de transcription; l'exactitude des paroles et de leurs temps reste
 à la charge de l'auteur ou d'un outil amont.
 
-Les contrôles comportementaux de J137 restent **`DEFERRED_USER`**. Aucun test,
-build, import, exécution de plugin, fichier média ou outil audio n'a été
+Les contrôles comportementaux de J137–J138 restent **`DEFERRED_USER`**. Aucun
+test, build, import, exécution de plugin, fichier média ou outil audio n'a été
 utilisé pour cette documentation.

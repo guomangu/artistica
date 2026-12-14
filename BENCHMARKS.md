@@ -117,10 +117,21 @@ présumer la licence ou les conditions des poids de modèle associés.
 
 Sources primaires : [fonction de transcription Whisper](https://github.com/openai/whisper/blob/main/whisper/transcribe.py), [licence upstream](https://github.com/openai/whisper/blob/main/LICENSE) et [dépendances Python déclarées](https://github.com/openai/whisper/blob/main/pyproject.toml). Consultées le **2026-12-14**.
 
+## JSON Schema `maxItems` — portée d'une limite de tableau
+
+La référence officielle JSON Schema décrit `maxItems` comme une contrainte
+sur la longueur d'un tableau donné. C'est un repère utile pour distinguer dans
+le transcript OWOW la limite locale d'un tableau `words` de la limite
+cumulative qui compte les mots annotés dans plusieurs segments : le schéma
+pose la première, tandis que le handler applique la seconde. OWOW n'étend pas
+la portée du mot-clé et ne reprend aucun code du site de référence.
+
+Source primaire : [référence JSON Schema sur les tableaux et `maxItems`](https://json-schema.org/understanding-json-schema/reference/array). Consultée le **2026-12-14**.
+
 ## Réutilisation
 
 Ces benchmarks ont été examinés pour comparer des idées uniquement. **Aucun
 code source, fichier de spécification, schéma ou dépendance de DVC, in-toto,
-SLSA ou Whisper n’a été repris dans OWOW.** Les liens et licences ci-dessus
-servent à identifier les sources consultées; ils ne changent pas la licence
-du projet OWOW ni ses exigences.
+SLSA, Whisper ou JSON Schema n’a été repris dans OWOW.** Les liens et licences
+ci-dessus servent à identifier les sources consultées; ils ne changent pas la
+licence du projet OWOW ni ses exigences.
