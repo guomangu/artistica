@@ -48,13 +48,16 @@ performance sont dans le [guide du rasteriseur glTF](docs/usage/gltf-rasterizer.
 Le rasteriseur n'a pas été exécuté; ses validations fonctionnelles et visuelles
 restent **`DEFERRED_USER`**.
 
-Le plugin audio PCM J12, facultatif et livré sous
+Le plugin audio PCM J12/J136, facultatif et livré sous
 `examples/plugins/pcm_wav_reference/`, crée un WAV PCM 16 bits depuis un score
 JSON structuré, extrait les échantillons `pcm-s16le` d'un profil WAV RIFF/WAVE
-strict avec ses métadonnées, puis peut réassembler ces mêmes échantillons dans
-un conteneur WAV canonique. L'extraction et le réassemblage conservent les
-octets PCM; ils ne promettent pas de restituer les octets ou la forme lexicale
-du conteneur source. Le plugin n'écoute ni ne lit le son et ne comprend pas de
+strict avec ses métadonnées, calcule un rapport technique versionné par canal
+et par seconde, puis peut réassembler ces mêmes échantillons dans un conteneur
+WAV canonique. L'extraction et le réassemblage conservent les octets PCM; ils
+ne promettent pas de restituer les octets ou la forme lexicale du conteneur
+source. Le rapport mesure les samples, pas la qualité perceptuelle : le nombre
+aux valeurs pleine échelle ne prouve pas un clipping audible, et aucun LUFS ni
+true-peak n'est calculé. Le plugin n'écoute pas le son et ne comprend pas de
 prose, transcription ou intention musicale. Il rejette les WAV compressés,
 flottants, extensibles et les chunks hors profil. Voir le
 [guide du plugin WAV PCM](docs/usage/wav-pcm.md); toutes les validations
@@ -947,7 +950,11 @@ et [Parcours UX](docs/architecture/workflows_bidirectionnels.md).
 Pour l'audio, J12 compose aussi un aller-retour du contenu échantillonné : un
 score de cues JSON structuré produit un nouveau WAV PCM 16 bits; l'analyse
 extrait les mêmes octets d'échantillons avec leurs paramètres de lecture; le
-réassemblage écrit un conteneur WAV canonique depuis ces deux artefacts. La
+réassemblage écrit un conteneur WAV canonique depuis ces deux artefacts. J136
+ajoute, pour chaque WAV J12, un rapport déterministe borné avec crêtes
+d'échantillons, RMS, DC et samples à pleine échelle, globalement par canal et
+dans des fenêtres d'une seconde. Le rapport ne mesure pas LUFS ou true-peak et
+ne conclut pas sur le silence, l'écrêtage perceptuel ou la qualité musicale. La
 forme d'origine du header et des chunks RIFF n'est pas récupérée.
 
 Chaque sortie devient un nouvel artefact avec empreinte et provenance; les
@@ -977,6 +984,7 @@ Tous les tests, builds, imports, commandes, plugins, rendus et parcours médias
 restent **`DEFERRED_USER`** jusqu'à une demande ultérieure d'utilisation
 concrète. Consulte les grilles d'acceptation [J11](docs/acceptance/milestone11.md),
 [J12](docs/acceptance/milestone12.md), [J13](docs/acceptance/milestone13.md),
+[J136](docs/acceptance/milestone136.md),
 [J14](docs/acceptance/milestone14.md), [J15](docs/acceptance/milestone15.md),
 [J16](docs/acceptance/milestone16.md), [J19](docs/acceptance/milestone19.md),
 [J20](docs/acceptance/milestone20.md) et

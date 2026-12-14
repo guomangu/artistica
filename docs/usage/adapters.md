@@ -190,6 +190,26 @@ valide et n'ajoute pas de chemin de transformation. Sans signature ou contrat
 compatible, le fichier reste opaque. De même, voir `video/mp4` dans un manifeste
 ne veut pas dire que le noyau sait décoder ou rendre ce format.
 
+## Rapport technique WAV PCM16 (J136, plugin facultatif)
+
+Le plugin standard-library `examples/plugins/pcm_wav_reference/` expose
+`audio.analyze.pcm16-wav-signal-report`: un WAV PCM16 RIFF/WAVE strict du profil
+J12 devient un artefact `analysis_report` JSON versionné
+`owow-pcm16-signal-report-v1`. L'entrée est limitée à 8 Mio et 30 secondes;
+chaque rapport tient dans 16 Kio. Les métriques sont globales par canal et dans
+des fenêtres d'une seconde avec indices de frames inclusifs/exclusifs; une
+dernière fenêtre peut être plus courte.
+
+Le rapport donne la crête d'échantillon, le RMS, le décalage DC et le nombre
+exact de samples `-32768`/`32767`, séparément par canal. Les trois grandeurs
+normalisées sont des entiers ppm par rapport à l'amplitude PCM pleine échelle
+32 768, avec arrondi au plus proche et égalités éloignées de zéro; le silence
+numérique pur donne des zéros finis. Les valeurs pleine échelle sont seulement
+des observations d'échantillons, pas une preuve de clipping perceptuel. Le
+contrat ne déclare ni LUFS, ni true-peak, ni détection de silence, paroles,
+rythme, notation de qualité ou modification du WAV. Voir le
+[guide WAV PCM](wav-pcm.md#rapport-technique-de-signal-pcm16-j136).
+
 ## Plugin Wavefront OBJ ↔ glTF (J15, facultatif)
 
 Le plugin indépendant `examples/plugins/obj_reference/` expose deux opérations
