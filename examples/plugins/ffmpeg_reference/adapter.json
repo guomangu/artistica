@@ -11,7 +11,8 @@
     "webvtt",
     "owow-aac-adts-loudness-r128-report-v1",
     "owow-aac-adts-r128-normalization-report-v1",
-    "owow-mp4-scene-cuts-report-v1"
+    "owow-mp4-scene-cuts-report-v1",
+    "owow-mp4-scene-preview-report-v1"
   ],
   "capabilities": [
     "video.encode.image-sequence",
@@ -26,7 +27,8 @@
     "audio.extract.aac-adts-window-pcm16-wav",
     "audio.analyze.aac-adts-loudness-r128",
     "audio.process.aac-adts-r128-normalize-linear",
-    "video.analyze.scene-cuts"
+    "video.analyze.scene-cuts",
+    "video.analyze.selected-scene-previews"
   ],
   "entrypoint": "ffmpeg_reference.plugin:handlers",
   "description": "Plugin local facultatif. Il assemble des PNG bornés en MP4, inspecte un MP4, extrait des PNG, ajoute des pistes WAV PCM16 ou WebVTT, extrait des flux audio/sous-titres, analyse puis normalise linéairement un AAC ADTS mono ou stéréo vers PCM16 WAV, relève des candidats de coupe visuelle scdet, et peut graver des cues WebVTT sur un fond noir uniforme silencieux. Le rendu texte-vers-vidéo ne génère aucun contenu sémantique; les formats webvtt et kind text.subtitle_track restent des artefacts textuels explicites. Aucun binaire n'est fourni, installé ou lancé par la découverte du manifeste.",
@@ -2228,6 +2230,246 @@
             },
             "cache_disabled_reason": "Les versions/configurations FFmpeg/ffprobe, démultiplexeur MP4, décodeur vidéo et disponibilité/configuration du filtre scdet ne sont pas fingerprintés par le cache OWOW.",
             "enforcement_notes": "Le producteur émet schema_version 1.1.0 avec PTS signé int64 par candidat; le schéma accepte aussi les rapports historiques 1.0.0. Le handler calcule source_sha256 sur les octets source exacts lors du staging, préserve les timestamps sources avec -copyts, chaîne scdet=sc_pass=1 à showinfo, valide l’égalité du time_base du pad au time_base ffprobe source, puis exige cardinalité et ordre identiques des logs d’événement et de frames. PTS absent/NOPTS/invalide/hors int64, discordant, répété ou désordonné, logs manquants/ambigus/tronqués, discordance de compte ou dépassement échouent sans rapport partiel. Le rapport fermé UTF-8 est retourné après validation; aucune frame, miniature ou vidéo dérivée n’est produite."
+          }
+        }
+      }
+    },
+    {
+      "operation_id": "video.analyze.mp4-selected-scene-previews",
+      "implementation_available": true,
+      "direction": "analyze",
+      "formats": [
+        "mp4",
+        "json",
+        "png",
+        "owow-mp4-scene-cuts-report-v1",
+        "owow-mp4-scene-preview-report-v1"
+      ],
+      "capabilities": [
+        "video.analyze.selected-scene-previews"
+      ],
+      "description": "Extrait en un lot une image PNG pleine résolution pour chaque candidat de scène choisi explicitement dans le rapport J147 v1.1. Le handler n’infère aucun plan et ne choisit aucun candidat. Il ne modifie pas le MP4 source et ne publie aucune sortie partielle.",
+      "input_mode": "stream",
+      "max_input_bytes": 134742016,
+      "max_output_bytes": 134479872,
+      "contract": {
+        "schema_version": "1.0.0",
+        "contract_id": "video.analyze.mp4-selected-scene-previews",
+        "version": "1.0.0",
+        "plugin": {
+          "plugin_id": "owow.media.ffmpeg-reference",
+          "version": "0.1.0",
+          "entrypoint": "ffmpeg_reference.plugin:handlers"
+        },
+        "direction": "analyze",
+        "description": "Produit exactement une image PNG pour chaque index demandé, dans le même ordre, ainsi qu’un rapport de provenance fermé qui lie ces images au hash exact du MP4, au hash du rapport de scène, au flux vidéo et à son time_base. `candidate_indexes` référence les indexes zéro-based du tableau `candidates`; l’opération exige un rapport producteur J147 schema_version 1.1.0.",
+        "inputs": [
+          {
+            "port_id": "video",
+            "role": "source_mp4_with_selected_global_video_stream",
+            "kinds": [
+              "video.clip"
+            ],
+            "media_types": [
+              "video/mp4"
+            ],
+            "formats": [
+              "mp4"
+            ],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          },
+          {
+            "port_id": "scene_report",
+            "role": "j147_v1_1_hash_bound_scene_cut_report_for_the_video",
+            "kinds": [
+              "analysis_report"
+            ],
+            "media_types": [
+              "application/json"
+            ],
+            "formats": [
+              "owow-mp4-scene-cuts-report-v1"
+            ],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          }
+        ],
+        "outputs": [
+          {
+            "port_id": "frames",
+            "role": "one_full_resolution_png_per_explicitly_selected_candidate_in_order",
+            "kinds": [
+              "image.raster"
+            ],
+            "media_types": [
+              "image/png"
+            ],
+            "formats": [
+              "png"
+            ],
+            "min_artifacts": 1,
+            "max_artifacts": 32,
+            "optional": false
+          },
+          {
+            "port_id": "report",
+            "role": "hash_bound_scene_frame_preview_provenance_report",
+            "kinds": [
+              "analysis_report"
+            ],
+            "media_types": [
+              "application/json"
+            ],
+            "formats": [
+              "owow-mp4-scene-preview-report-v1"
+            ],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          }
+        ],
+        "capabilities": [
+          "video.analyze.selected-scene-previews"
+        ],
+        "requirements": {
+          "network": "not_required",
+          "gpu": "not_required",
+          "minimum_memory_mb": 1024,
+          "notes": [
+            "ffprobe et ffmpeg sont des prérequis locaux fournis par l’opérateur. Aucun binaire, filtre, package ou modèle n’est installé ou téléchargé automatiquement; la disponibilité des filtres dépend de la build FFmpeg.",
+            "Le profil de preview reprend la limite vidéo établie par J9: MP4 de 128 MiB et 300 s au plus, au plus huit flux, vidéo sélectionnée de 1920 × 1080 au plus. Cette résolution maximale volontaire garde les previews dans le profil mémoire existant.",
+            "Le rapport d’entrée doit être J147 schema_version 1.1.0. Le handler compare le SHA-256 des octets exacts du MP4, l’index global vidéo et le time_base au probe courant; le rapport J147 1.0.0 historique est refusé pour cette opération.",
+            "candidate_indexes est obligatoire, contient de 1 à 32 entiers JSON exacts zéro-based, distincts et strictement croissants. Un booléen ne compte pas comme entier. Chaque index doit pointer vers un candidat du rapport; aucun index ni timestamp n’est choisi par défaut ou fourni librement.",
+            "Le filtre select de FFmpeg évalue pts avec AVExpr en double. Pour une comparaison exacte, le handler refuse avant décodage tout PTS dont la valeur absolue dépasse 9007199254740992 (2^53); aucun arrondi de PTS n’est permis. Il emploie -copyts, vérifie le time_base showinfo, puis confronte les PTS entiers émis au tableau demandé, en compte et en ordre stricts.",
+            "Au plus 32 PNG sont produites; chacune est limitée à 16 MiB et le total à 128 MiB. Dimensions de sortie au plus 1920 × 1080. Le rapport fermé UTF-8 est limité à 256 KiB. Aucun flux audio ou sous-titre n’est muxé.",
+            "L’entrée MP4 stagée et les images de sortie occupent au plus 256 MiB temporaires; le rapport scène est validé depuis une mémoire tampon bornée à 512 KiB et n’est pas dupliqué sur disque. Le tout utilise un thread, un délai global de 600 s, des journaux bornés et les protocoles file/pipe seulement. Chaque image doit être validée avant que le lot et le rapport soient retournés; erreur, sortie manquante, extra, réordonnée, invalide ou trop grande échoue sans artefact partiel.",
+            "Les images sont des repères visuels bas niveau. Elles exposent le contenu des seuls candidats choisis; elles ne constituent ni un storyboard, ni une sélection sémantique, ni un plan de clip. Le choix reste humain."
+          ]
+        },
+        "cost_profile": {
+          "estimated_seconds": 600,
+          "peak_memory_mb": 1024,
+          "external_cost_minor_units": 0,
+          "currency": "EUR",
+          "estimate_basis": "Borne locale non mesurée pour un MP4 jusqu’à 128 MiB/300 s, au plus 32 images 1920×1080 et un thread. Le timeout total est 600 s; mémoire et CPU du décodeur externe ne sont pas confinés."
+        },
+        "reversibility": {
+          "reversible": false,
+          "loss_profile": "analysis_only",
+          "losses": [
+            "Le lot ne contient que les frames demandées et ne conserve ni les autres frames, ni l’audio, ni le bitstream ou le conteneur source.",
+            "Les PNG sont des pixels décodés et ne restituent pas les paquets, métadonnées ou propriétés temporelles du MP4."
+          ],
+          "notes": "Le MP4 et le rapport de scène restent des artefacts séparés et inchangés. Chaque frame est liée à son candidat par index, PTS, time_base et hash."
+        },
+        "execution": {
+          "deterministic": false,
+          "output_policy": "new_artifact",
+          "side_effects": false,
+          "cacheable": false,
+          "timeout_seconds": 600
+        },
+        "extensions": {
+          "owow.adapter": {
+            "input_mode": "stream"
+          },
+          "owow.execution": {
+            "requires_human_approval": true,
+            "parameters": {
+              "required": [
+                "candidate_indexes"
+              ],
+              "additional_properties": false,
+              "candidate_indexes": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 4095
+                },
+                "min_items": 1,
+                "max_items": 32,
+                "unique_items": true,
+                "meaning": "Required zero-based indexes into the J147 report candidates array, in strictly increasing order. The handler rejects booleans, absent indexes, and non-increasing values; no default is applied."
+              }
+            }
+          },
+          "owow.ffmpeg": {
+            "system_binaries": [
+              {
+                "command": "ffprobe",
+                "purpose": "validate MP4 properties and compare exact source hash, global stream index and time_base with the J147 report",
+                "checked_at_handler_entry_before_subprocess": true
+              },
+              {
+                "command": "ffmpeg",
+                "purpose": "extract only explicitly selected report PTS values to ordered PNG frames with -copyts and bounded showinfo verification",
+                "checked_at_handler_entry_before_subprocess": true
+              }
+            ],
+            "scene_report_format": "owow-mp4-scene-cuts-report-v1",
+            "scene_report_required_schema_version": "1.1.0",
+            "scene_report_schema_path": "mp4-scene-cuts-report.schema.json",
+            "scene_report_sha256": "sha256_of_exact_scene_report_json_input_bytes",
+            "preview_report_format": "owow-mp4-scene-preview-report-v1",
+            "preview_report_schema_version": "1.0.0",
+            "preview_report_schema_path": "mp4-scene-preview-report.schema.json",
+            "preview_report_schema_scope": "closed structural fields/types/ranges; selected candidate-index membership/order, exact source and report hashes, source-stream/time_base equality, AVExpr exact-representation bound, frame PTS equality/order/cardinality, valid PNG content/dimensions and no-partial publication are enforced by handler",
+            "preview_report_maximum_bytes": 262144,
+            "preview_report_fields": [
+              "schema_version",
+              "source_sha256",
+              "scene_report_sha256",
+              "video_stream_index",
+              "time_base",
+              "candidate_indexes",
+              "frames"
+            ],
+            "preview_frame_fields": [
+              "candidate_index",
+              "pts",
+              "image_sha256",
+              "width_px",
+              "height_px"
+            ],
+            "resource_limits": {
+              "maximum_mp4_input_bytes": 134217728,
+              "scene_report_input_bytes_maximum": 524288,
+              "maximum_source_duration_seconds": 300,
+              "maximum_source_streams": 8,
+              "maximum_source_width_px": 1920,
+              "maximum_source_height_px": 1080,
+              "maximum_selected_candidates": 32,
+              "minimum_selected_candidates": 1,
+              "candidate_index_minimum": 0,
+              "candidate_index_maximum": 4095,
+              "exact_avexpr_pts_absolute_maximum": 9007199254740992,
+              "ffprobe_json_bytes_maximum": 1048576,
+              "ffmpeg_captured_output_bytes_maximum": 1048576,
+              "maximum_frame_png_bytes": 16777216,
+              "maximum_total_png_bytes": 134217728,
+              "preview_report_bytes_maximum": 262144,
+              "maximum_temporary_disk_bytes": 268435456,
+              "maximum_threads": 1,
+              "operation_timeout_seconds": 600,
+              "allowed_protocols": [
+                "file",
+                "pipe"
+              ]
+            },
+            "output_order": "one_png_per_candidate_indexes_entry_in_same_order; report.frames mirrors selected indexes exactly",
+            "source_mutability": "read_only; all frames and the report are new artifacts",
+            "media_streams": {
+              "audio": "none",
+              "subtitle": "none"
+            },
+            "selection_policy": "explicit_human_indexes_only; no semantic ranking, default selection, or free-form timestamps",
+            "cache_disabled_reason": "Le décodeur, les filtres, la version et la configuration système de FFmpeg/ffprobe ne sont pas fingerprintés par le cache OWOW.",
+            "enforcement_notes": "Le handler valide les rapports J147 v1.1, le MP4 exact, l’index et le time_base, refuse les PTS non représentables exactement par AVExpr, puis extrait et valide tout le lot en staging. Il compare le time_base showinfo et chaque PTS de sortie à la liste sélectionnée avant publication; aucun artefact partiel n’est retourné. Le plafond temporaire couvre MP4 stagé + PNGs; le rapport scène et le rapport de sortie sont gardés en mémoire bornée. CPU/RSS natifs non confinés.",
+            "preview_report_worst_case": "At most 32 entries: candidate indexes <=4095, PTS <=17 characters, hashes exactly 64 lowercase hex characters, widths/heights <=4 digits and time_base <=32 characters; the compact UTF-8 envelope is below 8 KiB, within the 262144-byte cap."
           }
         }
       }
