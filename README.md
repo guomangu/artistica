@@ -1280,6 +1280,28 @@ Pour comparer au plan, `model_download_bytes` est un sous-total déjà compris
 dans `ingress_bytes` : ne l'ajoute pas une seconde fois aux sommes ingress.
 Voir le [runbook de workflow distant](docs/usage/remote-media-workflow.md#séparer-les-octets-de-payload-et-les-octets-wire-j177).
 
+## Estimer les durées directionnelles de transfert (J180)
+
+La commande locale `remote-plan estimate-transfer-times --inventory FILE
+[--report FILE]` calcule, pour chaque ligne 1.1, des secondes idéales et des
+secondes avec marge à partir de `wire_bytes_estimated` et du débit déclaré dans
+`declared_direction_speed_mbps`. Elle applique exactement
+`ceil(bytes × 8 / (Mbps × 10^6))`; avec une marge `m`, elle calcule
+`ceil(bytes × 8 × (100 + m) / (Mbps × 10^6 × 100))`. La marge précède donc
+l'unique arrondi supérieur. Le débit observé n'est jamais substitué au débit
+déclaré. Les secondes sont des entiers nullable avec état
+`estimated`/`not_evaluated`; les lignes sont désignées par index 1-based et
+direction, sans ID ni chemin. Les données manquantes ou nulles restent
+inconnues, zéro octet donne 0 seconde et une marge de 0 % est valide. En 1.0,
+`byte_count` reste non qualifié et ne donne aucune durée. Un résultat supérieur
+à `INT64_MAX` bloque génériquement. Le rapport `validated` ne signifie qu'un
+rapport généré, garde `launch_authorized=false`, ne modifie pas la source et
+n'écrase pas un fichier de rapport existant. Cette estimation n'est ni une
+mesure de débit ni une garantie de durée.
+
+Voir le [guide opérateur](docs/usage/operator.md) et le
+[runbook distant](docs/usage/remote-media-workflow.md) pour les limites.
+
 La commande locale
 [`remote-plan budget-guard`](docs/usage/operator.md#évaluer-la-garde-budgétaire-locale)
 évalue un snapshot J54 et valide localement le snapshot et le rapport contre

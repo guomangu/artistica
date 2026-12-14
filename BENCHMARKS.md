@@ -802,6 +802,22 @@ soumise ne contient pas déjà ces mêmes octets de modèle; le résultat ne
 garantit donc pas l'absence de recouvrement. Aucun benchmark externe ou
 code/dépendance n'est introduit par ce rapprochement.
 
+## rclone — affichage de progression et ETA (J180)
+
+La documentation de rclone décrit une ETA de transfert comme une estimation
+dynamique liée à la progression et au débit observés pendant une exécution; son
+interface de contrôle peut aussi retourner une ETA `null` lorsqu'elle n'est
+pas disponible. C'est un repère conceptuel pour distinguer l'estimation locale
+J180 — calculée avant transfert à partir d'octets et d'un débit directionnel
+déclarés — d'une observation runtime. OWOW ne prétend donc pas prédire les
+ralentissements, files d'attente, limites du chemin réseau, retries ou autres
+goulots d'étranglement réels et ne garantit aucun débit.
+
+J180 ne copie aucun code, ne reprend aucun format rclone et n'ajoute ni rclone
+ni dépendance. Le projet rclone upstream est sous licence **MIT**. Sources
+upstream fournies pour cette comparaison : [documentation rclone](https://rclone.org/docs/),
+[Remote Control et ETA nullable](https://rclone.org/rc/) et [licence rclone](https://github.com/rclone/rclone/blob/master/docs/content/licence.md).
+
 ## Réutilisation
 
 Ces benchmarks ont été examinés pour comparer des idées uniquement. **Aucun
