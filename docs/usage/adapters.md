@@ -190,7 +190,7 @@ valide et n'ajoute pas de chemin de transformation. Sans signature ou contrat
 compatible, le fichier reste opaque. De même, voir `video/mp4` dans un manifeste
 ne veut pas dire que le noyau sait décoder ou rendre ce format.
 
-## Rapport technique WAV PCM16 (J136–J139, plugin facultatif)
+## WAV PCM16 : rapport et gain (J136–J140, plugin facultatif)
 
 Le plugin standard-library `examples/plugins/pcm_wav_reference/` expose
 `audio.analyze.pcm16-wav-signal-report`: un WAV PCM16 RIFF/WAVE strict du profil
@@ -229,6 +229,26 @@ ordre des fenêtres, égalité de `window_frames` avec `sample_rate`, règles de
 relèvent de la sémantique du rapport et ne sont pas déclarés comme garantis
 par JSON Schema seul. Le writer et son format restent inchangés; les
 validations comportementales demeurent **`DEFERRED_USER`**.
+
+### Gain linéaire borné (J140)
+
+`audio.process.pcm16-wav-linear-gain` prend un WAV PCM16 J12 sur `wav` et
+produit un nouveau WAV canonique sur `processed_wav`; l'artefact source reste
+inchangé. Il exige uniquement `gain_ppm`, entier dans l'intervalle inclusif
+`[0, 4 000 000]`, sans valeur par défaut ni paramètres supplémentaires; un
+booléen n'est pas un entier accepté. 1 000 000 est le gain unité. Chaque sample
+est multiplié par
+ce facteur puis arrondi exactement au plus proche par arithmétique entière,
+avec les égalités éloignées de zéro.
+
+Tous les samples candidats sont prévalidés avant la sérialisation. Si l'un
+dépasse `[-32768, 32767]`, l'opération entière échoue sans clipping ni artefact
+partiel. Le WAV source n'est jamais remplacé. L'arrondi peut quantifier les
+valeurs et rend le traitement non réversible en général. Cette opération
+simple n'est ni une normalisation, ni un limiteur, ni une EQ, ni du mastering.
+Elle réutilise le profil borné J12 (WAV source et sortie ≤8 Mio chacun, PCM
+≤5 760 000 octets, durée ≤30 s), sans nouvelle dépendance ou sous-processus.
+Le comportement reste **`DEFERRED_USER`**.
 
 ## Plugin Wavefront OBJ ↔ glTF (J15, facultatif)
 

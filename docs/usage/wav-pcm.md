@@ -1,10 +1,11 @@
 # Audio local PCM WAV (J12)
 
-Le plugin facultatif `examples/plugins/pcm_wav_reference/` ajoute quatre
+Le plugin facultatif `examples/plugins/pcm_wav_reference/` ajoute cinq
 opérations locales déterministes pour un profil PCM16 étroit : écrire un WAV
 depuis des cues JSON structurés, extraire ses échantillons PCM et ses
-métadonnées, produire un rapport de mesures de signal, puis réassembler ces
-échantillons dans un nouveau WAV canonique.
+métadonnées, produire un rapport de mesures de signal, appliquer un gain
+linéaire borné, puis réassembler les échantillons dans un nouveau WAV
+canonique.
 Le plugin ne lit pas le son sur un périphérique, ne transcrit pas et n'infère
 aucune intention ou information musicale depuis de la prose.
 
@@ -15,6 +16,7 @@ aucune intention ou information musicale depuis de la prose.
 | `audio.synthesize.score-json-to-pcm16-wav` | `score` (`audio.score`, `application/json`, `json`) → `wav` (`audio.recording`, `audio/wav`, `wav`) | Produit un WAV PCM signé 16 bits little-endian depuis le score strict ci-dessous. |
 | `audio.analyze.pcm16-wav-to-samples` | `wav` (`audio.recording`, `audio/wav`, `wav`) → `samples` (`audio.pcm_samples`, `application/octet-stream`, `pcm-s16le`) + `metadata` (`analysis_report`, `application/json`, `json`) | Extrait les octets du chunk `data` inchangés et décrit les paramètres du flux. |
 | `audio.analyze.pcm16-wav-signal-report` | `wav` (`audio.recording`, `audio/wav`, `wav`) → `report` (`analysis_report`, `application/json`, `owow-pcm16-signal-report-v1`) | Mesure crête d'échantillon, RMS, moyenne DC et samples à pleine échelle globalement par canal et dans des fenêtres fixes d'une seconde. |
+| `audio.process.pcm16-wav-linear-gain` | `wav` (`audio.recording`, `audio/wav`, `wav`) → `processed_wav` (`audio.recording`, `audio/wav`, `wav`) | Multiplie exactement les samples PCM16 par le facteur ppm explicite, arrondit sans flottants et refuse tout dépassement de plage. |
 | `audio.synthesize.pcm16-samples-to-canonical-wav` | `samples` + `metadata` stricts → `wav` (`audio.recording`, `audio/wav`, `wav`) | Vérifie les paramètres, puis écrit un nouveau header WAV canonique autour des mêmes octets PCM. |
 
 Un parcours aller-retour du contenu peut donc être composé ainsi :
@@ -256,6 +258,32 @@ leurs formules, leur calcul par canal et leur cohérence avec le WAV source
 restent aussi des invariants sémantiques; JSON Schema ne les affirme pas.
 Le schéma seul ne valide donc ni le contenu PCM d'origine ni le comportement
 du handler. Ces vérifications fonctionnelles restent **`DEFERRED_USER`**.
+
+## Gain linéaire borné (J140)
+
+`audio.process.pcm16-wav-linear-gain` prend un unique WAV qui satisfait le
+profil PCM16 J12 et produit un nouvel artefact WAV canonique. Le WAV source
+reste distinct et inchangé. Le seul paramètre permis est `gain_ppm`, entier
+dans l'intervalle inclusif `[0, 4 000 000]`; booléens et champs
+supplémentaires sont refusés, et aucune valeur par défaut n'est choisie.
+`gain_ppm=1 000 000` représente un gain unité.
+
+Chaque échantillon signé est multiplié par `gain_ppm`, puis divisé par
+1 000 000 par arithmétique entière : le résultat est arrondi à l'entier le
+plus proche, avec les égalités éloignées de zéro pour les valeurs positives
+comme négatives. Avant de sérialiser la sortie, l'opération vérifie tous les
+échantillons transformés dans tous les canaux. Si l'un dépasse la plage PCM16
+`[-32768, 32767]`, l'opération entière échoue : elle ne tronque, ne limite et
+ne publie aucun artefact partiel. Le WAV exporté garde la taille de données
+PCM de la source. Le WAV source et le nouveau WAV restent chacun ≤8 Mio; les
+octets PCM sont plafonnés à 5 760 000 et la durée à 30 secondes.
+
+L'arrondi entier des échantillons peut changer des valeurs et perdre de
+l'information par quantification; cette étape n'est pas réversible en général.
+Ce gain n'est ni une normalisation, ni un limiteur, ni un égaliseur, ni une
+promesse de mastering ou d'amélioration perceptuelle. Aucun écrêtage n'est
+appliqué pour forcer une sortie dans la plage. La validation comportementale
+reste **`DEFERRED_USER`**.
 
 ## Dépendances et ressources
 
