@@ -600,7 +600,7 @@ Le plugin de référence est fourni sous
 | `video.synthesize.png-sequence-wav-to-mp4` | `frames` (1–120 PNG) + `audio` (WAV PCM16 J12) → `video` (MP4) | Muxage explicite d'une séquence à 24 fps et d'une piste AAC; exige une durée exacte compatible. |
 | `audio.analyze.mp4-stream-to-pcm16-wav` | `video` (MP4), paramètres explicites `audio_stream_index`, `sample_rate`, `channels` → `wav` (WAV PCM16 J12) | Extrait uniquement le flux audio indexé; refuse le flux absent et la piste complète de plus de 30 s. |
 | `audio.analyze.aac-adts-window-to-pcm16-wav` | `audio` (AAC ADTS standalone), paramètres `start_ms`, `duration_ms`, `sample_rate`, `channels` → `wav` (PCM16 J12) | Décode une seule fenêtre bornée, sans sélectionner automatiquement le format ni tronquer silencieusement la sortie. |
-| `audio.analyze.aac-adts-loudness-r128` | `audio` (un AAC ADTS mono) → `report` (`analysis_report`, `application/json`, `owow-aac-adts-loudness-r128-report-v1`) | Mesure les champs `input_*` de `loudnorm`, sans produire d'audio normalisé. |
+| `audio.analyze.aac-adts-loudness-r128` | `audio` (un AAC ADTS mono ou stéréo) → `report` (`analysis_report`, `application/json`, `owow-aac-adts-loudness-r128-report-v1`) | Mesure les champs `input_*` de `loudnorm`, sans produire d'audio normalisé. |
 | `video.synthesize.webvtt-to-mp4` | `video` (MP4) + `captions` (WebVTT) → `video` (MP4) | Copie l'unique vidéo source et tous ses flux audio mappés; ajoute les cues en piste `mov_text`; ne crée ni ne comprend du texte. |
 | `video.analyze.mp4-subtitles-to-webvtt` | `video` (MP4), paramètre explicite `subtitle_stream_index` → `captions` (`text.subtitle_track`, `text/vtt`, `webvtt`) | Extrait un flux textuel `mov_text` choisi; refuse les flux bitmap, codecs non déclarés et indices absents. |
 | `video.synthesize.webvtt-to-burned-mp4` | `captions` (WebVTT strict) → `video` (MP4) | Crée une vidéo noire silencieuse de 640 × 360 à 24 fps, grave les cues avec `subtitles`/libass et ajoute une piste réextractible `mov_text`; aucune création sémantique. |
@@ -705,30 +705,36 @@ et cache désactivé restent requis. Le
 [guide du pont audiovisuel](audiovisual-bridge.md) détaille les règles et les
 pertes.
 
-J143 ajoute `audio.analyze.aac-adts-loudness-r128`. L'opération accepte un
-unique artefact `audio.recording`, `audio/aac`, format `aac`; ffprobe doit
-confirmer le conteneur ADTS brut, exactement un flux AAC d'index 0, un canal
-et une durée finie positive de 300 s au plus. L'entrée et son staging sont
+J143 ajoute `audio.analyze.aac-adts-loudness-r128`; J144 étend son profil à un
+unique artefact `audio.recording`, `audio/aac`, format `aac`, mono ou stéréo.
+ffprobe doit confirmer le conteneur ADTS brut, exactement un flux AAC d'index
+0, `channels` égal à 1 ou 2, et une durée finie positive de 300 s au plus.
+Toute autre valeur de canaux est refusée. L'entrée et son staging restent
 limités à 128 Mio. Aucun suffixe ni media type ne remplace cette vérification.
-Il n'y a pas de paramètre de normalisation : FFmpeg exécute `loudnorm` avec
-`print_format=json`, mais envoie le signal vers le muxer `null`. Il n'expose
-aucun nouvel audio et ne modifie pas la source.
+Il n'y a pas de paramètre de normalisation : FFmpeg exécute
+`loudnorm=dual_mono=false:print_format=json`, mais envoie le signal vers le
+muxer `null`. Le réglage est explicite; une source mono ne bénéficie donc pas
+de compensation dual-mono. L'opération n'expose aucun nouvel audio et ne
+modifie pas la source.
 
-Le rapport `owow-aac-adts-loudness-r128-report-v1` porte
-`schema_version: "1.0.0"`, `source_duration_seconds` comme chaîne décimale
-canonique, `metric_scale: "centi"` et les seules mesures d'entrée
-`input_i`, `input_lra`,
-`input_tp`, `input_thresh`. Les entiers portent chacun 1/100 de leur unité
-native : LUFS pour `input_i`/`input_thresh`, LU pour `input_lra` et dBTP pour
-`input_tp`. Les nombres FFmpeg sont convertis avec Decimal sans arrondi;
-100 unités représentent 1,00 dans l'unité native du champ. `-inf` et `N/A`
-deviennent `null`; toute autre valeur non finie ou décimale qui ne se convertit
-pas exactement échoue. `null` signifie « non mesurable », jamais zéro. Le
-schéma fermé Draft 2020-12 du plugin décrit la forme de base du rapport;
-durée canonique, correspondance des valeurs, conversion exacte et autres
-relations restent des validations du handler. Le schéma borne `input_i`,
-`input_tp` et `input_thresh` entre -10 000 et 10 000 centi-unités; `input_lra`
-est borné de 0 à 10 000.
+Le producteur émet un rapport `owow-aac-adts-loudness-r128-report-v1` avec
+`schema_version: "1.1.0"`, `source_duration_seconds` comme chaîne décimale
+canonique, `source_sha256` et `channels`, puis `metric_scale: "centi"` et les
+seules mesures d'entrée `input_i`, `input_lra`, `input_tp`, `input_thresh`.
+`channels` vaut 1 ou 2; `source_sha256` est le SHA-256 hexadécimal minuscule
+des octets source exacts, calculé pendant l'unique staging; aucun second
+passage de lecture n'est fait. Les entiers
+portent chacun 1/100 de leur unité native : LUFS pour `input_i`/`input_thresh`,
+LU pour `input_lra` et dBTP pour `input_tp`. Les nombres FFmpeg sont convertis
+avec Decimal sans arrondi; 100 unités représentent 1,00 dans l'unité native
+du champ. `-inf` et `N/A` deviennent `null`; toute autre valeur non finie ou
+décimale qui ne se convertit pas exactement échoue. `null` signifie « non
+mesurable », jamais zéro. Le schéma fermé Draft 2020-12 accepte les anciens
+rapports `1.0.0` sans `source_sha256` ni `channels`, et les rapports `1.1.0`
+où ces champs sont requis. Il décrit la forme, tandis que durée canonique,
+correspondance du hash et des canaux, conversion exacte et autres relations
+restent des validations du handler. Les plages métriques et les caps J143
+restent inchangés.
 
 Les caps sont : entrée/staging 128 Mio, durée source strictement positive et
 ≤300 s, JSON ffprobe ≤1 Mio, capture fusionnée stdout/stderr FFmpeg ≤64 Kio,

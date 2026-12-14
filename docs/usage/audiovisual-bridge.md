@@ -1,17 +1,17 @@
-# Pont PNG, WAV, MP4 et AAC (Jalons 13, 135 et 143)
+# Pont PNG, WAV, MP4 et AAC (Jalons 13, 135, 143 et 144)
 
 Le plugin facultatif `examples/plugins/ffmpeg_reference/` ajoute deux
 opérations audiovisuelles à J9 au jalon J13, une conversion audio par fenêtres
-au J135 et une analyse R128 au J143. Le manifeste décrit les formats et
-prérequis; ces capacités ne sont pas disponibles si le plugin n'est pas
-explicitement activé.
+au J135 et une analyse R128 étendue du mono à la stéréo aux jalons J143–144.
+Le manifeste décrit les formats et prérequis; ces capacités ne sont pas
+disponibles si le plugin n'est pas explicitement activé.
 
 | Opération | Entrées → sortie | Paramètres et effet |
 | --- | --- | --- |
 | `video.synthesize.png-sequence-wav-to-mp4` | `frames` (1–120 PNG) + `audio` (WAV PCM16 strict J12) → `video` (MP4) | Muxe explicitement la séquence à 24 fps et le WAV dans un MP4 contenant vidéo MPEG-4 Part 2 et audio AAC. |
 | `audio.analyze.mp4-stream-to-pcm16-wav` | `video` (MP4) → `wav` (WAV PCM16 strict J12) | Extrait un flux audio choisi par son index global explicite, puis le convertit au `sample_rate` et au nombre de `channels` demandés. |
 | `audio.analyze.aac-adts-window-to-pcm16-wav` | `audio` (AAC ADTS standalone) → `wav` (WAV PCM16 strict J12) | Décode une fenêtre définie par `start_ms` et `duration_ms`; `sample_rate` et `channels` sont fournis explicitement. |
-| `audio.analyze.aac-adts-loudness-r128` | Un `audio.recording` AAC ADTS mono → `report` JSON `analysis_report` | Mesure les valeurs d'entrée R128, sans sortie audio. |
+| `audio.analyze.aac-adts-loudness-r128` | Un `audio.recording` AAC ADTS mono ou stéréo → `report` JSON `analysis_report` | Mesure les valeurs d'entrée R128, sans sortie audio. |
 
 ## Séquence PNG avec audio vers MP4
 
@@ -148,28 +148,38 @@ Le décodage AAC, le rééchantillonnage, le changement de canaux et la
 quantification PCM16 sont avec perte : le WAV ne restitue pas les octets AAC,
 les tags ni les métadonnées source.
 
-## Rapport de loudness R128 depuis AAC ADTS mono (Jalon 143)
+## Rapport de loudness R128 depuis AAC ADTS mono ou stéréo (Jalons 143–144)
 
 `audio.analyze.aac-adts-loudness-r128` prend exactement un artefact
 `audio.recording` déclaré `audio/aac`, format `aac`, et renvoie seulement un
 artefact `analysis_report` en JSON (`owow-aac-adts-loudness-r128-report-v1`).
 L'opération n'a pas de paramètres. ffprobe doit confirmer un flux brut ADTS
-(`format_name: aac`), un unique stream d'index 0, codec AAC, un canal mono et
-une durée mesurée finie, strictement positive et ≤300 s. L'entrée source
-fait au plus 128 Mio. M4A/MP4 ne satisfait pas ce profil, et une extension ou
-un media type déclaré ne prouve pas la structure réelle.
+(`format_name: aac`), un unique stream d'index 0, codec AAC, exactement un ou
+deux canaux (`channels` vaut 1 ou 2) et une durée mesurée finie, strictement
+positive et ≤300 s. L'entrée source fait au plus 128 Mio. Les flux avec zéro
+ou plus de deux canaux sont refusés. M4A/MP4 ne satisfait pas ce profil, et
+une extension ou un media type déclaré ne prouve pas la structure réelle.
 
-Le handler appelle FFmpeg avec `loudnorm=print_format=json`, puis dirige le
-signal vers le muxer `null`. Les mesures sont celles d'entrée uniquement :
-`input_i`, `input_lra`, `input_tp` et `input_thresh`; les mesures `output_*`
-de FFmpeg ne sont pas publiées. Le rapport porte `schema_version: "1.0.0"`,
-la `source_duration_seconds` canonique, `metric_scale: "centi"` et les
-quatre entiers `input_*` ou `null`. Chaque entier exprime 1/100 de l'unité
-native : LUFS pour `input_i` et `input_thresh`, LU pour `input_lra`, dBTP pour
-`input_tp`. Chaque chaîne décimale est lue comme
-Decimal puis multipliée par 100 exactement : aucune valeur n'est arrondie.
-La valeur `-inf` ou `N/A` devient `null` pour indiquer qu'une mesure n'est pas
-disponible; toute autre valeur non finie ou conversion non exacte est refusée.
+Le handler appelle FFmpeg avec `loudnorm=dual_mono=false:print_format=json`,
+puis dirige le signal vers le muxer `null`. L’option `dual_mono` est donc
+explicitement désactivée : une source mono ne reçoit pas de compensation
+dual-mono. Les mesures sont celles d'entrée uniquement : `input_i`,
+`input_lra`, `input_tp` et `input_thresh`; les mesures `output_*` de FFmpeg
+ne sont pas publiées.
+
+Le producteur émet désormais `schema_version: "1.1.0"`; le rapport contient
+la `source_duration_seconds` canonique, `source_sha256` (64 chiffres
+hexadécimaux minuscules du SHA-256 des octets source exacts), `channels`
+(1 ou 2), `metric_scale: "centi"` et les quatre
+entiers `input_*` ou `null`. Le hash est calculé pendant l'unique staging de
+la source; le fichier média n'est pas relu. Chaque entier exprime 1/100 de
+l'unité native : LUFS pour `input_i` et `input_thresh`, LU pour `input_lra`,
+dBTP pour `input_tp`. Chaque chaîne décimale est lue comme Decimal puis
+multipliée par 100 exactement : aucune valeur n'est arrondie. `-inf` ou `N/A`
+devient `null` pour indiquer qu'une mesure n'est pas disponible; toute autre
+valeur non finie ou conversion non exacte est refusée. Le schéma fermé accepte
+également les anciens rapports `1.0.0`, qui n'ont ni `source_sha256` ni
+`channels`; `1.1.0` les exige.
 Le schéma JSON fermé est fourni par le
 [plugin FFmpeg](../../examples/plugins/ffmpeg_reference/aac-adts-loudness-r128-report.schema.json).
 Il décrit la structure, tandis que le handler valide les relations de durée,
