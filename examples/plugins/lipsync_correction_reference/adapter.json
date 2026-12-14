@@ -196,33 +196,7 @@
         },
         "extensions": {
           "owow.adapter": {
-            "input_mode": "stream",
-            "max_input_bytes": 677380096,
-            "max_output_bytes": 272629760,
-            "resource_limits": {
-              "working_video_bytes_maximum": 268435456,
-              "selected_audio_track_bytes_maximum": 134217728,
-              "prior_video_bytes_maximum": 268435456,
-              "plan_bytes_maximum": 1048576,
-              "prior_report_bytes_maximum": 4194304,
-              "output_video_bytes_maximum": 268435456,
-              "report_bytes_maximum": 4194304,
-              "input_bytes_maximum_with_prior": 677380096,
-              "output_bytes_maximum_total": 272629760,
-              "temporary_disk_bytes_maximum": 939524096,
-              "json_buffer_bytes_maximum": 10485760,
-              "maximum_duration_ms": 300000,
-              "segments_minimum": 1,
-              "segments_maximum": 4096,
-              "gaps_maximum": 4097,
-              "targets_maximum": 128,
-              "selected_segment_ids_minimum": 1,
-              "selected_segment_ids_maximum": 4096,
-              "runtime_memory_budget": "not_declared_no_implementation",
-              "runtime_cpu_deadline_cost": "not_declared_no_implementation",
-              "prior_plan_bytes_maximum": 1048576,
-              "input_bytes_maximum_without_prior": 403701760
-            }
+            "input_mode": "stream"
           },
           "owow.execution": {
             "requires_human_approval": true,
@@ -250,7 +224,31 @@
             "output_validation": "Future handler must inspect the produced MP4 and reject any audio stream; no audio is muxed, transcoded or placed. The selected_audio_track is only a conditioning/reference input.",
             "execution_status": "not_measured_no_implementation",
             "determinism_status": "not_measured_no_implementation",
-            "runtime_limits_status": "not_measured_no_implementation"
+            "runtime_limits_status": "not_measured_no_implementation",
+            "resource_limits": {
+              "working_video_bytes_maximum": 268435456,
+              "selected_audio_track_bytes_maximum": 134217728,
+              "prior_video_bytes_maximum": 268435456,
+              "plan_bytes_maximum": 1048576,
+              "prior_report_bytes_maximum": 4194304,
+              "output_video_bytes_maximum": 268435456,
+              "report_bytes_maximum": 4194304,
+              "input_bytes_maximum_with_prior": 677380096,
+              "output_bytes_maximum_total": 272629760,
+              "temporary_disk_bytes_maximum": 939524096,
+              "json_buffer_bytes_maximum": 10485760,
+              "maximum_duration_ms": 300000,
+              "segments_minimum": 1,
+              "segments_maximum": 4096,
+              "gaps_maximum": 4097,
+              "targets_maximum": 128,
+              "selected_segment_ids_minimum": 1,
+              "selected_segment_ids_maximum": 4096,
+              "runtime_memory_budget": "not_declared_no_implementation",
+              "runtime_cpu_deadline_cost": "not_declared_no_implementation",
+              "prior_plan_bytes_maximum": 1048576,
+              "input_bytes_maximum_without_prior": 403701760
+            }
           }
         },
         "reversibility": {
