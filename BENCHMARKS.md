@@ -175,17 +175,19 @@ Aucun code de bibliothèque ni dépendance RFC 6902 n'est intégré.
 
 Source primaire : [RFC 6902, JavaScript Object Notation (JSON) Patch](https://www.rfc-editor.org/info/rfc6902/). Référence conceptuelle consultée avant J141; aucune recherche réseau n'a été faite pour ce jalon.
 
-## FFmpeg `loudnorm` — mesures de loudness R128 (J143)
+## FFmpeg `loudnorm` — mesures de loudness R128 (J143–J144)
 
 ### Concepts retenus
 
 Le filtre `loudnorm` expose notamment des mesures d'entrée (`input_i`,
 `input_lra`, `input_tp`, `input_thresh`) et un format de rapport JSON. J143
-utilise seulement ces champs d'entrée pour créer un rapport d'analyse borné
-depuis un AAC ADTS mono; il n'utilise pas les valeurs calculées pour la sortie
-du filtre. En mode dynamique, le filtre peut suréchantillonner l'audio à
-192 kHz afin de mesurer le true peak. Le handler dirige le signal vers un
-muxer `null` et n'écrit pas de nouvel audio.
+ajoute un rapport d'analyse borné pour AAC ADTS mono; J144 étend cette même
+opération aux sources mono ou stéréo. Elle conserve seulement ces champs
+d'entrée, pas les valeurs calculées pour la sortie du filtre. La commande
+fixe explicitement `dual_mono=false`; les sources mono ne reçoivent donc pas
+de compensation dual-mono. En mode dynamique, le filtre peut suréchantillonner
+l'audio à 192 kHz afin de mesurer le true peak. Le handler dirige le signal
+vers un muxer `null` et n'écrit pas de nouvel audio.
 
 Les valeurs décimales du processus sont converties exactement en entiers de
 centi-unités (`metric_scale: "centi"`) sans passage par float ni arrondi.
@@ -194,6 +196,11 @@ LU pour `input_lra`, et dBTP pour `input_tp`.
 Les chaînes `-inf` et `N/A` indiquent des valeurs non mesurables et deviennent
 `null` dans le JSON; les autres valeurs non finies sont refusées. Ce choix est
 une représentation du rapport OWOW et ne modifie pas les mesures FFmpeg.
+
+Le producteur émet depuis J144 `schema_version: "1.1.0"` et ajoute
+`source_sha256` (SHA-256 des octets source exacts, calculé au fil de l'unique
+staging) et `channels`. Le schéma fermé conserve la lecture des rapports
+historiques v1.0.0, où ces deux champs sont absents; en v1.1.0 ils sont requis.
 
 ### Limites et non-applicabilité
 
@@ -206,7 +213,7 @@ n'est repris de la documentation ou du code source de référence.
 
 Sources primaires : [documentation du filtre `loudnorm`](https://ffmpeg.org/ffmpeg-filters.html#loudnorm) et [code source de `af_loudnorm.c`](https://www.ffmpeg.org/doxygen/trunk/af__loudnorm_8c_source.html).
 Références fournies et consultées avant J143; aucune recherche réseau
-additionnelle n'a été effectuée.
+additionnelle n'a été effectuée pour J144.
 
 ## Réutilisation
 

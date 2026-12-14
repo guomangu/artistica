@@ -182,17 +182,20 @@ impliqué. Les caps, exemples et limites figurent dans le
 comportementales restent **`DEFERRED_USER`**.
 
 J143 ajoute au plugin FFmpeg une analyse locale facultative
-`audio.analyze.aac-adts-loudness-r128`. Elle accepte seulement un fichier AAC
-ADTS mono, vérifié par ffprobe, de durée finie positive jusqu'à 300 secondes
-et de taille maximale 128 Mio. FFmpeg applique `loudnorm` pour rapporter les
-mesures d'entrée R128, puis envoie l'audio vers la sortie `null`; aucun audio
-normalisé n'est produit et la source reste inchangée. Le rapport JSON
-versionné expose seulement `input_i`, `input_lra`, `input_tp` et
-`input_thresh`, avec un entier à l'échelle 1/100 de l'unité native ou `null`
-si FFmpeg annonce `-inf` ou `N/A` (`input_i`/`input_thresh` en LUFS,
-`input_lra` en LU, `input_tp` en dBTP). Cette mesure ne juge pas la qualité
-subjective ni la qualité du mastering et ne corrige pas le signal. Les
-plafonds, le schéma et les limites figurent dans le
+`audio.analyze.aac-adts-loudness-r128`; J144 accepte une source AAC ADTS mono
+ou stéréo validée par ffprobe (`channels` 1 ou 2), de durée finie positive
+jusqu'à 300 secondes et de taille maximale 128 Mio. FFmpeg exécute
+`loudnorm=dual_mono=false:print_format=json` et jette l'audio vers la sortie
+`null`; mono ne reçoit pas de compensation dual-mono, aucun audio normalisé
+n'est produit et la source reste inchangée. Le rapport JSON produit en
+`schema_version` 1.1.0 ajoute le SHA-256 des octets source exacts (calculé
+pendant l'unique staging, sans relire le média) et le nombre de canaux. Le
+schéma continue d'accepter la forme historique 1.0.0 sans ces champs. Les
+métriques d'entrée `input_i`, `input_lra`, `input_tp` et `input_thresh` restent
+des entiers à l'échelle 1/100 de leur unité native ou `null` si FFmpeg annonce
+`-inf` ou `N/A` (`input_i`/`input_thresh` en LUFS, `input_lra` en LU,
+`input_tp` en dBTP). Cette mesure ne juge pas la qualité subjective ni la
+qualité du mastering et ne corrige pas le signal. Les plafonds, le schéma et les limites figurent dans le
 [guide audiovisuel](docs/usage/audiovisual-bridge.md);
 les validations comportementales restent **`DEFERRED_USER`**.
 
@@ -1042,6 +1045,7 @@ concrète. Consulte les grilles d'acceptation [J11](docs/acceptance/milestone11.
 [J141](docs/acceptance/milestone141.md),
 [J142](docs/acceptance/milestone142.md),
 [J143](docs/acceptance/milestone143.md),
+[J144](docs/acceptance/milestone144.md),
 [J14](docs/acceptance/milestone14.md), [J15](docs/acceptance/milestone15.md),
 [J16](docs/acceptance/milestone16.md), [J19](docs/acceptance/milestone19.md),
 [J20](docs/acceptance/milestone20.md) et
