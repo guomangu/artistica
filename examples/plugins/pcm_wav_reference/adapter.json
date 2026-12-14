@@ -12,10 +12,11 @@
     "audio.pcm16.synthesize.score",
     "audio.pcm16.analyze.wav",
     "audio.pcm16.synthesize.canonical-wav",
-    "audio.pcm16.analyze.signal-report"
+    "audio.pcm16.analyze.signal-report",
+    "audio.pcm16.process.linear-gain"
   ],
   "entrypoint": "pcm_wav_reference.plugin:handlers",
-  "description": "Plugin facultatif en bibliothèque standard pour générer des cues carrés simples depuis un JSON strict, extraire exactement les échantillons d’un WAV PCM16 strict, analyser ses niveaux d’échantillons et réassembler des samples dans un WAV canonique. Aucun son n’est joué ni interprété sémantiquement.",
+  "description": "Plugin facultatif en bibliothèque standard pour générer des cues carrés simples depuis un JSON strict, extraire exactement les échantillons d’un WAV PCM16 strict, analyser ses niveaux d’échantillons, appliquer un gain linéaire borné et réassembler des samples dans un WAV canonique. Aucun son n’est joué ni interprété sémantiquement.",
   "operations": [
     {
       "operation_id": "audio.synthesize.score-json-to-pcm16-wav",
@@ -679,6 +680,162 @@
             ],
             "pcm_payload_policy": "preserve-bytes-exactly",
             "container_byte_reversibility": false
+          }
+        }
+      }
+    },
+    {
+      "operation_id": "audio.process.pcm16-wav-linear-gain",
+      "implementation_available": true,
+      "direction": "process",
+      "formats": [
+        "wav"
+      ],
+      "capabilities": [
+        "audio.pcm16.process.linear-gain"
+      ],
+      "description": "Applique un facteur de gain PCM16 explicite et borné à un WAV J12 strict, après validation complète de la plage de tous les samples. Crée un nouveau WAV canonique sans modifier la source et sans clipping.",
+      "input_mode": "bounded-buffer",
+      "max_input_bytes": 8388608,
+      "max_output_bytes": 8388608,
+      "contract": {
+        "schema_version": "1.0.0",
+        "contract_id": "audio.process.pcm16-wav-linear-gain",
+        "version": "1.0.0",
+        "plugin": {
+          "plugin_id": "owow.audio.pcm-wav-reference",
+          "version": "0.1.0",
+          "entrypoint": "pcm_wav_reference.plugin:handlers"
+        },
+        "direction": "process",
+        "description": "Exige le paramètre gain_ppm explicite et applique gain_ppm / 1000000 à chaque sample PCM16. Le calcul est entier et arrondi au plus proche, égalités éloignées de zéro. Tous les samples résultants sont prévalidés avant sérialisation; si un sample dépasse [-32768,32767], l'opération entière échoue sans clipping ni artefact partiel. La sortie est un nouveau WAV canonique et le WAV source reste inchangé.",
+        "inputs": [
+          {
+            "port_id": "wav",
+            "role": "strict_pcm16_wave_recording",
+            "kinds": [
+              "audio.recording"
+            ],
+            "media_types": [
+              "audio/wav"
+            ],
+            "formats": [
+              "wav"
+            ],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          }
+        ],
+        "outputs": [
+          {
+            "port_id": "processed_wav",
+            "role": "gain_adjusted_canonical_pcm16_wave",
+            "kinds": [
+              "audio.recording"
+            ],
+            "media_types": [
+              "audio/wav"
+            ],
+            "formats": [
+              "wav"
+            ],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          }
+        ],
+        "capabilities": [
+          "audio.pcm16.process.linear-gain"
+        ],
+        "requirements": {
+          "network": "not_required",
+          "gpu": "not_required",
+          "minimum_memory_mb": 128,
+          "notes": [
+            "Python 3.10+ standard library only. Le parseur accepte uniquement le profil WAV PCM16 RIFF/WAVE strict J12; aucun codec, paquet audio, sous-processus, réseau, GPU, modèle ou téléchargement n'est utilisé.",
+            "Le paramètre obligatoire gain_ppm est un entier JSON strict entre 0 et 4000000 inclus; les booléens ne sont pas des entiers acceptés. Aucun paramètre supplémentaire ou défaut n'est autorisé. 1000000 signifie un facteur de gain unitaire; 0 produit des samples nuls.",
+            "Pour chaque sample x, calcule x * gain_ppm / 1000000 en arithmétique entière puis arrondit au plus proche; les égalités sont arrondies en s'éloignant de zéro pour les valeurs positives et négatives.",
+            "Le résultat de tous les samples est prévalidé dans [-32768,32767] avant sérialisation. Si un seul sample dépasse cette plage, toute l'opération est refusée; aucune saturation, limitation, troncature ou sortie partielle n'a lieu.",
+            "L'entrée reste un artefact source distinct et inchangé. La sortie est un nouveau WAV PCM16 canonique, au plus 8 MiB; PCM au plus 5760000 octets, durée strictement positive et au plus 30 secondes, cadence 8000..48000 Hz, mono ou stéréo. Les octets de conteneur sont canoniques et ne sont pas une sauvegarde octet-pour-octet de la source.",
+            "Le gain non unitaire peut perdre des distinctions d'échantillons par quantification entière. Cette opération n'est ni une normalisation, ni un limiteur, ni une EQ, ni une promesse de mastering ou de qualité perceptuelle."
+          ]
+        },
+        "cost_profile": {
+          "estimated_seconds": 30,
+          "peak_memory_mb": 128,
+          "external_cost_minor_units": 0,
+          "currency": "EUR",
+          "estimate_basis": "Estimation locale non mesurée pour un WAV PCM16 strict borné à 8 MiB et 30 secondes; CPU/RSS ne sont pas confinés."
+        },
+        "reversibility": {
+          "reversible": false,
+          "loss_profile": "known_loss",
+          "losses": [
+            "L'arrondi entier peut réduire l'amplitude et fusionner des valeurs de samples distinctes; les échantillons d'origine ne sont pas toujours récupérables depuis la sortie.",
+            "La sortie réécrit le conteneur sous forme WAV canonique; les détails lexicaux du WAV source ne sont pas préservés."
+          ],
+          "notes": "Le WAV source reste inchangé et distinct; conservez-le pour pouvoir réappliquer un autre gain ou revenir aux samples d'origine."
+        },
+        "execution": {
+          "deterministic": true,
+          "output_policy": "new_artifact",
+          "side_effects": false,
+          "cacheable": true
+        },
+        "extensions": {
+          "owow.adapter": {
+            "input_mode": "bounded-buffer",
+            "max_input_bytes": 8388608,
+            "max_output_bytes": 8388608
+          },
+          "owow.execution": {
+            "requires_human_approval": false,
+            "parameters": {
+              "required": [
+                "gain_ppm"
+              ],
+              "additional_properties": false,
+              "gain_ppm": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 4000000,
+                "unit_gain_value": 1000000
+              }
+            }
+          },
+          "owow.pcm_wav": {
+            "profile_id": "owow.pcm16-wav.v1",
+            "operation_profile": "strict-pcm16-wav-linear-gain",
+            "sample_format": "pcm-s16le",
+            "sample_width_bytes": 2,
+            "channels_allowed": [
+              1,
+              2
+            ],
+            "sample_rate_hz_minimum": 8000,
+            "sample_rate_hz_maximum": 48000,
+            "duration_seconds_maximum": 30,
+            "maximum_input_wav_bytes": 8388608,
+            "maximum_pcm_bytes": 5760000,
+            "maximum_output_wav_bytes": 8388608,
+            "gain_ppm_minimum": 0,
+            "gain_ppm_maximum": 4000000,
+            "gain_ppm_unit_value": 1000000,
+            "gain_formula": "round_half_away_from_zero(sample * gain_ppm / 1000000)",
+            "output_sample_range": [
+              -32768,
+              32767
+            ],
+            "overflow_policy": "prevalidate entire transformed signal and reject operation before output serialization; never clip or emit partial artifact",
+            "output_container_profile": "classic-riff-wave-pcm-format-tag-1-fmt16-data",
+            "source_policy": "retain unchanged as separate artifact",
+            "quantization_loss": true,
+            "normalization": false,
+            "limiter": false,
+            "equalization": false,
+            "mastering_promise": false,
+            "external_processes": false
           }
         }
       }
