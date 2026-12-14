@@ -87,12 +87,12 @@ class _Step:
 
 
 def _supports_runtime_parameter_sha256(store: Any) -> bool:
-    """Use the digest path only when all ProjectStore methods are inherited unchanged."""
+    """Use the digest path only for an unmodified ProjectStore instance."""
 
-    store_type = type(store)
+    if type(store) is not ProjectStore:
+        return False
     return all(
-        getattr(store_type, name, None) is getattr(ProjectStore, name)
-        and getattr(getattr(store, name, None), "__func__", None)
+        getattr(getattr(store, name, None), "__func__", None)
         is getattr(ProjectStore, name)
         for name in (
             "prepare_transform_run",
