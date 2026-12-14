@@ -539,6 +539,47 @@ def _reconciliation_numeric_match_status(left: Any, right: Any) -> str:
     return "matched" if left_number == right_number else "mismatch"
 
 
+def _reconciliation_timestamp_instant(value: Any) -> tuple[datetime, str] | None:
+    """Parse a bounded RFC3339 value without losing sub-microsecond precision."""
+
+    if type(value) is not str or not value:
+        return None
+    normalized = value[:-1] + "+00:00" if value.endswith(("Z", "z")) else value
+    match = re.fullmatch(
+        r"([0-9]{4}-[0-9]{2}-[0-9]{2}[Tt][0-9]{2}:[0-9]{2}:[0-9]{2})"
+        r"(?:\.([0-9]+))?([+-][0-9]{2}:[0-9]{2})",
+        normalized,
+    )
+    if match is None:
+        return None
+    # RFC 3339 uses -00:00 to declare an unknown local offset, not a known UTC
+    # instant, so it cannot produce a reliable identity binding.
+    if match.group(3) == "-00:00":
+        return None
+    from ..remote_media.preflight import _parse_timestamp
+
+    try:
+        whole_second_utc = _parse_timestamp(match.group(1) + match.group(3))
+    except (OverflowError, ValueError):
+        return None
+    if whole_second_utc is None:
+        return None
+    # Keep arbitrary RFC3339 fractional precision instead of letting
+    # datetime.fromisoformat truncate digits beyond Python's microseconds.
+    fraction = (match.group(2) or "").rstrip("0")
+    return whole_second_utc, fraction
+
+
+def _reconciliation_timestamp_match_status(left: Any, right: Any) -> str:
+    """Compare timestamp instants without reflecting either date string."""
+
+    left_instant = _reconciliation_timestamp_instant(left)
+    right_instant = _reconciliation_timestamp_instant(right)
+    if left_instant is None or right_instant is None:
+        return "not_evaluated"
+    return "matched" if left_instant == right_instant else "mismatch"
+
+
 def _reconciliation_decimal_ratio(value: Decimal) -> tuple[int, int]:
     """Convert a bounded Decimal exactly to a numerator/denominator pair."""
 
@@ -627,6 +668,9 @@ def _remote_transfer_reconciliation_report(
     offer_id_binding_status: str | None = None,
     selected_host_ingress_speed_binding_status: str | None = None,
     selected_host_egress_speed_binding_status: str | None = None,
+    quote_quoted_at_binding_status: str | None = None,
+    quote_revalidated_at_binding_status: str | None = None,
+    quote_valid_until_binding_status: str | None = None,
     ingress_volume_status: str = "not_evaluated",
     egress_volume_status: str = "not_evaluated",
     ingress_wire_bytes_delta: int | None = None,
@@ -669,6 +713,14 @@ def _remote_transfer_reconciliation_report(
         report["selected_host_egress_speed_binding_status"] = (
             selected_host_egress_speed_binding_status
         )
+    if quote_quoted_at_binding_status is not None:
+        report["quote_quoted_at_binding_status"] = quote_quoted_at_binding_status
+    if quote_revalidated_at_binding_status is not None:
+        report["quote_revalidated_at_binding_status"] = (
+            quote_revalidated_at_binding_status
+        )
+    if quote_valid_until_binding_status is not None:
+        report["quote_valid_until_binding_status"] = quote_valid_until_binding_status
     if validation_code is not None:
         report["validation_code"] = validation_code
     if transfer_item_quote_bindings is not None:
@@ -1880,6 +1932,9 @@ class OperatorService:
         offer_id_binding_status: str | None = None
         selected_host_ingress_speed_binding_status: str | None = None
         selected_host_egress_speed_binding_status: str | None = None
+        quote_quoted_at_binding_status: str | None = None
+        quote_revalidated_at_binding_status: str | None = None
+        quote_valid_until_binding_status: str | None = None
 
         transfer_item_quote_bindings: list[dict[str, Any]] | None = None
         direction_quote_bindings: dict[str, list[str]] = {
@@ -1915,6 +1970,30 @@ class OperatorService:
                     else None,
                 )
             )
+            quote_quoted_at_binding_status = _reconciliation_timestamp_match_status(
+                inventory_snapshot.get("quoted_at_utc")
+                if isinstance(inventory_snapshot, Mapping)
+                else None,
+                provider_offer.get("quoted_at")
+                if isinstance(provider_offer, Mapping)
+                else None,
+            )
+            quote_revalidated_at_binding_status = _reconciliation_timestamp_match_status(
+                inventory_snapshot.get("revalidated_at_utc")
+                if isinstance(inventory_snapshot, Mapping)
+                else None,
+                provider_offer.get("revalidated_at")
+                if isinstance(provider_offer, Mapping)
+                else None,
+            )
+            quote_valid_until_binding_status = _reconciliation_timestamp_match_status(
+                inventory_snapshot.get("valid_until_utc")
+                if isinstance(inventory_snapshot, Mapping)
+                else None,
+                provider_offer.get("valid_until")
+                if isinstance(provider_offer, Mapping)
+                else None,
+            )
             items = inventory.get("transfer_items")
             if type(items) is not list:
                 return _remote_transfer_reconciliation_report(
@@ -1933,6 +2012,11 @@ class OperatorService:
                     selected_host_egress_speed_binding_status=(
                         selected_host_egress_speed_binding_status
                     ),
+                    quote_quoted_at_binding_status=quote_quoted_at_binding_status,
+                    quote_revalidated_at_binding_status=(
+                        quote_revalidated_at_binding_status
+                    ),
+                    quote_valid_until_binding_status=quote_valid_until_binding_status,
                 )
             transfer_item_quote_bindings = []
             for item_index, item in enumerate(items, start=1):
@@ -2048,6 +2132,11 @@ class OperatorService:
                         selected_host_egress_speed_binding_status=(
                             selected_host_egress_speed_binding_status
                         ),
+                        quote_quoted_at_binding_status=quote_quoted_at_binding_status,
+                        quote_revalidated_at_binding_status=(
+                            quote_revalidated_at_binding_status
+                        ),
+                        quote_valid_until_binding_status=quote_valid_until_binding_status,
                         ingress_volume_status=ingress_volume_status,
                         egress_volume_status=egress_volume_status,
                         ingress_wire_bytes_delta=ingress_wire_bytes_delta,
@@ -2102,6 +2191,9 @@ class OperatorService:
                 selected_host_egress_speed_binding_status=(
                     selected_host_egress_speed_binding_status
                 ),
+                quote_quoted_at_binding_status=quote_quoted_at_binding_status,
+                quote_revalidated_at_binding_status=quote_revalidated_at_binding_status,
+                quote_valid_until_binding_status=quote_valid_until_binding_status,
                 ingress_volume_status=(
                     ingress_volume_status
                     if ingress_volume_status != "numeric_out_of_bounds"
@@ -2141,6 +2233,9 @@ class OperatorService:
             selected_host_egress_speed_binding_status=(
                 selected_host_egress_speed_binding_status
             ),
+            quote_quoted_at_binding_status=quote_quoted_at_binding_status,
+            quote_revalidated_at_binding_status=quote_revalidated_at_binding_status,
+            quote_valid_until_binding_status=quote_valid_until_binding_status,
             ingress_volume_status=ingress_volume_status,
             egress_volume_status=egress_volume_status,
             ingress_wire_bytes_delta=ingress_wire_bytes_delta,

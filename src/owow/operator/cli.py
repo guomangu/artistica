@@ -69,6 +69,8 @@ _SAFE_REPORT_KEYS = frozenset(
         "provider_id_binding_status", "offer_id_binding_status",
         "selected_host_ingress_speed_binding_status",
         "selected_host_egress_speed_binding_status",
+        "quote_quoted_at_binding_status", "quote_revalidated_at_binding_status",
+        "quote_valid_until_binding_status",
         "transfer_item_quote_bindings",
         "provider_offer_ingress_rate_binding_status",
         "provider_offer_egress_rate_binding_status", "transfer_item_rate_bindings",
@@ -508,6 +510,8 @@ def _safe_string(key: str | None, value: Any) -> str | None:
         "provider_id_binding_status", "offer_id_binding_status",
         "selected_host_ingress_speed_binding_status",
         "selected_host_egress_speed_binding_status",
+        "quote_quoted_at_binding_status", "quote_revalidated_at_binding_status",
+        "quote_valid_until_binding_status",
     }:
         return value if value in {"matched", "mismatch", "not_evaluated"} else None
     if key in {"ingress_volume_status", "egress_volume_status"}:
@@ -1089,6 +1093,17 @@ def main(argv: Sequence[str] | None = None) -> int:
                         f"{safe_report['selected_host_ingress_speed_binding_status']}",
                         "selected_host_egress_speed_binding_status : "
                         f"{safe_report['selected_host_egress_speed_binding_status']}",
+                    ]
+                )
+            if "quote_quoted_at_binding_status" in safe_report:
+                lines.extend(
+                    [
+                        "quote_quoted_at_binding_status : "
+                        f"{safe_report['quote_quoted_at_binding_status']}",
+                        "quote_revalidated_at_binding_status : "
+                        f"{safe_report['quote_revalidated_at_binding_status']}",
+                        "quote_valid_until_binding_status : "
+                        f"{safe_report['quote_valid_until_binding_status']}",
                     ]
                 )
             for binding in safe_report.get("transfer_item_quote_bindings", []):
