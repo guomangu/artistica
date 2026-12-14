@@ -1,13 +1,14 @@
-# Pont PNG, WAV, MP4 et AAC (Jalons 13, 135, 143 et 144)
+# Pont PNG, WAV, MP4 et AAC (Jalons 13, 135, 143, 144 et 146)
 
 Le plugin facultatif `examples/plugins/ffmpeg_reference/` ajoute deux
 opérations audiovisuelles à J9 au jalon J13, une conversion audio par fenêtres
-au J135 et une analyse R128 étendue du mono à la stéréo aux jalons J143–144.
-Le manifeste décrit les formats et prérequis; ces capacités ne sont pas
-disponibles si le plugin n'est pas explicitement activé.
+au J135, une analyse R128 étendue aux jalons J143–144 et des repères visuels
+scdet au J146. Le manifeste décrit les formats et prérequis; ces capacités ne
+sont pas disponibles si le plugin n'est pas explicitement activé.
 
 | Opération | Entrées → sortie | Paramètres et effet |
 | --- | --- | --- |
+| `video.analyze.mp4-scene-cuts` | `video` (MP4) → `report` JSON de candidats | Exige les index globaux explicites `video_stream_index` et `threshold_milli`; produit des repères visuels `scdet`, sans thumbnail ni vidéo dérivée. |
 | `video.synthesize.png-sequence-wav-to-mp4` | `frames` (1–120 PNG) + `audio` (WAV PCM16 strict J12) → `video` (MP4) | Muxe explicitement la séquence à 24 fps et le WAV dans un MP4 contenant vidéo MPEG-4 Part 2 et audio AAC. |
 | `audio.analyze.mp4-stream-to-pcm16-wav` | `video` (MP4) → `wav` (WAV PCM16 strict J12) | Extrait un flux audio choisi par son index global explicite, puis le convertit au `sample_rate` et au nombre de `channels` demandés. |
 | `audio.analyze.aac-adts-window-to-pcm16-wav` | `audio` (AAC ADTS standalone) → `wav` (WAV PCM16 strict J12) | Décode une fenêtre définie par `start_ms` et `duration_ms`; `sample_rate` et `channels` sont fournis explicitement. |
@@ -246,6 +247,56 @@ AAC n'est réencodé. `linear=true` applique un gain constant et refuse le
 fallback dynamique; l'opération n'est pas un mastering perceptuel et n'ajoute
 ni contenu ni dynamique au signal. Les comportements réels restent
 **`DEFERRED_USER`**.
+
+## Marqueurs de changement de plan dans un MP4 (Jalon 146)
+
+L’opération locale facultative `video.analyze.mp4-scene-cuts` inspecte un seul
+MP4 et un flux vidéo choisi par son index global explicite
+`video_stream_index`. `threshold_milli` est également obligatoire : c’est un
+entier de 0 à 100 000, où 1 000 représente une unité de l’échelle scdet
+0–100. Aucun index ni seuil n’est choisi par défaut. ffprobe vérifie les
+métadonnées et la durée du conteneur ainsi que du flux choisi; FFmpeg applique
+le filtre `scdet` à ce flux.
+
+La seule sortie est l’artefact JSON
+`owow-mp4-scene-cuts-report-v1` en `schema_version: "1.0.0"`, selon le
+[schéma fermé du rapport](../../examples/plugins/ffmpeg_reference/mp4-scene-cuts-report.schema.json).
+Le rapport lie `source_sha256` aux octets exacts du MP4 et contient
+`source_duration_seconds` sous forme canonique, `video_stream_index`, le
+`time_base` rationnel, le seuil et une liste ordonnée de candidats. La source
+reste inchangée. Chaque candidat conserve
+`timestamp_seconds` comme chaîne décimale canonique exacte et `score_milli`
+comme entier dans [0, 100 000]. Le temps doit être strictement croissant; le
+rapport contient au plus 4 096 candidats. Les timestamps invalides, répétés,
+non monotones, les sorties de filtre ambiguës ou tronquées et les dépassements
+font échouer l’étape sans rapport partiel. Aucun thumbnail ni fichier vidéo
+dérivé n’est produit.
+
+| Limite | Valeur maximale |
+| --- | ---: |
+| MP4 source / staging temporaire | 128 Mio |
+| Durée du conteneur et du flux choisi | 300 s |
+| Flux source | 8 |
+| JSON ffprobe | 1 Mio |
+| Sortie FFmpeg capturée | 1 Mio |
+| Rapport JSON | 512 Kio |
+| Candidats dans le rapport | 4 096 |
+| Threads et délai total | 1 thread, 600 s |
+
+Les protocoles FFmpeg sont limités à `file` et `pipe`. Les exécutables
+`ffprobe`/`ffmpeg` et le filtre `scdet` doivent déjà être présents dans le build
+local; OWOW ne fournit, n’installe ni ne télécharge ces outils. La disponibilité
+du filtre et la licence applicable dépendent de la configuration du binaire
+FFmpeg local; le guide des adaptateurs détaille ces limites.
+
+Ces scores sont des repères visuels de bas niveau, pas une compréhension
+sémantique de la scène. Un flash, une variation lumineuse ou un mouvement
+rapide peut produire un faux positif; l’utilisateur choisit, déplace ou
+supprime les marqueurs après inspection. Après cette validation, un
+`timestamp_seconds` peut servir à renseigner le `window_start_ms` de
+`video.analyze.mp4-to-png-sequence`, sous réserve de choisir explicitement
+sa conversion à la milliseconde (J16 ne prend que des millisecondes) et de
+vérifier que la fenêtre de cinq secondes tient dans la durée. Les comportements réels restent **`DEFERRED_USER`**.
 
 ## Prérequis, consentement et limites
 

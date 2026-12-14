@@ -224,11 +224,28 @@ Sources primaires : [documentation du filtre `loudnorm`](https://ffmpeg.org/ffmp
 Références fournies et consultées avant J143; aucune recherche réseau
 additionnelle n'a été effectuée pour J144–J145.
 
+## FFmpeg `scdet` — repères de changements de plan (J146)
+
+Le filtre documenté `scdet` fournit des scores basés sur les différences
+visuelles entre frames et peut attacher des informations temporelles. J146
+retient ce principe pour proposer des candidats que l'utilisateur peut
+inspecter, corriger ou écarter, puis relier à l'extraction d'une fenêtre de
+frames. Il s'agit d'une mesure heuristique de bas niveau, pas d'une
+classification des scènes ni d'une compréhension sémantique. Les flashs,
+changements lumineux et mouvements rapides peuvent générer de faux positifs.
+
+OWOW ne copie pas le code FFmpeg et n'ajoute pas de dépendance. Le filtre et
+les codecs disponibles varient selon le build local; la licence applicable
+dépend de sa configuration et des composants compilés. Aucun exécutable
+FFmpeg n'est livré ou installé par l'opération.
+
+Source primaire : [documentation FFmpeg du filtre `scdet`](https://ffmpeg.org/ffmpeg-filters.html#scdet). Référence consultée avant J146; aucune recherche réseau additionnelle n'a été effectuée.
+
 ## Réutilisation
 
 Ces benchmarks ont été examinés pour comparer des idées uniquement. **Aucun
 code source, fichier de spécification, schéma ou dépendance de DVC, in-toto,
-SLSA, Whisper, JSON Schema, FFmpeg `volume`/`loudnorm` ou RFC 6902 n’a été
+SLSA, Whisper, JSON Schema, FFmpeg `volume`/`loudnorm`/`scdet` ou RFC 6902 n’a été
 repris dans OWOW.** Les
 liens et licences ci-dessus servent à identifier les sources consultées; ils
 ne changent pas la licence du projet OWOW ni ses exigences.
