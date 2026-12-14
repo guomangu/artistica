@@ -49,6 +49,7 @@ OP_ANALYZE_SCENE_CUTS = "video.analyze.mp4-scene-cuts"
 OP_PREVIEW_SCENE_CUTS = "video.analyze.mp4-selected-scene-previews"
 OP_CATALOG_SCENE_INTERVALS = "video.analyze.mp4-selected-scene-intervals"
 OP_RENDER_SCENE_INTERVAL_CLIPS = "video.synthesize.selected-scene-intervals-to-mp4"
+OP_RENDER_MULTI_SOURCE_AV_PREVIEW = "video.synthesize.multi-source-scene-transcript-plan-to-mp4"
 
 _MAX_FRAMES = 120
 _MAX_FRAME_BYTES = 32 * 1024 * 1024
@@ -138,6 +139,41 @@ _SCENE_CLIP_AV_TIME_BASE = 1_000_000
 _SCENE_CLIP_AV_TIME_BASE_INT64_MAX = (1 << 63) - 1
 _SCENE_CLIP_ENCODING_PROFILE = "ffmpeg-mpeg4-qv5-yuv420p-fragmented-mp4"
 _SCENE_CLIP_TIMESTAMP_ORIGIN = "zero_based_after_source_pts_trim"
+_J153_PROFILE_ID = "owow-av-mpeg4-q5-yuv420p-bt709-sdr-aac128-v1"
+_J153_TIMEOUT_SECONDS = 3600.0
+_J153_VIDEO_BYTES_PER_SOURCE = 128 * 1024 * 1024
+_J153_VIDEO_BYTES_TOTAL = 512 * 1024 * 1024
+_J153_INTERVAL_REPORT_BYTES = 256 * 1024
+_J153_INTERVAL_REPORT_BYTES_TOTAL = 2 * 1024 * 1024
+_J153_TRANSCRIPT_BYTES = 1 * 1024 * 1024
+_J153_PLAN_BYTES = 512 * 1024
+_J153_EDIT_REPORT_BYTES = 1 * 1024 * 1024
+_J153_WAV_BYTES = 128 * 1024 * 1024
+_J153_NORMALIZATION_REPORT_BYTES = 4096
+_J153_TOTAL_INPUT_BYTES = 675_811_328
+_J153_OUTPUT_BYTES = 256 * 1024 * 1024
+_J153_REPORT_BYTES = 512 * 1024
+_J153_FILTER_GRAPH_BYTES = 512 * 1024
+_J153_STAGING_BYTES = 896 * 1024 * 1024 + _J153_FILTER_GRAPH_BYTES
+_J153_SCENE_COUNT_MAX = 128
+_J153_AUDIO_DURATION_MAX_SECONDS = 300
+_J153_OUTPUT_FRAME_COUNT_MAX = 9000
+_J153_FFPROBE_BYTES = 1024 * 1024
+_J153_FFMPEG_LISTING_BYTES = 1024 * 1024
+_J153_FFMPEG_STDERR_BYTES = 2 * 1024 * 1024
+_J153_CAPTURED_PROCESS_BYTES_MAX = 16 * 1024 * 1024
+_J153_MEMORY_ESTIMATE_MB = 1024
+_J153_AAC_FRAME_SAMPLES = 1024
+_J153_AAC_BITRATE_KBPS = 128
+_J153_VIDEO_QSCALE = 5
+_J153_VIDEO_PIX_FMT = "yuv420p"
+_J153_COLOR_NAME = "bt709"
+_J153_ALLOWED_SOURCE_PIX_FMTS = {
+    "yuv420p", "yuvj420p", "yuv422p", "yuvj422p", "yuv444p", "yuvj444p",
+    "nv12", "nv21", "yuyv422", "uyvy422",
+}
+_J153_SHA256 = re.compile(r"[0-9a-f]{64}\Z")
+_J153_CANONICAL_INTEGER = re.compile(r"(?:0|-?[1-9][0-9]*)\Z")
 _SCENE_CUT_DECIMAL = re.compile(r"(?:0|[1-9][0-9]*)(?:\.[0-9]+)?\Z")
 _SCENE_CUT_SIGNED_DECIMAL = re.compile(r"-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?\Z")
 _SCENE_CUT_TIME_BASE = re.compile(r"([1-9][0-9]{0,11})/([1-9][0-9]{0,11})\Z")
@@ -194,6 +230,7 @@ def handlers() -> Mapping[str, AdapterHandler]:
         OP_PREVIEW_SCENE_CUTS: _preview_scene_cuts_handler,
         OP_CATALOG_SCENE_INTERVALS: _catalog_scene_intervals_handler,
         OP_RENDER_SCENE_INTERVAL_CLIPS: _render_scene_interval_clips_handler,
+        OP_RENDER_MULTI_SOURCE_AV_PREVIEW: _render_multi_source_av_preview_handler,
     }
 
 
@@ -2958,6 +2995,1386 @@ def _render_scene_interval_clips_handler(
             "clips": AdapterOutputBatch(tuple(lease.stream(path, record) for path, record in zip(output_paths, output_records))),
             "report": (serialized_report,),
         }
+    finally:
+        if temporary is not None:
+            temporary.cleanup()
+
+
+def _j153_fields(value: Mapping[str, Any], expected: set[str], label: str) -> None:
+    if not isinstance(value, Mapping) or set(value) != expected:
+        raise FFmpegAdapterError(f"Les champs de {label} ne correspondent pas au format fermé J153.")
+
+
+def _j153_int(value: Any, minimum: int, maximum: int, label: str) -> int:
+    if type(value) is not int or not minimum <= value <= maximum:
+        raise FFmpegAdapterError(f"{label} doit être un entier exact dans la plage déclarée.")
+    return value
+
+
+def _j153_hash(value: Any, label: str) -> str:
+    if type(value) is not str or _J153_SHA256.fullmatch(value) is None:
+        raise FFmpegAdapterError(f"{label} doit être un SHA-256 minuscule de 64 caractères hexadécimaux.")
+    return value
+
+
+def _j153_text(value: Any, maximum: int, label: str) -> str:
+    if type(value) is not str or not 1 <= len(value) <= maximum or not value.isascii():
+        raise FFmpegAdapterError(f"{label} doit être une chaîne ASCII non vide et bornée.")
+    return value
+
+
+def _j153_validate_parameters(parameters: Mapping[str, Any]) -> dict[str, Any]:
+    expected = {
+        "profile_id", "width_px", "height_px", "fps_num", "fps_den",
+        "pixel_format", "fit_mode", "gap_color",
+    }
+    if not isinstance(parameters, Mapping) or set(parameters) != expected:
+        raise FFmpegAdapterError("J153 exige le profil, les dimensions, le FPS, le pixel format, le fit et la couleur explicitement.")
+    if parameters["profile_id"] != _J153_PROFILE_ID:
+        raise FFmpegAdapterError("Le profil J153 n'est pas disponible dans cette version du plugin.")
+    width = _j153_int(parameters["width_px"], 160, _MAX_WIDTH, "width_px")
+    height = _j153_int(parameters["height_px"], 90, _MAX_HEIGHT, "height_px")
+    if width % 2 or height % 2:
+        raise FFmpegAdapterError("Les dimensions yuv420p doivent être paires.")
+    fps_num = _j153_int(parameters["fps_num"], 1, 30_000, "fps_num")
+    fps_den = _j153_int(parameters["fps_den"], 1, 1001, "fps_den")
+    if gcd(fps_num, fps_den) != 1 or fps_num < fps_den or fps_num > 30 * fps_den:
+        raise FFmpegAdapterError("Le FPS doit être une fraction réduite comprise entre 1 et 30 images/seconde.")
+    if parameters["pixel_format"] != _J153_VIDEO_PIX_FMT:
+        raise FFmpegAdapterError("Le profil J153 prend uniquement en charge yuv420p SDR BT.709.")
+    if parameters["fit_mode"] != "contain":
+        raise FFmpegAdapterError("J153 utilise uniquement contain avec padding; aucun crop n'est pris en charge.")
+    gap_color = parameters["gap_color"]
+    if type(gap_color) is not str or re.fullmatch(r"#[0-9A-F]{6}", gap_color) is None:
+        raise FFmpegAdapterError("gap_color doit être une couleur explicite canonique #RRGGBB majuscule sans canal alpha.")
+    return {
+        "profile_id": _J153_PROFILE_ID,
+        "width_px": width,
+        "height_px": height,
+        "fps_num": fps_num,
+        "fps_den": fps_den,
+        "pixel_format": _J153_VIDEO_PIX_FMT,
+        "fit_mode": "contain",
+        "gap_color": gap_color,
+    }
+
+
+def _j153_ratio(numerator: int, denominator: int, unit: str) -> dict[str, str]:
+    if denominator <= 0:
+        raise FFmpegAdapterError("Un dénominateur de rapport J153 doit être strictement positif.")
+    common = gcd(abs(numerator), denominator)
+    numerator //= common
+    denominator //= common
+    return {"numerator": str(numerator), "denominator": str(denominator), "unit": unit}
+
+
+def _j153_round_nonnegative(numerator: int, denominator: int) -> int:
+    if numerator < 0 or denominator <= 0:
+        raise FFmpegAdapterError("Une frontière J153 ne peut être quantifiée qu'à partir d'un temps non négatif.")
+    quotient, remainder = divmod(numerator, denominator)
+    return quotient + (1 if remainder * 2 >= denominator else 0)
+
+
+def _j153_wav_metrics(path: Path, *, expected_hash: str, deadline: float) -> dict[str, int | str]:
+    try:
+        before = path.lstat()
+        if not stat.S_ISREG(before.st_mode) or path.is_symlink():
+            raise FFmpegAdapterError("L'audio J145 doit être un WAV PCM16 temporaire régulier.")
+        with path.open("rb") as source:
+            header = source.read(44)
+        if len(header) != 44 or header[:4] != b"RIFF" or header[8:12] != b"WAVE":
+            raise FFmpegAdapterError("L'audio J145 doit être un WAV RIFF/WAVE PCM16 classique.")
+        if int.from_bytes(header[4:8], "little") != before.st_size - 8:
+            raise FFmpegAdapterError("La taille RIFF ne correspond pas au WAV J145 complet.")
+        if header[12:16] != b"fmt " or int.from_bytes(header[16:20], "little") != 16:
+            raise FFmpegAdapterError("Le WAV J145 doit utiliser l'unique chunk fmt PCM classique de 16 octets.")
+        format_tag, channels, sample_rate, byte_rate, block_align, bits = struct.unpack("<HHIIHH", header[20:36])
+        if format_tag != 1 or bits != 16 or channels not in (1, 2):
+            raise FFmpegAdapterError("Le WAV J145 doit contenir du PCM16 mono ou stéréo.")
+        if not 8000 <= sample_rate <= 192000:
+            raise FFmpegAdapterError("La fréquence d'entrée J145 doit être comprise entre 8 et 192 kHz.")
+        expected_align = channels * 2
+        if block_align != expected_align or byte_rate != sample_rate * expected_align:
+            raise FFmpegAdapterError("Le WAV J145 a des champs byte-rate ou block-align incohérents.")
+        if header[36:40] != b"data":
+            raise FFmpegAdapterError("Le profil J153 refuse tout chunk WAV additionnel ou non canonique.")
+        data_bytes = int.from_bytes(header[40:44], "little")
+        if (
+            before.st_size != 44 + data_bytes or data_bytes <= 0
+            or data_bytes > _J153_WAV_BYTES - 44 or data_bytes % expected_align
+        ):
+            raise FFmpegAdapterError("Le WAV J145 est tronqué, vide, hors limite ou sans frames PCM complètes.")
+        frame_count = data_bytes // expected_align
+        if frame_count > sample_rate * _J153_AUDIO_DURATION_MAX_SECONDS:
+            raise FFmpegAdapterError("L'audio J145 dépasse la durée maximale de 300 secondes.")
+        _remaining(deadline)
+        digest, hashed_bytes = _sha256_file(path, maximum=_J153_WAV_BYTES, deadline=deadline)
+        after = path.lstat()
+        if digest != expected_hash:
+            raise FFmpegAdapterError("Le WAV J145 a changé après son hashage.")
+        if hashed_bytes != before.st_size or (before.st_dev, before.st_ino, before.st_size, before.st_mtime_ns) != (
+            after.st_dev, after.st_ino, after.st_size, after.st_mtime_ns
+        ):
+            raise FFmpegAdapterError("Le WAV J145 a changé pendant sa validation.")
+    except OSError as exc:
+        raise FFmpegAdapterError("Le WAV J145 ne peut pas être validé depuis son staging temporaire.") from exc
+    return {
+        "sample_rate_hz": sample_rate,
+        "channels": channels,
+        "pcm_frame_count": frame_count,
+        "pcm_data_bytes": data_bytes,
+        "wav_bytes": before.st_size,
+        "duration_numerator": frame_count,
+        "duration_denominator": sample_rate,
+    }
+
+
+def _j153_validate_normalization_report(
+    raw: bytes,
+    *,
+    wav_sha256: str,
+    wav: Mapping[str, Any],
+) -> tuple[dict[str, Any], str]:
+    if not raw or len(raw) > _J153_NORMALIZATION_REPORT_BYTES:
+        raise FFmpegAdapterError("Le rapport de normalisation J145 est vide ou dépasse 4 Kio.")
+    report_sha256 = hashlib.sha256(raw).hexdigest()
+    report = _strict_ffprobe_json(raw)
+    _j153_fields(
+        report,
+        {
+            "schema_version", "source_sha256", "source_report_sha256", "output_wav_sha256",
+            "source_duration_seconds", "channels", "sample_rate_hz", "metric_scale", "targets",
+            "normalization_type", "metrics",
+        },
+        "rapport de normalisation J145",
+    )
+    if report["schema_version"] != "1.0.0":
+        raise FFmpegAdapterError("J153 exige le rapport de normalisation J145 version 1.0.0.")
+    source_aac_sha256 = _j153_hash(report["source_sha256"], "Le hash AAC source du rapport J145")
+    _j153_hash(report["source_report_sha256"], "Le hash du rapport R128 amont J145")
+    if _j153_hash(report["output_wav_sha256"], "Le hash WAV du rapport J145") != wav_sha256:
+        raise FFmpegAdapterError("Le rapport J145 ne lie pas les octets exacts du WAV PCM16 fourni.")
+    if report["normalization_type"] != "linear" or report["metric_scale"] != "centi":
+        raise FFmpegAdapterError("J153 accepte uniquement un rapport J145 linéaire en unités centi.")
+    if type(report["channels"]) is not int or report["channels"] != wav["channels"]:
+        raise FFmpegAdapterError("Les canaux du rapport J145 ne correspondent pas au WAV.")
+    if type(report["sample_rate_hz"]) is not int or report["sample_rate_hz"] != wav["sample_rate_hz"]:
+        raise FFmpegAdapterError("La cadence du rapport J145 ne correspond pas au WAV.")
+    duration_text = report["source_duration_seconds"]
+    duration = _strict_duration_string(duration_text, label="La durée AAC liée au rapport J145")
+    if duration > _MAX_VIDEO_DURATION:
+        raise FFmpegAdapterError("La durée source du rapport J145 dépasse 300 secondes.")
+    # This decimal is report metadata only. Exact playback duration below is
+    # always derived from PCM frame_count / sample_rate_hz, never this string.
+    targets = report["targets"]
+    _j153_fields(targets, {"target_i_centi_lufs", "target_lra_centi_lu", "target_tp_centi_dbtp"}, "cibles J145")
+    ranges = {
+        "target_i_centi_lufs": (-7000, -500),
+        "target_lra_centi_lu": (100, 5000),
+        "target_tp_centi_dbtp": (-900, 0),
+    }
+    for key, (minimum, maximum) in ranges.items():
+        _j153_int(targets[key], minimum, maximum, f"J145 {key}")
+    metrics = report["metrics"]
+    _j153_fields(
+        metrics,
+        {"output_i", "output_lra", "output_tp", "output_thresh", "target_offset"},
+        "métriques J145",
+    )
+    metric_ranges = {
+        "output_i": (-10000, 10000),
+        "output_lra": (0, 10000),
+        "output_tp": (-10000, 10000),
+        "output_thresh": (-10000, 10000),
+        "target_offset": (-10000, 10000),
+    }
+    for key, (minimum, maximum) in metric_ranges.items():
+        _j153_int(metrics[key], minimum, maximum, f"J145 {key}")
+    return dict(report), report_sha256
+
+
+def _j153_validate_transcript(raw: bytes) -> tuple[Mapping[str, Any], int, str]:
+    if not raw or len(raw) > _J153_TRANSCRIPT_BYTES:
+        raise FFmpegAdapterError("Le transcript est vide ou dépasse 1 Mio.")
+    digest = hashlib.sha256(raw).hexdigest()
+    transcript = _strict_scene_preview_json(raw)
+    _j153_fields(transcript, {"schema_version", "duration_ms", "segments"}, "transcript")
+    if transcript["schema_version"] != "1.0.0":
+        raise FFmpegAdapterError("J153 exige le transcript owow-audio-transcript-v1 version 1.0.0.")
+    duration_ms = _j153_int(transcript["duration_ms"], 0, 359_999_999, "duration_ms du transcript")
+    segments = transcript["segments"]
+    if type(segments) is not list or len(segments) > 4096:
+        raise FFmpegAdapterError("Le transcript doit contenir au plus 4096 segments.")
+    previous_end = 0
+    total_words = 0
+    for segment in segments:
+        if not isinstance(segment, Mapping):
+            raise FFmpegAdapterError("Chaque segment transcript doit être un objet.")
+        allowed = {"start_ms", "end_ms", "text", "words", "speaker_id", "confidence_ppm"}
+        if not {"start_ms", "end_ms", "text"}.issubset(segment) or not set(segment).issubset(allowed):
+            raise FFmpegAdapterError("Les champs du segment transcript sont incomplets ou inconnus.")
+        start = _j153_int(segment["start_ms"], 0, duration_ms, "Début de segment")
+        end = _j153_int(segment["end_ms"], 0, duration_ms, "Fin de segment")
+        if start >= end or start < previous_end:
+            raise FFmpegAdapterError("Les segments transcript doivent être positifs, ordonnés et non chevauchants.")
+        text = segment["text"]
+        if type(text) is not str or not text:
+            raise FFmpegAdapterError("Le texte d'un segment transcript doit être non vide.")
+        previous_end = end
+        if "speaker_id" in segment and (type(segment["speaker_id"]) is not str or not segment["speaker_id"]):
+            raise FFmpegAdapterError("speaker_id doit être une chaîne non vide lorsqu'il est présent.")
+        if "confidence_ppm" in segment:
+            _j153_int(segment["confidence_ppm"], 0, 1_000_000, "Confiance du segment")
+        if "words" not in segment:
+            continue
+        words = segment["words"]
+        if type(words) is not list or len(words) > 4096:
+            raise FFmpegAdapterError("Un tableau words dépasse le plafond 4096.")
+        total_words += len(words)
+        if total_words > 4096:
+            raise FFmpegAdapterError("Le transcript dépasse 4096 annotations de mots cumulées.")
+        previous_word_end = start
+        for word in words:
+            if not isinstance(word, Mapping):
+                raise FFmpegAdapterError("Chaque annotation words doit être un objet.")
+            word_allowed = {"start_ms", "end_ms", "text", "confidence_ppm"}
+            if not {"start_ms", "end_ms", "text"}.issubset(word) or not set(word).issubset(word_allowed):
+                raise FFmpegAdapterError("Les champs d'une annotation de mot sont incomplets ou inconnus.")
+            word_start = _j153_int(word["start_ms"], start, end, "Début de mot")
+            word_end = _j153_int(word["end_ms"], start, end, "Fin de mot")
+            if word_start >= word_end or word_start < previous_word_end:
+                raise FFmpegAdapterError("Les mots doivent être positifs, ordonnés et contenus dans leur segment.")
+            if type(word["text"]) is not str or not word["text"]:
+                raise FFmpegAdapterError("Le texte d'un mot doit être non vide.")
+            previous_word_end = word_end
+            if "confidence_ppm" in word:
+                _j153_int(word["confidence_ppm"], 0, 1_000_000, "Confiance du mot")
+    return transcript, duration_ms, digest
+
+
+def _j153_validate_source_probe(raw: bytes, *, source: Mapping[str, Any]) -> dict[str, Any]:
+    stream_index = _j153_int(source["video_stream_index"], 0, _MAX_STREAMS - 1, "Index de flux J152")
+    duration, time_base, start_pts, duration_ts, width, height = _scene_interval_source_properties(
+        raw, selected_index=stream_index,
+    )
+    if time_base != source["time_base"]:
+        raise FFmpegAdapterError("Le time_base ffprobe diffère du catalogue J149/plan J152.")
+    value = _strict_ffprobe_json(raw)
+    stream_matches = [
+        stream for stream in value["streams"]
+        if isinstance(stream, Mapping) and stream.get("index") == stream_index
+    ]
+    if len(stream_matches) != 1:
+        raise FFmpegAdapterError("ffprobe n'a pas identifié le flux J153 sans ambiguïté.")
+    stream = stream_matches[0]
+    pixel_format = _j153_text(stream.get("pix_fmt"), 32, "pixel_format source")
+    color_primaries = _j153_text(stream.get("color_primaries"), 32, "color_primaries source")
+    color_transfer = _j153_text(stream.get("color_transfer"), 32, "color_transfer source")
+    color_space = _j153_text(stream.get("color_space"), 32, "color_space source")
+    color_range = _j153_text(stream.get("color_range"), 16, "color_range source")
+    field_order = _j153_text(stream.get("field_order"), 32, "field_order source")
+    sample_aspect_ratio = _j153_text(stream.get("sample_aspect_ratio"), 32, "sample_aspect_ratio source")
+    if sample_aspect_ratio != "1:1":
+        raise FFmpegAdapterError("J153 refuse les sources anamorphiques ou sans SAR explicite 1:1.")
+    if color_primaries != _J153_COLOR_NAME or color_transfer != _J153_COLOR_NAME or color_space != _J153_COLOR_NAME:
+        raise FFmpegAdapterError("J153 refuse les sources HDR, BT.601 ou sans tags BT.709 explicites; aucun retag n'est tenté.")
+    if field_order != "progressive":
+        raise FFmpegAdapterError("J153 exige une vidéo explicitement progressive; le désentrelacement est hors profil.")
+    if pixel_format not in _J153_ALLOWED_SOURCE_PIX_FMTS:
+        raise FFmpegAdapterError("Le pixel format source n'appartient pas à la whitelist 8 bits SDR BT.709.")
+    if color_range not in {"tv", "pc"}:
+        raise FFmpegAdapterError("J153 refuse une plage couleur source inconnue.")
+    if pixel_format.startswith("yuvj") and color_range != "pc":
+        raise FFmpegAdapterError("Les formats yuvj* pleine plage doivent porter color_range=pc.")
+    side_data = stream.get("side_data_list", [])
+    if type(side_data) is not list:
+        raise FFmpegAdapterError("Les side data vidéo J153 sont ambigus.")
+    for side_record in side_data:
+        if not isinstance(side_record, Mapping) or side_record.get("side_data_type") != "Display Matrix":
+            raise FFmpegAdapterError("J153 refuse les side data vidéo non pris en charge.")
+        rotation = side_record.get("rotation")
+        if type(rotation) not in (int, float) or rotation != 0:
+            raise FFmpegAdapterError("J153 refuse les matrices d'affichage rotées ou non mesurées.")
+    stream_tags = stream.get("tags", {})
+    if not isinstance(stream_tags, Mapping):
+        raise FFmpegAdapterError("Les tags du flux source J153 sont ambigus.")
+    if "rotate" in stream_tags:
+        legacy_rotation = _scene_cut_signed_decimal(stream_tags["rotate"], label="Le tag legacy rotate J153")
+        if legacy_rotation != 0:
+            raise FFmpegAdapterError("J153 refuse les tags legacy rotate non nuls.")
+    if duration <= 0 or duration > _MAX_VIDEO_DURATION:
+        raise FFmpegAdapterError("La durée vidéo source dépasse le profil J149 de 300 secondes.")
+    return {
+        "time_base": time_base,
+        "stream_start_pts": start_pts,
+        "stream_duration_ts": duration_ts,
+        "width_px": width,
+        "height_px": height,
+        "pixel_format": pixel_format,
+        "color_primaries": color_primaries,
+        "color_transfer": color_transfer,
+        "color_space": color_space,
+        "color_range": color_range,
+        "field_order": field_order,
+        "sample_aspect_ratio": sample_aspect_ratio,
+        "display_rotation_degrees": 0,
+    }
+
+
+def _j153_validate_filter_time_bases(
+    raw: bytes,
+    *,
+    expected_sources: Sequence[tuple[str, int]],
+) -> None:
+    if not raw or len(raw) > _J153_FFMPEG_STDERR_BYTES or not raw.endswith(b"\n"):
+        raise FFmpegAdapterError("Les diagnostics showinfo J153 sont absents, tronqués ou hors limite.")
+    try:
+        text = raw.decode("utf-8", errors="strict")
+    except UnicodeDecodeError as exc:
+        raise FFmpegAdapterError("Les diagnostics showinfo J153 doivent être en UTF-8 strict.") from exc
+    configs: dict[str, list[str]] = {}
+    frames: dict[str, list[tuple[int, int]]] = {}
+    for line in text.splitlines():
+        if "Parsed_showinfo_" not in line:
+            continue
+        if len(line.encode("utf-8")) + 1 > 4096:
+            raise FFmpegAdapterError("Une ligne showinfo J153 dépasse 4096 octets.")
+        config = _SCENE_CUT_SHOWINFO_CONFIG_LINE.fullmatch(line)
+        if config is not None:
+            context, time_base = config.groups()
+            configs.setdefault(context, []).append(_canonical_scene_time_base(time_base))
+            continue
+        frame = _SCENE_CUT_SHOWINFO_FRAME_LINE.fullmatch(line)
+        if frame is None:
+            raise FFmpegAdapterError("Une ligne showinfo J153 est ambiguë ou tronquée.")
+        context, index_text, pts_text, pts_time_text = frame.groups()
+        frame_index, pts = int(index_text), int(pts_text)
+        if frame_index != 0 or not _SCENE_INTERVALS_INT64_MIN <= pts <= _SCENE_INTERVALS_INT64_MAX:
+            raise FFmpegAdapterError("Une frame de contrôle J153 a un index/PTS invalide.")
+        _scene_cut_signed_decimal(pts_time_text, label="pts_time showinfo J153")
+        frames.setdefault(context, []).append((frame_index, pts))
+    if set(configs) != set(frames) or len(configs) != len(expected_sources):
+        raise FFmpegAdapterError("Les configs showinfo J153 ne couvrent pas exactement les sources sélectionnées.")
+
+    def showinfo_ordinal(context: str) -> int:
+        match = re.match(r"^Parsed_showinfo_([0-9]{1,3}) @ ", context)
+        if match is None:
+            raise FFmpegAdapterError("Le contexte showinfo J153 n'a pas d'index FFmpeg canonique.")
+        return int(match.group(1))
+
+    ordered_contexts = sorted(configs, key=showinfo_ordinal)
+    if [showinfo_ordinal(context) for context in ordered_contexts] != list(range(len(expected_sources))):
+        raise FFmpegAdapterError("Les indexes showinfo J153 ne sont pas uniques et contigus.")
+    for context, (expected_time_base, expected_start_pts) in zip(ordered_contexts, expected_sources):
+        if (
+            type(expected_start_pts) is not int
+            or not _SCENE_INTERVALS_INT64_MIN <= expected_start_pts <= _SCENE_INTERVALS_INT64_MAX
+            or configs[context] != [expected_time_base]
+            or frames[context] != [(0, expected_start_pts)]
+        ):
+            raise FFmpegAdapterError("Le time_base ou le premier PTS showinfo J153 diffère du flux J149/ffprobe.")
+
+
+def _j153_preflight_capabilities(ffmpeg: str, cwd: str, deadline: float) -> tuple[int, str]:
+    captured = 0
+    filters = _ffmpeg_listing(ffmpeg, "-filters", cwd, deadline)
+    captured += len(filters.encode("utf-8"))
+    filter_names = {
+        "color", "trim", "select", "showinfo", "split", "scale", "pad", "setsar", "fps",
+        "format", "settb", "setpts", "concat", "aresample",
+    }
+    available_filters = {
+        match.group(1)
+        for line in filters.splitlines()
+        if (match := re.match(r"^\s*[A-Za-z.]{3}\s+([A-Za-z0-9_]+)\s+", line)) is not None
+    }
+    if not filter_names.issubset(available_filters):
+        raise FFmpegAdapterError("Le build FFmpeg ne fournit pas tous les filtres requis pour le profil J153.")
+    encoders = _ffmpeg_listing(ffmpeg, "-encoders", cwd, deadline)
+    captured += len(encoders.encode("utf-8"))
+    encoder_rows = [line.split() for line in encoders.splitlines()]
+    if not any(len(row) >= 2 and row[0].startswith("V") and row[1] == "mpeg4" for row in encoder_rows):
+        raise FFmpegAdapterError("L'encodeur natif MPEG-4 Part 2 requis par J153 est absent.")
+    if not any(len(row) >= 2 and row[0].startswith("A") and row[1] == "aac" for row in encoder_rows):
+        raise FFmpegAdapterError("L'encodeur AAC natif requis par J153 est absent.")
+    muxers = _ffmpeg_listing(ffmpeg, "-muxers", cwd, deadline)
+    captured += len(muxers.encode("utf-8"))
+    if not any(len(row := line.split()) >= 2 and row[0] == "E" and row[1] == "mp4" for line in muxers.splitlines()):
+        raise FFmpegAdapterError("Le muxer MP4 requis par J153 est absent.")
+    muxer_help_chunks = _stream_stdout(
+        ffmpeg,
+        ["-hide_banner", "-h", "muxer=mp4"],
+        cwd=cwd,
+        deadline=deadline,
+        max_bytes=_J153_FFMPEG_LISTING_BYTES,
+        capture_stderr=True,
+    )
+    try:
+        muxer_help = b"".join(muxer_help_chunks).decode("utf-8", errors="replace")
+    except UnicodeError as exc:
+        raise FFmpegAdapterError("L'aide du muxer MP4 est illisible.") from exc
+    captured += len(muxer_help.encode("utf-8"))
+    if "video_track_timescale" not in muxer_help:
+        raise FFmpegAdapterError("Le muxer MP4 n'expose pas video_track_timescale; le time_base CFR exact n'est pas garanti.")
+    full_help_chunks = _stream_stdout(
+        ffmpeg,
+        ["-hide_banner", "-h", "full"],
+        cwd=cwd,
+        deadline=deadline,
+        max_bytes=_J153_FFMPEG_LISTING_BYTES,
+        capture_stderr=True,
+    )
+    full_help = b"".join(full_help_chunks).decode("utf-8", errors="replace")
+    captured += len(full_help.encode("utf-8"))
+    filter_graph_input_mode = (
+        "filter_complex_script"
+        if re.search(r"(?m)^\s*-filter_complex_script\b", full_help) is not None
+        else "slash_filter_complex"
+    )
+    if captured > 5 * _J153_FFMPEG_LISTING_BYTES:
+        raise FFmpegAdapterError("Les listes de capacités FFmpeg dépassent le budget cumulé déclaré.")
+    return captured, filter_graph_input_mode
+
+
+def _j153_validate_output_probe(
+    raw: bytes,
+    *,
+    parameters: Mapping[str, Any],
+    expected_frames: int,
+    expected_channels: int,
+    audio_input_frames: int,
+    audio_input_rate: int,
+) -> dict[str, Any]:
+    value = _strict_ffprobe_json(raw)
+    format_value = value.get("format")
+    streams = value.get("streams")
+    if not isinstance(format_value, Mapping) or not isinstance(streams, list) or len(streams) != 2:
+        raise FFmpegAdapterError("Le proxy J153 doit être un MP4 contenant exactement une vidéo et un audio.")
+    format_name = format_value.get("format_name")
+    if type(format_name) is not str or "mp4" not in format_name.split(","):
+        raise FFmpegAdapterError("La sortie J153 n'est pas reconnue comme conteneur MP4.")
+    videos = [stream for stream in streams if isinstance(stream, Mapping) and stream.get("codec_type") == "video"]
+    audios = [stream for stream in streams if isinstance(stream, Mapping) and stream.get("codec_type") == "audio"]
+    if len(videos) != 1 or len(audios) != 1:
+        raise FFmpegAdapterError("La sortie J153 ne peut contenir que ses deux flux vidéo/audio explicites.")
+    video, audio = videos[0], audios[0]
+    if video.get("codec_name") != "mpeg4" or video.get("pix_fmt") != _J153_VIDEO_PIX_FMT:
+        raise FFmpegAdapterError("Le flux vidéo J153 ne correspond pas au profil MPEG-4/yuv420p déclaré.")
+    width = _j153_int(video.get("width"), 160, _MAX_WIDTH, "Largeur vidéo de sortie")
+    height = _j153_int(video.get("height"), 90, _MAX_HEIGHT, "Hauteur vidéo de sortie")
+    if width != parameters["width_px"] or height != parameters["height_px"]:
+        raise FFmpegAdapterError("Les dimensions vidéo mesurées diffèrent du profil explicitement demandé.")
+    for key in ("color_primaries", "color_transfer", "color_space"):
+        if video.get(key) != _J153_COLOR_NAME:
+            raise FFmpegAdapterError("Les tags couleur vidéo de sortie ne sont pas explicitement BT.709.")
+    if video.get("color_range") != "tv":
+        raise FFmpegAdapterError("La sortie vidéo doit être explicitement limitée TV/BT.709.")
+    video_start = video.get("start_pts")
+    if type(video_start) is not int or video_start != 0:
+        raise FFmpegAdapterError("La sortie vidéo J153 doit commencer exactement au PTS zéro.")
+    video_time_base = _canonical_scene_time_base(video.get("time_base"))
+    frame_rate = video.get("avg_frame_rate")
+    if type(frame_rate) is not str or _canonical_scene_time_base(frame_rate) != f"{parameters['fps_num']}/{parameters['fps_den']}":
+        raise FFmpegAdapterError("La cadence moyenne du flux vidéo diffère du FPS explicite demandé.")
+    frame_count_text = video.get("nb_read_frames")
+    if type(frame_count_text) is not str or not frame_count_text.isascii() or not frame_count_text.isdigit():
+        raise FFmpegAdapterError("ffprobe -count_frames doit fournir nb_read_frames exact pour le proxy CFR.")
+    frame_count = int(frame_count_text)
+    if frame_count != expected_frames or not 1 <= frame_count <= _J153_OUTPUT_FRAME_COUNT_MAX:
+        raise FFmpegAdapterError("Le compte de frames vidéo mesuré diffère de la grille de sortie planifiée.")
+    container_frame_count = video.get("nb_frames")
+    if type(container_frame_count) is str and container_frame_count.isascii() and container_frame_count.isdigit():
+        if int(container_frame_count) != frame_count:
+            raise FFmpegAdapterError("nb_frames du conteneur diffère du comptage réel ffprobe -count_frames.")
+    video_duration_ts = _j153_int(video.get("duration_ts"), 1, (1 << 63) - 1, "duration_ts vidéo")
+    video_num, video_den = (int(part) for part in video_time_base.split("/", 1))
+    if video_duration_ts * video_num * parameters["fps_num"] != frame_count * parameters["fps_den"] * video_den:
+        raise FFmpegAdapterError("La durée vidéo ffprobe ne correspond pas exactement au nombre de frames/FPS.")
+
+    if audio.get("codec_name") != "aac":
+        raise FFmpegAdapterError("Le flux audio proxy doit utiliser l'encodeur AAC explicitement sélectionné.")
+    if _j153_int(audio.get("sample_rate"), 1, 192000, "Cadence audio de sortie") != 48000:
+        raise FFmpegAdapterError("Le flux AAC J153 doit être rééchantillonné explicitement à 48 kHz.")
+    if _j153_int(audio.get("channels"), 1, 2, "Canaux audio de sortie") != expected_channels:
+        raise FFmpegAdapterError("Le nombre de canaux AAC mesuré ne correspond pas au WAV J145.")
+    audio_start = audio.get("start_pts")
+    if type(audio_start) is not int or audio_start != 0:
+        raise FFmpegAdapterError("La sortie audio J153 doit commencer exactement au PTS zéro.")
+    audio_time_base = _canonical_scene_time_base(audio.get("time_base"))
+    audio_duration_ts = _j153_int(audio.get("duration_ts"), 1, (1 << 63) - 1, "duration_ts AAC")
+    audio_num, audio_den = (int(part) for part in audio_time_base.split("/", 1))
+    if audio_duration_ts * audio_num > 300 * audio_den:
+        raise FFmpegAdapterError("La durée de la piste AAC de sortie dépasse 300 secondes.")
+    audio_delta_num = audio_duration_ts * audio_num * audio_input_rate - audio_input_frames * audio_den
+    audio_delta_den = audio_den * audio_input_rate
+    if abs(audio_delta_num) * 48000 > _J153_AAC_FRAME_SAMPLES * audio_delta_den:
+        raise FFmpegAdapterError("La durée AAC muxée diffère du WAV de plus d'un access unit AAC de 1024 samples.")
+    video_minus_input_num = video_duration_ts * video_num * audio_input_rate - audio_input_frames * video_den
+    video_minus_input_den = video_den * audio_input_rate
+    video_minus_mux_num = video_duration_ts * video_num * audio_den - audio_duration_ts * audio_num * video_den
+    video_minus_mux_den = video_den * audio_den
+    maximum_av_delta_num = parameters["fps_den"] * 48000 + _J153_AAC_FRAME_SAMPLES * parameters["fps_num"]
+    maximum_av_delta_den = parameters["fps_num"] * 48000
+    if abs(video_minus_mux_num) * maximum_av_delta_den > maximum_av_delta_num * video_minus_mux_den:
+        raise FFmpegAdapterError("L'écart vidéo/audio muxé dépasse une frame vidéo plus un access unit AAC.")
+    return {
+        "width_px": width,
+        "height_px": height,
+        "frame_count": frame_count,
+        "video_duration_ts": video_duration_ts,
+        "video_time_base": video_time_base,
+        "audio_duration_ts": audio_duration_ts,
+        "audio_time_base": audio_time_base,
+        "audio_sample_rate_hz": 48000,
+        "audio_channels": expected_channels,
+        "video_minus_input_audio_delta": _j153_ratio(video_minus_input_num, video_minus_input_den, "seconds"),
+        "video_minus_muxed_audio_delta": _j153_ratio(video_minus_mux_num, video_minus_mux_den, "seconds"),
+        "muxed_audio_minus_input_delta": _j153_ratio(audio_delta_num, audio_delta_den, "seconds"),
+    }
+
+
+class _J153ProxyLease:
+    """Keep the atomic, verified J153 MP4 in temporary storage while it is staged."""
+
+    def __init__(self, temporary: tempfile.TemporaryDirectory, path: Path, *, expected_bytes: int, sha256: str, deadline: float) -> None:
+        self.temporary = temporary
+        self.path = path
+        self.expected_bytes = expected_bytes
+        self.sha256 = sha256
+        self.deadline = deadline
+        self.closed = False
+
+    def stream(self) -> "_J153ProxyStream":
+        return _J153ProxyStream(self)
+
+    def close(self) -> None:
+        if not self.closed:
+            self.closed = True
+            self.temporary.cleanup()
+
+    def __del__(self) -> None:
+        try:
+            self.close()
+        except Exception:
+            pass
+
+
+class _J153ProxyStream:
+    def __init__(self, lease: _J153ProxyLease) -> None:
+        self.lease = lease
+        self.source: Any = None
+        self.total = 0
+        self.digest = hashlib.sha256()
+        self.closed = False
+        self.completed = False
+
+    def __iter__(self) -> "_J153ProxyStream":
+        return self
+
+    def __next__(self) -> bytes:
+        if self.closed:
+            raise StopIteration
+        if self.lease.closed:
+            self.close()
+            raise FFmpegAdapterError("Le staging temporaire du proxy J153 a été fermé trop tôt.")
+        try:
+            if self.source is None:
+                stat_value = self.lease.path.stat()
+                if stat_value.st_size != self.lease.expected_bytes or stat_value.st_size > _J153_OUTPUT_BYTES:
+                    raise FFmpegAdapterError("La taille du proxy J153 a changé après sa validation.")
+                self.source = self.lease.path.open("rb")
+            _remaining(self.lease.deadline)
+            chunk = self.source.read(_READ_CHUNK)
+        except OSError as exc:
+            self.close()
+            raise FFmpegAdapterError("Le proxy J153 temporaire ne peut pas être lu.") from exc
+        except BaseException:
+            self.close()
+            raise
+        if chunk:
+            self.total += len(chunk)
+            if self.total > self.lease.expected_bytes or self.total > _J153_OUTPUT_BYTES:
+                self.close()
+                raise FFmpegAdapterError("Le proxy J153 dépasse son plafond pendant le staging.")
+            self.digest.update(chunk)
+            return chunk
+        if self.total != self.lease.expected_bytes or self.digest.hexdigest() != self.lease.sha256:
+            self.close()
+            raise FFmpegAdapterError("Le hash ou la taille du proxy J153 a changé pendant le staging.")
+        self.completed = True
+        self.close()
+        raise StopIteration
+
+    def close(self) -> None:
+        if self.closed:
+            return
+        self.closed = True
+        try:
+            if self.source is not None:
+                self.source.close()
+        finally:
+            self.lease.close()
+
+    def __del__(self) -> None:
+        try:
+            self.close()
+        except Exception:
+            pass
+
+
+def _j153_validate_edit_plan(
+    raw_plan: bytes,
+    raw_edit_report: bytes,
+    *,
+    transcript: Mapping[str, Any],
+    transcript_sha256: str,
+    catalogs_by_source: Mapping[str, Mapping[str, Any]],
+) -> tuple[dict[int, dict[str, Any]], list[dict[str, Any]], str, str]:
+    if not raw_plan or len(raw_plan) > _J153_PLAN_BYTES:
+        raise FFmpegAdapterError("Le plan éditable J152 est vide ou dépasse 512 Kio.")
+    if not raw_edit_report or len(raw_edit_report) > _J153_EDIT_REPORT_BYTES:
+        raise FFmpegAdapterError("Le rapport J152 est vide ou dépasse 1 Mio.")
+    plan_sha256 = hashlib.sha256(raw_plan).hexdigest()
+    edit_report_sha256 = hashlib.sha256(raw_edit_report).hexdigest()
+    plan = _strict_scene_preview_json(raw_plan)
+    _j153_fields(plan, {"format", "schema_version", "transcript_sha256", "sources", "entries"}, "plan source J152")
+    if plan["format"] != "owow-multi-source-scene-transcript-edit-plan-v1" or plan["schema_version"] != "1.0.0":
+        raise FFmpegAdapterError("J153 exige le plan J152 v1.0.0.")
+    if _j153_hash(plan["transcript_sha256"], "Hash transcript du plan") != transcript_sha256:
+        raise FFmpegAdapterError("Le plan J152 ne lie pas les octets exacts du transcript fourni.")
+
+    report = _strict_scene_preview_json(raw_edit_report)
+    _j153_fields(
+        report,
+        {"format", "schema_version", "transcript_sha256", "edit_plan_sha256", "transcript_duration_ms", "sources", "entries"},
+        "rapport J152",
+    )
+    if report["format"] != "owow-multi-source-scene-transcript-edit-plan-report-v1" or report["schema_version"] != "1.0.0":
+        raise FFmpegAdapterError("J153 exige le rapport J152 fermé v1.0.0.")
+    if _j153_hash(report["transcript_sha256"], "Hash transcript du rapport J152") != transcript_sha256:
+        raise FFmpegAdapterError("Le rapport J152 ne lie pas les octets exacts du transcript fourni.")
+    if _j153_hash(report["edit_plan_sha256"], "Hash du plan dans le rapport J152") != plan_sha256:
+        raise FFmpegAdapterError("Le rapport J152 ne lie pas les octets exacts du plan source fourni.")
+    transcript_duration = _j153_int(
+        report["transcript_duration_ms"], 0, 359_999_999, "Durée du transcript J152",
+    )
+    if transcript_duration != transcript["duration_ms"]:
+        raise FFmpegAdapterError("La durée du transcript J152 diffère du transcript fourni.")
+
+    source_rows = plan["sources"]
+    report_sources = report["sources"]
+    if (
+        type(source_rows) is not list or not 2 <= len(source_rows) <= _MAX_STREAMS
+        or len(source_rows) != len(catalogs_by_source)
+        or type(report_sources) is not list or len(report_sources) != len(source_rows)
+    ):
+        raise FFmpegAdapterError("Le plan/rapport J152 doit couvrir 2–8 sources MP4/catalogue exactement.")
+    sources_by_index: dict[int, dict[str, Any]] = {}
+    plan_source_hashes: set[str] = set()
+    for expected_index, row in enumerate(source_rows):
+        _j153_fields(
+            row,
+            {"source_index", "source_sha256", "interval_report_sha256", "video_stream_index", "time_base"},
+            "source du plan J152",
+        )
+        source_index = _j153_int(row["source_index"], 0, _MAX_STREAMS - 1, "source_index J152")
+        if source_index != expected_index:
+            raise FFmpegAdapterError("Les source_index J152 doivent suivre leur position explicite dans le plan.")
+        source_sha256 = _j153_hash(row["source_sha256"], "Hash MP4 du plan J152")
+        if source_sha256 in plan_source_hashes:
+            raise FFmpegAdapterError("Les hashes MP4 source du plan J152 doivent être distincts.")
+        plan_source_hashes.add(source_sha256)
+        catalog = catalogs_by_source.get(source_sha256)
+        if catalog is None:
+            raise FFmpegAdapterError("Une source du plan J152 n'a pas de catalogue J149 associé par hash.")
+        interval_report_sha256 = _j153_hash(row["interval_report_sha256"], "Hash J149 du plan J152")
+        if interval_report_sha256 != catalog["interval_report_sha256"]:
+            raise FFmpegAdapterError("Le plan J152 pointe vers un autre rapport J149.")
+        video_stream_index = _j153_int(row["video_stream_index"], 0, _MAX_STREAMS - 1, "Flux vidéo du plan J152")
+        if video_stream_index != catalog["video_stream_index"]:
+            raise FFmpegAdapterError("L'index de flux plan J152 diffère du catalogue J149.")
+        time_base = _canonical_scene_time_base(row["time_base"])
+        if time_base != row["time_base"] or time_base != catalog["time_base"]:
+            raise FFmpegAdapterError("Le time_base du plan J152 diffère du catalogue J149.")
+        report_row = report_sources[expected_index]
+        expected_report_row = {
+            "source_index": source_index,
+            "source_sha256": source_sha256,
+            "interval_report_sha256": interval_report_sha256,
+            "video_stream_index": video_stream_index,
+            "time_base": time_base,
+            "scene_report_sha256": catalog["scene_report_sha256"],
+            "preview_report_sha256": catalog["preview_report_sha256"],
+            "stream_start_pts": catalog["stream_start_pts"],
+            "stream_duration_ts": catalog["stream_duration_ts"],
+        }
+        _j153_fields(report_row, set(expected_report_row), "source du rapport J152")
+        if any(type(report_row[key]) is not type(expected) or report_row[key] != expected for key, expected in expected_report_row.items()):
+            raise FFmpegAdapterError("Une source du rapport J152 ne correspond pas au plan et au catalogue J149 exacts.")
+        sources_by_index[source_index] = {
+            **expected_report_row,
+            "catalog": catalog,
+        }
+    if plan_source_hashes != set(catalogs_by_source):
+        raise FFmpegAdapterError("Le plan J152 ne couvre pas bijectivement les catalogues J149 fournis.")
+
+    entries = plan["entries"]
+    report_entries = report["entries"]
+    if (
+        type(entries) is not list or not 2 <= len(entries) <= _J153_SCENE_COUNT_MAX
+        or type(report_entries) is not list or len(report_entries) != len(entries)
+    ):
+        raise FFmpegAdapterError("J153 exige 2–128 lignes de montage J152 déjà validées.")
+    segments = transcript["segments"]
+    used_sources: set[int] = set()
+    resolved: list[dict[str, Any]] = []
+    previous_start_ms = -1
+    previous_end_scaled: int | None = None
+    previous_time_base_den: int | None = None
+    for montage_index, (entry, report_entry) in enumerate(zip(entries, report_entries)):
+        _j153_fields(
+            entry,
+            {"source_index", "candidate_index", "segment_index", "word_index", "anchor_edge", "offset_ms", "timeline_start_ms"},
+            "entrée du plan J152",
+        )
+        source_index = _j153_int(entry["source_index"], 0, len(source_rows) - 1, "source_index d'entrée J152")
+        source = sources_by_index[source_index]
+        candidate_index = _j153_int(entry["candidate_index"], 0, 4095, "candidate_index J152")
+        interval = next(
+            (item for item in source["catalog"]["intervals"] if item["candidate_index"] == candidate_index),
+            None,
+        )
+        if interval is None:
+            raise FFmpegAdapterError("Une entrée J152 cite un candidat absent de son catalogue J149.")
+        if (
+            abs(interval["start_pts"]) > _SCENE_CLIP_MAX_EXACT_DOUBLE_INT
+            or abs(interval["end_pts_exclusive"]) > _SCENE_CLIP_MAX_EXACT_DOUBLE_INT
+            or interval["duration_pts"] > _SCENE_CLIP_MAX_EXACT_DOUBLE_INT
+        ):
+            raise FFmpegAdapterError("L'intervalle J149 dépasse la précision exacte du setpts FFmpeg et doit être refusé avant encodage.")
+        segment_index = _j153_int(entry["segment_index"], 0, max(0, len(segments) - 1), "segment_index J152")
+        if segment_index >= len(segments):
+            raise FFmpegAdapterError("Une ancre J152 cite un segment absent du transcript.")
+        segment = segments[segment_index]
+        word_index = entry["word_index"]
+        if word_index is None:
+            anchor = segment
+        else:
+            words = segment.get("words", [])
+            word_index = _j153_int(word_index, 0, max(0, len(words) - 1), "word_index J152")
+            if word_index >= len(words):
+                raise FFmpegAdapterError("Une ancre J152 cite un mot absent du segment choisi.")
+            anchor = words[word_index]
+        anchor_edge = entry["anchor_edge"]
+        if anchor_edge not in {"start", "end"}:
+            raise FFmpegAdapterError("anchor_edge J152 doit être start ou end.")
+        anchor_ms = anchor["start_ms"] if anchor_edge == "start" else anchor["end_ms"]
+        offset_ms = _j153_int(entry["offset_ms"], -86_400_000, 86_400_000, "offset_ms J152")
+        timeline_start_ms = _j153_int(entry["timeline_start_ms"], 0, transcript_duration, "timeline_start_ms J152")
+        if timeline_start_ms != anchor_ms + offset_ms or timeline_start_ms <= previous_start_ms:
+            raise FFmpegAdapterError("Le placement J152 doit égaler ancre+offset et suivre l'ordre du montage.")
+        tb_num, tb_den = (int(part) for part in source["time_base"].split("/", 1))
+        start_scaled = timeline_start_ms * tb_den
+        end_scaled = start_scaled + interval["duration_pts"] * tb_num * 1000
+        if end_scaled > transcript_duration * tb_den:
+            raise FFmpegAdapterError("Une fin de scène J152 dépasse la durée déclarée du transcript.")
+        if previous_end_scaled is not None and timeline_start_ms * int(previous_time_base_den) < previous_end_scaled:
+            raise FFmpegAdapterError("Les scènes J152 se chevauchent sur la piste unique.")
+        expected_report_entry = {
+            "source_index": source_index,
+            "candidate_index": candidate_index,
+            "start_pts": interval["start_pts"],
+            "end_pts_exclusive": interval["end_pts_exclusive"],
+            "duration_pts": interval["duration_pts"],
+            "preview_sha256": interval["preview_sha256"],
+            "width_px": interval["width_px"],
+            "height_px": interval["height_px"],
+            "segment_index": segment_index,
+            "word_index": word_index,
+            "anchor_edge": anchor_edge,
+            "anchor_ms": anchor_ms,
+            "offset_ms": offset_ms,
+            "timeline_start_ms": timeline_start_ms,
+        }
+        _j153_fields(report_entry, set(expected_report_entry), "entrée du rapport J152")
+        if any(type(report_entry[key]) is not type(expected) or report_entry[key] != expected for key, expected in expected_report_entry.items()):
+            raise FFmpegAdapterError("Une entrée du rapport J152 ne correspond pas au plan/transcript/catalogue exact.")
+        resolved.append({
+            "montage_index": montage_index,
+            **expected_report_entry,
+            "source_time_base": source["time_base"],
+        })
+        used_sources.add(source_index)
+        previous_start_ms = timeline_start_ms
+        previous_end_scaled = end_scaled
+        previous_time_base_den = tb_den
+    if len(used_sources) < 2:
+        raise FFmpegAdapterError("Le plan J152 doit utiliser au moins deux sources vidéo distinctes.")
+    return sources_by_index, resolved, plan_sha256, edit_report_sha256
+
+
+def _j153_rounding_error_ratio(frame_value: int, ideal_num: int, ideal_den: int) -> dict[str, str]:
+    return _j153_ratio(frame_value * ideal_den - ideal_num, ideal_den, "frames")
+
+
+def _j153_frame_boundaries(
+    entries: Sequence[Mapping[str, Any]],
+    *,
+    fps_num: int,
+    fps_den: int,
+    audio_frames: int,
+    sample_rate: int,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]], int]:
+    total_frames = _j153_round_nonnegative(audio_frames * fps_num, sample_rate * fps_den)
+    if not 1 <= total_frames <= _J153_OUTPUT_FRAME_COUNT_MAX:
+        raise FFmpegAdapterError("La durée audio ne peut pas être représentée par 1–9000 frames de proxy.")
+    output_entries: list[dict[str, Any]] = []
+    gaps: list[dict[str, Any]] = []
+    cursor = 0
+    for index, entry in enumerate(entries):
+        source_num, source_den = (int(part) for part in entry["source_time_base"].split("/", 1))
+        start_num = entry["timeline_start_ms"] * fps_num
+        start_den = 1000 * fps_den
+        end_num = (entry["timeline_start_ms"] * source_den + entry["duration_pts"] * source_num * 1000) * fps_num
+        end_den = 1000 * source_den * fps_den
+        start_frame = _j153_round_nonnegative(start_num, start_den)
+        end_frame = _j153_round_nonnegative(end_num, end_den)
+        if end_frame <= start_frame:
+            raise FFmpegAdapterError("Une scène devient vide après arrondi absolu aux frontières de frame cible.")
+        if start_frame < cursor:
+            raise FFmpegAdapterError("L'arrondi des frontières de scène crée un chevauchement vidéo.")
+        if end_frame > total_frames:
+            raise FFmpegAdapterError("Une scène arrondie dépasse la grille de frames correspondant au WAV exact.")
+        if start_frame > cursor:
+            position = "leading" if not output_entries else "between"
+            gaps.append({
+                "position": position,
+                "before_entry_index": index,
+                "start_frame": cursor,
+                "end_frame_exclusive": start_frame,
+                "frame_count": start_frame - cursor,
+            })
+        start_error = _j153_rounding_error_ratio(start_frame, start_num, start_den)
+        end_error = _j153_rounding_error_ratio(end_frame, end_num, end_den)
+        # Compare quantized duration with the exact source duration in output frames.
+        ideal_duration_num = entry["duration_pts"] * source_num * fps_num
+        ideal_duration_den = source_den * fps_den
+        duration_error = _j153_ratio(
+            (end_frame - start_frame) * ideal_duration_den - ideal_duration_num,
+            ideal_duration_den,
+            "frames",
+        )
+        output_entries.append({
+            **entry,
+            "output_start_frame": start_frame,
+            "output_end_frame_exclusive": end_frame,
+            "start_rounding_error_frames": start_error,
+            "end_rounding_error_frames": end_error,
+            "duration_rounding_error_frames": duration_error,
+        })
+        cursor = end_frame
+    if cursor < total_frames:
+        gaps.append({
+            "position": "trailing",
+            "before_entry_index": None,
+            "start_frame": cursor,
+            "end_frame_exclusive": total_frames,
+            "frame_count": total_frames - cursor,
+        })
+    if len(gaps) > _J153_SCENE_COUNT_MAX + 1:
+        raise FFmpegAdapterError("Le plan quantifié dépasse le plafond 129 gaps J153.")
+    return output_entries, gaps, total_frames
+
+
+def _j153_stage_output(
+    chunks: Iterable[bytes],
+    path: Path,
+    *,
+    deadline: float,
+) -> tuple[str, int]:
+    total = 0
+    digest = hashlib.sha256()
+    try:
+        with path.open("xb") as target:
+            for chunk in _validate_mp4_stream(chunks):
+                _remaining(deadline)
+                total += len(chunk)
+                if total > _J153_OUTPUT_BYTES:
+                    raise FFmpegAdapterError("La sortie MP4 J153 dépasse 256 Mio.")
+                target.write(chunk)
+                digest.update(chunk)
+    except OSError as exc:
+        raise FFmpegAdapterError("Le proxy MP4 ne peut pas être stagé dans la limite déclarée.") from exc
+    if total < 32 or path.stat().st_size != total:
+        raise FFmpegAdapterError("Le proxy MP4 J153 est vide, tronqué ou de taille incohérente.")
+    return digest.hexdigest(), total
+
+
+def _render_multi_source_av_preview_handler(
+    inputs: Mapping[str, Sequence[AdapterInput]],
+    parameters: Mapping[str, Any],
+    context: ExecutionContext,
+) -> Mapping[str, AdapterOutputBatch | Iterable[bytes]]:
+    """Render a bounded, lossy audiovisual review proxy from a hash-bound J152 plan."""
+    del context
+    profile = _j153_validate_parameters(parameters)
+    ports = _exact_ports(
+        inputs,
+        {"videos", "interval_reports", "transcript", "edit_plan", "edit_report", "audio", "normalization_report"},
+    )
+    video_readers = ports["videos"]
+    report_readers = ports["interval_reports"]
+    if not 2 <= len(video_readers) <= _MAX_STREAMS or len(report_readers) != len(video_readers):
+        raise FFmpegAdapterError("J153 exige 2–8 MP4 et autant de catalogues J149 indépendamment ordonnés.")
+    for port in ("transcript", "edit_plan", "edit_report", "audio", "normalization_report"):
+        if len(ports[port]) != 1:
+            raise FFmpegAdapterError(f"Le port {port} exige exactement une entrée.")
+
+    deadline = time.monotonic() + _J153_TIMEOUT_SECONDS
+    raw_transcript = _read_bounded_artifact(
+        ports["transcript"][0], maximum=_J153_TRANSCRIPT_BYTES, deadline=deadline, label="Le transcript",
+    )
+    raw_plan = _read_bounded_artifact(
+        ports["edit_plan"][0], maximum=_J153_PLAN_BYTES, deadline=deadline, label="Le plan éditable J152",
+    )
+    raw_edit_report = _read_bounded_artifact(
+        ports["edit_report"][0], maximum=_J153_EDIT_REPORT_BYTES, deadline=deadline, label="Le rapport J152",
+    )
+    raw_normalization_report = _read_bounded_artifact(
+        ports["normalization_report"][0],
+        maximum=_J153_NORMALIZATION_REPORT_BYTES,
+        deadline=deadline,
+        label="Le rapport de normalisation J145",
+    )
+    if not all((raw_transcript, raw_plan, raw_edit_report, raw_normalization_report)):
+        raise FFmpegAdapterError("Le transcript, plan et rapports J152/J145 doivent être non vides.")
+    transcript, transcript_duration_ms, transcript_sha256 = _j153_validate_transcript(raw_transcript)
+    if transcript_duration_ms > 300_000:
+        raise FFmpegAdapterError("Le profil J153 limite le transcript à 300 secondes.")
+
+    catalogs_by_source: dict[str, dict[str, Any]] = {}
+    report_hashes: set[str] = set()
+    report_bytes_total = 0
+    for ordinal, reader in enumerate(report_readers):
+        raw_catalog = _read_bounded_artifact(
+            reader,
+            maximum=_J153_INTERVAL_REPORT_BYTES,
+            deadline=deadline,
+            label=f"Le catalogue J149 {ordinal}",
+        )
+        if not raw_catalog:
+            raise FFmpegAdapterError("Un catalogue J149 est vide.")
+        report_bytes_total += len(raw_catalog)
+        if report_bytes_total > _J153_INTERVAL_REPORT_BYTES_TOTAL:
+            raise FFmpegAdapterError("Les catalogues J149 dépassent 2 Mio cumulés.")
+        report_sha256 = hashlib.sha256(raw_catalog).hexdigest()
+        if report_sha256 in report_hashes:
+            raise FFmpegAdapterError("Un rapport J149 identique est fourni plusieurs fois.")
+        report_hashes.add(report_sha256)
+        catalog, intervals = _validate_scene_clip_interval_report(raw_catalog)
+        source_sha256 = _j153_hash(catalog["source_sha256"], "Hash MP4 du catalogue J149")
+        if source_sha256 in catalogs_by_source:
+            raise FFmpegAdapterError("Plusieurs catalogues J149 revendiquent les mêmes octets MP4.")
+        catalogs_by_source[source_sha256] = {
+            **dict(catalog),
+            "interval_report_sha256": report_sha256,
+            "intervals": intervals,
+        }
+
+    sources_by_index, plan_entries, plan_sha256, edit_report_sha256 = _j153_validate_edit_plan(
+        raw_plan,
+        raw_edit_report,
+        transcript=transcript,
+        transcript_sha256=transcript_sha256,
+        catalogs_by_source=catalogs_by_source,
+    )
+    wav_sha256 = ""
+    wav_report_sha256 = ""
+    source_aac_sha256 = ""
+    video_bytes_total = 0
+    input_json_bytes = (
+        len(raw_transcript) + len(raw_plan) + len(raw_edit_report)
+        + len(raw_normalization_report) + report_bytes_total
+    )
+    if input_json_bytes > _J153_TOTAL_INPUT_BYTES:
+        raise FFmpegAdapterError("Les rapports JSON dépassent le budget d'entrée J153.")
+    temporary: tempfile.TemporaryDirectory | None = tempfile.TemporaryDirectory(prefix="owow-ffmpeg-av-preview-")
+    try:
+        assert temporary is not None
+        directory = Path(temporary.name)
+        staged_videos_by_hash: dict[str, Path] = {}
+        for ordinal, reader in enumerate(video_readers):
+            remaining = _J153_VIDEO_BYTES_TOTAL - video_bytes_total
+            maximum = min(_J153_VIDEO_BYTES_PER_SOURCE, remaining, _J153_TOTAL_INPUT_BYTES - input_json_bytes - video_bytes_total)
+            if maximum < 1:
+                raise FFmpegAdapterError("Les MP4 dépassent le plafond agrégé J153.")
+            path = directory / f"source-{ordinal:02d}.mp4"
+            hasher = hashlib.sha256()
+            size = _copy_bounded_reader(
+                reader, path, maximum=maximum, deadline=deadline, label=f"Le MP4 source {ordinal}", hasher=hasher,
+            )
+            if size <= 12:
+                raise FFmpegAdapterError("Un MP4 source est vide ou trop court pour son conteneur.")
+            video_bytes_total += size
+            source_sha256 = hasher.hexdigest()
+            if source_sha256 in staged_videos_by_hash:
+                raise FFmpegAdapterError("Deux ports vidéo J153 contiennent des octets identiques ambigus.")
+            if source_sha256 not in catalogs_by_source:
+                raise FFmpegAdapterError("Un MP4 ne possède pas de catalogue J149 associé par hash exact.")
+            staged_videos_by_hash[source_sha256] = path
+        if set(staged_videos_by_hash) != set(catalogs_by_source):
+            raise FFmpegAdapterError("MP4 et catalogues J149 ne forment pas une bijection de hashes.")
+
+        wav_path = directory / "normalized.wav"
+        wav_hasher = hashlib.sha256()
+        wav_bytes = _copy_bounded_reader(
+            ports["audio"][0], wav_path, maximum=_J153_WAV_BYTES, deadline=deadline,
+            label="Le WAV PCM16 normalisé J145", hasher=wav_hasher,
+        )
+        if wav_bytes <= 44:
+            raise FFmpegAdapterError("Le WAV PCM16 J145 est vide.")
+        wav_sha256 = wav_hasher.hexdigest()
+        wav_metrics = _j153_wav_metrics(wav_path, expected_hash=wav_sha256, deadline=deadline)
+        wav_report, wav_report_sha256 = _j153_validate_normalization_report(
+            raw_normalization_report, wav_sha256=wav_sha256, wav=wav_metrics,
+        )
+        source_aac_sha256 = wav_report["source_sha256"]
+        audio_frames = int(wav_metrics["pcm_frame_count"])
+        sample_rate = int(wav_metrics["sample_rate_hz"])
+        channels = int(wav_metrics["channels"])
+        fps_num, fps_den = profile["fps_num"], profile["fps_den"]
+        transcript_delta_num = audio_frames * 1000 - transcript_duration_ms * sample_rate
+        if abs(transcript_delta_num) * fps_num > 1000 * sample_rate * fps_den:
+            raise FFmpegAdapterError("La durée exacte PCM et la durée du transcript diffèrent de plus d'une frame vidéo.")
+        output_entries, gaps, output_frame_count = _j153_frame_boundaries(
+            plan_entries,
+            fps_num=fps_num,
+            fps_den=fps_den,
+            audio_frames=audio_frames,
+            sample_rate=sample_rate,
+        )
+        if len(output_entries) > _J153_SCENE_COUNT_MAX:
+            raise FFmpegAdapterError("Le lot J153 dépasse 128 placements de scène.")
+        if video_bytes_total + wav_bytes > _J153_STAGING_BYTES:
+            raise FFmpegAdapterError("Les sources vidéo et WAV dépassent la limite de staging J153.")
+        if input_json_bytes + video_bytes_total + wav_bytes > _J153_TOTAL_INPUT_BYTES:
+            raise FFmpegAdapterError("Les entrées MP4, WAV et JSON dépassent le total exact de 675811328 octets.")
+
+        ffprobe = _resolve_binary("ffprobe")
+        ffmpeg = _resolve_binary("ffmpeg")
+        total_captured = 0
+        metadata_by_hash: dict[str, dict[str, Any]] = {}
+        for source_sha256, source in ((sources["source_sha256"], sources) for sources in sources_by_index.values()):
+            path = staged_videos_by_hash.get(source_sha256)
+            if path is None:
+                raise FFmpegAdapterError("Une source J152 ne possède pas son fichier MP4 exact.")
+            probe_arguments = [
+                "-nostdin", "-v", "error", "-xerror", "-protocol_whitelist", "file,pipe", "-threads", "1",
+                "-show_entries",
+            "format=format_name,duration:format_tags=major_brand,compatible_brands:stream=index,codec_type,time_base,duration,duration_ts,start_pts,width,height,sample_aspect_ratio,pix_fmt,color_range,color_space,color_transfer,color_primaries,field_order:stream_tags=rotate:stream_side_data=side_data_type,rotation",
+                "-show_format", "-show_streams", "-of", "json", str(path),
+            ]
+            raw_probe = b"".join(_stream_stdout(
+                ffprobe, probe_arguments, cwd=str(directory), deadline=deadline, max_bytes=_J153_FFPROBE_BYTES,
+            ))
+            total_captured += len(raw_probe)
+            catalog = source["catalog"]
+            metadata = _j153_validate_source_probe(raw_probe, source=source)
+            if (
+                metadata["time_base"] != catalog["time_base"]
+                or metadata["stream_start_pts"] != catalog["stream_start_pts"]
+                or metadata["stream_duration_ts"] != catalog["stream_duration_ts"]
+            ):
+                raise FFmpegAdapterError("Le flux source ffprobe diffère des bornes/time_base exacts du catalogue J149.")
+            metadata_by_hash[source_sha256] = metadata
+        if len(metadata_by_hash) != len(sources_by_index):
+            raise FFmpegAdapterError("Les métadonnées ffprobe ne couvrent pas toutes les sources J152.")
+
+        listing_bytes, filter_graph_input_mode = _j153_preflight_capabilities(ffmpeg, str(directory), deadline)
+        total_captured += listing_bytes
+        if total_captured > 13 * 1024 * 1024:
+            raise FFmpegAdapterError("Les métadonnées et listes de capacités dépassent le budget J153 pré-encodage.")
+
+        video_input_hashes = [source["source_sha256"] for source in sources_by_index.values()]
+        input_index_by_hash = {source_sha256: index for index, source_sha256 in enumerate(video_input_hashes)}
+        audio_input_index = len(video_input_hashes)
+        color_input_index = audio_input_index + 1
+        labels: list[str] = []
+        filter_parts: list[str] = []
+        used_source_indices = {entry["source_index"] for entry in output_entries}
+        entries_by_source: dict[int, list[dict[str, Any]]] = {}
+        for entry in output_entries:
+            entries_by_source.setdefault(entry["source_index"], []).append(entry)
+        for source_index in sorted(used_source_indices):
+            source = sources_by_index[source_index]
+            source_hash = source["source_sha256"]
+            input_index = input_index_by_hash[source_hash]
+            selected_count = len(entries_by_source[source_index])
+            split_labels = [f"sc{source_index}_{slot}" for slot in range(selected_count)]
+            probe_input = f"tb_in_{source_index}"
+            pad_refs = "".join(f"[{label}]" for label in split_labels + [probe_input])
+            filter_parts.append(
+                f"[{input_index}:{source['video_stream_index']}]split={selected_count + 1}{pad_refs}"
+            )
+            filter_parts.append(
+                f"[{probe_input}]select=eq(n\\,0),showinfo=checksum=0,scale=16:16,setsar=1,"
+                f"format=yuv420p,settb=expr=1/25,setpts=N[tb_frame_{source_index}]"
+            )
+            labels.append(f"[tb_frame_{source_index}]")
+            for entry, split_label in zip(entries_by_source[source_index], split_labels):
+                interval = next(
+                    item for item in source["catalog"]["intervals"]
+                    if item["candidate_index"] == entry["candidate_index"]
+                )
+                in_range = "pc" if metadata_by_hash[source_hash]["color_range"] == "pc" else "tv"
+                clip_label = f"scene_{entry['montage_index']}"
+                filter_parts.append(
+                    f"[{split_label}]trim=start_pts={interval['start_pts']}:end_pts={interval['end_pts_exclusive']},"
+                    "setpts=PTS-STARTPTS,"
+                    f"scale={profile['width_px']}:{profile['height_px']}:flags=lanczos:"
+                    "force_original_aspect_ratio=decrease:force_divisible_by=2:"
+                    f"in_color_matrix=bt709:out_color_matrix=bt709:in_range={in_range}:out_range=tv,"
+                    f"pad={profile['width_px']}:{profile['height_px']}:(ow-iw)/2:(oh-ih)/2:color=0x{profile['gap_color'][1:]},"
+                    f"setsar=1,fps=fps={fps_num}/{fps_den}:round=near,format=yuv420p,"
+                    f"trim=end_frame={entry['output_end_frame_exclusive'] - entry['output_start_frame']},"
+                    f"settb=expr={fps_den}/{fps_num},setpts=N[{clip_label}]"
+                )
+        filter_parts.append("".join(labels) + f"concat=n={len(labels)}:v=1:a=0[tb_join]")
+
+        gap_labels: dict[tuple[str, int | None], str] = {}
+        if gaps:
+            raw_gap_labels = [f"gap_source_{index}" for index in range(len(gaps))]
+            if len(raw_gap_labels) == 1:
+                gap_source_refs = [f"[{color_input_index}:v]"]
+            else:
+                filter_parts.append(
+                    f"[{color_input_index}:v]split={len(raw_gap_labels)}"
+                    + "".join(f"[{label}]" for label in raw_gap_labels)
+                )
+                gap_source_refs = [f"[{label}]" for label in raw_gap_labels]
+            for gap_index, (gap, source_ref) in enumerate(zip(gaps, gap_source_refs)):
+                gap_label = f"gap_{gap_index}"
+                gap_labels[(gap["position"], gap["before_entry_index"])] = gap_label
+                filter_parts.append(
+                    f"{source_ref}format=rgb24,scale={profile['width_px']}:{profile['height_px']}:"
+                    f"out_color_matrix=bt709:out_range=tv,format=yuv420p,trim=end_frame={gap['frame_count']},"
+                    f"settb=expr={fps_den}/{fps_num},setpts=N[{gap_label}]"
+                )
+        timeline_segments: list[str] = []
+        for entry in output_entries:
+            leading_key = ("leading", 0)
+            between_key = ("between", entry["montage_index"])
+            if entry["montage_index"] == 0 and leading_key in gap_labels:
+                timeline_segments.append(f"[{gap_labels[leading_key]}]")
+            if between_key in gap_labels:
+                timeline_segments.append(f"[{gap_labels[between_key]}]")
+            scene_label = f"scene_{entry['montage_index']}"
+            timeline_segments.append(f"[{scene_label}]")
+        trailing_key = ("trailing", None)
+        if trailing_key in gap_labels:
+            timeline_segments.append(f"[{gap_labels[trailing_key]}]")
+        if not timeline_segments:
+            raise FFmpegAdapterError("Le plan J153 ne génère aucune frame de sortie.")
+        filter_parts.append(
+            "".join(timeline_segments) + f"concat=n={len(timeline_segments)}:v=1:a=0[vout]"
+        )
+        filter_graph = ";".join(filter_parts)
+        filter_graph_bytes = filter_graph.encode("utf-8", errors="strict")
+        if len(filter_graph_bytes) > _J153_FILTER_GRAPH_BYTES:
+            raise FFmpegAdapterError("Le filtergraph J153 dépasse 512 Kio.")
+        if video_bytes_total + wav_bytes + len(filter_graph_bytes) > _J153_STAGING_BYTES:
+            raise FFmpegAdapterError("Les sources et le script de filtergraph dépassent 896 Mio + 512 Kio de staging cumulés.")
+        filter_graph_path = directory / "filtergraph.txt"
+        try:
+            with filter_graph_path.open("xb") as script_file:
+                script_file.write(filter_graph_bytes)
+        except OSError as exc:
+            raise FFmpegAdapterError("Le script temporaire du filtergraph J153 ne peut pas être écrit.") from exc
+
+        output_path = directory / "preview.mp4"
+        ffmpeg_arguments: list[str] = [
+            "-nostdin", "-hide_banner", "-loglevel", "info", "-nostats", "-xerror",
+            "-copyts", "-protocol_whitelist", "file,pipe", "-threads", "1", "-filter_threads", "1",
+            "-filter_complex_threads", "1", "-max_pixels", str(_MAX_WIDTH * _MAX_HEIGHT),
+        ]
+        for source_hash in video_input_hashes:
+            ffmpeg_arguments.extend((
+                "-threads", "1", "-max_pixels", str(_MAX_WIDTH * _MAX_HEIGHT),
+                "-noautorotate", "-protocol_whitelist", "file,pipe",
+                "-i", str(staged_videos_by_hash[source_hash]),
+            ))
+        ffmpeg_arguments.extend(("-threads", "1", "-protocol_whitelist", "file,pipe", "-i", str(wav_path)))
+        ffmpeg_arguments.extend((
+            "-f", "lavfi", "-i",
+            f"color=c=0x{profile['gap_color'][1:]}:s={profile['width_px']}x{profile['height_px']}:"
+            f"r={fps_num}/{fps_den}:d=300",
+            "-filter_complex_script" if filter_graph_input_mode == "filter_complex_script" else "-/filter_complex",
+            str(filter_graph_path),
+        ))
+        used_tb_frames = len(used_source_indices)
+        ffmpeg_arguments.extend((
+            "-map", "[tb_join]", "-frames:v", str(used_tb_frames), "-f", "null", os.devnull,
+            "-map", "[vout]", "-map", f"{audio_input_index}:a:0", "-fps_mode", "passthrough",
+            "-c:v", "mpeg4", "-q:v", str(_J153_VIDEO_QSCALE), "-bf", "0", "-threads", "1",
+            "-pix_fmt", _J153_VIDEO_PIX_FMT, "-color_primaries", "bt709", "-color_trc", "bt709",
+            "-colorspace", "bt709", "-color_range", "tv", "-c:a", "aac", "-b:a", "128k",
+            "-af", "aresample=48000", "-ar", "48000", "-ac", str(channels), "-threads:a", "1", "-map_metadata", "-1",
+            "-map_chapters", "-1", "-video_track_timescale", str(fps_num),
+            "-movflags", "frag_keyframe+empty_moov+default_base_moof", "-f", "mp4", "pipe:1",
+        ))
+        stderr_capture = bytearray()
+        chunks = _stream_stdout_bounded_stderr(
+            ffmpeg,
+            ffmpeg_arguments,
+            cwd=str(directory),
+            deadline=deadline,
+            max_stdout_bytes=_J153_OUTPUT_BYTES,
+            max_stderr_bytes=_J153_FFMPEG_STDERR_BYTES,
+            stderr_capture=stderr_capture,
+        )
+        output_sha256, output_bytes = _j153_stage_output(chunks, output_path, deadline=deadline)
+        total_captured += len(stderr_capture)
+        _j153_validate_filter_time_bases(
+            bytes(stderr_capture),
+            expected_sources=[
+                (sources_by_index[index]["time_base"], sources_by_index[index]["stream_start_pts"])
+                for index in sorted(used_source_indices)
+            ],
+        )
+        if total_captured > _J153_CAPTURED_PROCESS_BYTES_MAX:
+            raise FFmpegAdapterError("La sortie cumulée des processus dépasse 16 Mio.")
+        raw_output_probe = b"".join(_stream_stdout(
+            ffprobe,
+            [
+                "-nostdin", "-v", "error", "-xerror", "-protocol_whitelist", "file,pipe", "-threads", "1",
+                "-count_frames",
+                "-show_entries",
+                "format=format_name,duration:stream=index,codec_type,codec_name,pix_fmt,width,height,color_range,color_space,color_transfer,color_primaries,avg_frame_rate,time_base,start_pts,duration_ts,nb_frames,nb_read_frames,sample_rate,channels,bit_rate",
+                "-show_format", "-show_streams", "-of", "json", str(output_path),
+            ],
+            cwd=str(directory),
+            deadline=deadline,
+            max_bytes=_J153_FFPROBE_BYTES,
+        ))
+        total_captured += len(raw_output_probe)
+        if total_captured > _J153_CAPTURED_PROCESS_BYTES_MAX:
+            raise FFmpegAdapterError("Les captures de processus dépassent 16 Mio au total.")
+        measured_output = _j153_validate_output_probe(
+            raw_output_probe,
+            parameters=profile,
+            expected_frames=output_frame_count,
+            expected_channels=channels,
+            audio_input_frames=audio_frames,
+            audio_input_rate=sample_rate,
+        )
+        if video_bytes_total + wav_bytes + output_bytes + len(filter_graph_bytes) > _J153_STAGING_BYTES:
+            raise FFmpegAdapterError("Les sources, WAV, script et proxy dépassent 896 Mio + 512 Kio de staging cumulés.")
+        sources_report: list[dict[str, Any]] = []
+        for source_index in range(len(sources_by_index)):
+            source = sources_by_index[source_index]
+            metadata = metadata_by_hash[source["source_sha256"]]
+            sources_report.append({
+                "source_index": source_index,
+                "source_sha256": source["source_sha256"],
+                "interval_report_sha256": source["interval_report_sha256"],
+                "video_stream_index": source["video_stream_index"],
+                "time_base": source["time_base"],
+                "width_px": metadata["width_px"],
+                "height_px": metadata["height_px"],
+                "pixel_format": metadata["pixel_format"],
+                "color_primaries": metadata["color_primaries"],
+                "color_transfer": metadata["color_transfer"],
+                "color_space": metadata["color_space"],
+                "color_range": metadata["color_range"],
+                "field_order": metadata["field_order"],
+                "sample_aspect_ratio": metadata["sample_aspect_ratio"],
+                "display_rotation_degrees": metadata["display_rotation_degrees"],
+            })
+        output_report = {
+            "format": "owow-multi-source-audiovisual-preview-report-v1",
+            "schema_version": "1.0.0",
+            "edit_plan_sha256": plan_sha256,
+            "edit_report_sha256": edit_report_sha256,
+            "transcript_sha256": transcript_sha256,
+            "normalized_wav_sha256": wav_sha256,
+            "normalization_report_sha256": wav_report_sha256,
+            "source_aac_sha256": source_aac_sha256,
+            "transcript_duration_ms": transcript_duration_ms,
+            "sources": sources_report,
+            "entries": output_entries,
+            "gaps": [
+                {**gap, "color": profile["gap_color"]}
+                for gap in gaps
+            ],
+            "audio": {
+                "source_aac_sha256": source_aac_sha256,
+                "normalized_wav_sha256": wav_sha256,
+                "normalization_report_sha256": wav_report_sha256,
+                "normalization_type": "linear",
+                "pcm_sample_rate_hz": sample_rate,
+                "channels": channels,
+                "pcm_frame_count": audio_frames,
+                "pcm_data_bytes": wav_metrics["pcm_data_bytes"],
+                "declared_source_duration_seconds": wav_report["source_duration_seconds"],
+                "exact_duration_numerator": str(audio_frames // gcd(audio_frames, sample_rate)),
+                "exact_duration_denominator": str(sample_rate // gcd(audio_frames, sample_rate)),
+                "transcript_duration_ms": transcript_duration_ms,
+                "duration_delta_vs_transcript": _j153_ratio(
+                    audio_frames * 1000 - transcript_duration_ms * sample_rate,
+                    sample_rate * 1000,
+                    "seconds",
+                ),
+            },
+            "output": {
+                "sha256": output_sha256,
+                "bytes": output_bytes,
+                "container": "mp4",
+                "video_codec": "mpeg4",
+                "video_qscale": _J153_VIDEO_QSCALE,
+                "pixel_format": _J153_VIDEO_PIX_FMT,
+                "color_primaries": "bt709",
+                "color_transfer": "bt709",
+                "color_space": "bt709",
+                "color_range": "tv",
+                "width_px": measured_output["width_px"],
+                "height_px": measured_output["height_px"],
+                "fps_num": fps_num,
+                "fps_den": fps_den,
+                "frame_count": measured_output["frame_count"],
+                "video_duration_ts": measured_output["video_duration_ts"],
+                "video_time_base": measured_output["video_time_base"],
+                "audio_codec": "aac",
+                "audio_bitrate_kbps": _J153_AAC_BITRATE_KBPS,
+                "audio_input_sample_rate_hz": sample_rate,
+                "audio_sample_rate_hz": measured_output["audio_sample_rate_hz"],
+                "audio_channels": measured_output["audio_channels"],
+                "audio_duration_ts": measured_output["audio_duration_ts"],
+                "audio_time_base": measured_output["audio_time_base"],
+                "video_minus_input_audio_delta": measured_output["video_minus_input_audio_delta"],
+                "video_minus_muxed_audio_delta": measured_output["video_minus_muxed_audio_delta"],
+                "muxed_audio_minus_input_delta": measured_output["muxed_audio_minus_input_delta"],
+                "profile_id": profile["profile_id"],
+                "fit_mode": profile["fit_mode"],
+                "gap_color": profile["gap_color"],
+                "filter_graph_input_mode": filter_graph_input_mode,
+            },
+        }
+        try:
+            serialized_report = json.dumps(
+                output_report, ensure_ascii=True, allow_nan=False, separators=(",", ":"),
+            ).encode("utf-8", errors="strict")
+        except (TypeError, ValueError, UnicodeEncodeError, RecursionError) as exc:
+            raise FFmpegAdapterError("Le rapport J153 ne peut pas être encodé en JSON UTF-8 strict.") from exc
+        if len(serialized_report) > _J153_REPORT_BYTES:
+            raise FFmpegAdapterError("Le rapport hash-bound J153 dépasse 512 Kio.")
+        if output_bytes + len(serialized_report) > _J153_OUTPUT_BYTES + _J153_REPORT_BYTES:
+            raise FFmpegAdapterError("Les artefacts J153 dépassent le budget total de sortie.")
+        _remaining(deadline)
+        lease = _J153ProxyLease(
+            temporary, output_path, expected_bytes=output_bytes, sha256=output_sha256, deadline=deadline,
+        )
+        temporary = None
+        return {"video": lease.stream(), "report": (serialized_report,)}
     finally:
         if temporary is not None:
             temporary.cleanup()
