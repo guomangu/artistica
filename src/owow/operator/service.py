@@ -552,10 +552,6 @@ def _reconciliation_timestamp_instant(value: Any) -> tuple[datetime, str] | None
     )
     if match is None:
         return None
-    # RFC 3339 uses -00:00 to declare an unknown local offset, not a known UTC
-    # instant, so it cannot produce a reliable identity binding.
-    if match.group(3) == "-00:00":
-        return None
     from ..remote_media.preflight import _parse_timestamp
 
     try:
