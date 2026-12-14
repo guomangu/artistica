@@ -677,15 +677,17 @@ owow --project "$PROJECT" remote-plan validate-transfer-inventory \
   --inventory "$TRANSFER_INVENTORY"
 ```
 
-Le fichier fourni est limité à 1 MiB; le parser borne aussi la profondeur à
-32, le graphe à 100 000 nœuds, chaque chaîne à 16 KiB UTF-8 et chaque objet à
-128 propriétés. Le texte UTF-8 cumulé est limité à 1 MiB, chaque tableau à
-4 096 éléments, les nombres à 64 chiffres/exposant et les entiers à 64 bits.
+La taille du fichier fourni est vérifiée par `fstat` avant lecture et limitée
+à 1 MiB; le parser borne aussi la profondeur à 32, le graphe à 100 000 nœuds,
+chaque chaîne à 16 KiB UTF-8 et chaque objet à 128 propriétés. Le texte UTF-8
+cumulé est limité à 1 MiB, chaque tableau à 4 096 éléments, les nombres à 64
+chiffres/exposant et les entiers à 64 bits.
 Le JSON Schema local contrôle les clés, types, ranges et limites par collection
 ou champ qu'il déclare, y compris les candidats permis par direction et type
-d'instance; le
-handler ajoute les limites de lecture/parsing, profondeur/nœuds, nombres,
-budget global et unicité des identifiants. Le contrôle requiert
+d'instance; le handler ajoute les limites de lecture/parsing, profondeur/nœuds,
+nombres, budget de texte UTF-8 cumulé et unicité des identifiants, et vérifie
+que chaque `chosen_method` non nul appartient à `candidate_methods`. Le
+contrôle requiert
 l'extra optionnel `remote-preflight` pour `jsonschema`; le noyau ne gagne aucune
 dépendance obligatoire. Si le schéma ou le validateur local est indisponible,
 la commande échoue fermé.
@@ -693,14 +695,22 @@ la commande échoue fermé.
 Seul le fichier d'inventaire et le schéma local sont lus. Les chemins d'artefacts
 et checkpoints inscrits dans la fiche ne sont ni ouverts, ni statés, ni hachés;
 aucun fichier n'est modifié. Le rapport distingue `schema_valid` (`true`,
-`false` ou `null` si l'évaluation est impossible) de `inventory_valid` (schéma
-et unicités handler valides), `budget_readiness=not_evaluated` et
-`remote_verification=not_evaluated`, et garde toujours
-`launch_authorized=false`; seul `inventory_valid=true` rend le code 0, sinon
-le code est 2. Un résultat de forme valide ne
+`false` ou `null` si l'évaluation est impossible) de `inventory_valid` (schéma,
+unicités handler et appartenance des méthodes choisies valides),
+`budget_readiness=not_evaluated` et `remote_verification=not_evaluated`, et
+garde toujours `launch_authorized=false`; seul `inventory_valid=true` rend le
+code 0, sinon le code est 2. Une sélection finale n'est pas requise :
+`chosen_method=null` reste valide, mais toute valeur renseignée doit être une
+candidate de la même entrée. Une violation d'appartenance peut être signalée
+par `chosen_method_not_candidate` avec `schema_valid=true` et
+`inventory_valid=false`. Un résultat de forme valide ne
 calcule aucun devis, ne confirme aucun transfert ni coût et ne donne aucune
 autorisation de lancement. Les décisions de budget, capacité d'offre,
 vérification distante et lancement restent des étapes séparées et humaines.
+Le runbook recommande `scp` via proxy pour les petits transferts (<1 GB) et
+SSH direct pour les gros ingress; ces seuils sont des conseils opérateur et ne
+sont pas évalués par la commande. Elle ne juge pas la taille adaptée, la
+méthode optimale, la disponibilité/compatibilité de l'offre ou les coûts.
 
 ## Prévol financier du compte fournisseur
 

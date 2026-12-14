@@ -1159,12 +1159,17 @@ la forme du document `schema_version=1.0.0` avec le schéma local; la commande
 requiert l'extra optionnel `remote-preflight`, sans dépendance de noyau. Elle
 n'ouvre ni ne hache les chemins d'artefacts/checkpoints inscrits dans la fiche
 et ne modifie aucun fichier. Le rapport sépare `schema_valid` (`true`/`false`/
-`null` si l'évaluation est impossible) de `inventory_valid` (schéma et
-unicités handler valides), `budget_readiness=not_evaluated`,
+`null` si l'évaluation est impossible) de `inventory_valid` (schéma, unicités
+handler et appartenance des méthodes choisies non nulles), `budget_readiness=not_evaluated`,
 `remote_verification=not_evaluated` et `launch_authorized=false`; seul
 `inventory_valid=true` rend le code 0. Aucun de ces états ne prouve un budget,
 un transfert distant ou l'authenticité, et aucune autorisation de lancement
-n'est donnée. Voir le
+n'est donnée. `chosen_method` peut rester `null`; si renseigné, il doit figurer
+dans `candidate_methods`. La commande ne juge pas les seuils conseillés
+(`<1 GB` via proxy, gros ingress SSH), l'optimalité d'une méthode, son support
+par l'offre ou son coût. Un choix non nul hors de ses candidates est signalé
+par `chosen_method_not_candidate`; l'erreur reste générique sans contenu brut
+ni chemin fourni. Voir le
 [guide opérateur](docs/usage/operator.md) pour les caps et la distinction avec
 les autres étapes de prévol.
 
