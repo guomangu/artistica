@@ -1145,6 +1145,15 @@ instruction budgétaire ultérieure explicite de l'utilisateur, avec nouveau
 montant et date/contexte consignés, peut modifier l'approbation; mettre alors
 le plan à jour et refaire les vérifications avant tout lancement.
 
+L'import local `remote-plan archive-stage` valide aussi la structure JSON
+Schema 2020-12 du manifeste existant avant un retour idempotent, puis celle du
+manifeste fusionné avant sa publication atomique. Ces contrôles complètent les
+invariants plan/stage et filesystem : un schéma valide ou un hash local ne
+prouve ni la signature, ni l'auteur, ni l'origine distante des fichiers. Si le
+validateur local est indisponible ou rejette un manifeste, l'archive échoue
+fermée avec un message générique; les détails internes ne sont pas exposés.
+Voir la [section manifeste du runbook](docs/usage/remote-media-workflow.md#format-du-manifeste-darchive-j130).
+
 La commande locale
 [`remote-plan budget-guard`](docs/usage/operator.md#évaluer-la-garde-budgétaire-locale)
 évalue un snapshot J54 et valide localement le snapshot et le rapport contre

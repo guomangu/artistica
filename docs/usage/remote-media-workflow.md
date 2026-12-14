@@ -1031,25 +1031,29 @@ fichiers, artefacts, checkpoints, logs, informations de composants et snapshot
 du devis. Les `parameters` restent un objet de données de plan avec contenu
 ouvert; les prompts conservent leurs objets déclarés par le plan.
 
-Le schéma est dans l'allowlist de `schema_validation.py`. Un appel explicite à
+Le schéma est dans l'allowlist de `schema_validation.py`. Depuis J158,
+`remote-plan archive-stage` appelle
 `owow.remote_media.schema_validation.validate_local_schema_instance("remote-media-archive-manifest.schema.json", instance)`
-peut vérifier la forme JSON, les types, les valeurs simples et les clés admises.
-Cette API dépend de `jsonschema`, fourni par l'extra optionnel
-`.[remote-preflight]`. Si `jsonschema` n'est pas importable (notamment si
-l'extra n'est pas installé), l'appel lève `SchemaValidationUnavailable` plutôt
-que de sauter le contrôle. Le noyau n'a pas de dépendance obligatoire.
-Il n'existe pas de sous-commande CLI dédiée à la validation du manifeste.
-`remote-plan archive-stage` utilise le validateur local pour les schémas de son
-plan et de son inventaire d'entrée et requiert donc cet extra pour les valider,
-mais ne valide pas automatiquement le manifeste de sortie. La validation
-structurelle ne prouve pas les relations entre plan et manifeste. `archive.py`
-continue de vérifier, entre autres, que `files` et `copy_verification`
-représentent les mêmes fichiers; que les IDs d'artefacts et checkpoints
-appartiennent au stage déclaré et sont couverts exactement une fois; que
-chemins, tailles, SHA-256, types et formats correspondent aux artefacts et
-checkpoints du plan; et que le fingerprint de stage correspond aux données du
-stage. La vérification du contenu réel reste une opération locale de copie et
-de hash, pas une validation JSON.
+sur le manifeste existant avant tout retour idempotent, puis sur le manifeste
+fusionné avant sa publication atomique. Ces contrôles s'ajoutent à
+`_validate_manifest_and_files` et aux vérifications filesystem : un schéma
+valide ne remplace ni les règles métier ni la vérification des octets copiés.
+
+Le schéma vérifie la forme JSON versionnée, les types, les clés fermées, les
+valeurs simples et les limites locales de tableaux. Le code d'archive vérifie
+en plus les relations entre le plan, les stages, les artefacts et checkpoints,
+la correspondance exacte de `files`/`copy_verification`, le fingerprint, le
+confinement des chemins et l'existence, la taille et le SHA-256 des fichiers.
+Le refus du validateur ou son indisponibilité bloque l'opération avec une
+erreur d'archive générique; les diagnostics internes ne sont pas exposés et le
+manifeste n'est pas publié. Le même extra optionnel `.[remote-preflight]` fournit
+déjà `jsonschema` pour les schémas du plan et de l'inventaire; J158 n'ajoute
+aucune dépendance et le noyau n'a pas de dépendance obligatoire.
+
+Il n'existe pas de sous-commande CLI séparée pour valider un manifeste. La
+validation du schéma n'atteste pas l'auteur ni l'origine du manifeste : les
+hashes établissent seulement l'égalité d'octets constatée localement au moment
+de la copie et du contrôle.
 
 Le `maxItems: 10000` du JSON Schema borne chaque tableau individuellement; ce
 n'est pas un budget cumulatif du manifeste. En plus de ces bornes par tableau,
