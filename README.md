@@ -501,17 +501,22 @@ versionnés `owow-segmented-lipsync-correction-plan-v1` et
 et l'absence d'entrypoint signifient qu'aucun moteur n'est utilisable ou
 activé, aucun modèle n'est téléchargé et aucun défaut ne choisit fournisseur
 ou segments. Les entrées et sorties sont hash-liées; les sources vidéo/audio
-restent immuables, les sorties sont nouvelles et une reprise distingue les
-segments recalculés de ceux réutilisés depuis une vidéo/rapport antérieurs
-vérifiés par hash. Un seul axe vidéo et `audio_offset_ms` signé explicite
-projettent chaque plage vidéo vers la piste audio par addition entière; aucune
-synchronisation automatique ni égalité de durées n'est exigée. Segments
+restent immuables et les sorties sont nouvelles. Le rapport sépare
+`processed_segment_ids` (`selected_segment_ids`), `reused_segment_ids` (repris depuis le
+couple hash-bound vidéo/rapport antérieur) et `preserved_segment_ids` (copiés
+inchangés depuis la vidéo de travail); ces ensembles disjoints couvrent tous
+les candidats. Les gaps pass-through ne sont jamais interpolés. Un seul axe
+vidéo et `audio_offset_ms` signé explicite projettent chaque plage vidéo vers
+la piste audio par addition entière; aucune synchronisation automatique ni
+égalité de durées n'est exigée. Segments
 candidats et gaps/pass-through explicites partitionnent l'axe vidéo complet,
 mais seuls les IDs choisis doivent être recalculés; overlaps et plages audio
 hors durée sont refusés. Voir les
 [formats et plafonds dans le guide](docs/usage/lipsync-correction.md).
 Les scores automatiques, la revue visuelle humaine et la qualité de chant ou
 musique sont séparés. Aucune garantie de lip-sync du rap français ou du chant.
+Une licence inconnue, incompatible ou limitée au non commercial bloque tout
+futur moteur tant que l'usage n'est pas clarifié et autorisé.
 Le contrat n'active aucun rendu; son comportement réel reste
 **`DEFERRED_USER`**.
 

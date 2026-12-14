@@ -482,14 +482,16 @@ unique et un `audio_offset_ms` signé obligatoire pour mapper les plages vidéo
 vers l'audio par addition exacte en millisecondes; les durées des fichiers
 peuvent différer et aucun auto-sync n'est inféré. Segments candidats et gaps
 pass-through explicites partitionnent tout l'axe vidéo; la sélection peut
-rester un sous-ensemble des candidats, dont les autres sont pass-through ou
-réutilisés depuis un lot antérieur vérifié par hash. Les gaps ne sont jamais
-interpolés; les overlaps et les plages audio hors limites sont refusés. Le
-rapport hash-lie plan,
-sources, sortie et provenance du moteur, et sépare IDs recalculés/réutilisés,
-scores, revue visuelle et jugement de chant. Les plafonds d'entrée/sortie et
-les règles de reprise sont propres au contrat OWOW; ils ne constituent ni un
-benchmark de performance ni une estimation de mémoire d'un moteur. Voir le
+rester un sous-ensemble des candidats. `processed_segment_ids` est la sélection;
+`reused_segment_ids` provient uniquement d'une vidéo et d'un rapport antérieurs
+hash-bound; `preserved_segment_ids` contient les autres candidats copiés sans
+changement depuis la source de travail. Ces trois ensembles sont disjoints et
+leur union couvre tous les IDs candidats. Les gaps ne sont jamais interpolés;
+les overlaps et les plages audio hors limites sont refusés. Le rapport lie par
+hash le plan, les sources et la sortie, consigne la provenance du moteur, et
+sépare les scores, la revue visuelle et le jugement de chant. Les plafonds
+d'entrée/sortie et les règles de reprise sont propres au contrat OWOW; ils ne
+constituent ni un benchmark de performance ni une estimation de mémoire d'un moteur. Voir le
 [guide des formats et limites J155](docs/usage/lipsync-correction.md).
 
 Les licences doivent être évaluées séparément pour le code, les poids, les
@@ -501,7 +503,10 @@ poids OpenRAIL++ restent à clarifier. Les issues publiques #369 et #371,
 datées d'octobre/novembre 2026, demandent une clarification du texte des
 poids; elles ne permettent pas d'affirmer qu'aucune réponse postérieure
 n'existe. Wav2Lip comporte une restriction d'usage non commercial. Aucun code,
-actif, paquet, modèle ni poids de ces projets n'est copié ou intégré.
+actif, paquet, modèle ni poids de ces projets n'est copié ou intégré. Pour
+tout futur moteur, une licence inconnue ou incompatible, ou une restriction
+non commerciale non explicitement autorisée pour l'usage prévu, bloque
+l'exécution jusqu'à clarification; aucun droit n'est présumé.
 
 Sources primaires consultées le **2026-12-14** : [VocaLiST — dépôt](https://github.com/vskadandale/vocalist) et [article](https://arxiv.org/abs/2204.02090), [MuseTalk — dépôt](https://github.com/TMElyralab/MuseTalk), [LatentSync — dépôt](https://github.com/bytedance/LatentSync), [issues de clarification #369](https://github.com/bytedance/LatentSync/issues/369) et [#371](https://github.com/bytedance/LatentSync/issues/371), [poids LatentSync](https://huggingface.co/ByteDance/LatentSync), [Wav2Lip — dépôt](https://github.com/Rudrabha/Wav2Lip).
 

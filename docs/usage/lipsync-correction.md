@@ -45,9 +45,15 @@ espace en tête ou en fin, est représenté par un gap explicite. Les gaps sont
 des plages pass-through sans correction; ils ne sont jamais interpolés. Cette
 couverture structurelle n'impose pas de traiter tous les candidats :
 `selected_segment_ids` désigne explicitement les segments à recalculer et peut
-être un sous-ensemble strict. Les candidats non sélectionnés restent
-pass-through ou sont réutilisés depuis une sortie et un rapport antérieurs
-vérifiés par hash. Les segments et gaps déclarés ne peuvent pas se chevaucher.
+être un sous-ensemble strict. Le rapport classe les candidats en
+`processed_segment_ids` (identiques à la sélection), `reused_segment_ids`
+(non sélectionnés réutilisés uniquement depuis la vidéo et le rapport
+antérieurs liés par hash) et `preserved_segment_ids` (les autres candidats
+non sélectionnés, copiés inchangés depuis la vidéo source de travail). Ces
+trois ensembles doivent être deux à deux disjoints et leur union doit égaler
+l'ensemble de tous les `segment_id` du plan; c'est un invariant requis du
+futur handler. Les gaps pass-through sont distincts et ne sont jamais
+interpolés. Les segments et gaps déclarés ne peuvent pas se chevaucher.
 Les bornes, unicités, références de cibles et cohérences entre sources sont
 des contraintes inter-champs; sans moteur, leur validation comportementale
 n'a pas été démontrée.
@@ -55,10 +61,12 @@ n'a pas été démontrée.
 Les empreintes identifient les octets retenus, mais ne prouvent ni leur
 authenticité, ni leur origine, ni l'accord du titulaire des droits. Le rapport
 lie les hashes vidéo, audio, plan, rapport antérieur et nouvelle sortie. Il
-sépare les IDs recalculés (`selected_segment_ids`) des IDs réutilisés depuis
-une ancienne vidéo et son rapport vérifiés par hash. Une reprise n'est valide
-qu'avec les deux artefacts antérieurs ensemble et leur provenance concordante;
-les segments sélectionnés sont recalculés depuis les sources de travail.
+enregistre `processed_segment_ids`, `reused_segment_ids` et
+`preserved_segment_ids` séparément. Une reprise n'est valide qu'avec les deux
+artefacts antérieurs ensemble et leur provenance concordante; les segments
+sélectionnés sont recalculés depuis la vidéo de travail, ceux réutilisés
+proviennent du lot antérieur hash-bound, et les autres restent inchangés depuis
+la vidéo de travail.
 
 Les sources vidéo/audio restent immuables. Toute correction ultérieure crée
 des artefacts dérivés distincts, qui gardent leur propre provenance et ne
@@ -106,7 +114,10 @@ le sens des paroles ou l'intention artistique et ne promet pas que les
 corrections soient perceptuellement bonnes. Toute implémentation future doit
 déclarer explicitement son moteur, sa version, sa licence et les limites
 mesurées; une licence du code ne confère pas automatiquement les droits sur
-les poids, dépendances, identités ou contenus.
+les poids, dépendances, identités ou contenus. Une licence inconnue,
+incompatible avec l'usage prévu ou limitée au non commercial bloque le
+traitement jusqu'à ce que l'usage soit clarifié et autorisé; aucune licence
+n'est acceptée par défaut.
 
 ## Références de contrat
 
