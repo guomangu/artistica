@@ -1,0 +1,125 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:owow:schema:mp4-selected-scene-intervals-report:v1",
+  "title": "OWOW MP4 selected scene interval catalog report v1",
+  "description": "Closed structural schema for exact selected-scene intervals. Every timestamp is an integer in the selected source stream time_base. The handler validates byte-identical hashes of the MP4, J147 report, J148 report and preview PNGs; stream/index/time_base relations; candidate membership and ordering; PNG dimensions/content; each non-final end against the next candidate in the complete J147 list; and the final end against ffprobe stream start_pts + duration_ts. These cross-artifact and arithmetic relations are not expressible by this structural schema.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": "1.0.0"
+    },
+    "source_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "SHA-256 of exact source MP4 bytes."
+    },
+    "scene_report_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "SHA-256 of exact J147 v1.1 scene report bytes."
+    },
+    "preview_report_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "SHA-256 of exact J148 v1.0 preview report bytes."
+    },
+    "video_stream_index": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 7,
+      "description": "Global ffprobe index of the selected video stream."
+    },
+    "time_base": {
+      "type": "string",
+      "maxLength": 32,
+      "pattern": "^[1-9][0-9]*/[1-9][0-9]*$",
+      "description": "Exact positive rational time_base shared by ffprobe and both input reports."
+    },
+    "stream_start_pts": {
+      "type": "integer",
+      "minimum": -9223372036854775808,
+      "maximum": 9223372036854775807,
+      "description": "Exact ffprobe start_pts of the selected stream, in time_base units."
+    },
+    "stream_duration_ts": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9223372036854775807,
+      "description": "Exact positive ffprobe duration_ts of the selected stream, in time_base units."
+    },
+    "intervals": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 32,
+      "items": {
+        "type": "object",
+        "properties": {
+          "candidate_index": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 4095,
+            "description": "Zero-based candidate index from the complete J147 candidates array."
+          },
+          "start_pts": {
+            "type": "integer",
+            "minimum": -9223372036854775808,
+            "maximum": 9223372036854775807,
+            "description": "Exact signed-int64 PTS of the retained J147 candidate."
+          },
+          "end_pts_exclusive": {
+            "type": "integer",
+            "minimum": -9223372036854775808,
+            "maximum": 9223372036854775807,
+            "description": "Exclusive end PTS; handler validates against the next full-list candidate, or ffprobe start_pts + duration_ts for the final candidate."
+          },
+          "duration_pts": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 18446744073709551615,
+            "description": "Exact positive integer duration_pts = end_pts_exclusive - start_pts. A difference of signed-int64 endpoints may require the full unsigned 64-bit range; the handler calculates with arbitrary-precision integers and never converts to float."
+          },
+          "preview_sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "description": "SHA-256 of the exact corresponding J148 PNG preview bytes."
+          },
+          "width_px": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1920,
+            "description": "Measured PNG IHDR width; cross-checked against the J148 report."
+          },
+          "height_px": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1920,
+            "description": "Measured PNG IHDR height; cross-checked against the J148 report."
+          }
+        },
+        "required": [
+          "candidate_index",
+          "start_pts",
+          "end_pts_exclusive",
+          "duration_pts",
+          "preview_sha256",
+          "width_px",
+          "height_px"
+        ],
+        "additionalProperties": false
+      },
+      "description": "One interval per selected J148 preview, in the same order. Candidate membership, exact bounds, positive duration and PNG association are handler invariants."
+    }
+  },
+  "required": [
+    "schema_version",
+    "source_sha256",
+    "scene_report_sha256",
+    "preview_report_sha256",
+    "video_stream_index",
+    "time_base",
+    "stream_start_pts",
+    "stream_duration_ts",
+    "intervals"
+  ],
+  "additionalProperties": false
+}

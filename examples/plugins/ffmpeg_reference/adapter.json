@@ -12,7 +12,8 @@
     "owow-aac-adts-loudness-r128-report-v1",
     "owow-aac-adts-r128-normalization-report-v1",
     "owow-mp4-scene-cuts-report-v1",
-    "owow-mp4-scene-preview-report-v1"
+    "owow-mp4-scene-preview-report-v1",
+    "owow-mp4-scene-intervals-report-v1"
   ],
   "capabilities": [
     "video.encode.image-sequence",
@@ -28,7 +29,8 @@
     "audio.analyze.aac-adts-loudness-r128",
     "audio.process.aac-adts-r128-normalize-linear",
     "video.analyze.scene-cuts",
-    "video.analyze.selected-scene-previews"
+    "video.analyze.selected-scene-previews",
+    "video.analyze.scene-interval-catalog"
   ],
   "entrypoint": "ffmpeg_reference.plugin:handlers",
   "description": "Plugin local facultatif. Il assemble des PNG bornés en MP4, inspecte un MP4, extrait des PNG, ajoute des pistes WAV PCM16 ou WebVTT, extrait des flux audio/sous-titres, analyse puis normalise linéairement un AAC ADTS mono ou stéréo vers PCM16 WAV, relève des candidats de coupe visuelle scdet, et peut graver des cues WebVTT sur un fond noir uniforme silencieux. Le rendu texte-vers-vidéo ne génère aucun contenu sémantique; les formats webvtt et kind text.subtitle_track restent des artefacts textuels explicites. Aucun binaire n'est fourni, installé ou lancé par la découverte du manifeste.",
@@ -2487,6 +2489,263 @@
             "timestamp_seconds_policy": "J147 input timestamp_seconds is display-only; no equality with PTS*time_base is required or used; exact signed PTS and time_base control extraction",
             "ffmpeg_invocation_policy": "one FFmpeg invocation per selected candidate, maximum 32; a single global 600-second operation deadline includes validation/staging, one ffprobe, all FFmpeg invocations, output validation and report serialization",
             "per_candidate_output_validation": "each invocation must report exactly one showinfo frame with expected time_base and exact requested integer PTS, and yield exactly one valid PNG; the complete set must match the requested candidate order"
+          }
+        }
+      }
+    },
+    {
+      "operation_id": "video.analyze.mp4-selected-scene-intervals",
+      "implementation_available": true,
+      "direction": "analyze",
+      "formats": [
+        "mp4",
+        "json",
+        "png",
+        "owow-mp4-scene-cuts-report-v1",
+        "owow-mp4-scene-preview-report-v1",
+        "owow-mp4-scene-intervals-report-v1"
+      ],
+      "capabilities": [
+        "video.analyze.scene-interval-catalog"
+      ],
+      "description": "Produit un catalogue hash-bound d’intervalles vidéo exacts depuis les aperçus et les candidats J147. Il n’émet aucun média, ne coupe ni ne rend la vidéo, et ne place aucun audio.",
+      "input_mode": "stream",
+      "max_input_bytes": 269221888,
+      "max_output_bytes": 262144,
+      "contract": {
+        "schema_version": "1.0.0",
+        "contract_id": "video.analyze.mp4-selected-scene-intervals",
+        "version": "1.0.0",
+        "plugin": {
+          "plugin_id": "owow.media.ffmpeg-reference",
+          "version": "0.1.0",
+          "entrypoint": "ffmpeg_reference.plugin:handlers"
+        },
+        "direction": "analyze",
+        "description": "Consomme un MP4, le rapport de scènes J147 v1.1, le rapport d’aperçus J148 v1.0 et exactement un PNG par aperçu. Vérifie les empreintes exactes, le flux global, le time_base, l’ordre des indexes, les hash et dimensions des PNGs. Émet uniquement un JSON fermé avec les intervalles en unités entières du time_base source. Le début est le PTS de la scène retenue; la fin des scènes non finales est le PTS du candidat J147 suivant dans la liste complète, même s’il n’est pas retenu. La dernière fin exclusive utilise start_pts + duration_ts mesurés par ffprobe sur le flux choisi. Toute borne manquante, incohérente ou non bornée fait échouer l’opération sans rapport partiel.",
+        "inputs": [
+          {
+            "port_id": "video",
+            "role": "exact_source_mp4_for_j147_scene_and_j148_preview_reports",
+            "kinds": [
+              "video.clip"
+            ],
+            "media_types": [
+              "video/mp4"
+            ],
+            "formats": [
+              "mp4"
+            ],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          },
+          {
+            "port_id": "scene_report",
+            "role": "j147_v1_1_hash_bound_scene_cut_report_for_the_video",
+            "kinds": [
+              "analysis_report"
+            ],
+            "media_types": [
+              "application/json"
+            ],
+            "formats": [
+              "owow-mp4-scene-cuts-report-v1"
+            ],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          },
+          {
+            "port_id": "preview_report",
+            "role": "j148_v1_0_hash_bound_preview_report_for_the_video_and_scene_report",
+            "kinds": [
+              "analysis_report"
+            ],
+            "media_types": [
+              "application/json"
+            ],
+            "formats": [
+              "owow-mp4-scene-preview-report-v1"
+            ],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          },
+          {
+            "port_id": "previews",
+            "role": "j148_png_previews_in_report_order",
+            "kinds": [
+              "image.raster"
+            ],
+            "media_types": [
+              "image/png"
+            ],
+            "formats": [
+              "png"
+            ],
+            "min_artifacts": 1,
+            "max_artifacts": 32,
+            "optional": false
+          }
+        ],
+        "outputs": [
+          {
+            "port_id": "report",
+            "role": "hash_bound_exact_selected_scene_interval_catalog",
+            "kinds": [
+              "analysis_report"
+            ],
+            "media_types": [
+              "application/json"
+            ],
+            "formats": [
+              "owow-mp4-scene-intervals-report-v1"
+            ],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          }
+        ],
+        "capabilities": [
+          "video.analyze.scene-interval-catalog"
+        ],
+        "requirements": {
+          "network": "not_required",
+          "gpu": "not_required",
+          "minimum_memory_mb": 512,
+          "notes": [
+            "ffprobe est un prérequis local fourni par l’opérateur. Aucun binaire, filtre, package ou modèle n’est installé ou téléchargé automatiquement; aucune invocation FFmpeg n’est nécessaire.",
+            "Le profil source reprend J148: MP4 ≤128 MiB et 300 s, au plus huit flux, vidéo codée ≤1920 × 1080; les rapports J147 et J148 sont bornés respectivement à 512 KiB et 256 KiB. Les previews sont limitées à 32 PNGs, 16 MiB chacune et 128 MiB au total.",
+            "J147 doit être schema_version 1.1.0 et J148 schema_version 1.0.0. Le handler compare SHA-256 des octets exacts du MP4, du rapport J147 et du rapport J148; J148 doit référencer le hash MP4, le hash J147, le flux global et le time_base exacts. La liste candidate_indexes J148 et ses enregistrements frames doivent correspondre en cardinalité et ordre; les PNGs d’entrée doivent suivre cet ordre, correspondre aux hashes SHA-256 et aux dimensions IHDR déclarées.",
+            "Un candidat retenu commence à son PTS entier signé du rapport J147. Si ce candidat n’est pas le dernier de la liste complète J147, son end_pts_exclusive est le PTS du candidat suivant dans cette liste, qu’il soit retenu ou non. Pour le dernier candidat seulement, end_pts_exclusive = start_pts + duration_ts du flux vidéo courant selon ffprobe. Le handler exige start_pts et duration_ts int64 exacts, duration_ts > 0, un time_base identique aux rapports, une somme int64 bornée et duration_pts = end_pts_exclusive - start_pts strictement positif. Les champs absents, N/A, booléens, chaînes, débordements ou bornes ambiguës font échouer fermé.",
+            "Le rapport de sortie fermé contient les hashes MP4/J147/J148, video_stream_index, time_base, start_pts et duration_ts de ffprobe, ainsi qu’un intervalle et le hash/dimensions de preview par candidat. Chaque PNG est hashé en flux et vérifié par parseur borné de signature, IHDR, chunks et CRC; sa largeur/hauteur IHDR doit correspondre aux dimensions déclarées dans J148. Les octets PNG ne sont pas copiés en stockage temporaire. JSON Schema ferme la structure et les plages numériques; l’égalité des sources, membership/order, calcul des bornes et relations de hash relèvent du handler.",
+            "Le JSON ffprobe stdout est plafonné à 1 MiB. Le rapport final est borné à 256 KiB en mémoire. Une deadline monotone globale de 600 s couvre la lecture, les hash, le staging MP4, l’unique ffprobe, la validation streaming des previews et la sérialisation. Un thread, protocoles file/pipe seulement. Le MP4 source et les PNGs ne sont jamais modifiés; aucune image ou vidéo n’est produite. Pas de découpe, rendu, choix de scènes ou placement audio automatique. CPU/RSS natifs non confinés."
+          ]
+        },
+        "cost_profile": {
+          "estimated_seconds": 600,
+          "peak_memory_mb": 512,
+          "external_cost_minor_units": 0,
+          "currency": "EUR",
+          "estimate_basis": "Borne locale non mesurée pour un MP4 de 128 MiB maximum, deux rapports ≤768 KiB cumulés et 32 PNGs ≤128 MiB cumulés, avec un seul ffprobe et un thread. La mémoire/CPU du processus natif ne sont pas confinées."
+        },
+        "reversibility": {
+          "reversible": true,
+          "loss_profile": "analysis_only",
+          "losses": [
+            "Le catalogue contient seulement les intervalles des previews J148 fournies; il ne représente pas les scènes ignorées et ne contient aucun échantillon média.",
+            "Les intervalles ne découpent ni ne rendent le MP4 et ne déterminent aucun ordre de montage ou placement audio."
+          ],
+          "notes": "Le MP4, les rapports et les PNGs restent des artefacts séparés et inchangés. Pour corriger le choix, produire une nouvelle liste de previews J148 puis régénérer ce catalogue."
+        },
+        "execution": {
+          "deterministic": true,
+          "output_policy": "new_artifact",
+          "side_effects": false,
+          "cacheable": false,
+          "timeout_seconds": 600
+        },
+        "extensions": {
+          "owow.adapter": {
+            "input_mode": "stream"
+          },
+          "owow.execution": {
+            "requires_human_approval": true,
+            "parameters": {
+              "required": [],
+              "additional_properties": false
+            }
+          },
+          "owow.ffmpeg": {
+            "system_binaries": [
+              {
+                "command": "ffprobe",
+                "purpose": "validate exact MP4, stream index, time_base and exact start_pts/duration_ts; no media decoding or FFmpeg process",
+                "checked_at_handler_entry_before_subprocess": true
+              }
+            ],
+            "scene_report_format": "owow-mp4-scene-cuts-report-v1",
+            "scene_report_required_schema_version": "1.1.0",
+            "scene_report_schema_path": "mp4-scene-cuts-report.schema.json",
+            "scene_report_maximum_bytes": 524288,
+            "preview_report_format": "owow-mp4-scene-preview-report-v1",
+            "preview_report_required_schema_version": "1.0.0",
+            "preview_report_schema_path": "mp4-scene-preview-report.schema.json",
+            "preview_report_maximum_bytes": 262144,
+            "report_format": "owow-mp4-scene-intervals-report-v1",
+            "report_schema_version": "1.0.0",
+            "report_schema_path": "mp4-selected-scene-intervals-report.schema.json",
+            "report_maximum_bytes": 262144,
+            "report_fields": [
+              "schema_version",
+              "source_sha256",
+              "scene_report_sha256",
+              "preview_report_sha256",
+              "video_stream_index",
+              "time_base",
+              "stream_start_pts",
+              "stream_duration_ts",
+              "intervals"
+            ],
+            "interval_fields": [
+              "candidate_index",
+              "start_pts",
+              "end_pts_exclusive",
+              "duration_pts",
+              "preview_sha256",
+              "width_px",
+              "height_px"
+            ],
+            "report_schema_scope": "closed structural keys and integer/hash ranges; byte-identical input hashes, report version/hash-chain equality, stream/time_base equality, preview count/order/content/hash/dimensions, next-candidate interval bounds and exact ffprobe final boundary are runtime handler invariants",
+            "resource_limits": {
+              "maximum_mp4_input_bytes": 134217728,
+              "scene_report_input_bytes_maximum": 524288,
+              "preview_report_input_bytes_maximum": 262144,
+              "maximum_preview_png_count": 32,
+              "maximum_preview_png_bytes": 16777216,
+              "maximum_total_preview_png_bytes": 134217728,
+              "maximum_total_input_bytes": 269221888,
+              "maximum_source_duration_seconds": 300,
+              "maximum_source_streams": 8,
+              "maximum_source_width_px": 1920,
+              "maximum_source_height_px": 1080,
+              "maximum_preview_width_px": 1920,
+              "maximum_preview_height_px": 1920,
+              "maximum_preview_pixel_area": 2073600,
+              "ffprobe_json_bytes_maximum": 1048576,
+              "report_bytes_maximum": 262144,
+              "report_intervals_maximum": 32,
+              "maximum_temporary_disk_bytes": 134217728,
+              "maximum_threads": 1,
+              "operation_timeout_seconds": 600,
+              "allowed_protocols": [
+                "file",
+                "pipe"
+              ],
+              "maximum_ffprobe_invocations": 1,
+              "operation_deadline_scope": "one monotonic 600-second deadline for all input reads/hashes, MP4 staging, one ffprobe, preview PNG validation and report serialization",
+              "preview_validation_mode": "one preview PNG read and hashed at a time; no PNG media is written to temporary storage",
+              "input_bytes_arithmetic": "128MiB MP4 + 512KiB J147 report + 256KiB J148 report + 128MiB total PNGs = 269221888 bytes"
+            },
+            "source_mutability": "read_only; all four input classes remain unchanged; only a new JSON catalog is emitted",
+            "media_streams": {
+              "audio": "none",
+              "subtitle": "none"
+            },
+            "automatic_scene_selection": false,
+            "automatic_audio_placement": false,
+            "media_rendering_or_cutting": false,
+            "interval_endpoint_rules": {
+              "start_pts": "PTS of the retained J147 candidate indexed by the J148 preview record",
+              "nonfinal_end_pts_exclusive": "PTS of the immediately following candidate in the complete J147 candidates array, regardless of whether that next candidate has a preview",
+              "final_end_pts_exclusive": "ffprobe video stream start_pts + duration_ts in the exact stream time_base; both must be exact int64 values and the sum must fit int64"
+            },
+            "interval_integer_ranges": {
+              "pts_endpoints": "signed int64",
+              "duration_pts": "positive unsigned range 1..18446744073709551615 (difference of signed int64 endpoints); no float conversion"
+            },
+            "duration_ts_definition": "ffprobe duration_ts is an exact integer duration expressed in the selected stream time_base; missing/N/A/non-integer values are rejected"
           }
         }
       }
