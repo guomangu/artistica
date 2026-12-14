@@ -1,6 +1,6 @@
 # Roadmap Autonome — uniw
 
-_Dernière mise à jour : 2026-12-14T02:44:25+01:00_
+_Dernière mise à jour : 2026-12-14T02:47:22+01:00_
 
 - [x] **Jalon 1 — Architecture bidirectionnelle & contrats** (`DONE` — 2026-12-12T02:53:42+01:00)
   - Contrats du graphe bidirectionnel, exemples UX, grille d’acceptation statique et quatre schémas JSON intégrés. Revue statique propre; aucune exécution ni aucun test du projet.
@@ -500,3 +500,9 @@ _Dernière mise à jour : 2026-12-14T02:44:25+01:00_
   - J136 ajoute un rapport technique déterministe, borné et par canal pour comparer le signal source et ses dérivations. Benchmark conceptuel FFmpeg `astats` et librosa RMS; licence FFmpeg dépend de sa configuration et librosa ISC avec cible upstream actuelle Python ≥3.12. Aucune dépendance ou code repris; OWOW conserve le profil Python 3.10+ léger. I=9,A=10,E=4,S=22,5. Revue statique seulement.
 - [x] **Jalon 136 — produire un rapport technique de signal pour WAV PCM16** (`DONE` — 2026-12-14T02:44:25+01:00)
   - Intégré sur main au commit 7661ee9 : opération facultative `audio.analyze.pcm16-wav-signal-report`, manifeste, guide, benchmark et grille statique. Un WAV PCM16 J12 produit un JSON ≤16 KiB avec mesures entières par canal au global et par buckets d’une seconde, plages semi-ouvertes de frames et `sample_count` explicite. Les hits pleine-échelle sont des comptes de samples, pas une preuve d’écrêtage audible; aucun LUFS, true peak, silence ou jugement de qualité. 8 fichiers dans 5 dossiers (incluant le plan). `git diff --check`, parsing JSON et revue statique IDs/caps/champs propres. Aucun test/build/import/runtime/audio/média/FFmpeg/Vast/SSH/GPU exécuté. Readiness NON ÉVALUÉE, gate fermé, `DEFERRED_USER`.
+
+
+- [ ] **Cycle d’amélioration continue — transcription structurée et correction humaine** (`IN_PROGRESS` — 2026-12-14T02:47:22+01:00)
+  - L’audit après J136 constate que les sous-titres acceptent déjà VTT/SRT, mais qu’il manque une forme intermédiaire locale, modèle-indépendante et corrigeable pour des segments et des mots horodatés. J137 ajoutera un transcript JSON strict vers WebVTT. Benchmark conceptuel OpenAI Whisper : sorties segmentées (start/end/text) et option d’horodatage mot; code upstream MIT, mais dépendances de calcul lourdes (NumPy, Numba, PyTorch, etc.). Aucun code, modèle ou paquet repris; la licence des poids n’est pas évaluée dans ce jalon. I=10,A=10,E=6,S≈16,7. Sources : [Whisper timestamps](https://github.com/openai/whisper/blob/main/whisper/transcribe.py), [licence du code Whisper](https://github.com/openai/whisper/blob/main/LICENSE), [dépendances upstream](https://github.com/openai/whisper/blob/main/pyproject.toml).
+- [ ] **Jalon 137 — représenter un transcript corrigible et l’exporter en WebVTT** (`IN_PROGRESS` — 2026-12-14T02:47:22+01:00)
+  - IN_PROGRESS. Définir un artefact transcript JSON versionné avec segments millisecondés, texte humainement corrigeable, mots horodatés optionnels, confiance entière facultative et marqueur de locuteur optionnel. Ajouter un convertisseur strict vers WebVTT à granularité segment ou mot explicite, borné et sans perte silencieuse; JSON source conservé comme artefact distinct. Aucun moteur ASR, modèle, téléchargement, GPU, FFmpeg, API, installation ou réseau; pas de noyau lourd. Comparer les contrats/documenter benchmark et limites, grille d’acceptation statique uniquement; exécution/tests différés.
