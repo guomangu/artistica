@@ -1205,8 +1205,8 @@ ou `blocked` et un code `validation_code` générique. `validated` ne signifie
 que les deux documents ont été lus/validés et qu'un rapport a été généré; il
 retourne le code `0`, même si un statut de champ indique mismatch,
 `not_covered` ou `not_evaluated`. `blocked` couvre les erreurs d'entrée,
-schéma, limites ou calcul et retourne le code `2`; le succès syntaxique ne
-prouve ni une correspondance, ni une readiness. Les statuts d'identité/devis
+schéma, limites ou calcul et retourne le code `2`. Le code `0` ne prouve ni
+concordance, ni readiness. Les statuts d'identité/devis
 sont `matched`/`mismatch`/`not_evaluated`; les statuts de volume sont
 `covered`/`not_covered`/`not_evaluated`. Un volume ne peut être `covered` ou
 `not_covered` que si les liens vers le plan et ses deux quotes sont tous
