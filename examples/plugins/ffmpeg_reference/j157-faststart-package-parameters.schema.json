@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:owow:schema:j157-faststart-package-parameters:1.0.0",
+  "title": "OWOW J157 faststart packaging parameters",
+  "description": "Explicit human approval for the exact J156 MP4 and report bytes. The handler must compare both hashes to the bytes actually staged before starting any FFmpeg subprocess. This record is a declared approval, not a cryptographic identity signature.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["approval"],
+  "properties": {
+    "approval": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["approved", "video_sha256", "report_sha256"],
+      "properties": {
+        "approved": { "const": true },
+        "video_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "Must equal SHA-256 of the exact J156 fragmented MP4 bytes consumed by this invocation."
+        },
+        "report_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "Must equal SHA-256 of the exact J156 provenance report bytes consumed by this invocation."
+        }
+      }
+    }
+  }
+}

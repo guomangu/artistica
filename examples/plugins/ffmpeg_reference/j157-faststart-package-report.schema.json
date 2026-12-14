@@ -1,0 +1,148 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:owow:schema:j157-faststart-package-report:1.0.0",
+  "title": "OWOW J157 faststart packaging report v1",
+  "description": "Closed structural provenance for stream-copy packaging of a J156 fragmented review MP4. Hash equality, approval binding, exact one-video/one-AAC stream membership, rational PTS/duration equivalence, frame-count equality, top-level box ordering, and absence/presence of fragmented boxes are handler invariants. Stream payloads are not independently hashed. Container metadata policy is explicit and player compatibility is not universal or certified.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "schema_version", "approval", "source", "output", "ffmpeg_version", "metadata_policy"],
+  "properties": {
+    "format": { "const": "owow-j157-faststart-package-report-v1" },
+    "schema_version": { "const": "1.0.0" },
+    "approval": { "$ref": "#/$defs/approval" },
+    "source": { "$ref": "#/$defs/source" },
+    "output": { "$ref": "#/$defs/output" },
+    "ffmpeg_version": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256,
+      "description": "First bounded line from the FFmpeg version listing. This does not fingerprint build configuration."
+    },
+    "metadata_policy": {
+      "const": "container_tags_chapters_not_preserved_reader_compatibility_not_universal",
+      "description": "Container tags and chapters are intentionally omitted by the remux; even a standard faststart MP4 does not guarantee universal player compatibility."
+    }
+  },
+  "$defs": {
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "signed_int64": {
+      "type": "integer",
+      "minimum": -9223372036854775808,
+      "maximum": 9223372036854775807
+    },
+    "positive_int64": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9223372036854775807
+    },
+    "time_base": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 64,
+      "pattern": "^[1-9][0-9]*/[1-9][0-9]*$",
+      "description": "Canonical positive rational text; reduction and exact comparisons are enforced by the handler."
+    },
+    "approval": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["approved", "video_sha256", "report_sha256"],
+      "properties": {
+        "approved": { "const": true },
+        "video_sha256": { "$ref": "#/$defs/sha256" },
+        "report_sha256": { "$ref": "#/$defs/sha256" }
+      },
+      "description": "Must reproduce the required operation parameter approval and match the exact input file hashes."
+    },
+    "video_stream": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["stream_index", "codec_name", "width_px", "height_px", "start_pts", "duration_ts", "time_base", "frame_count"],
+      "properties": {
+        "stream_index": { "const": 0 },
+        "codec_name": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "width_px": { "type": "integer", "minimum": 1, "maximum": 1920 },
+        "height_px": { "type": "integer", "minimum": 1, "maximum": 1080 },
+        "start_pts": { "$ref": "#/$defs/signed_int64" },
+        "duration_ts": { "$ref": "#/$defs/positive_int64" },
+        "time_base": { "$ref": "#/$defs/time_base" },
+        "frame_count": { "type": "integer", "minimum": 1, "maximum": 9000 }
+      },
+      "description": "The handler compares stream identity, dimensions, origin and duration exactly (cross-multiplying integer PTS and time_base), and requires the measured frame count to match. Source and output ticks may use different time bases if their rational values are equal."
+    },
+    "audio_stream": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["stream_index", "codec_name", "profile", "start_pts", "duration_ts", "time_base", "frame_count", "sample_rate_hz", "channels"],
+      "properties": {
+        "stream_index": { "const": 1 },
+        "codec_name": { "const": "aac" },
+        "profile": { "const": "LC" },
+        "start_pts": { "$ref": "#/$defs/signed_int64" },
+        "duration_ts": { "$ref": "#/$defs/positive_int64" },
+        "time_base": { "$ref": "#/$defs/time_base" },
+        "frame_count": { "type": "integer", "minimum": 1, "maximum": 14067 },
+        "sample_rate_hz": { "type": "integer", "minimum": 8000, "maximum": 48000 },
+        "channels": { "type": "integer", "enum": [1, 2] }
+      },
+      "description": "AAC-LC stream identity, sample rate/channel layout, exact origin/duration and measured access-unit count. Runtime enforces rational equality between source and output."
+    },
+    "fragmented_structure": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["moov_before_moof", "moof_present", "mdat_present"],
+      "properties": {
+        "moov_before_moof": { "const": true },
+        "moof_present": { "const": true },
+        "mdat_present": { "const": true }
+      },
+      "description": "Observed top-level box profile for the J156 fragmented review source."
+    },
+    "faststart_structure": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["moov_before_mdat", "moof_absent"],
+      "properties": {
+        "moov_before_mdat": { "const": true },
+        "moof_absent": { "const": true }
+      },
+      "description": "Observed top-level box profile for the non-fragmented faststart output."
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["video_sha256", "report_sha256", "bytes", "container_profile", "stream_count", "other_stream_count", "fragmented_structure", "video", "audio"],
+      "properties": {
+        "video_sha256": { "$ref": "#/$defs/sha256" },
+        "report_sha256": { "$ref": "#/$defs/sha256" },
+        "bytes": { "type": "integer", "minimum": 32, "maximum": 285212672 },
+        "container_profile": { "const": "fragmented_mp4_review" },
+        "stream_count": { "const": 2 },
+        "other_stream_count": { "const": 0 },
+        "fragmented_structure": { "$ref": "#/$defs/fragmented_structure" },
+        "video": { "$ref": "#/$defs/video_stream" },
+        "audio": { "$ref": "#/$defs/audio_stream" }
+      },
+      "description": "Measured input MP4 and exact J156 report. source.video_sha256 is the J156 MP4 output hash and must equal J156 report.output.sha256 and the approval video_sha256; source.report_sha256 must equal approval.report_sha256. The J156 report's top-level video_sha256 instead identifies its silent upstream input and is retained only as lineage, never compared to this J157 input. J156 output.container_profile must be fragmented_mp4_review; stream set is exactly one video and one AAC-LC audio stream."
+    },
+    "output": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["sha256", "bytes", "container", "container_profile", "stream_count", "other_stream_count", "faststart", "video", "audio"],
+      "properties": {
+        "sha256": { "$ref": "#/$defs/sha256" },
+        "bytes": { "type": "integer", "minimum": 32, "maximum": 285212672 },
+        "container": { "const": "mp4" },
+        "container_profile": { "const": "mp4_faststart" },
+        "stream_count": { "const": 2 },
+        "other_stream_count": { "const": 0 },
+        "faststart": { "$ref": "#/$defs/faststart_structure" },
+        "video": { "$ref": "#/$defs/video_stream" },
+        "audio": { "$ref": "#/$defs/audio_stream" }
+      },
+      "description": "Measured staged MP4 output. The handler requires exactly one copied video and one copied AAC-LC stream, no other streams, exact rational origin/duration equivalence and equal frame/access-unit counts."
+    }
+  }
+}
