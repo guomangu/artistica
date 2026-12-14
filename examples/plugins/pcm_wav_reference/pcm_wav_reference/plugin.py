@@ -1,15 +1,16 @@
 """Bounded, deterministic PCM16 WAV adapter using only Python's stdlib.
 
 The score operation makes simple integer-phase square-wave cues, while the
-other operations extract and repackage uncompressed PCM samples without
-changing their bytes. No playback device, codec, or semantic audio analysis is
-used.
+other operations extract/repackage uncompressed PCM samples or report bounded
+sample-level statistics. No playback device, codec, or semantic audio analysis
+is used.
 """
 
 from __future__ import annotations
 
 import io
 import json
+import math
 import struct
 import sys
 import wave
@@ -23,10 +24,14 @@ from owow.adapters.base import AdapterHandler, AdapterInput, ExecutionContext
 OP_SCORE_TO_WAV = "audio.synthesize.score-json-to-pcm16-wav"
 OP_WAV_TO_SAMPLES = "audio.analyze.pcm16-wav-to-samples"
 OP_SAMPLES_TO_WAV = "audio.synthesize.pcm16-samples-to-canonical-wav"
+OP_WAV_SIGNAL_REPORT = "audio.analyze.pcm16-wav-signal-report"
 
 _SCHEMA_VERSION = "1.0.0"
 _PCM_PROFILE = "owow.pcm16-wav.v1"
 _SAMPLE_FORMAT = "pcm-s16le"
+_SIGNAL_REPORT_PROFILE = "owow.pcm16-wav-signal-report.v1"
+_SIGNAL_REPORT_SCALE = 1_000_000
+_MAX_SIGNAL_REPORT_BYTES = 16 * 1024
 
 _MIN_SAMPLE_RATE = 8_000
 _MAX_SAMPLE_RATE = 48_000
@@ -64,6 +69,7 @@ def handlers() -> Mapping[str, AdapterHandler]:
         OP_SCORE_TO_WAV: _score_to_wav_handler,
         OP_WAV_TO_SAMPLES: _wav_to_samples_handler,
         OP_SAMPLES_TO_WAV: _samples_to_wav_handler,
+        OP_WAV_SIGNAL_REPORT: _wav_signal_report_handler,
     }
 
 
@@ -430,6 +436,162 @@ def _wav_to_samples_handler(
         "Les métadonnées PCM",
     )
     return {"samples": (pcm,), "metadata": (metadata_bytes,)}
+
+
+def _round_half_up_ratio(numerator: int, denominator: int) -> int:
+    """Round a non-negative rational to nearest integer, ties upward."""
+
+    if numerator < 0 or denominator <= 0:
+        raise PcmWavAdapterError("Un rapport interne de métriques est invalide.")
+    quotient, remainder = divmod(numerator, denominator)
+    return quotient + (1 if remainder * 2 >= denominator else 0)
+
+
+def _rms_full_scale_ppm(sum_squares: int, sample_count: int) -> int:
+    """Return RMS amplitude as parts-per-million of signed PCM16 full scale.
+
+    The square root is rounded to nearest integer with exact integer
+    arithmetic; a half-way case rounds away from zero (all values are >= 0).
+    """
+
+    if sum_squares < 0 or sample_count <= 0:
+        raise PcmWavAdapterError("Le rapport RMS exige au moins un échantillon PCM valide.")
+    scale_square = _SIGNAL_REPORT_SCALE * _SIGNAL_REPORT_SCALE
+    full_scale_square = 32_768 * 32_768
+    numerator = sum_squares * scale_square
+    denominator = sample_count * full_scale_square
+    floor_value = math.isqrt(numerator // denominator)
+    midpoint_twice = 2 * floor_value + 1
+    if numerator * 4 >= denominator * midpoint_twice * midpoint_twice:
+        floor_value += 1
+    return floor_value
+
+
+def _new_signal_accumulator() -> dict[str, int]:
+    return {
+        "sample_count": 0,
+        "peak_abs_sample": 0,
+        "sum_sample_values": 0,
+        "sum_squared_sample_values": 0,
+        "full_scale_sample_count": 0,
+    }
+
+
+def _add_signal_sample(accumulator: dict[str, int], sample: int) -> None:
+    accumulator["sample_count"] += 1
+    accumulator["peak_abs_sample"] = max(accumulator["peak_abs_sample"], abs(sample))
+    accumulator["sum_sample_values"] += sample
+    accumulator["sum_squared_sample_values"] += sample * sample
+    if sample in (-32_768, 32_767):
+        accumulator["full_scale_sample_count"] += 1
+
+
+def _signal_metrics(accumulator: Mapping[str, int], channel_index: int) -> dict[str, int]:
+    sample_count = accumulator["sample_count"]
+    if sample_count <= 0:
+        raise PcmWavAdapterError("Une fenêtre vide ne peut pas produire de métriques par canal.")
+    peak_abs_sample = accumulator["peak_abs_sample"]
+    dc_numerator = accumulator["sum_sample_values"] * _SIGNAL_REPORT_SCALE
+    dc_denominator = sample_count * 32_768
+    dc_sign = -1 if dc_numerator < 0 else 1
+    dc_offset_full_scale_ppm = dc_sign * _round_half_up_ratio(abs(dc_numerator), dc_denominator)
+    return {
+        "channel_index": channel_index,
+        "peak_abs_sample": peak_abs_sample,
+        "peak_full_scale_ppm": _round_half_up_ratio(
+            peak_abs_sample * _SIGNAL_REPORT_SCALE,
+            32_768,
+        ),
+        "rms_full_scale_ppm": _rms_full_scale_ppm(
+            accumulator["sum_squared_sample_values"],
+            sample_count,
+        ),
+        "dc_offset_full_scale_ppm": dc_offset_full_scale_ppm,
+        "full_scale_sample_count": accumulator["full_scale_sample_count"],
+    }
+
+
+def _signal_report(
+    pcm: bytes,
+    sample_rate: int,
+    channels: int,
+    frame_count: int,
+) -> bytes:
+    """Summarize exact PCM16 sample statistics globally and in 1 s windows."""
+
+    if (
+        not pcm
+        or len(pcm) > _MAX_PCM_BYTES
+        or len(pcm) != frame_count * channels * _SAMPLE_WIDTH_BYTES
+        or not 1 <= frame_count <= sample_rate * (_MAX_DURATION_MS // 1_000)
+    ):
+        raise PcmWavAdapterError("Le PCM ne correspond pas au profil J12 pour l'analyse de signal.")
+
+    window_frames = sample_rate
+    window_count = (frame_count + window_frames - 1) // window_frames
+    global_accumulators = [_new_signal_accumulator() for _ in range(channels)]
+    window_accumulators = [
+        [_new_signal_accumulator() for _ in range(channels)]
+        for _ in range(window_count)
+    ]
+
+    channel_index = 0
+    frame_index = 0
+    window_index = 0
+    for (sample,) in struct.iter_unpack("<h", pcm):
+        _add_signal_sample(global_accumulators[channel_index], sample)
+        _add_signal_sample(window_accumulators[window_index][channel_index], sample)
+        channel_index += 1
+        if channel_index == channels:
+            channel_index = 0
+            frame_index += 1
+            if frame_index < frame_count and frame_index % window_frames == 0:
+                window_index += 1
+
+    if frame_index != frame_count or channel_index != 0:
+        raise PcmWavAdapterError("Le nombre de frames PCM ne correspond pas au profil J12.")
+
+    report = {
+        "schema_version": _SCHEMA_VERSION,
+        "profile": _SIGNAL_REPORT_PROFILE,
+        "sample_format": _SAMPLE_FORMAT,
+        "sample_rate": sample_rate,
+        "channels": channels,
+        "frame_count": frame_count,
+        "window_frames": window_frames,
+        "scale": _SIGNAL_REPORT_SCALE,
+        "global_metrics": [
+            _signal_metrics(accumulator, channel)
+            for channel, accumulator in enumerate(global_accumulators)
+        ],
+        "windows": [
+            {
+                "window_index": index,
+                "frame_start": index * window_frames,
+                "frame_end_exclusive": min((index + 1) * window_frames, frame_count),
+                "metrics_by_channel": [
+                    _signal_metrics(accumulator, channel)
+                    for channel, accumulator in enumerate(accumulators)
+                ],
+            }
+            for index, accumulators in enumerate(window_accumulators)
+        ],
+    }
+    return _encode_json(report, _MAX_SIGNAL_REPORT_BYTES, "Le rapport de signal PCM16")
+
+
+def _wav_signal_report_handler(
+    inputs: Mapping[str, Sequence[AdapterInput]],
+    parameters: Mapping[str, Any],
+    context: ExecutionContext,
+) -> Mapping[str, tuple[bytes, ...]]:
+    del context
+    _empty_parameters(parameters)
+    wav_reader = _one_reader(inputs, "wav")
+    wav_raw = _read_bounded(wav_reader, _MAX_WAV_BYTES, "Le fichier WAV")
+    pcm, sample_rate, channels, frame_count = _parse_strict_wave(wav_raw)
+    report = _signal_report(pcm, sample_rate, channels, frame_count)
+    return {"report": (report,)}
 
 
 def _samples_to_wav_handler(
