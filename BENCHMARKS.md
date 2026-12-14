@@ -291,20 +291,27 @@ pas les médias. Cette séparation illustre l’intérêt d’un plan éditorial
 révisable distinct du rendu. Le modèle `RationalTime` sérialise toutefois
 `value` et `rate` comme nombres `double`; il ne doit donc pas remplacer les PTS
 entiers signés et le `time_base` qui attestent les frames OWOW. J149 gardera un
-catalogue OWOW exact, sans dépendance OpenTimelineIO ni reprise de code. Le
-projet est publié sous Apache-2.0.
+catalogue OWOW exact, sans dépendance OpenTimelineIO ni reprise de code. Les
+intervalles OWOW restent semi-ouverts en PTS : les scènes choisies s'arrêtent
+au candidat suivant de la liste complète J147, et la dernière borne reprend
+le champ ffprobe `start_pts` du flux plus `duration_ts` dans le même
+`time_base`. Le rapport
+lie les trois sources et chaque aperçu par hash, mais ne transporte aucun
+média et ne réalise ni découpe ni rendu.
 
 Sources primaires consultées le 2026-12-14 : [dépôt et aperçu du modèle
 OpenTimelineIO](https://github.com/AcademySoftwareFoundation/OpenTimelineIO),
 [plages temporelles et `source_range`](https://github.com/AcademySoftwareFoundation/OpenTimelineIO/blob/main/docs/tutorials/time-ranges.md),
 [schéma sérialisé `RationalTime`](https://github.com/AcademySoftwareFoundation/OpenTimelineIO/blob/main/docs/tutorials/otio-serialized-schema.md),
-[licence Apache-2.0](https://github.com/AcademySoftwareFoundation/OpenTimelineIO/blob/main/LICENSE.txt).
+[licence Apache-2.0](https://github.com/AcademySoftwareFoundation/OpenTimelineIO/blob/main/LICENSE.txt),
+[source Doxygen ffprobe pour `start_pts` et `duration_ts`](https://ffmpeg.org/doxygen/trunk/ffprobe_8c_source.html).
+Références consultées le 2026-12-14; aucune recherche réseau additionnelle n'a été effectuée dans J149.
 
 ## Réutilisation
 
 Ces benchmarks ont été examinés pour comparer des idées uniquement. **Aucun
 code source, fichier de spécification, schéma ou dépendance de DVC, in-toto,
-SLSA, Whisper, JSON Schema, FFmpeg `volume`/`loudnorm`/`scdet` ou RFC 6902 n’a été
+SLSA, Whisper, JSON Schema, FFmpeg `volume`/`loudnorm`/`scdet`, OpenTimelineIO ou RFC 6902 n’a été
 repris dans OWOW.** Les
 liens et licences ci-dessus servent à identifier les sources consultées; ils
 ne changent pas la licence du projet OWOW ni ses exigences.

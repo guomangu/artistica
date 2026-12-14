@@ -194,3 +194,49 @@ et la hauteur est contrôlé par le handler. Les résultats heuristiques scdet
 peuvent viser un flash ou un mouvement plutôt qu'une coupe éditoriale; la
 validation du choix reste humaine. Les validations comportementales de cette
 opération restent **`DEFERRED_USER`**.
+
+## Catalogue d'intervalles des scènes retenues (Jalon 149)
+
+`video.analyze.mp4-selected-scene-intervals` consomme le MP4, le rapport de
+scènes J147 v1.1, le rapport d'aperçus J148 v1.0 et les PNG correspondantes.
+Il n'accepte aucun paramètre supplémentaire : les indexes J148 déterminent
+les seules scènes cataloguées. Le handler compare les hashes exacts du MP4,
+des deux rapports et des PNGs, le flux global, le `time_base`, l'ordre des
+indexes et les dimensions déclarées. Il produit uniquement le JSON fermé
+`owow-mp4-scene-intervals-report-v1` (`schema_version: "1.0.0"`), sans
+modifier, couper ou rendre le MP4.
+
+Les intervalles sont `[start_pts, end_pts_exclusive)` en ticks du
+`time_base`. Chaque début est le PTS du candidat sélectionné. La fin est le
+PTS du candidat J147 suivant dans la liste complète, même si ce candidat n'a
+pas été retenu dans J148. Pour le dernier candidat de cette liste, ffprobe
+doit fournir les champs `start_pts` et `duration_ts` entiers int64 exacts du
+flux vidéo, dans le `time_base` déjà vérifié; la fin vaut précisément le
+`start_pts` ffprobe du flux + `duration_ts`. L'addition doit tenir en int64. Chaque
+`duration_pts = end_pts_exclusive - start_pts` est positive et représentée
+comme entier jusqu'à `uint64`. `N/A`, un champ absent ou mal typé, un
+time_base différent, un overflow ou une durée invalide fait échouer le plan;
+aucune durée en secondes n'est arrondie pour fabriquer une borne.
+
+Le rapport lie les hashes du MP4, du rapport J147 et du rapport J148; pour
+chaque scène il garde l'index, le PTS de début et de fin, `duration_pts`, le
+hash de la prévisualisation et ses dimensions. Cela rend le plan inspectable
+et corrigeable : changer les indexes puis régénérer J148/J149 met à jour les
+intervalles. Il n'y a ni décision narrative automatique ni placement audio.
+
+| Limite J149 | Valeur maximale |
+| --- | ---: |
+| MP4 source / rapports J147-J148 | 128 Mio / 512 Kio / 256 Kio |
+| PNGs consommées | 32; 16 Mio chacune, 128 Mio au total; RGB24 8 bits, côtés ≤1920, aire ≤2 073 600 pixels |
+| JSON ffprobe / rapport final | 1 Mio / 256 Kio |
+| Entrées cumulées maximales | 256 Mio + 768 Kio |
+| Staging disque temporaire | 128 Mio (MP4 seul); PNGs validées en streaming |
+| Durée, flux, dimensions source | 300 s, 8, 1920 × 1080 |
+| Threads / protocoles / deadline globale | 1 / `file` et `pipe` / 600 s |
+
+Une deadline monotone globale couvre copie/hash du MP4, lecture des deux
+rapports en mémoire, un ffprobe borné et la validation/hash streaming des PNGs.
+Le plugin ne lance pas FFmpeg dans cette opération. `duration_ts` est publié
+par ffprobe en unités du `time_base` du flux; voir la source primaire consultée
+le 2026-12-14 : [Doxygen ffprobe](https://ffmpeg.org/doxygen/trunk/ffprobe_8c_source.html).
+La validation comportementale reste **`DEFERRED_USER`**.

@@ -272,6 +272,20 @@ ne fait ni sélection sémantique ni storyboard. Les validations réelles resten
 **`DEFERRED_USER`**; voir le [guide vidéo](docs/usage/video-frame-extraction.md)
 et le [guide audiovisuel](docs/usage/audiovisual-bridge.md).
 
+J149 ajoute `video.analyze.mp4-selected-scene-intervals`. L'opération reçoit
+le MP4, les rapports J147 v1.1 et J148 v1.0, puis les PNG ordonnées. Elle
+publie seulement un rapport JSON fermé et hash-bound; aucun média n'est coupé
+ou rendu. Chaque intervalle commence au PTS du candidat retenu et finit au PTS
+du candidat J147 immédiatement suivant dans la liste complète, même s'il n'a
+pas été retenu. Pour le dernier candidat, la fin exacte vient de
+`start_pts` (champ ffprobe du flux) + `duration_ts`, dans son `time_base`. Le rapport lie
+les hashes du MP4, des deux rapports et de chaque PNG, avec le flux,
+`time_base`, les index et `duration_pts`. Si `start_pts` ou `duration_ts`
+manque (`N/A`), si les unités diffèrent ou si une somme déborde, l'opération
+échoue fermé. Pour corriger le plan, choisir d'autres indexes puis régénérer
+les aperçus J148 et le catalogue J149. Aucun placement audio ou choix
+automatique n'est appliqué; le comportement réel reste **`DEFERRED_USER`**.
+
 Le plugin facultatif `examples/plugins/karaoke_reference/` ajoute le pont J22
 `timeline_sync.json` v2 → cues karaoké canoniques → ASS, ainsi que l'extraction
 ASS → cues sur le seul profil ASS qu'il génère. `\kf` porte une durée entière
