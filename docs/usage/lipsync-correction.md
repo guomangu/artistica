@@ -38,15 +38,19 @@ sans valeur par défaut. Pour chaque plage vidéo semi-ouverte
 entière exacte : `[start_ms + audio_offset_ms, end_ms + audio_offset_ms)`.
 Cette plage doit rester dans la durée de la piste audio; aucune durée égale
 entre les fichiers n'est exigée et aucune synchronisation automatique n'est
-inférée. Les segments sont ordonnés et non chevauchants. Les intervalles
-`gaps` marquent des plages sans correction; ils sont facultatifs, des gaps
-entre segments non ciblés et des portions non couvertes sont permis. Les
-portions non couvertes restent inchangées et hors de la correction demandée;
-il n'est pas exigé que segments et gaps partitionnent tout l'axe vidéo. Les
-segments et gaps déclarés ne peuvent pas se chevaucher. Les bornes, unicités,
-références de cibles et cohérences entre sources sont des contraintes
-inter-champs; sans moteur, leur validation comportementale n'a pas été
-démontrée.
+inférée. Les segments sont les intervalles candidats, ordonnés et non
+chevauchants. Leur union avec `gaps` doit former une partition complète de
+l'axe vidéo : chaque intervalle vide entre segments candidats, ainsi que tout
+espace en tête ou en fin, est représenté par un gap explicite. Les gaps sont
+des plages pass-through sans correction; ils ne sont jamais interpolés. Cette
+couverture structurelle n'impose pas de traiter tous les candidats :
+`selected_segment_ids` désigne explicitement les segments à recalculer et peut
+être un sous-ensemble strict. Les candidats non sélectionnés restent
+pass-through ou sont réutilisés depuis une sortie et un rapport antérieurs
+vérifiés par hash. Les segments et gaps déclarés ne peuvent pas se chevaucher.
+Les bornes, unicités, références de cibles et cohérences entre sources sont
+des contraintes inter-champs; sans moteur, leur validation comportementale
+n'a pas été démontrée.
 
 Les empreintes identifient les octets retenus, mais ne prouvent ni leur
 authenticité, ni leur origine, ni l'accord du titulaire des droits. Le rapport
@@ -106,10 +110,10 @@ les poids, dépendances, identités ou contenus.
 
 ## Références de contrat
 
-Le contrat exige le refus des overlaps et des plages audio calculées par
-offset qui sortent de la piste; il ne corrige pas ces écarts et n'infère pas
-un offset automatiquement. Les schémas et le manifeste définissent les
-propriétés normatives; cette page explique leur portée produit sans les
-remplacer.
+Le contrat exige le refus des overlaps, d'une partition incomplète et des
+plages audio calculées par offset qui sortent de la piste; il ne corrige pas
+ces écarts et n'infère pas un offset automatiquement. Les schémas et le
+manifeste définissent les propriétés normatives; cette page explique leur
+portée produit sans les remplacer.
 L'implémentation demeure indisponible et les validations comportementales
 restent **`DEFERRED_USER`**. Aucun moteur n'est exécuté dans le cadre de J155.

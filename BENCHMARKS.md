@@ -480,8 +480,12 @@ Le contrat J155 associe l'opération/capability
 décrit cibles, segments, portée choisie et gaps. Il utilise un axe vidéo
 unique et un `audio_offset_ms` signé obligatoire pour mapper les plages vidéo
 vers l'audio par addition exacte en millisecondes; les durées des fichiers
-peuvent différer et aucun auto-sync ni couverture intégrale n'est exigé. Les
-overlaps et les plages audio hors limites sont refusés. Le rapport hash-lie plan,
+peuvent différer et aucun auto-sync n'est inféré. Segments candidats et gaps
+pass-through explicites partitionnent tout l'axe vidéo; la sélection peut
+rester un sous-ensemble des candidats, dont les autres sont pass-through ou
+réutilisés depuis un lot antérieur vérifié par hash. Les gaps ne sont jamais
+interpolés; les overlaps et les plages audio hors limites sont refusés. Le
+rapport hash-lie plan,
 sources, sortie et provenance du moteur, et sépare IDs recalculés/réutilisés,
 scores, revue visuelle et jugement de chant. Les plafonds d'entrée/sortie et
 les règles de reprise sont propres au contrat OWOW; ils ne constituent ni un

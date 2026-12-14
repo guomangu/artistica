@@ -505,8 +505,10 @@ restent immuables, les sorties sont nouvelles et une reprise distingue les
 segments recalculés de ceux réutilisés depuis une vidéo/rapport antérieurs
 vérifiés par hash. Un seul axe vidéo et `audio_offset_ms` signé explicite
 projettent chaque plage vidéo vers la piste audio par addition entière; aucune
-synchronisation automatique, couverture complète ou égalité de durées n'est
-exigée, mais les overlaps et plages audio hors durée sont refusés. Voir les
+synchronisation automatique ni égalité de durées n'est exigée. Segments
+candidats et gaps/pass-through explicites partitionnent l'axe vidéo complet,
+mais seuls les IDs choisis doivent être recalculés; overlaps et plages audio
+hors durée sont refusés. Voir les
 [formats et plafonds dans le guide](docs/usage/lipsync-correction.md).
 Les scores automatiques, la revue visuelle humaine et la qualité de chant ou
 musique sont séparés. Aucune garantie de lip-sync du rap français ou du chant.
