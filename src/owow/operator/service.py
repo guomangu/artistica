@@ -681,6 +681,7 @@ def _remote_transfer_reconciliation_report(
     transfer_item_quote_bindings: Sequence[Mapping[str, Any]] | None = None,
     provider_offer_ingress_rate_binding_status: str | None = None,
     provider_offer_egress_rate_binding_status: str | None = None,
+    provider_offer_compute_rate_binding_status: str | None = None,
     transfer_item_rate_bindings: Sequence[Mapping[str, Any]] | None = None,
 ) -> dict[str, Any]:
     report: dict[str, Any] = {
@@ -749,6 +750,10 @@ def _remote_transfer_reconciliation_report(
     if provider_offer_egress_rate_binding_status is not None:
         report["provider_offer_egress_rate_binding_status"] = (
             provider_offer_egress_rate_binding_status
+        )
+    if provider_offer_compute_rate_binding_status is not None:
+        report["provider_offer_compute_rate_binding_status"] = (
+            provider_offer_compute_rate_binding_status
         )
     if transfer_item_rate_bindings is not None:
         report["transfer_item_rate_bindings"] = list(transfer_item_rate_bindings)
@@ -2135,6 +2140,7 @@ class OperatorService:
 
         provider_offer_ingress_rate_binding_status: str | None = None
         provider_offer_egress_rate_binding_status: str | None = None
+        provider_offer_compute_rate_binding_status: str | None = None
         transfer_item_rate_bindings: list[dict[str, Any]] | None = None
         if inventory_version == "1.1.0":
             inventory_rates = (
@@ -2161,6 +2167,12 @@ class OperatorService:
                 _reconciliation_numeric_match_status(
                     inventory_rates.get("egress_usd_per_tb"),
                     provider_rates.get("egress_usd_per_tb"),
+                )
+            )
+            provider_offer_compute_rate_binding_status = (
+                _reconciliation_numeric_match_status(
+                    inventory_rates.get("compute_instance_usd_per_hour"),
+                    provider_rates.get("compute_instance_usd_per_hour"),
                 )
             )
             transfer_item_rate_bindings = []
@@ -2258,6 +2270,9 @@ class OperatorService:
                         provider_offer_egress_rate_binding_status=(
                             provider_offer_egress_rate_binding_status
                         ),
+                        provider_offer_compute_rate_binding_status=(
+                            provider_offer_compute_rate_binding_status
+                        ),
                         transfer_item_rate_bindings=transfer_item_rate_bindings,
                     )
                 byte_totals, _ = byte_totals_result
@@ -2332,6 +2347,9 @@ class OperatorService:
                 provider_offer_egress_rate_binding_status=(
                     provider_offer_egress_rate_binding_status
                 ),
+                provider_offer_compute_rate_binding_status=(
+                    provider_offer_compute_rate_binding_status
+                ),
                 transfer_item_rate_bindings=transfer_item_rate_bindings,
             )
 
@@ -2374,6 +2392,9 @@ class OperatorService:
             ),
             provider_offer_egress_rate_binding_status=(
                 provider_offer_egress_rate_binding_status
+            ),
+            provider_offer_compute_rate_binding_status=(
+                provider_offer_compute_rate_binding_status
             ),
             transfer_item_rate_bindings=transfer_item_rate_bindings,
         )

@@ -77,6 +77,7 @@ _SAFE_REPORT_KEYS = frozenset(
         "transfer_item_quote_bindings",
         "provider_offer_ingress_rate_binding_status",
         "provider_offer_egress_rate_binding_status", "transfer_item_rate_bindings",
+        "provider_offer_compute_rate_binding_status",
         "applicable_rate_binding_status",
         "ingress_volume_status", "egress_volume_status", "reconciliation_scope",
         "ingress_wire_bytes_delta", "ingress_wire_bytes_delta_status",
@@ -505,6 +506,7 @@ def _safe_string(key: str | None, value: Any) -> str | None:
     if key in {
         "provider_offer_ingress_rate_binding_status",
         "provider_offer_egress_rate_binding_status",
+        "provider_offer_compute_rate_binding_status",
         "applicable_rate_binding_status",
     }:
         return value if value in {"matched", "mismatch", "not_evaluated"} else None
@@ -1145,6 +1147,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                         f"{safe_report['provider_offer_ingress_rate_binding_status']}",
                         "provider_offer_egress_rate_binding_status : "
                         f"{safe_report['provider_offer_egress_rate_binding_status']}",
+                        "provider_offer_compute_rate_binding_status : "
+                        f"{safe_report['provider_offer_compute_rate_binding_status']}",
                     ]
                 )
                 for binding in safe_report.get("transfer_item_rate_bindings", []):
