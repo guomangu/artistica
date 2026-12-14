@@ -1758,6 +1758,10 @@ def _preview_scene_cuts_handler(
     if not raw_report:
         raise FFmpegAdapterError("Le rapport scdet est vide.")
     report, selected_candidates = _validate_scene_preview_report(raw_report, candidate_indexes)
+    seek_timestamps = tuple(
+        _scene_preview_seek_timestamp(candidate["pts"], report["time_base"])
+        for candidate in selected_candidates
+    )
 
     ffprobe = _resolve_binary("ffprobe")
     ffmpeg = _resolve_binary("ffmpeg")
@@ -1823,9 +1827,12 @@ def _preview_scene_cuts_handler(
         png_records: list[dict[str, Any]] = []
         total_png_bytes = 0
         total_log_bytes = 0
-        for index, candidate in zip(candidate_indexes, selected_candidates):
+        for index, candidate, seek_timestamp in zip(
+            candidate_indexes,
+            selected_candidates,
+            seek_timestamps,
+        ):
             pts = candidate["pts"]
-            seek_timestamp = _scene_preview_seek_timestamp(pts, source_time_base)
             remaining_total = _SCENE_PREVIEW_TOTAL_BYTES - total_png_bytes
             if remaining_total <= 0 or source_bytes + total_png_bytes >= _SCENE_PREVIEW_TEMP_BYTES:
                 raise FFmpegAdapterError("Le lot d'images dépasse son budget de stockage temporaire.")
