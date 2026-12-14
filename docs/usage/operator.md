@@ -206,6 +206,7 @@ Le rapport JSON et le texte exposent les mêmes statuts filtrés :
 `inventory_schema_valid`, `plan_schema_valid`, `plan_id_status`,
 `provider_offer_quote_status`, `cost_plan_provider_quote_status`,
 `ingress_volume_status`, `egress_volume_status`,
+`transfer_item_quote_bindings` en v1.1,
 `reconciliation_scope=submitted_rows_only`,
 `budget_readiness=not_evaluated`, `launch_authorized=false` et un
 `validation_code` générique. `status=validated` ou `blocked` décrit l'issue de
@@ -213,16 +214,31 @@ la validation locale : `validated` signifie seulement que les deux entrées ont
 été lues/validées et qu'un rapport a été produit; le code de sortie est `0`.
 `blocked` signale un échec d'entrée, schéma, limites ou calcul et retourne le
 code `2`. Le code `0` ne signifie ni concordance des IDs/quotes, ni volume
-`covered`, ni readiness ou autorisation. Un mismatch reste un statut de champ;
-il empêche le volume d'être `covered`, sans remplacer les autres champs par un
-statut global d'erreur.
+`covered`, ni readiness ou autorisation. Un mismatch reste un statut de champ,
+pas une erreur globale. Les mismatches des liens plan/snapshot empêchent les
+deux directions d'être évaluées; un binding de ligne mismatch ne bloque que
+les totaux de cette direction.
 L'identifiant de plan est comparé à celui du plan; le quote ID de l'inventaire
 (`selected_offer_snapshot.quote_id`) est comparé séparément à
 `provider_offer.quote_id` et `cost_plan.provider_quote_id`. Les statuts de
 liaison valent `matched`, `mismatch` ou `not_evaluated`. Un écart entre des
-valeurs présentes est un mismatch; une valeur absente, nulle ou impossible à
-évaluer reste `not_evaluated`, jamais zéro ni mismatch implicite. Les valeurs
+valeurs présentes est un mismatch; une valeur explicitement nulle ou
+impossible à évaluer après validation du schéma reste `not_evaluated`, jamais
+zéro ni mismatch implicite. Les valeurs
 d'ID et les chemins bruts ne sont pas recopiés dans le rapport filtré.
+
+En v1.1 seulement, `transfer_item_quote_bindings` expose pour chaque ligne
+soumise son `item_index` (1-based), sa `direction` et
+`offer_quote_binding_status`. Ce dernier compare `offer_quote_id` de la ligne à
+`selected_offer_snapshot.quote_id`, sans révéler ces identifiants. Deux quotes
+présentes et égales donnent `matched`; deux quotes présentes et différentes
+donnent `mismatch`. Une quote explicitement `null` donne `not_evaluated`.
+L'omission d'une propriété requise ou un type invalide bloque l'inventaire au
+niveau du schéma avant tout statut par ligne. La v1.0 conserve strictement la
+forme historique du rapport et n'ajoute pas cette collection.
+Cette liste décrit le lien ligne/snapshot indépendamment des trois liaisons
+globales au plan. Si une liaison globale ne correspond pas, les statuts par
+ligne restent rapportés, mais les deux directions restent `not_evaluated`.
 
 Pour une fiche 1.1, le contrôle ingress additionne une seule fois les
 `wire_bytes_estimated` ingress déclarés des lignes soumises et
@@ -236,7 +252,12 @@ comparaisons utilisent une arithmétique décimale exacte, sans flottant
 binaire : `covered` signifie que la déclaration ne dépasse pas le volume
 déclaré, `not_covered` qu'elle le dépasse, et `not_evaluated` qu'un champ
 nécessaire est manquant, nul ou indisponible. Ces contrôles de volume sont
-`not_evaluated` tant que les liens plan/quote ne sont pas tous `matched`; une
+`not_evaluated` tant que les trois liens plan/snapshot existants ne sont pas
+tous `matched` et que toutes les lignes soumises de la direction ont leur
+binding de quote `matched`. Une ligne non liée bloque seulement la direction
+où elle apparaît; les statuts de volume et le delta de l'autre direction
+restent évaluables si ses conditions sont réunies. Une direction sans lignes
+reste `not_evaluated`, même si le plan déclare des octets de modèle. Une
 comparaison de volume seule ne doit pas être attribuée à un autre plan ou
 devis. Pour la version 1.0, `byte_count` reste non qualifié; aucun contrôle de
 volume n'en est déduit et les deux statuts de volume restent
@@ -252,15 +273,17 @@ Pour une fiche `schema_version=1.1.0`, le rapport ajoute les champs
 direction, le delta signé exact en octets est la somme déclarée
 `wire_bytes_observed` moins la somme `wire_bytes_estimated` des lignes
 soumises, calculée comme entier signé dans la borne
-`[-INT64_MAX, INT64_MAX]`, sans flottant ni arrondi. Il s'agit d'une
-comparaison indépendante des statuts de volume
-`covered`/`not_covered`/`not_evaluated` et ne change pas la couverture du plan.
+`[-INT64_MAX, INT64_MAX]`, sans flottant ni arrondi. Le delta porte sur des
+totaux wire observés/estimés distincts du contrôle de volume, mais partage son
+gate de liaisons globales et par ligne; il ne change pas les statuts de volume
+ni la couverture du plan.
 
 Les deltas sont calculés uniquement en v1.1 et si les trois liaisons
 `plan_id_status`, `provider_offer_quote_status` et
 `cost_plan_provider_quote_status` valent toutes `matched`. Pour chaque
-direction, il faut au moins une ligne soumise et des valeurs `observed` et
-`estimated` présentes pour chaque ligne. Sinon le delta est `null` et le
+direction, il faut au moins une ligne soumise, un binding de quote `matched`
+pour chaque ligne de cette direction et des valeurs `observed` et `estimated`
+présentes pour chaque ligne. Sinon le delta est `null` et le
 statut `not_evaluated`; `null` signifie inconnu/incomplet et n'est jamais
 converti en zéro. En v1.0, `byte_count` reste non qualifié et n'alimente aucun
 delta.
