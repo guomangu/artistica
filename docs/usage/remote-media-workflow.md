@@ -865,7 +865,7 @@ confirme pas la readiness financière. `budget_readiness` reste
 `not_evaluated`; `launch_authorized` reste `false`. Cette comparaison ne
 remplace pas `remote-plan preflight` et n'autorise aucun lancement.
 
-## Estimer les durées des lignes de transfert (J180)
+## Estimer les durées et produire une copie d'inventaire (J180/J181)
 
 Depuis le checkout local, produire une estimation consultable avant toute
 opération distante :
@@ -879,10 +879,47 @@ owow --project "$PROJECT" remote-plan estimate-transfer-times \
 ```
 
 `--report` est facultatif. Lorsqu'il est fourni, la destination doit être
-absente; le rapport n'écrase aucun fichier. La commande lit l'inventaire et ses
-valeurs déclarées seulement : elle ne modifie pas la source, ne consulte aucun
-fournisseur ou instance et n'ouvre, ne vérifie ni ne hache les chemins locaux
-ou distants inscrits dans les lignes.
+absente; le rapport n'écrase aucun fichier. Pour demander plutôt une nouvelle
+copie complète v1.1 qui porte les valeurs calculées, lancer une invocation
+distincte avec `--output-inventory` à la place de `--report` :
+
+```sh
+owow --project "$PROJECT" remote-plan estimate-transfer-times \
+  --inventory "$TRANSFER_INVENTORY" \
+  --output-inventory "$PROJECT/remote-media-transfer-inventory-estimated.json"
+```
+
+`--report FILE` et `--output-inventory FILE` sont mutuellement exclusifs. La
+commande lit l'inventaire et ses valeurs déclarées seulement : elle ne modifie
+pas la source, ne consulte aucun fournisseur ou instance et n'ouvre, ne
+vérifie ni ne hache les chemins locaux ou distants inscrits dans les lignes.
+
+`--output-inventory` n'accepte que `schema_version=1.1.0`. Il produit une
+copie JSON complète et recalculée où seuls
+`transfer_items[*].estimate.ideal_seconds` et
+`transfer_items[*].estimate.estimated_seconds_with_margin` changent. Tous les
+autres champs et valeurs, dont `margin_percent`, ainsi que l'ordre des
+propriétés et des tableaux, restent préservés; les espaces de sérialisation
+peuvent être normalisés. Quand une donnée requise manque ou est `null`, le
+champ dérivé correspondant est effacé en `null`, même si la source portait une
+ancienne estimation. La source reste immuable.
+Le schéma v1.1 conserve `number|null` pour ces champs et reste compatible avec
+les valeurs fractionnaires historiques qu'il admet; la copie J181 ne produit
+que des plafonds en secondes entières bornés à `1_000_000_000`, conformément au
+schéma v1.1 inchangé. Aucun changement de schéma ou de version n'est introduit.
+
+La version 1.0 reste disponible en mode rapport seul; `--output-inventory`
+est refusé pour cette version et `byte_count` n'est jamais réutilisé. Avant
+publication, l'entrée entière est validée, les calculs doivent rester dans les
+bornes et la copie JSON complète doit être sérialisée. Un échec de schéma,
+dépassement ou collision de destination ne crée ni ne remplace aucune copie
+d'inventaire. La copie est publiée sans écrasement. Dans les deux modes, stdout ne
+contient que le rapport J180 filtré : il donne un index et une direction par
+ligne, sans ID ni chemin; la copie complète reste uniquement dans le fichier
+demandé.
+En mode rapport seul, un résultat bloqué reste disponible sur stdout et dans
+le fichier facultatif `--report`, si la destination est absente; aucun rapport
+existant n'est écrasé.
 
 Pour chaque ligne, le rapport expose un index commençant à 1, sa direction et
 les champs de durée en secondes entières nullables avec leurs statuts
@@ -896,10 +933,14 @@ comme remplacement du débit déclaré. Une marge de 0 % est valide; une taille
 connue de zéro produit 0 seconde. Toute donnée requise absente ou `null` reste
 inconnue et donne `null` avec `not_evaluated`, jamais une valeur zéro implicite.
 
+En v1.1, une durée entière calculée qui dépasse `1_000_000_000` produit
+`status=blocked` avec `validation_code=duration_out_of_bounds`; aucune valeur brute ou copie
+d'inventaire n'est publiée. En mode rapport seul, le rapport filtré bloqué
+reste disponible, avec la règle de non-écrasement.
+
 En version 1.0, `byte_count` reste non qualifié : aucune durée n'en est déduite
-et le résultat garde `null`/`not_evaluated`. Une durée entière calculée qui
-dépasse `INT64_MAX` bloque le rapport par une erreur générique; aucune valeur
-brute n'est exposée. `status=validated` signifie seulement qu'un rapport a été
+et le résultat garde `null`/`not_evaluated`.
+`status=validated` signifie seulement qu'un rapport a été
 produit. Cela ne valide ni le débit réellement atteint, ni la durée réelle, ni
 la readiness financière, et ne constitue aucune autorisation de lancement;
 `launch_authorized` reste `false`. Aucune promesse de débit ou de performance

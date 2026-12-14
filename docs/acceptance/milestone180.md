@@ -20,9 +20,10 @@
   zéro par défaut; une taille connue de zéro produit 0 seconde. En v1.0,
   `byte_count` reste non qualifié et les durées sont `null`/
   `not_evaluated`.
-- [x] Un résultat hors de `INT64_MAX` bloque génériquement. `validated` signifie
-  uniquement qu'un rapport a été produit; `launch_authorized=false`, sans
-  readiness ni autorisation de lancement.
+- [x] Un résultat supérieur à `1_000_000_000` bloque avec
+  `validation_code=duration_out_of_bounds`, sans valeur brute exposée.
+  `validated` signifie uniquement qu'un rapport a été produit;
+  `launch_authorized=false`, sans readiness ni autorisation de lancement.
 - [x] `BENCHMARKS.md` traite rclone de façon conceptuelle, indique MIT, l'absence
   de code/dépendance et l'absence de promesse de débit.
 - [x] Revue statique indépendante : PASS.

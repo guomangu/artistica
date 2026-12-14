@@ -42,7 +42,7 @@ python -m owow --project PATH export-run --run-id ID --output-dir PATH
 python -m owow --project PATH remote-plan preflight --plan PLAN --max-quote-age-seconds N [--max-total-usd AMOUNT]
 python -m owow --project PATH remote-plan validate-transfer-inventory --inventory FILE
 python -m owow --project PATH remote-plan reconcile-transfer-inventory --inventory FILE --plan FILE
-python -m owow --project PATH remote-plan estimate-transfer-times --inventory FILE [--report FILE]
+python -m owow --project PATH remote-plan estimate-transfer-times --inventory FILE [--report FILE | --output-inventory FILE]
 python -m owow --project PATH remote-plan guard-snapshot --plan PLAN --observation OBS --policy POLICY --output SNAPSHOT [--max-total-usd AMOUNT]
 python -m owow --project PATH remote-plan budget-guard --snapshot PATH [--report PATH]
 python -m owow --project PATH remote-plan archive-stage --plan PLAN --stage-id ID --source-dir PATH --inventory FILE --workspace-root PATH --max-total-bytes N
@@ -294,18 +294,52 @@ et `2` en cas d'erreur; `remote-plan budget-guard` utilise `0` pour
 pour une erreur. Consulte aussi le [runbook média distant](remote-media-workflow.md)
 pour l'ordre des étapes et les limites financières.
 
-## Estimer la durée des transferts déclarés (J180)
+## Estimer la durée des transferts déclarés (J180/J181)
 
-`remote-plan estimate-transfer-times --inventory FILE [--report FILE]` lit
-localement l'inventaire de transferts et produit une estimation par ligne. La
-commande ne contacte ni fournisseur ni instance, n'ouvre aucun chemin déclaré
-dans les lignes et ne modifie pas l'inventaire. Le rapport facultatif est créé
-uniquement si son chemin n'existe pas déjà; une cible existante n'est jamais
-remplacée.
+`remote-plan estimate-transfer-times --inventory FILE` lit localement
+l'inventaire de transferts et produit une estimation par ligne. Par défaut,
+l'inventaire reste inchangé. La commande ne contacte ni fournisseur ni
+instance, et n'ouvre aucun chemin déclaré dans les lignes. `--report FILE` et
+`--output-inventory FILE` sont mutuellement exclusifs : le premier conserve le
+mode rapport seul; le second demande une nouvelle copie JSON complète de
+l'inventaire v1.1. Une destination existante n'est jamais remplacée.
 
 ```text
-owow --project PATH [--output-format json|text] remote-plan estimate-transfer-times --inventory FILE [--report FILE]
+owow --project PATH [--output-format json|text] remote-plan estimate-transfer-times --inventory FILE [--report FILE | --output-inventory FILE]
 ```
+
+En mode rapport seul, `--report FILE` est facultatif et son fichier est créé
+sans écrasement. En mode `--output-inventory FILE`, seule la version
+`schema_version=1.1.0` est admise : la destination reçoit une copie JSON
+complète, dont seuls `transfer_items[*].estimate.ideal_seconds` et
+`transfer_items[*].estimate.estimated_seconds_with_margin` sont recalculés.
+Tous les autres champs et valeurs, y compris `margin_percent`, ainsi que
+l'ordre des propriétés et des tableaux, dont les lignes de transfert, sont
+préservés. La sérialisation peut normaliser l'espacement JSON. Si une entrée
+nécessaire manque ou vaut `null`,
+le champ dérivé correspondant est mis à `null`, même si l'inventaire source
+contenait une ancienne valeur calculée. L'inventaire source reste immuable.
+Le schéma v1.1 garde sa forme `number|null` pour ces champs et peut donc
+continuer à accepter des valeurs fractionnaires historiques; J181 ne matérialise
+que des plafonds en secondes entières, dans la borne du schéma de
+`1_000_000_000`, sans changement de schéma ni nouvelle version.
+
+La version 1.0 reste en mode rapport seul. Si `--output-inventory` est
+demandé, la commande le refuse : `byte_count` demeure non qualifié et ne sert
+jamais au calcul ni à la copie de valeurs dérivées. La publication de la copie
+v1.1 intervient seulement après validation complète de l'inventaire, calculs
+bien bornés et sérialisation complète. Une erreur de schéma, un dépassement ou
+une destination de copie déjà présente ne crée ni ne remplace aucune copie
+d'inventaire. La validation/sérialisation précède la publication sans
+écrasement. En mode rapport seul, un résultat bloqué conserve le rapport J180
+filtré sur stdout et dans `--report FILE` si cette destination est demandée et
+absente; le rapport n'écrase aucun fichier existant.
+
+Dans les deux modes, stdout conserve uniquement le rapport J180 filtré. Il
+identifie les transferts par index commençant à 1 et direction; il n'expose ni
+ID, ni chemin. La copie d'inventaire, lorsqu'elle est demandée, est écrite
+uniquement à sa destination et n'est jamais imprimée sur stdout. Le choix du
+format `json` ou `text` ne change pas cette séparation.
 
 Chaque ligne du rapport est repérée par son index commençant à 1 et sa
 direction (`ingress` ou `egress`). Elle ne contient ni identifiant d'artefact,
@@ -333,8 +367,12 @@ valeur requise absente ou `null` reste inconnue : les secondes concernées sont
 `byte_count` reste non qualifié; aucune durée n'en est déduite et les champs de
 durée restent `null`/`not_evaluated`.
 
-Les secondes sont bornées par `INT64_MAX`; un résultat calculé hors de cette
-borne bloque le rapport avec un motif générique, sans exposer de valeur brute.
+En v1.1, les secondes sont bornées par `1_000_000_000`, comme dans le schéma;
+un résultat calculé au-delà donne `status=blocked` et
+`validation_code=duration_out_of_bounds`,
+sans exposer de valeur brute. Aucun inventaire enrichi n'est publié sur ce
+blocage. Le rapport filtré reste disponible en mode rapport seul, avec les
+règles de non-écrasement ci-dessus.
 `status=validated` signifie uniquement qu'un rapport local a été produit. Il
 n'atteste ni une disponibilité, ni une readiness, ni un débit réellement atteint
 ou une durée garantie. `launch_authorized` reste toujours `false`; cette

@@ -1280,27 +1280,48 @@ Pour comparer au plan, `model_download_bytes` est un sous-total déjà compris
 dans `ingress_bytes` : ne l'ajoute pas une seconde fois aux sommes ingress.
 Voir le [runbook de workflow distant](docs/usage/remote-media-workflow.md#séparer-les-octets-de-payload-et-les-octets-wire-j177).
 
-## Estimer les durées directionnelles de transfert (J180)
+## Estimer les durées directionnelles et copier l'inventaire (J180/J181)
 
 La commande locale `remote-plan estimate-transfer-times --inventory FILE
-[--report FILE]` calcule, pour chaque ligne 1.1, des secondes idéales et des
-secondes avec marge à partir de `wire_bytes_estimated` et du débit déclaré dans
-`declared_direction_speed_mbps`. Elle applique exactement
+[--report FILE | --output-inventory FILE]` calcule, pour chaque ligne 1.1, des
+secondes idéales et des secondes avec marge à partir de `wire_bytes_estimated`
+et du débit déclaré dans `declared_direction_speed_mbps`. `--report` et
+`--output-inventory` sont mutuellement exclusifs. Le premier conserve le mode
+rapport seul; le second demande une nouvelle copie JSON complète de
+l'inventaire v1.1. Elle applique exactement
 `ceil(bytes × 8 / (Mbps × 10^6))`; avec une marge `m`, elle calcule
 `ceil(bytes × 8 × (100 + m) / (Mbps × 10^6 × 100))`. La marge précède donc
 l'unique arrondi supérieur. Le débit observé n'est jamais substitué au débit
 déclaré. Les secondes sont des entiers nullable avec état
 `estimated`/`not_evaluated`; les lignes sont désignées par index 1-based et
 direction, sans ID ni chemin. Les données manquantes ou nulles restent
-inconnues, zéro octet donne 0 seconde et une marge de 0 % est valide. En 1.0,
-`byte_count` reste non qualifié et ne donne aucune durée. Un résultat supérieur
-à `INT64_MAX` bloque génériquement. Le rapport `validated` ne signifie qu'un
-rapport généré, garde `launch_authorized=false`, ne modifie pas la source et
-n'écrase pas un fichier de rapport existant. Cette estimation n'est ni une
-mesure de débit ni une garantie de durée.
+inconnues, zéro octet donne 0 seconde et une marge de 0 % est valide. En copie
+v1.1, seuls `transfer_items[*].estimate.ideal_seconds` et
+`transfer_items[*].estimate.estimated_seconds_with_margin` sont modifiés; les
+autres valeurs, champs et l'ordre des propriétés et des tableaux sont préservés
+(les espaces JSON peuvent être normalisés). Toute valeur dérivée dont les
+entrées manquent est remise à `null`, même si la source contenait une valeur périmée.
+Le schéma v1.1 conserve la forme `number|null` et admet les valeurs
+fractionnaires historiques; la copie J181 ne matérialise que des secondes
+entières plafonnées à `1_000_000_000`, sans changement du schéma v1.1 ni bump
+de version.
+La version 1.0 reste en mode rapport seul; `--output-inventory` y est refusé
+et `byte_count` n'est jamais utilisé.
 
-Voir le [guide opérateur](docs/usage/operator.md) et le
-[runbook distant](docs/usage/remote-media-workflow.md) pour les limites.
+La source demeure immuable. L'inventaire complet est validé, le calcul borné et
+la sérialisation terminée avant une publication sans écrasement; un échec de
+schéma, une durée supérieure à `1_000_000_000` (`duration_out_of_bounds`) ou
+une collision ne crée aucune copie d'inventaire. `--report` garde son
+comportement sans écrasement. En mode rapport seul, le résultat bloqué reste
+disponible comme rapport J180 filtré sur stdout et dans le fichier facultatif
+si la destination est libre. Dans les deux modes, stdout reste le rapport
+filtré J180 et n'expose aucun ID ni chemin; la copie complète n'est écrite
+qu'à la destination demandée. `status=validated` ne signifie qu'un rapport
+généré, garde `launch_authorized=false` et n'autorise aucun lancement. Cette
+estimation n'est ni une mesure de débit ni une garantie de durée; la validation
+comportementale reste **`DEFERRED_USER`**. Voir le [guide opérateur](docs/usage/operator.md)
+et le [runbook distant](docs/usage/remote-media-workflow.md). Les critères
+documentaires en attente sont dans la [grille J181](docs/acceptance/milestone181.md).
 
 La commande locale
 [`remote-plan budget-guard`](docs/usage/operator.md#évaluer-la-garde-budgétaire-locale)
