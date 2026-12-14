@@ -1,0 +1,78 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:owow:schema:mp4-scene-cuts-report:v1",
+  "title": "OWOW MP4 scene-cut candidate report v1",
+  "description": "Closed structural schema for a bounded scdet candidate report. The handler validates source_sha256 against exact input bytes, source duration, selected global video stream and time_base, threshold and candidate score relation, timestamp monotonicity and relation to source frames/duration. JSON Schema does not enforce these cross-field or process-dependent relationships.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": "1.0.0"
+    },
+    "source_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "Lowercase hexadecimal SHA-256 of exact source MP4 bytes."
+    },
+    "source_duration_seconds": {
+      "type": "string",
+      "maxLength": 32,
+      "pattern": "^(?:0|[1-9][0-9]*)(?:\\.[0-9]*[1-9])?$",
+      "description": "Canonical finite decimal duration; handler requires 0 < duration <= 300 seconds."
+    },
+    "video_stream_index": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 7,
+      "description": "Explicit global ffprobe stream index; handler verifies the selected stream is video."
+    },
+    "time_base": {
+      "type": "string",
+      "maxLength": 32,
+      "pattern": "^[1-9][0-9]*/[1-9][0-9]*$",
+      "description": "Canonical positive rational numerator/denominator for the selected video stream."
+    },
+    "threshold_milli": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100000,
+      "description": "Explicit scdet threshold in thousandths on the 0..100 scale."
+    },
+    "candidates": {
+      "type": "array",
+      "minItems": 0,
+      "maxItems": 4096,
+      "items": {
+        "type": "object",
+        "properties": {
+          "timestamp_seconds": {
+            "type": "string",
+            "maxLength": 32,
+            "pattern": "^(?:0|[1-9][0-9]*)(?:\\.[0-9]*[1-9])?$",
+            "description": "Canonical exact decimal seconds; timestamp order and frame/time_base correspondence are handler checks."
+          },
+          "score_milli": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100000,
+            "description": "Exact integer scdet score in thousandths; threshold relation is checked by handler."
+          }
+        },
+        "required": [
+          "timestamp_seconds",
+          "score_milli"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "schema_version",
+    "source_sha256",
+    "source_duration_seconds",
+    "video_stream_index",
+    "time_base",
+    "threshold_milli",
+    "candidates"
+  ],
+  "additionalProperties": false
+}

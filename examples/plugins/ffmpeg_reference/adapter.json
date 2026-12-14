@@ -10,7 +10,8 @@
     "wav",
     "webvtt",
     "owow-aac-adts-loudness-r128-report-v1",
-    "owow-aac-adts-r128-normalization-report-v1"
+    "owow-aac-adts-r128-normalization-report-v1",
+    "owow-mp4-scene-cuts-report-v1"
   ],
   "capabilities": [
     "video.encode.image-sequence",
@@ -24,10 +25,11 @@
     "video.render.burned-subtitles.webvtt",
     "audio.extract.aac-adts-window-pcm16-wav",
     "audio.analyze.aac-adts-loudness-r128",
-    "audio.process.aac-adts-r128-normalize-linear"
+    "audio.process.aac-adts-r128-normalize-linear",
+    "video.analyze.scene-cuts"
   ],
   "entrypoint": "ffmpeg_reference.plugin:handlers",
-  "description": "Plugin local facultatif. Il assemble des PNG bornés en MP4, inspecte un MP4, extrait des PNG, ajoute des pistes WAV PCM16 ou WebVTT, extrait des flux audio/sous-titres, analyse puis normalise linéairement un AAC ADTS mono ou stéréo vers PCM16 WAV, et peut graver des cues WebVTT sur un fond noir uniforme silencieux. Le rendu texte-vers-vidéo ne génère aucun contenu sémantique; les formats webvtt et kind text.subtitle_track restent des artefacts textuels explicites. Aucun binaire n'est fourni, installé ou lancé par la découverte du manifeste.",
+  "description": "Plugin local facultatif. Il assemble des PNG bornés en MP4, inspecte un MP4, extrait des PNG, ajoute des pistes WAV PCM16 ou WebVTT, extrait des flux audio/sous-titres, analyse puis normalise linéairement un AAC ADTS mono ou stéréo vers PCM16 WAV, relève des candidats de coupe visuelle scdet, et peut graver des cues WebVTT sur un fond noir uniforme silencieux. Le rendu texte-vers-vidéo ne génère aucun contenu sémantique; les formats webvtt et kind text.subtitle_track restent des artefacts textuels explicites. Aucun binaire n'est fourni, installé ou lancé par la découverte du manifeste.",
   "operations": [
     {
       "operation_id": "video.synthesize.png-sequence-to-mp4",
@@ -2022,6 +2024,190 @@
             },
             "cache_disabled_reason": "Les exécutables FFmpeg/ffprobe, leurs codecs, le filtre loudnorm et leur version/configuration locale ne sont pas fingerprintés par le cache OWOW.",
             "enforcement_notes": "Le handler valide la source, le report J144 v1.1.0 et le hash exact, puis applique la normalisation seconde passe. Il exige un rapport de sortie complet et normalization_type=linear, refuse output_tp au-dessus de TP cible, valide WAV PCM16 et hashes avant tout retour. Aucun artefact partiel, aucune sortie AAC et aucune écriture des entrées. CPU/RSS natifs non confinés."
+          }
+        }
+      }
+    },
+    {
+      "operation_id": "video.analyze.mp4-scene-cuts",
+      "implementation_available": true,
+      "direction": "analyze",
+      "formats": [
+        "mp4",
+        "json",
+        "owow-mp4-scene-cuts-report-v1"
+      ],
+      "capabilities": [
+        "video.analyze.scene-cuts"
+      ],
+      "description": "Relève les événements candidats de coupe détectés par FFmpeg scdet dans un flux vidéo explicitement sélectionné. Les résultats sont des repères visuels bas niveau; ils ne décrivent pas le contenu sémantique et aucun thumbnail ni média dérivé n’est produit.",
+      "input_mode": "stream",
+      "max_input_bytes": 134217728,
+      "max_output_bytes": 524288,
+      "contract": {
+        "schema_version": "1.0.0",
+        "contract_id": "video.analyze.mp4-scene-cuts",
+        "version": "1.0.0",
+        "plugin": {
+          "plugin_id": "owow.media.ffmpeg-reference",
+          "version": "0.1.0",
+          "entrypoint": "ffmpeg_reference.plugin:handlers"
+        },
+        "direction": "analyze",
+        "description": "Analyse le flux vidéo désigné par son index global ffprobe et produit uniquement un rapport JSON versionné borné. Les timestamps conservés sont liés au time_base du flux et à la durée source; l’utilisateur choisit ou corrige les repères avant de les réutiliser avec l’opération existante d’extraction de frames.",
+        "inputs": [
+          {
+            "port_id": "video",
+            "role": "mp4_video_with_selected_global_video_stream",
+            "kinds": [
+              "video.clip"
+            ],
+            "media_types": [
+              "video/mp4"
+            ],
+            "formats": [
+              "mp4"
+            ],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          }
+        ],
+        "outputs": [
+          {
+            "port_id": "report",
+            "role": "ordered_scene_cut_candidate_report",
+            "kinds": [
+              "analysis_report"
+            ],
+            "media_types": [
+              "application/json"
+            ],
+            "formats": [
+              "owow-mp4-scene-cuts-report-v1"
+            ],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          }
+        ],
+        "capabilities": [
+          "video.analyze.scene-cuts"
+        ],
+        "requirements": {
+          "network": "not_required",
+          "gpu": "not_required",
+          "minimum_memory_mb": 512,
+          "notes": [
+            "ffprobe et ffmpeg sont des prérequis locaux fournis par l’opérateur. Aucun binaire, filtre, package ou modèle n’est installé ou téléchargé automatiquement; la disponibilité de scdet dépend de la build FFmpeg.",
+            "Le handler vérifie le conteneur MP4, la durée finie, le nombre maximal de flux et l’existence d’un flux vidéo portant l’index global explicite avant de lancer scdet.",
+            "Un rapport de scène fournit des repères visuels bas niveau; flashes, mouvements de caméra, changements rapides et transitions peuvent créer de faux positifs. Il n’effectue aucune compréhension sémantique. L’utilisateur examine, choisit ou corrige les repères.",
+            "Les timestamps sont des chaînes décimales canoniques exactes liées au time_base rationnel du flux; l’ordre, la durée, la relation aux frames/ticks et le seuil/scores sont aussi vérifiés par le handler.",
+            "Une absence de filtre/outils, un rapport ambigu, répété ou tronqué, un timestamp non monotone, trop de candidats ou toute limite dépassée fait échouer l’opération sans rapport partiel. Les limites de temps/CPU/RSS du processus natif restent best effort."
+          ]
+        },
+        "cost_profile": {
+          "estimated_seconds": 600,
+          "peak_memory_mb": 1024,
+          "external_cost_minor_units": 0,
+          "currency": "EUR",
+          "estimate_basis": "Borne de 600 s pour un MP4 local jusqu’à 128 MiB et 300 s avec un thread; la durée d’analyse réelle dépend du décodage et la mémoire/CPU du processus natif ne sont pas confinées."
+        },
+        "reversibility": {
+          "reversible": false,
+          "loss_profile": "analysis_only",
+          "losses": [
+            "Le rapport conserve uniquement les événements scdet qui dépassent le seuil, pas les images, le mouvement, l’audio ou le contenu du MP4.",
+            "Les candidats ne déterminent pas seuls les coupes pertinentes et ne permettent pas de reconstruire les frames ou le média source."
+          ],
+          "notes": "Le MP4 source reste un artefact séparé et immuable; aucune sortie média ou thumbnail n’est créée."
+        },
+        "execution": {
+          "deterministic": false,
+          "output_policy": "new_artifact",
+          "side_effects": false,
+          "cacheable": false,
+          "timeout_seconds": 600
+        },
+        "extensions": {
+          "owow.adapter": {
+            "input_mode": "stream"
+          },
+          "owow.execution": {
+            "requires_human_approval": true,
+            "parameters": {
+              "required": [
+                "video_stream_index",
+                "threshold_milli"
+              ],
+              "additional_properties": false,
+              "video_stream_index": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 7,
+                "meaning": "Explicit global ffprobe stream index; the handler requires that this index identifies a video stream."
+              },
+              "threshold_milli": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100000,
+                "unit": "milli-scdet score",
+                "meaning": "Required scdet threshold in [0,100], represented exactly in thousandths; no default is applied."
+              }
+            }
+          },
+          "owow.ffmpeg": {
+            "system_binaries": [
+              {
+                "command": "ffprobe",
+                "purpose": "validate MP4 duration, stream list, selected global stream index, video type and time base",
+                "checked_at_handler_entry_before_subprocess": true
+              },
+              {
+                "command": "ffmpeg",
+                "purpose": "run the preinstalled scdet filter on the explicit video stream and capture bounded event diagnostics only",
+                "checked_at_handler_entry_before_subprocess": true
+              }
+            ],
+            "report_format": "owow-mp4-scene-cuts-report-v1",
+            "report_schema_version": "1.0.0",
+            "report_schema_path": "mp4-scene-cuts-report.schema.json",
+            "report_maximum_bytes": 524288,
+            "report_fields": [
+              "schema_version",
+              "source_sha256",
+              "source_duration_seconds",
+              "video_stream_index",
+              "time_base",
+              "threshold_milli",
+              "candidates"
+            ],
+            "timestamp_representation": "canonical_decimal_seconds_string_exactly_bound_to_positive_rational_stream_time_base",
+            "candidate_score_representation": "exact_integer_milli_score_without_rounding",
+            "threshold_filter": "scdet=threshold=<threshold_milli formatted exactly as decimal with 3 fractional digits>:metadata=1",
+            "stream_selection": "explicit_global_video_stream_index_only",
+            "no_media_output": true,
+            "resource_limits": {
+              "source_mp4_bytes_maximum": 134217728,
+              "source_duration_seconds_minimum_exclusive": 0,
+              "source_duration_seconds_maximum": 300,
+              "source_stream_count_maximum": 8,
+              "selected_stream_index_minimum": 0,
+              "selected_stream_index_maximum": 7,
+              "ffprobe_json_bytes_maximum": 1048576,
+              "ffmpeg_captured_output_bytes_maximum": 1048576,
+              "scene_cut_candidates_maximum": 4096,
+              "report_json_bytes_maximum": 524288,
+              "maximum_threads": 1,
+              "operation_timeout_seconds": 600,
+              "temporary_disk_bytes_maximum": 134217728,
+              "allowed_protocols": [
+                "file",
+                "pipe"
+              ]
+            },
+            "cache_disabled_reason": "Les versions/configurations FFmpeg/ffprobe, démultiplexeur MP4, décodeur vidéo et disponibilité/configuration du filtre scdet ne sont pas fingerprintés par le cache OWOW.",
+            "enforcement_notes": "Le handler calcule source_sha256 sur les octets source exacts lors du staging, puis vérifie la durée, le flux vidéo global et son time_base. Il ne parse que les lignes événement scdet, vérifie les timestamps exacts, finis, bornés et strictement ordonnés ainsi que les scores/seuils et la limite cumulative de 4096 candidats. Le rapport fermé UTF-8 est retourné seulement après validation complète; aucune frame, miniature ou vidéo n’est produite."
           }
         }
       }
