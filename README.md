@@ -226,6 +226,20 @@ n'est installé automatiquement. Les caps et limites sont dans le
 [guide audiovisuel](docs/usage/audiovisual-bridge.md); les validations réelles
 restent **`DEFERRED_USER`**.
 
+J147 fait évoluer ce rapport en `schema_version: "1.1.0"` sans invalider les
+rapports historiques `1.0.0`, toujours lisibles par son schéma fermé. Chaque
+candidat nouveau porte `pts`, un entier signé sur 64 bits en unités du
+`time_base` source, en plus de `timestamp_seconds` pour l'affichage. Un PTS
+négatif peut être valide pour un flux dont l’origine temporelle est négative.
+Le handler chaîne `scdet=sc_pass=1` à `showinfo` avec `-copyts` et sans
+`-start_at_zero`, apparie les événements et les frames par ordre et
+cardinalité, puis exige que le `time_base` de la chaîne soit identique à celui
+du flux source. Un PTS absent, invalide, hors int64, répété ou désordonné, un
+désaccord de compte ou un `time_base` différent échoue fermé. Le couple
+PTS/`time_base` identifie le repère exact; `timestamp_seconds` reste une
+valeur d'affichage. L'opération ne produit toujours ni thumbnail ni média
+dérivé; les mesures réelles restent **`DEFERRED_USER`**.
+
 Le plugin facultatif `examples/plugins/karaoke_reference/` ajoute le pont J22
 `timeline_sync.json` v2 → cues karaoké canoniques → ASS, ainsi que l'extraction
 ASS → cues sur le seul profil ASS qu'il génère. `\kf` porte une durée entière

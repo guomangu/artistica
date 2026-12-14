@@ -6,9 +6,13 @@ Le plugin FFmpeg facultatif
 lot ordonné de PNG depuis une fenêtre MP4 explicitement positionnée. Elle
 complète l'opération J9 `video.analyze.metadata-and-frame`, qui ne fournit
 qu'une frame médiane. Pour choisir une fenêtre, J146 ajoute des candidats
-`scdet` sous forme de timestamps; ils doivent être inspectés et corrigés par
-l'utilisateur avant d'être convertis en `window_start_ms`. Le rapport ne
-contient aucune image ni vidéo dérivée; voir le [guide audiovisuel](audiovisual-bridge.md#marqueurs-de-changement-de-plan-dans-un-mp4-jalon-146).
+`scdet`, puis J147 conserve le PTS signé int64 exact de chaque frame candidate
+et le `time_base` du flux; un PTS négatif peut être valide si la source a une
+origine temporelle négative. Ces repères doivent être inspectés et corrigés par l'utilisateur
+avant leur usage. J16 n'accepte toutefois que `window_start_ms` pour sa fenêtre
+de cinq secondes; convertir un PTS en millisecondes est explicite et ne garantit
+pas le repérage de la même frame. Le rapport de scènes ne contient aucune image
+ni vidéo dérivée; voir le [guide audiovisuel](audiovisual-bridge.md#marqueurs-de-changement-de-plan-dans-un-mp4-jalon-146).
 
 ## Fenêtre et sortie fixe
 

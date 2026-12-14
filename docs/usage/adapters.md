@@ -597,7 +597,7 @@ Le plugin de référence est fourni sous
 | `video.synthesize.png-sequence-to-mp4` | Port `frames` (1–120 PNG) → port `video` (MP4) | Assemblage à 24 fps en MPEG-4 Part 2; ne crée pas d'images. |
 | `video.analyze.metadata-and-frame` | Port `video` (MP4) → `metadata` (JSON), puis `sampled_frame` (PNG) | Extrait des métadonnées et une frame au milieu; sans transcription, OCR ni analyse sémantique. |
 | `video.analyze.mp4-to-png-sequence` | `video` (MP4), paramètre explicite `window_start_ms` → `frames` (exactement 120 PNG ordonnés) | Échantillonne une fenêtre complète de cinq secondes à 24 fps; la séquence est compatible avec les entrées J9/J13. |
-| `video.analyze.mp4-scene-cuts` | `video` (MP4), paramètres explicites `video_stream_index` et `threshold_milli` → `report` JSON | Calcule une liste bornée de repères scdet sur le flux vidéo choisi, sans thumbnail ou vidéo dérivée. |
+| `video.analyze.mp4-scene-cuts` | `video` (MP4), paramètres explicites `video_stream_index` et `threshold_milli` → `report` JSON | Produit un rapport v1.1 avec PTS exacts par candidat; le schéma garde la lecture v1.0.0. Aucun thumbnail ni média dérivé. |
 | `video.synthesize.png-sequence-wav-to-mp4` | `frames` (1–120 PNG) + `audio` (WAV PCM16 J12) → `video` (MP4) | Muxage explicite d'une séquence à 24 fps et d'une piste AAC; exige une durée exacte compatible. |
 | `audio.analyze.mp4-stream-to-pcm16-wav` | `video` (MP4), paramètres explicites `audio_stream_index`, `sample_rate`, `channels` → `wav` (WAV PCM16 J12) | Extrait uniquement le flux audio indexé; refuse le flux absent et la piste complète de plus de 30 s. |
 | `audio.analyze.aac-adts-window-to-pcm16-wav` | `audio` (AAC ADTS standalone), paramètres `start_ms`, `duration_ms`, `sample_rate`, `channels` → `wav` (PCM16 J12) | Décode une seule fenêtre bornée, sans sélectionner automatiquement le format ni tronquer silencieusement la sortie. |
@@ -636,15 +636,29 @@ J146 ajoute `video.analyze.mp4-scene-cuts`. Un index global explicite
 `video_stream_index` choisit un flux vidéo ffprobe; le seuil `threshold_milli`
 est un entier requis entre 0 et 100 000 (1 000 = 1,000 sur l’échelle scdet
 0–100), sans valeur implicite. Le rapport fermé
-`owow-mp4-scene-cuts-report-v1` v1.0.0 lie le hash SHA-256 aux octets exacts
-du MP4 et conserve la durée canonique, l’index, le `time_base` rationnel, le
-seuil et jusqu’à 4 096 candidats ordonnés avec timestamp décimal exact et
-score en milli-unités. Une date invalide, répétée ou non monotone, une sortie
-scdet ambiguë/tronquée ou une limite dépassée fait échouer l’opération sans
-rapport final. Elle ne renvoie ni thumbnail ni vidéo.
+`owow-mp4-scene-cuts-report-v1` lie le hash SHA-256 aux octets exacts du MP4
+et conserve la durée canonique, l’index, le `time_base` rationnel, le seuil et
+jusqu’à 4 096 candidats ordonnés avec timestamp décimal et score en
+milli-unités. Les sorties scdet ambiguës/tronquées, les timestamps invalides,
+répétés ou non monotones et les limites dépassées échouent sans rapport final.
+
+J147 émet `schema_version: "1.1.0"`. Chaque candidat contient aussi `pts`, un
+entier signé int64 exprimé dans les unités du `time_base` du flux, tandis que
+`timestamp_seconds` conserve la valeur décimale d’affichage. Un PTS négatif
+est valable si le flux source a cette origine temporelle. Le schéma fermé
+accepte encore la forme historique `schema_version: "1.0.0"`, dont les
+candidats n’ont pas de champ PTS. Pour vérifier les nouveaux repères, le
+handler chaîne `scdet=sc_pass=1` à `showinfo` et utilise `-copyts` sans
+`-start_at_zero`; il apparie les lignes d’événement et de frame selon leur
+ordre et leur cardinalité, puis compare le `time_base` du pad au
+`time_base` source. L’étape échoue si ce time base diffère, si un PTS manque,
+est invalide, hors int64, répété ou désordonné, ou si les comptes divergent.
+Le PTS avec son time base fournit le repère exact; les secondes ne sont pas la
+source d’autorité pour choisir une frame. Aucune frame ou vidéo n’est
+retournée.
 
 Les caps déclarés sont : MP4 et staging ≤128 Mio, durée ≤300 s, jusqu’à huit
-flux source, ffprobe JSON ≤1 Mio, capture FFmpeg ≤1 Mio, rapport ≤512 Kio,
+flux source, ffprobe JSON ≤1 Mio, capture FFmpeg ≤3 Mio, rapport ≤512 Kio,
 4 096 candidats au plus, un thread et une échéance globale de 600 s. Les
 protocoles sont limités à `file`/`pipe`. `ffprobe`, `ffmpeg` et le filtre
 `scdet` doivent être présents dans le build local; aucune installation ni
@@ -655,6 +669,13 @@ chaque timestamp. Un repère peut être converti en `window_start_ms` pour J16
 après sélection humaine et vérification de sa fenêtre de cinq secondes.
 Consulte le [guide audiovisuel](audiovisual-bridge.md) pour le rapport et les
 limites; les validations comportementales restent **`DEFERRED_USER`**.
+
+Le cap de 512 Kio couvre 4 096 candidats au pire profil déclaré : timestamp
+d’affichage jusqu’à 32 caractères, score jusqu’à six chiffres et PTS int64
+signé jusqu’à 20 caractères; l’enveloppe JSON garde une marge. Les lignes
+événement scdet/showinfo sont bornées à 256 octets chacune, soit au plus 2 Mio
+pour 4 096 paires; le cap total de capture inclut aussi configuration et
+diagnostics FFmpeg.
 
 L'extraction J16 exige un MP4 du profil accepté par le handler, limité à
 128 Mio, 300 secondes, huit flux et 1920 × 1080; il faut exactement un flux

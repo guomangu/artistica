@@ -1,14 +1,15 @@
-# Pont PNG, WAV, MP4 et AAC (Jalons 13, 135, 143, 144 et 146)
+# Pont PNG, WAV, MP4 et AAC (Jalons 13, 135, 143, 144, 146 et 147)
 
 Le plugin facultatif `examples/plugins/ffmpeg_reference/` ajoute deux
 opérations audiovisuelles à J9 au jalon J13, une conversion audio par fenêtres
-au J135, une analyse R128 étendue aux jalons J143–144 et des repères visuels
-scdet au J146. Le manifeste décrit les formats et prérequis; ces capacités ne
-sont pas disponibles si le plugin n'est pas explicitement activé.
+au J135, une analyse R128 étendue aux jalons J143–144, des repères visuels
+scdet au J146 et des PTS exacts au J147. Le manifeste décrit les formats et
+prérequis; ces capacités ne sont pas disponibles si le plugin n'est pas
+explicitement activé.
 
 | Opération | Entrées → sortie | Paramètres et effet |
 | --- | --- | --- |
-| `video.analyze.mp4-scene-cuts` | `video` (MP4) → `report` JSON de candidats | Exige les index globaux explicites `video_stream_index` et `threshold_milli`; produit des repères visuels `scdet`, sans thumbnail ni vidéo dérivée. |
+| `video.analyze.mp4-scene-cuts` | `video` (MP4) → `report` JSON de candidats | Exige `video_stream_index` et `threshold_milli`; J147 ajoute un PTS entier exact par événement, sans thumbnail ni vidéo dérivée. |
 | `video.synthesize.png-sequence-wav-to-mp4` | `frames` (1–120 PNG) + `audio` (WAV PCM16 strict J12) → `video` (MP4) | Muxe explicitement la séquence à 24 fps et le WAV dans un MP4 contenant vidéo MPEG-4 Part 2 et audio AAC. |
 | `audio.analyze.mp4-stream-to-pcm16-wav` | `video` (MP4) → `wav` (WAV PCM16 strict J12) | Extrait un flux audio choisi par son index global explicite, puis le convertit au `sample_rate` et au nombre de `channels` demandés. |
 | `audio.analyze.aac-adts-window-to-pcm16-wav` | `audio` (AAC ADTS standalone) → `wav` (WAV PCM16 strict J12) | Décode une fenêtre définie par `start_ms` et `duration_ms`; `sample_rate` et `channels` sont fournis explicitement. |
@@ -278,10 +279,16 @@ dérivé n’est produit.
 | Durée du conteneur et du flux choisi | 300 s |
 | Flux source | 8 |
 | JSON ffprobe | 1 Mio |
-| Sortie FFmpeg capturée | 1 Mio |
+| Capture FFmpeg totale | 3 Mio |
 | Rapport JSON | 512 Kio |
 | Candidats dans le rapport | 4 096 |
 | Threads et délai total | 1 thread, 600 s |
+
+Chaque ligne événement scdet/showinfo est limitée à 256 octets; au plus 4 096
+paires consomment donc 2 Mio de la capture. Le plafond de 3 Mio inclut les
+lignes de configuration et autres diagnostics FFmpeg. Le rapport de 512 Kio
+couvre les 4 096 candidats avec timestamps de 32 caractères, score à six
+chiffres et PTS int64 signé de 20 caractères, plus son enveloppe JSON.
 
 Les protocoles FFmpeg sont limités à `file` et `pipe`. Les exécutables
 `ffprobe`/`ffmpeg` et le filtre `scdet` doivent déjà être présents dans le build
@@ -289,14 +296,46 @@ local; OWOW ne fournit, n’installe ni ne télécharge ces outils. La disponibi
 du filtre et la licence applicable dépendent de la configuration du binaire
 FFmpeg local; le guide des adaptateurs détaille ces limites.
 
+### PTS exacts par événement (Jalon 147)
+
+Le producteur émet maintenant `schema_version: "1.1.0"` pour le même format
+`owow-mp4-scene-cuts-report-v1`; le schéma fermé conserve la lecture des
+rapports historiques `1.0.0`, dont les candidats ne portaient pas de PTS.
+Chaque candidat `1.1.0` contient `pts`, un entier signé int64 en unités du
+`time_base` du flux source, ainsi que `timestamp_seconds`, conservé pour
+l’affichage, et `score_milli`. Un PTS et un temps décimal peuvent être
+négatifs si l’origine temporelle du flux source l’est. Le couple PTS/
+`time_base` désigne le repère exact dans le flux source.
+
+Pour l’obtenir, le filtre `scdet=sc_pass=1` transmet les frames candidates à
+`showinfo`, qui journalise leur PTS entier dans le time base de son pad
+d’entrée. FFmpeg est invoqué avec `-copyts` sans `-start_at_zero` afin de
+préserver les offsets temporels source. Le handler apparie les événements
+scdet et les lignes showinfo par ordre et cardinalité; il vérifie que le time
+base effectif de la chaîne de filtres est identique à celui renvoyé par
+ffprobe pour le flux choisi. Tout
+PTS absent, invalide, hors int64, répété ou désordonné, toute discordance de
+nombre, un time base différent ou des logs absents, ambigus ou tronqués font
+échouer l’opération sans rapport partiel. Les candidats et leurs repères
+restent à examiner par l’utilisateur.
+
+L’extraction J16 accepte encore seulement `window_start_ms` pour le début
+d’une fenêtre de cinq secondes; un PTS n’est pas un paramètre direct de cette
+opération. Convertir un PTS en millisecondes est un choix explicite, et cette
+résolution plus grossière ne garantit pas la sélection exacte de la même
+frame. Conserver PTS et `time_base` dans le rapport permet de garder le repère
+source exact, indépendamment de cette conversion.
+
 Ces scores sont des repères visuels de bas niveau, pas une compréhension
 sémantique de la scène. Un flash, une variation lumineuse ou un mouvement
 rapide peut produire un faux positif; l’utilisateur choisit, déplace ou
-supprime les marqueurs après inspection. Après cette validation, un
-`timestamp_seconds` peut servir à renseigner le `window_start_ms` de
-`video.analyze.mp4-to-png-sequence`, sous réserve de choisir explicitement
-sa conversion à la milliseconde (J16 ne prend que des millisecondes) et de
-vérifier que la fenêtre de cinq secondes tient dans la durée. Les comportements réels restent **`DEFERRED_USER`**.
+supprime les marqueurs après inspection. Le PTS avec son `time_base` reste le
+repère exact de la frame retenue. Pour utiliser J16, qui ne prend qu’un
+`window_start_ms` à la milliseconde pour une fenêtre de cinq secondes,
+l’utilisateur choisit explicitement la conversion depuis le timestamp
+d’affichage; cette précision ne garantit pas de retrouver la même frame. La
+fenêtre doit aussi tenir dans la durée. Les comportements réels restent
+**`DEFERRED_USER`**.
 
 ## Prérequis, consentement et limites
 
