@@ -2,26 +2,26 @@
 
 ## Critères d’acceptation documentaires
 
-- [ ] Le runbook distingue le pull d’image Docker géré par le fournisseur
+- [x] Le runbook distingue le pull d’image Docker géré par le fournisseur
   pendant `Loading` des modèles/outils et composants de job `kind=container`
   téléchargés dans le conteneur après `Running` pendant le rush. Ces derniers
   comptent en ingress selon les octets et tarifs de l’offre, et leur durée est
   déjà comprise dans le compute de l’instance active.
-- [ ] Les lignes de coûts restent séparées : compute des instances
+- [x] Les lignes de coûts restent séparées : compute des instances
   actives/connectées au temps; stockage selon allocation et durée, budgété de
   la création jusqu’à confirmation de `Destroy`; ingress/egress selon le
   volume d’octets transférés et les tarifs applicables.
-- [ ] Les textes officiels ne permettent pas d’attribuer avec certitude le pull
+- [x] Les textes officiels ne permettent pas d’attribuer avec certitude le pull
   Docker de `Loading` à un transfert utilisateur, à un payeur ou à une ligne.
   Il n’est donc déclaré ni gratuitement exonéré ni automatiquement imputé à
   l’ingress utilisateur. L’absence de coût attribué pour cette ligne ne rend
   jamais le coût total du job nul.
-- [ ] Aucune économie supposée de `Loading` ne réduit le prévisionnel, la
+- [x] Aucune économie supposée de `Loading` ne réduit le prévisionnel, la
   réserve ou le plafond cumulatif de **5,00 USD**. Jusqu’à clarification ou
   quote applicable, l’opérateur bloque le gate ou couvre conservativement
   l’exposition dans les durées, montants ou la réserve. Le prévol hors ligne
   ne prétend pas détecter `Loading` automatiquement.
-- [ ] Le rush reste continu, sans action Pause/Stop entre les étapes ou pendant
+- [x] Le rush reste continu, sans action Pause/Stop entre les étapes ou pendant
   les téléchargements; la réserve conservatrice demeure disponible jusqu’à la
   fin et à la confirmation de `Destroy`.
 
