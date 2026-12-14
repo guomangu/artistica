@@ -5,15 +5,17 @@
   "formats": [
     "srt",
     "webvtt",
-    "owow-audio-transcript-v1"
+    "owow-audio-transcript-v1",
+    "owow-audio-transcript-correction-v1"
   ],
   "capabilities": [
     "text.subtitle.convert.srt-to-webvtt",
     "text.subtitle.convert.webvtt-to-srt",
-    "text.subtitle.convert.audio-transcript-to-webvtt"
+    "text.subtitle.convert.audio-transcript-to-webvtt",
+    "text.subtitle.correct.audio-transcript-patch"
   ],
   "entrypoint": "subtitle_reference.plugin:handlers",
-  "description": "Plugin facultatif en bibliothèque standard Python pour convertir un profil strict de sous-titres SRT en WebVTT et inversement, et exporter un transcript audio versionné en WebVTT dérivé. Il préserve les textes et minutages fournis sans génération sémantique.",
+  "description": "Plugin facultatif en bibliothèque standard Python pour convertir un profil strict de sous-titres SRT en WebVTT et inversement, exporter un transcript versionné en WebVTT dérivé et appliquer des patchs de correction bornés au JSON source. Il préserve les textes et minutages fournis sans génération sémantique.",
   "operations": [
     {
       "operation_id": "text.convert.srt-to-webvtt",
@@ -449,6 +451,159 @@
             "empty_transcript_output": "exact WEBVTT\\n\\n",
             "external_processes": false,
             "models_or_downloads": false
+          }
+        }
+      }
+    },
+    {
+      "operation_id": "text.correct.audio-transcript-patch",
+      "implementation_available": true,
+      "direction": "convert",
+      "formats": [
+        "owow-audio-transcript-v1",
+        "owow-audio-transcript-correction-v1"
+      ],
+      "capabilities": [
+        "text.subtitle.correct.audio-transcript-patch"
+      ],
+      "description": "Applique un patch JSON strict et versionné à des champs allowlistés d’un transcript audio. Le patch est préconditionné par le SHA-256 exact de la source et chaque correction exige la valeur précédente attendue.",
+      "input_mode": "bounded-buffer",
+      "max_input_bytes": 2097152,
+      "contract": {
+        "schema_version": "1.0.0",
+        "contract_id": "text.correct.audio-transcript-patch",
+        "version": "1.0.0",
+        "plugin": {
+          "plugin_id": "owow.text.subtitle-reference",
+          "version": "0.1.0",
+          "entrypoint": "subtitle_reference.plugin:handlers"
+        },
+        "direction": "convert",
+        "description": "Lit un transcript source et son patch séparément, les valide, applique les remplacements en mémoire à une copie, puis revalide l’intégralité du transcript avant de publier un nouvel artefact JSON. La source et le patch restent inchangés et sont conservés comme deux entrées de provenance.",
+        "inputs": [
+          {
+            "port_id": "transcript",
+            "role": "versioned_audio_transcript_source",
+            "kinds": [
+              "data.transcript"
+            ],
+            "media_types": [
+              "application/json"
+            ],
+            "formats": [
+              "owow-audio-transcript-v1"
+            ],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          },
+          {
+            "port_id": "patch",
+            "role": "strict_audio_transcript_correction_patch",
+            "kinds": [
+              "data.transcript_patch"
+            ],
+            "media_types": [
+              "application/json"
+            ],
+            "formats": [
+              "owow-audio-transcript-correction-v1"
+            ],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          }
+        ],
+        "outputs": [
+          {
+            "port_id": "corrected_transcript",
+            "role": "corrected_versioned_audio_transcript",
+            "kinds": [
+              "data.transcript"
+            ],
+            "media_types": [
+              "application/json"
+            ],
+            "formats": [
+              "owow-audio-transcript-v1"
+            ],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          }
+        ],
+        "capabilities": [
+          "text.subtitle.correct.audio-transcript-patch"
+        ],
+        "requirements": {
+          "network": "not_required",
+          "gpu": "not_required",
+          "minimum_memory_mb": 128,
+          "notes": [
+            "Python 3.10+ standard library only. Aucun sous-processus, modèle, moteur ASR, réseau, GPU ou téléchargement n’est utilisé.",
+            "L’entrée transcript et l’entrée patch sont chacune bornées à 1 MiB, soit 2 MiB maximum au total. La sortie JSON réencodée est limitée à 1 MiB; le patch contient au plus 4096 corrections.",
+            "Le patch exige schema_version 1.0.0 et source_sha256, SHA-256 en minuscules des octets exacts de l’artefact source. Tout hash obsolète ou invalide est refusé.",
+            "Chaque correction contient exactement path, expected et value. Seuls les pointeurs JSON canoniques vers text, start_ms ou end_ms d’un index existant de segment ou de mot sont acceptés; les identifiants/index inconnus, index non canoniques, chemins interdits et chemins dupliqués sont refusés.",
+            "Les clés inconnues, clés JSON dupliquées et constantes non standard sont refusées. expected doit correspondre exactement à la valeur courante avec son type exact; les booléens ne sont pas des nombres et le type de value doit correspondre à la cible.",
+            "Le transcript source est intégralement validé avant application. Le patch est appliqué en mémoire à une copie; l’intégralité du transcript résultant est ensuite revalidée. Si une correction échoue, si une précondition ne correspond pas ou si une limite est dépassée, aucun artefact de sortie partiel n’est publié.",
+            "La sortie est un nouvel artefact JSON UTF-8; le transcript source et le patch restent deux entrées distinctes de provenance et ne sont jamais écrits ou remplacés. Aucune parole, aucun texte ni horodatage n’est généré par un modèle."
+          ]
+        },
+        "cost_profile": {
+          "estimated_seconds": 5,
+          "peak_memory_mb": 128,
+          "external_cost_minor_units": 0,
+          "currency": "EUR",
+          "estimate_basis": "Estimation locale non mesurée pour un transcript et un patch de 1 MiB chacun, au plus 4096 corrections et une sortie JSON de 1 MiB; aucune limite dure CPU/RSS."
+        },
+        "reversibility": {
+          "reversible": false,
+          "loss_profile": "known_loss",
+          "losses": [
+            "La sérialisation JSON de sortie peut normaliser l’espacement et la représentation lexicale; elle ne préserve pas les octets source. Le transcript original reste une entrée distincte et inchangée.",
+            "L’artefact de sortie contient les nouvelles valeurs allowlistées; pour retrouver la version antérieure, conservez et réutilisez l’artefact source conservé séparément."
+          ],
+          "notes": "La source et le patch sont conservés séparément comme provenance; cette opération ne les remplace pas."
+        },
+        "execution": {
+          "deterministic": true,
+          "output_policy": "new_artifact",
+          "side_effects": false,
+          "cacheable": false
+        },
+        "extensions": {
+          "owow.adapter": {
+            "input_mode": "bounded-buffer",
+            "max_input_bytes": 2097152,
+            "maximum_source_bytes": 1048576,
+            "maximum_patch_bytes": 1048576,
+            "maximum_output_bytes": 1048576
+          },
+          "owow.execution": {
+            "requires_human_approval": false,
+            "parameters": {
+              "required": [],
+              "additional_properties": false
+            }
+          },
+          "owow.subtitle": {
+            "profile_id": "owow-audio-transcript-correction-v1",
+            "operation_profile": "validated-source-hash-and-expected-value-correction",
+            "patch_format": "owow-audio-transcript-correction-v1",
+            "patch_schema_version": "1.0.0",
+            "patch_schema_path": "audio-transcript-correction.schema.json",
+            "transcript_schema_path": "audio-transcript.schema.json",
+            "maximum_corrections": 4096,
+            "source_hash_algorithm": "sha256",
+            "source_hash_input": "exact source transcript bytes before decoding",
+            "pointer_allowlist": "canonical /segments/{index}/{text|start_ms|end_ms} or /segments/{index}/words/{index}/{text|start_ms|end_ms}; indices must resolve to existing array items",
+            "unique_target_paths": true,
+            "expected_value_policy": "exact current-value precondition with exact JSON target type",
+            "source_and_patch_provenance": "both original artifacts remain separate immutable inputs",
+            "application_policy": "validate source and patch; apply all corrections to an in-memory copy; revalidate the full transcript; emit only a complete new artifact",
+            "model_generation": false,
+            "output_encoding": "UTF-8 without BOM",
+            "external_processes": false
           }
         }
       }

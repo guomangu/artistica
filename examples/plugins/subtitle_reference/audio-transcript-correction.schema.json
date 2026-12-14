@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:owow:schema:audio-transcript-correction:1.0.0",
+  "title": "OWOW audio transcript correction patch v1",
+  "description": "Closed structural schema for the versioned correction patch owow-audio-transcript-correction-v1. The operation separately verifies that source_sha256 matches the exact source bytes, each pointer resolves to an existing allowlisted target, paths are unique, expected exactly matches the current value and has the target's exact type, and the fully patched transcript satisfies its complete transcript rules. These cross-field and source-dependent checks are operation semantics, not assertions of this schema.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": "1.0.0"
+    },
+    "source_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "Lowercase hexadecimal SHA-256 of the exact source transcript bytes."
+    },
+    "corrections": {
+      "type": "array",
+      "maxItems": 4096,
+      "items": {
+        "$ref": "#/$defs/correction"
+      }
+    }
+  },
+  "required": [
+    "schema_version",
+    "source_sha256",
+    "corrections"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "correction": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^/segments/(0|[1-9][0-9]*)(/words/(0|[1-9][0-9]*))?/(text|start_ms|end_ms)$",
+          "description": "Canonical JSON Pointer to text, start_ms or end_ms in an existing segment or word. The handler enforces index existence and unique paths."
+        },
+        "expected": {
+          "type": [
+            "string",
+            "integer"
+          ],
+          "description": "Exact current value required at path; the operation checks that its type matches the target."
+        },
+        "value": {
+          "type": [
+            "string",
+            "integer"
+          ],
+          "description": "Replacement value; the operation checks that its exact type matches the target and validates the whole transcript after applying all corrections."
+        }
+      },
+      "required": [
+        "path",
+        "expected",
+        "value"
+      ],
+      "additionalProperties": false
+    }
+  }
+}
