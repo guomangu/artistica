@@ -1201,6 +1201,7 @@ Le rapport filtré, en texte ou JSON, expose `inventory_schema_valid`,
 `plan_schema_valid`, `plan_id_status`, `provider_offer_quote_status`,
 `cost_plan_provider_quote_status`, `transfer_item_quote_bindings` (v1.1),
 `provider_id_binding_status` et `offer_id_binding_status` (v1.1),
+`plan_hard_cap_vs_inventory_cap_status` (v1.1),
 `ingress_volume_status`,
 `egress_volume_status`, `reconciliation_scope=submitted_rows_only`,
 `budget_readiness=not_evaluated`, `launch_authorized=false`, `status=validated`
@@ -1413,6 +1414,24 @@ J187 est informatif : ces comparaisons ne rejoignent pas le gate des volumes
 ou deltas et n'évaluent ni fraîcheur, ni validité actuelle, ni disponibilité
 du devis. Elles ne consultent aucune offre live. Le rapport v1.0 conserve
 strictement sa forme historique; ces champs ne sont présents qu'en v1.1.
+
+### Comparer les plafonds déclarés (J188)
+
+Pour un inventaire `schema_version=1.1.0`,
+`reconcile-transfer-inventory` ajoute uniquement
+`plan_hard_cap_vs_inventory_cap_status`. Il compare exactement le plafond
+`cost_plan.hard_cap_usd` du plan au `cumulative_hard_cap_usd` de l'inventaire :
+`within_cap` signifie plan inférieur ou égal au plafond inventaire,
+`exceeds_cap` signifie plan supérieur, et `not_evaluated` signifie que le
+plafond du plan est explicitement `null` ou n'est pas évaluable. Aucune valeur
+de plafond n'est recopiée dans le rapport filtré. Une propriété requise absente
+ou d'un type invalide bloque l'entrée comme `schema_invalid` avant les statuts.
+
+Ce statut est informatif : il ne calcule ni coût, ni dépense cumulée,
+readiness ou autorisation; il ne gate pas les contrôles de volume ou de delta.
+`within_cap` ne prouve pas que le budget réel est suffisant, que le devis est
+valide ou que l'offre est disponible en direct. Le rapport v1.0 garde
+strictement sa forme historique; ce champ n'existe qu'en v1.1.
 
 ## Estimer les durées directionnelles et copier l'inventaire (J180/J181/J182)
 
