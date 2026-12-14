@@ -249,9 +249,24 @@ de la source. Le handler compare le hash source, l'index global du flux et son
 hors de ±2^53 sont refusés, car l'expression `select` de FFmpeg évalue les
 nombres en `double` et ne peut pas comparer ces entiers exactement. `-copyts`,
 `showinfo` et la validation de chaque PNG permettent de vérifier les frames
-retournées. La prévisualisation reste limitée à 1920 × 1080, 128 Mio de MP4,
-300 s, 8 flux et 256 Mio de staging; les PNG font au plus 16 Mio chacune et
-128 Mio au total. Le batch est publié seulement après validation complète,
+retournées. Le handler effectue au plus un seek par candidat, calculé en
+microsecondes exactes :
+`floor(PTS × time_base_num × 1 000 000 / time_base_den)`. Le résultat doit
+tenir dans l'int64 `AV_TIME_BASE`, sinon l'opération échoue fermé. `-ss` reçoit
+ces microsecondes formatées en secondes à précision 1 µs, avant `-i`, avec
+`-seek_timestamp 1`, `-copyts`, `-accurate_seek` et `-t 3` avant l'entrée. Le
+seek borne la fenêtre lue; seul `select` choisit exactement la frame. Une
+deadline de 600 s couvre l'ensemble des 1 à 32 processus. Le batch échoue en
+entier si un candidat échoue; les seeks peuvent relire un GOP et entraînent
+jusqu'à 32 lancements FFmpeg. La
+source codée est limitée à 1920 × 1080; la rotation automatique reste active,
+et les PNG RGB24 8 bits ont au plus 1920 pixels par côté et 2 073 600 pixels
+en aire. Le report fermé version 1.0.0 lie le hash source et le hash du rapport
+scène aux indexes, PTS, `time_base` et hashes/dimensions des images. La preview
+reste limitée à 128 Mio de MP4, 300 s, 8 flux et 256 Mio de staging disque
+(MP4 et PNG). Les PNG font au plus 16 Mio chacune et 128 Mio au total; le
+rapport de 256 Kio est gardé en mémoire, pour une sortie agrégée ≤128 Mio +
+256 Kio. Le batch est publié seulement après validation complète,
 sans modifier la source. Il montre des images choisies par l'utilisateur; il
 ne fait ni sélection sémantique ni storyboard. Les validations réelles restent
 **`DEFERRED_USER`**; voir le [guide vidéo](docs/usage/video-frame-extraction.md)

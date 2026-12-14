@@ -142,15 +142,24 @@ MP4 courant.
 
 Les rapports J147 portent des PTS signés int64, mais le filtre FFmpeg `select`
 évalue `pts` avec un nombre flottant `double`. Le handler refuse donc toute
-valeur en dehors de [-2^53, 2^53] avant de construire la sélection. `-copyts`
-conserve les horodatages source; `showinfo` confirme le `time_base` de filtre
-et les PTS de sortie. Une cardinalité, un ordre, un PTS ou une image inattendus
-font échouer le lot entier. Aucun flux audio ou sous-titre n'est produit.
+valeur en dehors de [-2^53, 2^53] avant de construire la sélection. Pour
+chaque candidat, le handler calcule le départ en arithmétique rationnelle
+exacte : `seek_us = floor(PTS × time_base_num × 1 000 000 / time_base_den)`.
+Le résultat doit tenir dans un int64 `AV_TIME_BASE` et passer le parseur
+borné. Il est formaté en secondes décimales à précision microseconde puis
+passé en `-ss <secondes>` avant `-i`, avec `-seek_timestamp 1`, `-copyts`,
+`-accurate_seek` et `-t 3` avant l'entrée. Cette fenêtre de trois secondes
+réduit le démultiplexage sans choisir la frame : le filtre `select` reste
+l'autorité et compare le PTS exact. Pour chaque lancement, `showinfo` doit
+confirmer un seul PTS exact et le `time_base` attendu. Une cardinalité, un
+ordre, un PTS ou une image inattendus font échouer le lot entier. Aucun flux
+audio ou sous-titre n'est produit.
 
 Chaque image PNG est contrôlée avant que le batch soit retourné. Le rapport
-`owow-mp4-scene-preview-report-v1` lie le hash du MP4 et celui du rapport de
-coupes aux indexes zéro-based, PTS, `time_base`, SHA-256 et dimensions des
-images; son schéma fermé est
+fermé `owow-mp4-scene-preview-report-v1` (`schema_version: "1.0.0"`) lie le
+hash du MP4 et `scene_report_sha256` au flux global et au `time_base`, à
+`candidate_indexes` zéro-based, puis au PTS, SHA-256 et dimensions de chaque
+image dans `frames`; son schéma fermé est
 [mp4-scene-preview-report.schema.json](../../examples/plugins/ffmpeg_reference/mp4-scene-preview-report.schema.json).
 Le MP4 demeure intact et aucune sortie partielle n'est publiée par le
 handler. Ces images exposent les coupes choisies par l'utilisateur; elles ne
@@ -159,17 +168,29 @@ un storyboard.
 
 | Limite de preview | Valeur maximale |
 | --- | ---: |
-| MP4 source / staging du plugin | 128 / 256 Mio |
+| MP4 source / staging disque du plugin (MP4 + PNG) | 128 / 256 Mio |
 | Durée du conteneur et du flux choisi | 300 s |
 | Flux source | 8 |
-| Largeur / hauteur | 1920 × 1080 |
+| Dimensions source codées | 1920 × 1080 au plus |
+| PNG après rotation automatique | 1920 px par côté, aire ≤2 073 600 pixels |
 | Index de candidats demandés | 32 |
 | PNG individuel / PNG cumulés | 16 / 128 Mio |
-| Rapport de preview | 256 Kio |
-| Threads / délai global | 1 / 600 s |
+| Rapport de preview en mémoire, hors staging disque | 256 Kio |
+| Sorties PNG + rapport | 128 Mio + 256 Kio |
+| Threads / délai global | 1 par processus / 600 s pour au plus 32 processus |
 
-Le plafond 1920 × 1080 est conservé depuis le profil vidéo existant pour
-borner le décodage et la mémoire des images. Les résultats heuristiques scdet
+Un seek individuel évite le décodage séquentiel intégral d'un MP4 seekable,
+mais peut redécoder un GOP pour atteindre le PTS demandé et lance au plus 32
+processus FFmpeg. La deadline de 600 s couvre l'ensemble des seeks, du staging
+et des validations. Le handler retourne les images et le rapport seulement si
+toutes les invocations réussissent; tout échec annule le batch.
+
+Le plafond source codé 1920 × 1080 est conservé depuis le profil vidéo
+existant. La rotation automatique FFmpeg peut produire des images en
+1080 × 1920, permises par la limite des côtés et de l'aire. Chaque image est
+convertie en RGB24 8 bits : une source haute profondeur, HDR ou d'un autre
+format pixel n'est pas copiée sans perte. L'invariant d'aire entre la largeur
+et la hauteur est contrôlé par le handler. Les résultats heuristiques scdet
 peuvent viser un flash ou un mouvement plutôt qu'une coupe éditoriale; la
 validation du choix reste humaine. Les validations comportementales de cette
 opération restent **`DEFERRED_USER`**.

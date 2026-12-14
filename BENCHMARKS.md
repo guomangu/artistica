@@ -265,12 +265,22 @@ flottante de type `double`. Une sélection `eq(pts, n)` ne garantit donc pas
 l'égalité pour tout PTS int64. J148 refuse les PTS en dehors de ±2^53, plage
 entière conservatrice exactement représentable par un `double`, plutôt que de
 les arrondir et prétendre à une extraction exacte. L'utilisateur fournit les
-indexes de candidats; l'opération prend leurs PTS dans le rapport J147 v1.1,
-conserve les timestamps source par `-copyts`, vérifie `showinfo` puis associe
-chaque PNG à son PTS et à son hash. Ce flux d'idées compare les limites des
-outils documentés sans reprendre de code FFmpeg.
+indexes de candidats; l'opération prend leurs PTS dans le rapport J147 v1.1.
+Pour borner le travail de décodage, elle calcule le départ par division
+rationnelle entière `seek_us = floor(PTS × time_base_num × 1 000 000 /
+time_base_den)`, puis refuse les résultats hors int64 `AV_TIME_BASE` ou non
+représentables par le parseur borné. Il formate les microsecondes en secondes
+décimales à précision 1 µs et passe `-ss <secondes>` avant `-i`, avec
+`-seek_timestamp 1`, `-copyts`, `-accurate_seek` et `-t 3` avant l'entrée. Le
+seek borne la fenêtre de démultiplexage à trois secondes; l'expression
+`select` sur le PTS reste l'autorité du choix, et `showinfo` vérifie le PTS
+exact et le `time_base`, avec un unique PTS attendu par lancement. Un processus
+FFmpeg est lancé par candidat, avec une deadline globale de 600 s pour au plus
+32 lancements; une erreur annule tout le batch. Cela évite de scanner
+séquentiellement tout un MP4 seekable, mais peut redécoder un GOP par seek.
+Le comportement documenté sert de repère; aucun code FFmpeg n'est repris.
 
-Références primaires consultées le 2026-12-14 : [filtre FFmpeg `select`](https://ffmpeg.org/ffmpeg-filters.html#select), [évaluation des expressions FFmpeg](https://ffmpeg.org/ffmpeg-utils.html#Expression-Evaluation), [API AVExpr Doxygen](https://ffmpeg.org/doxygen/trunk/eval_8h.html). Le filtre et les codecs disponibles ainsi que la licence applicable dépendent du build FFmpeg local.
+Références primaires consultées le 2026-12-14 : [filtre FFmpeg `select`](https://ffmpeg.org/ffmpeg-filters.html#select), [évaluation des expressions FFmpeg](https://ffmpeg.org/ffmpeg-utils.html#Expression-Evaluation), [API AVExpr Doxygen](https://ffmpeg.org/doxygen/trunk/eval_8h.html), [options CLI FFmpeg `-ss`, `-seek_timestamp`, `-copyts` et accurate seek](https://ffmpeg.org/ffmpeg.html). Le filtre et les codecs disponibles ainsi que la licence applicable dépendent du build FFmpeg local.
 
 ## Réutilisation
 
