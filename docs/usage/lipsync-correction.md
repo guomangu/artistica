@@ -204,15 +204,31 @@ Le comportement de priming/padding AAC et l'écart de durée muxé doivent aussi
 
 Le WAV accepté est du PCM16 mono ou stéréo, entre 8 et 48 kHz. La fréquence
 et le nombre de canaux sont conservés. Le seul audio encodé est de l'AAC natif
-au débit cible explicite de 320 kbit/s, après prévol qui confirme l'encodeur et
-le muxeur attendus. La vidéo est copiée sans réencodage;
+LC ciblé à 320 000 bit/s. Le rapport sépare le débit cible du débit mesuré
+(borné à 512 000 bit/s). Le prévol consulte `-filters`, `-encoders` et
+`-muxers`; il vérifie les filtres `atrim`, `adelay`, `apad`, `asetpts`, la
+présence de l'encodeur AAC et du muxeur MP4. Il ne valide pas avant encodage
+l'acceptation du profil `aac_low` ou du débit exact pour chaque taux et nombre
+de canaux; ces options et le codec vidéo copié sont confirmés par l'unique
+invocation d'encodage et la validation de sortie. Tout échec est fermé, sans
+retry, fallback, installation ni publication d'un MP4/rapport partiel. La
+vidéo J155 suit le profil borné à 1920×1080 et 9 000 frames au plus
+(≤30 fps ×300 s), et est copiée sans réencodage;
 les flux sont sélectionnés avec des mappages explicites et aucun sous-titre,
 flux de données ou métadonnée implicite n'est transmis. L'encodeur AAC, le
-codec vidéo copiable et le muxeur MP4 doivent être compatibles; une capacité
-manquante ou une validation de sortie échoue sans fallback, installation ni
-publication d'un MP4/rapport partiel. L'AAC introduit une perte de génération
-et l'alignement d'échantillons doit être évalué à partir du rapport, pas
-présumé identique à la piste PCM.
+codec vidéo copiable et le muxeur MP4 doivent être compatibles. L'AAC
+introduit une perte de génération et l'alignement d'échantillons doit être
+évalué à partir du rapport, pas présumé identique à la piste PCM.
+
+Le MP4 produit est fragmenté avec le profil de rapport
+`container_profile: "fragmented_mp4_review"` et les options `frag_keyframe`,
+`empty_moov` et `default_base_moof`, pour une sortie de revue. La compatibilité des lecteurs
+avec cette forme fragmentée n'est pas évaluée; ce fichier n'est pas présenté
+comme un master final. Le rapport lie profil AAC `LC`, débit ciblé à
+320 000 bit/s et débit mesuré. En raison du priming/bourrage AAC, la durée de
+la piste AAC peut différer de la vidéo de jusqu'à 1 024 échantillons divisés
+par la fréquence audio; le delta signé est rapporté exactement dans
+`output.audio_minus_video_duration`.
 
 | Ressource | Plafond |
 | --- | ---: |
@@ -226,11 +242,20 @@ présumé identique à la piste PCM.
 | Sorties combinées | 276 MiB (289 406 976 octets) |
 | Staging média (MP4 source, WAV et MP4 candidat, rapport exclu) | 656 MiB (687 865 856 octets) |
 | Buffers JSON (plan, rapport source et rapport nouveau) | 9 MiB (9 437 184 octets) |
+| Processus enfants | ≤6 : 2 ffprobe, 3 listings, 1 encodage |
+| Captures cumulées | ≤4 MiB |
+| Chaque listing `-filters` / `-encoders` / `-muxers` | ≤512 KiB |
+| Chaque ffprobe | ≤256 KiB |
+| stderr de l'encodage | ≤1 MiB |
 | Durée vidéo | 300 s |
 | Threads | 1 |
 | Deadline coopérative | 600 s |
 
-Les caps sont des plafonds, pas une promesse de débit ou de coût. La deadline
+Le prévol vérifie explicitement les capacités AAC et MP4 via les listings
+encodeurs/muxeurs, et refuse au même prévol l'absence de filtre requis. Le
+codec vidéo incompatible ou une option de profil non prise en charge échoue à
+l'encodage unique. Aucun retry ni fallback n'est tenté. Les caps sont
+des plafonds, pas une promesse de débit ou de coût. La deadline
 coopérative ne peut pas interrompre toutes les lectures système déjà bloquées.
 Le travail J156 est local après les traitements distants éventuels; il ne
 contacte pas Vast.ai, n'installe ni ne télécharge d'outil et n'utilise aucun
