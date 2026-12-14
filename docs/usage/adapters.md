@@ -750,6 +750,55 @@ coupe narrative : flashs et mouvements rapides peuvent être de faux positifs.
 Le rapport n'encode ni qualité subjective ni décision de montage. La
 validation comportementale reste **`DEFERRED_USER`**.
 
+### Catalogue exact d'intervalles retenus (Jalon 149)
+
+`video.analyze.mp4-selected-scene-intervals` consomme les ports `video`
+(MP4), `scene_report` (J147 v1.1), `preview_report` (J148 v1.0) et `previews`
+(1–32 PNG ordonnées). Il n'ajoute aucun paramètre : la sélection existante du
+rapport J148 est la seule sélection utilisée. Les hashes exacts du MP4, des
+rapports J147/J148 et des PNGs sont vérifiés avec le flux global, le
+`time_base`, les indexes et les dimensions déclarées. L'unique port de sortie
+`report` contient du JSON et aucun média.
+
+Le format `owow-mp4-scene-intervals-report-v1` (`schema_version: "1.0.0"`)
+décrit des intervalles semi-ouverts `[start_pts, end_pts_exclusive)` dans le
+`time_base` du flux vidéo. `start_pts` est le PTS du candidat J147 retenu. La
+fin exclusive prend le PTS du candidat suivant dans **la liste complète**
+J147, même si son index n'est pas dans la sélection J148. Pour le dernier
+candidat de cette liste, le handler exige les champs ffprobe `start_pts` et
+`duration_ts` comme entiers int64, ainsi que le même `time_base` que dans
+J147/J148, puis calcule exactement `start_pts` du flux + `duration_ts`. Les chaînes `N/A`, champs
+manquants, valeurs non entières, time_base différents, dépassements int64 et
+intervalles nuls/négatifs font échouer toute l'opération. `duration_pts` est
+`end_pts_exclusive - start_pts`, stocké comme entier positif jusqu'à `uint64`.
+
+Le rapport fermé lie les SHA-256 source MP4, rapport de scène et rapport
+d'aperçus; il répète le flux global et le `time_base` et enregistre le
+`stream_start_pts` et `stream_duration_ts` mesurés. Chaque intervalle conserve
+l'index J147, les trois bornes/durée entières, le hash de la PNG et ses
+dimensions. Le [schéma JSON J149](../../examples/plugins/ffmpeg_reference/mp4-selected-scene-intervals-report.schema.json)
+décrit les types et plafonds; les égalités, l'ordre, les hashes et la formule
+des intervalles restent validés par le handler.
+
+| Limite J149 | Maximum |
+| --- | ---: |
+| MP4, durée, flux et dimensions codées | 128 Mio, 300 s, 8 flux, 1920 × 1080 |
+| Rapport J147 / rapport J148 | 512 / 256 Kio |
+| PNGs consommées | 32, 16 Mio chacune, 128 Mio cumulées; RGB24 8 bits, côtés ≤1920, aire ≤2 073 600 pixels |
+| Entrées cumulées maximales | 256 Mio + 768 Kio |
+| JSON ffprobe / rapport de sortie | 1 Mio / 256 Kio |
+| Staging, threads, protocoles et échéance | 128 Mio (MP4 seul), 1, `file`/`pipe`, 600 s |
+
+La sortie est un plan corrigeable : choisir d'autres indexes puis recréer les
+prévisualisations J148 et le catalogue J149. Le plugin ne découpe ni ne rend
+la vidéo, ne place aucun audio et ne sélectionne aucun candidat
+automatiquement. `ffprobe` doit fournir `start_pts` et `duration_ts` exacts;
+sinon il n'existe pas de valeur de remplacement. Le comportement réel reste
+**`DEFERRED_USER`**. Le rapport final reste en mémoire; les PNGs sont
+validées en streaming via les checks IHDR/CRC sans copie temporaire. Une seule
+deadline de 600 s couvre la copie du MP4, les hashes, l'unique ffprobe, la
+validation des images et le rapport final.
+
 L'extraction J16 exige un MP4 du profil accepté par le handler, limité à
 128 Mio, 300 secondes, huit flux et 1920 × 1080; il faut exactement un flux
 vidéo. Les durées mesurées du conteneur et du flux vidéo doivent toutes deux

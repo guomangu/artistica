@@ -409,6 +409,60 @@ codecs et la licence dépendent du build FFmpeg local; aucun outil ou modèle
 n'est installé automatiquement. Les comportements réels restent
 **`DEFERRED_USER`**. Voir aussi le [guide des aperçus vidéo](video-frame-extraction.md#aperçus-de-coupes-choisies-jalon-148).
 
+## Catalogue d'intervalles des scènes retenues (Jalon 149)
+
+`video.analyze.mp4-selected-scene-intervals` reçoit exactement un MP4, un
+rapport de scènes J147 v1.1, un rapport d'aperçus J148 v1.0 et de 1 à 32 PNGs
+correspondantes dans l'ordre déclaré par J148. L'opération n'accepte aucun
+paramètre de sélection supplémentaire. Elle compare les SHA-256 des octets
+exacts du MP4 et des deux rapports, le flux global et son `time_base`, les
+indexes de candidats et les hashes/dimensions des PNGs. Une seule sortie est
+produite : le rapport JSON fermé `owow-mp4-scene-intervals-report-v1`,
+`schema_version: "1.0.0"`; aucune vidéo ou image dérivée n'est générée.
+
+Chaque intervalle est semi-ouvert `[start_pts, end_pts_exclusive)` dans les
+unités entières du `time_base` vidéo. Son début est le PTS J147 du candidat
+choisi. S'il existe un candidat suivant dans la liste J147 complète, la fin
+exclusive est son PTS, qu'il ait ou non un aperçu dans J148; la fin n'est donc
+pas calculée à partir du prochain index retenu. Pour le dernier candidat
+J147, la fin provient des valeurs ffprobe du flux : son champ `start_pts` plus
+`duration_ts`.
+`start_pts` et `duration_ts` sont requis comme entiers exacts int64 et
+`duration_ts` doit être positif; leur somme doit tenir en int64. Le
+`time_base` ffprobe doit correspondre aux deux rapports. Une valeur `N/A`, un
+champ absent ou mal typé, une divergence de time_base, un débordement ou une
+durée d'intervalle non positive entraîne un échec fermé. Aucun endpoint n'est
+estimé à partir d'une durée décimale.
+
+Le rapport lie `source_sha256`, `scene_report_sha256` et
+`preview_report_sha256`, l'index vidéo global, le `time_base`, le
+`stream_start_pts` et le `stream_duration_ts`. Chaque entrée conserve
+`candidate_index`, `start_pts`, `end_pts_exclusive`, `duration_pts` (la
+différence entière positive, jusqu'à `uint64`), `preview_sha256` et les
+dimensions vérifiées. Ces empreintes permettent de rattacher le plan aux
+entrées exactes sans encoder de média dans le rapport. Pour corriger les
+scènes retenues, l'utilisateur change les indexes puis régénère J148 et J149;
+il n'y a ni choix automatique, ni découpage vidéo, ni placement audio.
+
+| Cap J149 | Valeur maximale |
+| --- | ---: |
+| MP4 source / durée / flux / dimensions codées | 128 Mio / 300 s / 8 / 1920 × 1080 |
+| Rapport scène J147 / rapport preview J148 | 512 / 256 Kio |
+| Aperçus PNG | 32; 16 Mio par PNG, 128 Mio cumulés; RGB24 8 bits, côtés ≤1920, aire ≤2 073 600 pixels |
+| Entrées cumulées maximales | 256 Mio + 768 Kio |
+| JSON ffprobe / rapport final | 1 Mio / 256 Kio |
+| Threads / protocole / deadline | 1 / `file` et `pipe` / 600 s globale |
+| Staging disque temporaire | 128 Mio (MP4 seul); rapports en mémoire, PNGs validées en streaming |
+
+Le délai global de 600 s couvre la copie/hash du MP4, la lecture des rapports,
+un unique ffprobe borné, la validation streaming/CRC des PNGs et la
+sérialisation. Le handler utilise ffprobe local pour les métadonnées et borne
+le staging temporaire; il n'appelle pas FFmpeg pour découper ou transcoder.
+La sortie ne contient que les intervalles et leur provenance. La validation
+comportementale reste **`DEFERRED_USER`**. La source primaire consultée le
+2026-12-14 décrit `start_pts` et `duration_ts` dans le `time_base` du flux :
+[source Doxygen ffprobe](https://ffmpeg.org/doxygen/trunk/ffprobe_8c_source.html).
+
 ## Prérequis, consentement et limites
 
 Les opérations utilisent `ffmpeg` et `ffprobe` déjà installés localement par
