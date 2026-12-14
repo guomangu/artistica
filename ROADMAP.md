@@ -1,6 +1,6 @@
 # Roadmap Autonome — uniw
 
-_Dernière mise à jour : 2026-12-14T02:26:11+01:00_
+_Dernière mise à jour : 2026-12-14T02:30:16+01:00_
 
 - [x] **Jalon 1 — Architecture bidirectionnelle & contrats** (`DONE` — 2026-12-12T02:53:42+01:00)
   - Contrats du graphe bidirectionnel, exemples UX, grille d’acceptation statique et quatre schémas JSON intégrés. Revue statique propre; aucune exécution ni aucun test du projet.
@@ -494,3 +494,9 @@ _Dernière mise à jour : 2026-12-14T02:26:11+01:00_
   - J135 ferme le manque entre l’artefact audio/aac et la préparation PCM par fenêtres, en conservant les sources et la modularité des étapes. Référence conceptuelle DVC et format ADTS FFmpeg vérifiés; aucune dépendance ni code repris. Score I=10,A=10,E=6,S≈16,7. Revue statique seulement; exécution différée.
 - [x] **Jalon 135 — extraire des fenêtres PCM16 depuis un AAC ADTS local** (`DONE` — 2026-12-14T02:26:11+01:00)
   - Intégré sur main au commit 0050343 : nouveau handler facultatif `audio.analyze.aac-adts-window-to-pcm16-wav`, manifeste, guides et grille statique. Fenêtre explicite strictement alignée aux frames, unique flux AAC ADTS vérifié, source ≤128 MiB/300 s, sortie ≤30 s/8 MiB, protocole local et approbations préservés; M4A n’est pas déclaré compatible. 8 fichiers dans 5 dossiers. `git diff --check` et parsing JSON propres. Aucun test/build/import/runtime FFmpeg/ffprobe ou média; compatibilité et durée ffprobe d’un vrai fichier restent à vérifier. Pas encore d’analyse musicale, transcription ou amélioration audio. Readiness NON ÉVALUÉE, gate fermé, `DEFERRED_USER`.
+
+
+- [ ] **Cycle d’amélioration continue — mesure technique du signal PCM16** (`IN_PROGRESS` — 2026-12-14T02:30:16+01:00)
+  - L’audit après J135 constate que le plugin PCM16 strict extrait les échantillons et leurs paramètres, mais ne fournit aucun signal numérique pour comparer une source et une correction. J136 ajoutera un rapport borné par canal et par seconde, sans dépendance ni interprétation sémantique. Benchmark conceptuel : FFmpeg astats expose RMS/crêtes/DC par canal; librosa.feature.rms expose RMS par trame. FFmpeg est sous LGPL ou GPL selon configuration; librosa est ISC, mais sa version actuelle requiert Python ≥3.12 et dépend de la stack scientifique. Aucune dépendance/code repris. Score I=9,A=10,E=4,S=22,5. Sources : [FFmpeg astats](https://ffmpeg.org/ffmpeg-filters.html), [librosa RMS](https://librosa.org/doc/0.10.2/feature.html), [licence librosa](https://github.com/librosa/librosa/blob/main/LICENSE.md), [configuration librosa](https://github.com/librosa/librosa/blob/main/setup.cfg).
+- [ ] **Jalon 136 — produire un rapport technique de signal pour WAV PCM16** (`IN_PROGRESS` — 2026-12-14T02:30:16+01:00)
+  - IN_PROGRESS. Ajouter au plugin PCM WAV facultatif une analyse déterministe du profil WAV J12 strict : métriques globales par canal et fenêtres fixes de 1 seconde (crête échantillon, RMS, décalage DC, échantillons à pleine échelle), report JSON versionné borné et propre à chaque WAV/étape. Ne pas décider qu’un extrait est silencieux ou de bonne qualité; ne pas prétendre mesurer LUFS/true-peak, rythme, parole ou intention. Pas de nouvelle dépendance, noyau, schéma/DB runtime, API, modèle, réseau, GPU ou outil audio. Docs/benchmark/grille statique; aucune exécution/tests.
