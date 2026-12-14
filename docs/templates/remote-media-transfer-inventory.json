@@ -43,10 +43,10 @@
       "local_sha256": null,
       "remote_sha256": null,
       "candidate_methods": [
-        "vastai_copy",
-        "cloud_sync",
-        "scp_ssh_proxy",
-        "ssh_direct"
+        "vastai_copy_docker_local_to_instance_path",
+        "cloud_sync_supported_endpoints",
+        "scp_ssh_proxy_under_1gb",
+        "ssh_direct_large_ingress_only"
       ],
       "chosen_method": null,
       "chosen_method_reason": null,
@@ -83,10 +83,9 @@
       "local_sha256": null,
       "remote_sha256": null,
       "candidate_methods": [
-        "vastai_copy",
-        "cloud_sync",
-        "scp_ssh_proxy",
-        "ssh_direct"
+        "vastai_copy_docker_instance_path_to_local",
+        "cloud_sync_supported_endpoints",
+        "scp_ssh_proxy_under_1gb"
       ],
       "chosen_method": null,
       "chosen_method_reason": null,
@@ -117,7 +116,7 @@
     "Duplicate one transfer item per artifact, stage, and direction, including retries or resumptions in cumulative byte totals.",
     "Fill the exact selected-offer quote, rates, and declared directional speeds before preflight; do not enter credentials, passwords, private keys, tokens, or secret-bearing command lines.",
     "Select and verify each transfer method for the direction, byte count, VM or Docker instance kind, and applicable offer billing. Never assume a transfer or storage period is free.",
-    "candidate_methods is an indicative evaluation list only; it does not assert availability or compatibility for every direction, size, instance kind, or offer. Filter it before choosing a method.",
+    "candidate_methods is indicative and direction-scoped, not a guarantee of availability or compatibility. vastai_copy_docker_* applies only to Docker local/path transfers; on VM, Vast.ai copy supports full-disk VM-to-VM migration only and cannot stage between this host and a VM. ssh_direct_large_ingress_only must never be used as an egress suggestion. Filter all methods by direction, size, instance kind, and offer.",
     "Pre-stage inputs only when the chosen offer and method support it; copy each required stage output to the host and verify size and SHA-256 before Destroy."
   ]
 }

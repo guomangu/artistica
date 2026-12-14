@@ -628,6 +628,10 @@ placer de token, mot de passe, clé privée ou autre secret.
 Les méthodes listées dans le gabarit sont des pistes à évaluer, pas une
 déclaration de disponibilité ou de compatibilité universelle; filtrer cette
 liste pour chaque direction, taille, type d'instance et offre.
+Ses identifiants sont directionnels : SSH direct ne figure que parmi les
+candidats d'ingress, et les candidats `vastai_copy_docker_*` ne s'appliquent
+qu'aux transferts locaux/chemins compatibles d'une instance Docker. Ils ne
+suggèrent aucun staging entre ce poste et une instance VM.
 
 Vast.ai `copy` utilise rsync en interne et reste un transfert à lien unique;
 ce n'est pas une méthode multi-liens garantie. Pour une instance Docker, il

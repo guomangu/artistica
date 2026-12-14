@@ -699,7 +699,10 @@ des capacités de l'offre. Sur VM, `copy` ne fait qu'une migration de disque
 entier VM↔VM : ni sous-chemin ni transfert PC↔VM, donc pas de staging local.
 SSH via proxy peut être lent; `scp` via proxy convient aux petits transferts
 sous 1 GB; SSH direct est recommandé pour gros ingress uniquement, pas pour
-l'egress. Pré-stage seulement si l'offre et la méthode choisies le permettent.
+l'egress. Le template a donc des candidats distincts par sens; il n'inclut
+SSH direct que pour l'ingress et étiquette `vastai copy` comme Docker-only
+pour les transferts locaux/chemins compatibles. Pré-stage seulement si
+l'offre et la méthode choisies le permettent.
 
 Les transferts utilisateur vers/depuis l'instance sont estimés par direction
 et volume d'octets; l'allocation de stockage est estimée séparément de sa

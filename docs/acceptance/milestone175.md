@@ -16,6 +16,10 @@
   sous-chemin ni staging PC↔VM. SSH via proxy peut être lent; `scp` via proxy
   est réservé aux petits transferts sous 1 GB; SSH direct est recommandé pour
   les gros ingress seulement, sans étendre cette recommandation à l'egress.
+  Les identifiants `candidate_methods` du template distinguent ingress et
+  egress : le candidat SSH direct n'apparaît que pour l'ingress et `vastai_copy_docker_*`
+  est explicitement réservé aux transferts locaux/chemins compatibles Docker,
+  jamais au staging local vers une VM.
 - [x] Pré-staging uniquement si l'offre et la méthode choisies le permettent.
   Les octets de chaque transfert, reprise et répétition sont comptés selon les
   tarifs applicables; le stockage est estimé séparément de la création à
