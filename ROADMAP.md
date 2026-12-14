@@ -1,6 +1,6 @@
 # Roadmap Autonome — uniw
 
-_Dernière mise à jour : 2026-12-14T01:10:40+01:00_
+_Dernière mise à jour : 2026-12-14T02:02:36+01:00_
 
 - [x] **Jalon 1 — Architecture bidirectionnelle & contrats** (`DONE` — 2026-12-12T02:53:42+01:00)
   - Contrats du graphe bidirectionnel, exemples UX, grille d’acceptation statique et quatre schémas JSON intégrés. Revue statique propre; aucune exécution ni aucun test du projet.
@@ -488,3 +488,9 @@ _Dernière mise à jour : 2026-12-14T01:10:40+01:00_
   - J134 actualise la grille de maturité pour refléter les revues J131–J133, corrige l’historique J103 et précise les preuves de schéma/installation sans faire passer les documents pour une validation de comportement. Les sept états restent Non évalué, le gate est fermé et DEFERRED_USER. I=8,A=10,E=3,S≈26,7. Revue statique et diff-check seulement; aucun test/build/import/runtime/média/API/Vast/SSH/GPU. À la demande utilisateur, le développement est mis en pause après J134; aucun cycle suivant n’est ouvert.
 - [x] **Jalon 134 — actualiser l’index de preuves de maturité** (`DONE` — 2026-12-14T01:10:40+01:00)
   - Intégré jusqu’au SHA df4a6c8. `framework-readiness.md` retire la référence obsolète J103, référence J131–J133 et corrige le statut du validateur; les sept conditions restent Non évalué, aucune case du gate n’est cochée et la validation comportementale reste DEFERRED_USER. Grille statique `milestone134.md` ajoutée. 2 fichiers dans 2 répertoires; revue statique et `git diff --check 0e13835..HEAD` propres. Aucun test/build/import/runtime OWOW, média, API/provider, Vast/SSH/GPU/modèle. Développement mis en pause à la demande utilisateur; aucun jalon suivant planifié.
+
+
+- [ ] **Cycle d’amélioration continue — décodage AAC segmenté pour l’analyse audio** (`IN_PROGRESS` — 2026-12-14T02:02:36+01:00)
+  - L’audit statique a constaté que l’exemple opérateur enregistre bien audio/aac, mais que le plugin FFmpeg ne décode que des pistes MP4 complètes de 30 s maximum. J135 vise un adaptateur local facultatif en fenêtres, sans toucher au noyau ni aux médias. Référence conceptuelle DVC : étapes, dépendances et sorties explicites; licence Apache-2.0 vérifiée, aucun code ni dépendance repris. FFmpeg documente le démuxage AAC brut ADTS; le support sera limité à ce format, distinct de M4A. Score I=10,A=10,E=6,S≈16,7. Revue statique seulement; exécution différée. Sources : [DVC pipelines](https://doc.dvc.org/user-guide/pipelines/defining-pipelines), [licence DVC](https://github.com/treeverse/dvc/blob/main/LICENSE), [FFmpeg AAC demuxer](https://ffmpeg.org/ffmpeg-formats.html).
+- [ ] **Jalon 135 — extraire des fenêtres PCM16 depuis un AAC ADTS local** (`IN_PROGRESS` — 2026-12-14T02:02:36+01:00)
+  - IN_PROGRESS. Ajouter au plugin FFmpeg facultatif une conversion explicite d’une fenêtre AAC ADTS vers WAV PCM16 J12 (début/durée millisecondes, cadence et canaux explicites; une sortie bornée par étape), avec validation des limites, source immuable, consentement et prérequis locaux seulement. Documenter le découpage d’une piste plus longue en étapes et la distinction ADTS/M4A, les pertes, caps et reprises; ajouter une grille statique. Aucun changement de noyau, dépendance, modèle, réseau, GPU ou auto-install; ne pas ouvrir les médias de l’utilisateur, exécuter FFmpeg/OWOW ou lancer test/build/import/runtime.
