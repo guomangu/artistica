@@ -59,7 +59,7 @@ gain peut perdre de l'information par quantification. Aucun chemin ne promet
 de restituer les octets ou la forme lexicale du conteneur source. Le rapport
 mesure les samples, pas la qualité
 perceptuelle : le nombre de samples aux valeurs pleine échelle ne prouve pas
-un clipping audible, et aucun LUFS ni true-peak n'est calculé. Le plugin
+un clipping audible, et ce rapport PCM ne calcule aucun LUFS ni true-peak. Le plugin
 n'écoute pas le son et ne comprend pas de
 prose, transcription ou intention musicale. Il rejette les WAV compressés,
 flottants, extensibles et les chunks hors profil. Voir le
@@ -180,6 +180,21 @@ sortie JSON n'est produite qu'après revalidation complète. Aucun modèle n'est
 impliqué. Les caps, exemples et limites figurent dans le
 [guide du patch de transcript](docs/usage/subtitle-bridge.md); les validations
 comportementales restent **`DEFERRED_USER`**.
+
+J143 ajoute au plugin FFmpeg une analyse locale facultative
+`audio.analyze.aac-adts-loudness-r128`. Elle accepte seulement un fichier AAC
+ADTS mono, vérifié par ffprobe, de durée finie positive jusqu'à 300 secondes
+et de taille maximale 128 Mio. FFmpeg applique `loudnorm` pour rapporter les
+mesures d'entrée R128, puis envoie l'audio vers la sortie `null`; aucun audio
+normalisé n'est produit et la source reste inchangée. Le rapport JSON
+versionné expose seulement `input_i`, `input_lra`, `input_tp` et
+`input_thresh`, avec un entier à l'échelle 1/100 de l'unité native ou `null`
+si FFmpeg annonce `-inf` ou `N/A` (`input_i`/`input_thresh` en LUFS,
+`input_lra` en LU, `input_tp` en dBTP). Cette mesure ne juge pas la qualité
+subjective ni la qualité du mastering et ne corrige pas le signal. Les
+plafonds, le schéma et les limites figurent dans le
+[guide audiovisuel](docs/usage/audiovisual-bridge.md);
+les validations comportementales restent **`DEFERRED_USER`**.
 
 Le plugin facultatif `examples/plugins/karaoke_reference/` ajoute le pont J22
 `timeline_sync.json` v2 → cues karaoké canoniques → ASS, ainsi que l'extraction
@@ -1025,6 +1040,8 @@ concrète. Consulte les grilles d'acceptation [J11](docs/acceptance/milestone11.
 [J140](docs/acceptance/milestone140.md),
 [J137](docs/acceptance/milestone137.md),
 [J141](docs/acceptance/milestone141.md),
+[J142](docs/acceptance/milestone142.md),
+[J143](docs/acceptance/milestone143.md),
 [J14](docs/acceptance/milestone14.md), [J15](docs/acceptance/milestone15.md),
 [J16](docs/acceptance/milestone16.md), [J19](docs/acceptance/milestone19.md),
 [J20](docs/acceptance/milestone20.md) et
