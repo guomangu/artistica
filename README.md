@@ -466,8 +466,13 @@ placements et 9000 frames. Le MP4 de sortie est limité à 256 Mio, rapport à
 940 048 384 octets (896 Mio +512 Kio); le
 filtergraph UTF-8 stagé est ≤512 Kio. L'estimation mémoire est 1024 Mio, non
 imposée par l'OS. Un thread, un encodage, cinq listings de capacités (1 Mio
-chacun), neuf probes au plus (1 Mio chacun), captures cumulées 16 Mio, au plus
-15 processus enfants et deadline coopérative de 3600 s. Le graph utilise
+chacun : `-filters`, `-encoders`, `-muxers`, `-h muxer=mp4`, `-h full`), neuf
+probes au plus (1 Mio chacun), captures cumulées 16 Mio, au plus 15 processus
+enfants et deadline coopérative de 3600 s. Ces listings sont les checks de
+capacité explicitement prévolés, pas un inventaire exhaustif du build. Les
+démuxeurs MP4/WAV et le périphérique d'entrée `lavfi` sont éprouvés par
+l'unique invocation d'encodage; leur absence fait échouer cette invocation
+sans retry, fallback ni artefact. Le graph utilise
 `-filter_complex_script` s'il est annoncé par `-h full`, sinon
 `-/filter_complex`; le handler ne sonde pas séparément la prise en charge du
 préfixe moderne. Le rapport enregistre `filter_graph_input_mode` (`filter_complex_script`

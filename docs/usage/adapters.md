@@ -1391,9 +1391,12 @@ deadline coopérative de 3600 s. La mémoire estimée
 est 1024 Mio, non garantie par une limite RSS de l'OS; la deadline ne préempte
 pas un read synchrone bloqué. Aucun Vast.ai n'est contacté.
 
-Le build doit déclarer les filtres `trim`, `scale`, `pad`, `fps`, `concat` et
-`color`, les démuxeurs MP4/WAV, le muxeur MP4 et les encodeurs natifs MPEG-4
-Part 2 et AAC. Après `-h full`, le handler utilise l'option
+Le prévol explicite se limite aux cinq sorties `-filters`, `-encoders`,
+`-muxers`, `-h muxer=mp4` et `-h full`, bornées à 1 Mio chacune; il ne
+constitue pas un inventaire exhaustif du build. Les démuxeurs MP4/WAV et le
+périphérique d'entrée `lavfi` sont validés par l'unique invocation
+d'encodage. Leur absence fait échouer cette invocation sans retry, fallback
+ni artefact partiel. Après `-h full`, le handler utilise l'option
 `-filter_complex_script` si elle est annoncée, sinon la forme moderne
 `-/filter_complex`; le mode est consigné par `filter_graph_input_mode`. Si
 l'option sélectionnée est rejetée par le build, l'unique invocation échoue
