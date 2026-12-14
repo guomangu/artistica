@@ -1,6 +1,6 @@
 # Roadmap Autonome — uniw
 
-_Dernière mise à jour : 2026-12-14T15:48:40+01:00_
+_Dernière mise à jour : 2026-12-14T16:21:02+01:00_
 
 - [x] **Jalon 1 — Architecture bidirectionnelle & contrats** (`DONE` — 2026-12-12T02:53:42+01:00)
   - Contrats du graphe bidirectionnel, exemples UX, grille d’acceptation statique et quatre schémas JSON intégrés. Revue statique propre; aucune exécution ni aucun test du projet.
@@ -669,7 +669,7 @@ _Dernière mise à jour : 2026-12-14T15:48:40+01:00_
 - [x] **Jalon 168 — hacher les octets déjà canonisés des plans non prêts** (`DONE` — 2026-12-14T15:45:42+01:00)
   - Intégré sur `main` au merge commit `58af000` (backend `d2375e2`, grille `c44baaf`). Le digest de la branche `status != ready` est `hashlib.sha256(plan_bytes).hexdigest()`, identique par définition à `sha256_json(plan)`; retours et autres branches inchangés. Deux fichiers dans deux dossiers. `git diff --check`, AST sans import et revue indépendante PASS statique. Aucun test/build/import/installation/runtime/CLI/média/provider/Vast/SSH/réseau/modèle/téléchargement/GPU. Worktrees propres/synchronisés; aucun démon/run. Readiness Non évalué, gate fermé, `DEFERRED_USER`; budget futur clip 5,00 USD.
 
-- [ ] **Cycle d’amélioration continue — borner la normalisation des plans runtime directs** (`IN_PROGRESS` — 2026-12-14T15:48:40+01:00)
-  - L’audit statique révèle que `RuntimeEngine.execute()` accepte un `ExecutionRequest` direct et normalise `plan` avant JSON, sans limite de profondeur, de membres, de texte cumulé ni de détection de cycle. Le CLI borne déjà les plans lus à 8 Mio; les appels API directs contournent cette protection. Candidat sécurité/performance aligné sur le noyau sobre. I=9,A=10,E=6,S=15. Référence interne au sérialiseur snapshot borné; pas de recherche externe.
-- [ ] **Jalon 169 — borner les plans avant leur canonisation runtime** (`IN_PROGRESS` — 2026-12-14T15:48:40+01:00)
-  - Ajouter une normalisation bornée des plans directs, cohérente avec l’entrée locale : limite de canonisation 8 Mio, profondeur 32, 100 000 membres/nœuds et budget texte cumulé; rejeter les cycles et dépasser les plafonds avant d’ouvrir un artefact ou d’appeler un handler. Préserver les plans `PlanResult`/Mapping JSON valides et les rapports d’échec fermés. Documenter les limites et vérifier statiquement; aucun test/build/import/runtime, comportement `DEFERRED_USER`.
+- [x] **Cycle d’amélioration continue — borner la normalisation des plans avant toute activation** (`DONE` — 2026-12-14T16:21:02+01:00)
+  - L’audit a trouvé que les appels directs `RuntimeEngine.execute()` contournaient la limite fichier et que `OperatorService.execute()` pouvait activer un plugin avant le contrôle structurel. Le préflight partagé ferme ces deux chemins avant artefact, registre d’exécution ou plugin. I=9,A=10,E=6,S=15. Revue indépendante PASS statique; aucune dépendance ajoutée.
+- [x] **Jalon 169 — borner les plans avant leur canonisation runtime** (`DONE` — 2026-12-14T16:21:02+01:00)
+  - Intégré sur `main` au merge commit `4e90855` (backend `15a15f3`, `58056bd`, `a00c94c`, `562da8b`; grille acceptance `18efa51`, `28a8141`, `a3157e8`, `14de59b`, `cf0cfbf`). `RuntimeEngine` et `OperatorService` bornent profondeur 32, 100 000 nœuds, texte UTF-8 8 Mio et JSON canonique 8 Mio; rejettent les cycles/conteneurs personnalisés, et le service préflighte avant découverte/activation de plugin. `PlanResult.to_dict()` est précédé d’un scan partagé non matérialisant. La réponse `blocked` du runtime et la `ValueError` générique du service sont documentées. Trois fichiers dans trois dossiers. Revue indépendante PASS; `git diff --check` et AST sans import PASS. Aucun test/build/import/installation/CLI/runtime/média/provider/Vast/SSH/réseau/modèle/téléchargement/GPU. Services inactifs, aucun démon/run; worktrees propres/synchronisés sur `4e90855`. Readiness Non évalué, gate fermé, comportement `DEFERRED_USER`; budget futur clip 5,00 USD.
