@@ -36,6 +36,7 @@ OP_SYNTHESIZE = "video.synthesize.png-sequence-to-mp4"
 OP_ANALYZE = "video.analyze.metadata-and-frame"
 OP_MUX_AUDIO = "video.synthesize.png-sequence-wav-to-mp4"
 OP_EXTRACT_AUDIO = "audio.analyze.mp4-stream-to-pcm16-wav"
+OP_EXTRACT_AAC_WINDOW = "audio.analyze.aac-adts-window-to-pcm16-wav"
 OP_MUX_WEBVTT = "video.synthesize.webvtt-to-mp4"
 OP_EXTRACT_WEBVTT = "video.analyze.mp4-subtitles-to-webvtt"
 OP_BURN_WEBVTT = "video.synthesize.webvtt-to-burned-mp4"
@@ -108,6 +109,7 @@ def handlers() -> Mapping[str, AdapterHandler]:
         OP_ANALYZE: _analyze_handler,
         OP_MUX_AUDIO: _mux_audio_handler,
         OP_EXTRACT_AUDIO: _extract_audio_handler,
+        OP_EXTRACT_AAC_WINDOW: _extract_aac_window_handler,
         OP_MUX_WEBVTT: _mux_webvtt_handler,
         OP_EXTRACT_WEBVTT: _extract_webvtt_handler,
         OP_BURN_WEBVTT: _burn_webvtt_handler,
@@ -1377,6 +1379,97 @@ def _validate_extraction_parameters(parameters: Mapping[str, Any]) -> tuple[int,
     return stream_index, sample_rate, channels
 
 
+def _validate_aac_window_parameters(parameters: Mapping[str, Any]) -> tuple[int, int, int, int]:
+    expected = {"start_ms", "duration_ms", "sample_rate", "channels"}
+    if not isinstance(parameters, Mapping) or set(parameters) != expected:
+        raise FFmpegAdapterError(
+            "L'extraction AAC exige exactement start_ms, duration_ms, sample_rate et channels."
+        )
+    start_ms = parameters["start_ms"]
+    duration_ms = parameters["duration_ms"]
+    sample_rate = parameters["sample_rate"]
+    channels = parameters["channels"]
+    if (
+        not isinstance(start_ms, int) or isinstance(start_ms, bool)
+        or not 0 <= start_ms <= int(_MAX_VIDEO_DURATION * 1000)
+        or not isinstance(duration_ms, int) or isinstance(duration_ms, bool)
+        or not 1 <= duration_ms <= int(_MAX_AUDIO_DURATION * 1000)
+        or start_ms + duration_ms > int(_MAX_VIDEO_DURATION * 1000)
+    ):
+        raise FFmpegAdapterError(
+            "La fenêtre AAC exige start_ms entre 0 et 300000 et duration_ms entre 1 et 30000."
+        )
+    if (
+        not isinstance(sample_rate, int) or isinstance(sample_rate, bool)
+        or not _MIN_AUDIO_SAMPLE_RATE <= sample_rate <= _MAX_AUDIO_SAMPLE_RATE
+        or not isinstance(channels, int) or isinstance(channels, bool)
+        or channels not in (1, 2)
+    ):
+        raise FFmpegAdapterError("La cadence ou le nombre de canaux dépasse le profil PCM16 J12.")
+    if start_ms * sample_rate % 1000 or duration_ms * sample_rate % 1000:
+        raise FFmpegAdapterError(
+            "Les bornes en millisecondes doivent tomber exactement sur des frames PCM de la cadence demandée."
+        )
+    return start_ms, duration_ms, sample_rate, channels
+
+
+def _aac_adts_properties(
+    raw: bytes,
+    *,
+    start_ms: int,
+    duration_ms: int,
+) -> tuple[Decimal, int, int]:
+    """Require one probed raw-ADTS AAC stream and validate a requested window."""
+
+    value = _strict_ffprobe_json(raw)
+    format_value = value.get("format")
+    streams = value.get("streams")
+    if not isinstance(format_value, Mapping) or format_value.get("format_name") != "aac":
+        raise FFmpegAdapterError("L'entrée doit être un flux AAC ADTS brut, pas un conteneur M4A/MP4.")
+    if not isinstance(streams, list) or len(streams) != 1:
+        raise FFmpegAdapterError("L'AAC ADTS doit contenir exactement un flux audio.")
+    stream = streams[0]
+    if (
+        not isinstance(stream, Mapping)
+        or stream.get("index") != 0
+        or isinstance(stream.get("index"), bool)
+        or stream.get("codec_type") != "audio"
+        or stream.get("codec_name") != "aac"
+    ):
+        raise FFmpegAdapterError("L'unique flux doit être une piste audio AAC indexée 0.")
+
+    format_duration = _parse_decimal(format_value.get("duration"))
+    if format_duration is None or format_duration <= 0 or format_duration > _MAX_VIDEO_DURATION:
+        raise FFmpegAdapterError("La durée AAC doit être mesurable et ne pas dépasser 300 secondes.")
+    stream_duration_value = stream.get("duration")
+    effective_duration = format_duration
+    if stream_duration_value is not None and stream_duration_value != "N/A":
+        stream_duration = _parse_decimal(stream_duration_value)
+        if stream_duration is None or stream_duration <= 0 or stream_duration > _MAX_VIDEO_DURATION:
+            raise FFmpegAdapterError("ffprobe a retourné une durée de flux AAC invalide ou hors limite.")
+        effective_duration = min(effective_duration, stream_duration)
+
+    source_rate = stream.get("sample_rate")
+    source_channels = stream.get("channels")
+    if (
+        not isinstance(source_rate, (str, int))
+        or isinstance(source_rate, bool)
+        or not str(source_rate).isascii()
+        or not str(source_rate).isdigit()
+        or len(str(source_rate)) > 6
+        or not 1 <= int(source_rate) <= 192_000
+        or not isinstance(source_channels, int)
+        or isinstance(source_channels, bool)
+        or not 1 <= source_channels <= 8
+    ):
+        raise FFmpegAdapterError("La piste AAC source dépasse le profil (192 kHz, 8 canaux).")
+
+    window_end_ms = start_ms + duration_ms
+    if Decimal(window_end_ms) > effective_duration * 1000:
+        raise FFmpegAdapterError("La fenêtre AAC dépasse la durée mesurée; aucune coupe silencieuse n'est faite.")
+    return effective_duration, int(source_rate), source_channels
+
+
 def _file_chunks(
     path: Path,
     *,
@@ -1508,6 +1601,123 @@ def _extract_audio_handler(
             yield from _file_chunks(
                 pcm_path,
                 maximum=pcm_limit,
+                deadline=deadline,
+                expected_bytes=pcm_bytes,
+            )
+
+    return {"wav": output()}
+
+
+def _extract_aac_window_handler(
+    inputs: Mapping[str, Sequence[AdapterInput]],
+    parameters: Mapping[str, Any],
+    context: ExecutionContext,
+) -> Mapping[str, Iterable[bytes]]:
+    del context
+    start_ms, duration_ms, sample_rate, channels = _validate_aac_window_parameters(parameters)
+    ports = _exact_ports(inputs, {"audio"})
+    readers = ports["audio"]
+    if len(readers) != 1:
+        raise FFmpegAdapterError("L'extraction AAC exige exactement un artefact audio ADTS.")
+
+    start_frame = start_ms * sample_rate // 1000
+    frame_count = duration_ms * sample_rate // 1000
+    pcm_bytes_expected = frame_count * channels * 2
+    if frame_count <= 0 or pcm_bytes_expected > _MAX_PCM_BYTES:
+        raise FFmpegAdapterError("La fenêtre AAC dépasse le plafond du profil PCM16 J12.")
+    wav_limit = min(_MAX_PCM_WAV_BYTES, pcm_bytes_expected + 44)
+
+    # One deadline covers source staging, ffprobe (which may scan the complete
+    # ADTS file), decoding, and final publication from the temporary PCM file.
+    deadline = time.monotonic() + _OPERATION_TIMEOUT_SECONDS
+    ffprobe = _resolve_binary("ffprobe")
+    ffmpeg = _resolve_binary("ffmpeg")
+
+    def output() -> Iterator[bytes]:
+        with tempfile.TemporaryDirectory(prefix="owow-ffmpeg-aac-window-") as temp_dir:
+            source_path = Path(temp_dir) / "input.aac"
+            source_bytes = _copy_bounded_reader(
+                readers[0],
+                source_path,
+                maximum=_MAX_VIDEO_INPUT_BYTES,
+                deadline=deadline,
+                label="Le flux AAC source",
+            )
+            if source_bytes <= 0:
+                raise FFmpegAdapterError("Le flux AAC source est vide.")
+            if source_bytes + pcm_bytes_expected > _AUDIO_EXTRACT_TEMP_BYTES:
+                raise FFmpegAdapterError("Les fichiers temporaires dépassent le budget d'extraction AAC.")
+
+            probe_arguments = [
+                "-v", "error", "-protocol_whitelist", "file,pipe", "-threads", "1",
+                "-show_entries",
+                "format=format_name,duration:stream=index,codec_type,codec_name,duration,sample_rate,channels",
+                "-show_format", "-show_streams", "-of", "json", str(source_path),
+            ]
+            raw_probe = b"".join(
+                _stream_stdout(
+                    ffprobe,
+                    probe_arguments,
+                    cwd=temp_dir,
+                    deadline=deadline,
+                    max_bytes=_MAX_METADATA_BYTES,
+                )
+            )
+            _duration, _source_rate, _source_channels = _aac_adts_properties(
+                raw_probe,
+                start_ms=start_ms,
+                duration_ms=duration_ms,
+            )
+
+            channel_layout = "mono" if channels == 1 else "stereo"
+            audio_filter = (
+                f"aresample={sample_rate},"
+                f"aformat=sample_fmts=s16:sample_rates={sample_rate}:channel_layouts={channel_layout},"
+                f"atrim=start_sample={start_frame}:end_sample={start_frame + frame_count},"
+                "asetpts=N/SR/TB"
+            )
+            arguments = [
+                "-nostdin", "-hide_banner", "-loglevel", "error",
+                "-protocol_whitelist", "file,pipe", "-threads", "1", "-filter_threads", "1",
+                "-i", str(source_path),
+                "-map", "0:0", "-vn", "-sn", "-dn", "-af", audio_filter,
+                "-ac", str(channels), "-ar", str(sample_rate), "-c:a", "pcm_s16le",
+                "-threads", "1", "-f", "s16le", "pipe:1",
+            ]
+            pcm_path = Path(temp_dir) / "window.pcm"
+            pcm_bytes = 0
+            try:
+                with pcm_path.open("xb") as target:
+                    for chunk in _stream_stdout(
+                        ffmpeg,
+                        arguments,
+                        cwd=temp_dir,
+                        deadline=deadline,
+                        max_bytes=pcm_bytes_expected,
+                    ):
+                        _remaining(deadline)
+                        pcm_bytes += len(chunk)
+                        if pcm_bytes > pcm_bytes_expected:
+                            raise FFmpegAdapterError("Le PCM décodé dépasse le nombre exact de frames demandé.")
+                        target.write(chunk)
+            except OSError as exc:
+                raise FFmpegAdapterError("Le PCM décodé ne peut pas être préparé temporairement.") from exc
+
+            block_align = channels * 2
+            if pcm_bytes != pcm_bytes_expected or pcm_bytes % block_align:
+                raise FFmpegAdapterError(
+                    "Le décodeur n'a pas produit exactement les frames PCM demandées; aucune sortie partielle n'est publiée."
+                )
+            actual_frames = pcm_bytes // block_align
+            if actual_frames != frame_count:
+                raise FFmpegAdapterError("Le nombre de frames PCM ne correspond pas à la fenêtre explicite.")
+            header = _pcm16_wav_header(sample_rate, channels, pcm_bytes)
+            if len(header) + pcm_bytes > wav_limit or len(header) + pcm_bytes > _MAX_PCM_WAV_BYTES:
+                raise FFmpegAdapterError("Le WAV PCM16 dépasse le plafond de sortie J12.")
+            yield header
+            yield from _file_chunks(
+                pcm_path,
+                maximum=pcm_bytes_expected,
                 deadline=deadline,
                 expected_bytes=pcm_bytes,
             )
