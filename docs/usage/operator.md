@@ -315,14 +315,27 @@ complète, dont seuls `transfer_items[*].estimate.ideal_seconds` et
 `transfer_items[*].estimate.estimated_seconds_with_margin` sont recalculés.
 Tous les autres champs et valeurs, y compris `margin_percent`, ainsi que
 l'ordre des propriétés et des tableaux, dont les lignes de transfert, sont
-préservés. La sérialisation peut normaliser l'espacement JSON. Si une entrée
-nécessaire manque ou vaut `null`,
-le champ dérivé correspondant est mis à `null`, même si l'inventaire source
-contenait une ancienne valeur calculée. L'inventaire source reste immuable.
+préservés. La sérialisation peut normaliser l'espacement JSON. Si
+`wire_bytes_estimated` ou le débit déclaré vaut explicitement `null`, les deux
+champs dérivés copiés sont `null`; si `margin_percent` vaut `null`, seul
+`estimated_seconds_with_margin` est `null` et l'idéal reste calculable quand
+ses entrées sont présentes. Le rapport associe à ces valeurs le statut
+`not_evaluated`. Les valeurs source de `ideal_seconds` et
+`estimated_seconds_with_margin` sont des dérivés périmés possibles, pas des
+entrées du calcul : J181 les recalcule et les remplace même si elles sont
+elles-mêmes `null`. L'inventaire source reste immuable.
 Le schéma v1.1 garde sa forme `number|null` pour ces champs et peut donc
 continuer à accepter des valeurs fractionnaires historiques; J181 ne matérialise
 que des plafonds en secondes entières, dans la borne du schéma de
 `1_000_000_000`, sans changement de schéma ni nouvelle version.
+
+En v1.1, le schéma exige la présence de `wire_bytes_estimated`,
+`declared_direction_speed_mbps`, de l'objet `estimate` et de tous ses membres
+requis. Une propriété requise omise rend le schéma invalide
+(`status=blocked`, `validation_code=schema_invalid`) et aucune copie
+d'inventaire enrichie n'est publiée. Les valeurs d'entrée explicitement
+`null` sont admissibles et rendent non évaluables les durées qu'elles
+empêchent de calculer; le statut de chaque durée est `not_evaluated`.
 
 La version 1.0 reste en mode rapport seul. Si `--output-inventory` est
 demandé, la commande le refuse : `byte_count` demeure non qualifié et ne sert
@@ -331,15 +344,17 @@ v1.1 intervient seulement après validation complète de l'inventaire, calculs
 bien bornés et sérialisation complète. Une erreur de schéma, un dépassement ou
 une destination de copie déjà présente ne crée ni ne remplace aucune copie
 d'inventaire. La validation/sérialisation précède la publication sans
-écrasement. En mode rapport seul, un résultat bloqué conserve le rapport J180
-filtré sur stdout et dans `--report FILE` si cette destination est demandée et
-absente; le rapport n'écrase aucun fichier existant.
+écrasement. En mode rapport seul, la destination `--report FILE`, si demandée,
+est écrite sans écrasement avant stdout. Un résultat bloqué est donc disponible
+comme rapport J180 filtré sur stdout et dans le fichier si la destination est
+libre. Si elle est déjà présente, la collision produit une erreur générique sur
+stderr et interrompt le rapport avant stdout; le fichier existant reste intact.
 
-Dans les deux modes, stdout conserve uniquement le rapport J180 filtré. Il
-identifie les transferts par index commençant à 1 et direction; il n'expose ni
-ID, ni chemin. La copie d'inventaire, lorsqu'elle est demandée, est écrite
-uniquement à sa destination et n'est jamais imprimée sur stdout. Le choix du
-format `json` ou `text` ne change pas cette séparation.
+Quand un rapport est produit, stdout conserve uniquement le rapport J180
+filtré. Il identifie les transferts par index commençant à 1 et direction; il
+n'expose ni ID, ni chemin. La copie d'inventaire, lorsqu'elle est demandée,
+est écrite uniquement à sa destination et n'est jamais imprimée sur stdout.
+Le choix du format `json` ou `text` ne change pas cette séparation.
 
 Chaque ligne du rapport est repérée par son index commençant à 1 et sa
 direction (`ingress` ou `egress`). Elle ne contient ni identifiant d'artefact,
@@ -361,9 +376,13 @@ with_margin_seconds = ceil(bytes * 8 * (100 + margin) / (Mbps * 1_000_000 * 100)
 
 La marge est appliquée au ratio idéal avant l'unique arrondi supérieur; elle
 n'est pas ajoutée après avoir arrondi les secondes idéales. Une marge de 0 %
-est valide. Une taille connue égale à zéro donne une durée de 0 seconde. Toute
-valeur requise absente ou `null` reste inconnue : les secondes concernées sont
-`null` et leur statut `not_evaluated`, jamais zéro. Pour l'inventaire 1.0,
+est valide. Une taille connue égale à zéro donne une durée de 0 seconde. Si
+`wire_bytes_estimated` ou le débit déclaré vaut explicitement `null`, les deux
+durées sont `null`/`not_evaluated`; si `margin_percent` vaut `null`, seule la
+durée avec marge est `null`/`not_evaluated`, jamais zéro par défaut. Si une clé
+exigée par le schéma v1.1 est omise, l'inventaire est bloqué comme
+`schema_invalid` au lieu de traiter l'absence comme une valeur nulle. Pour
+l'inventaire 1.0,
 `byte_count` reste non qualifié; aucune durée n'en est déduite et les champs de
 durée restent `null`/`not_evaluated`.
 

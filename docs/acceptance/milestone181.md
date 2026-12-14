@@ -13,9 +13,16 @@
   tous les autres champs et valeurs, l'ordre des propriétés et de tous les
   tableaux sont préservés. La mise en forme des espaces JSON peut être
   normalisée.
-- [ ] Les entrées absentes ou `null` remettent à `null` le champ dérivé
-  correspondant, même si une valeur calculée obsolète était présente. La
-  source reste immuable.
+- [ ] Le schéma v1.1 exige `wire_bytes_estimated`,
+  `declared_direction_speed_mbps`, la propriété `estimate` et tous ses membres
+  requis. Une propriété requise omise donne `status=blocked`,
+  `validation_code=schema_invalid`, et ne produit aucune copie enrichie.
+- [ ] Une valeur d'entrée de calcul explicitement `null` donne
+  `not_evaluated` et met à `null` les champs dérivés qu'elle empêche d'évaluer :
+  `wire_bytes_estimated` ou le débit déclaré nul rend les deux durées `null`,
+  tandis que `margin_percent=null` rend seulement la durée avec marge `null`.
+  Les anciennes valeurs source des deux champs dérivés, même `null`, sont
+  recalculées et remplacées. La source reste immuable.
 - [ ] Le schéma v1.1 conserve la forme historique `number|null` et la
   compatibilité avec les valeurs fractionnaires qu'il admet. J181 ne
   matérialise que les plafonds en secondes entières, bornés à
@@ -26,16 +33,19 @@
   sérialisation complète précèdent la publication sans écrasement. Une erreur
   de schéma, une durée supérieure à `1_000_000_000`
   (`status=blocked`, `validation_code=duration_out_of_bounds`) ou une collision de destination
-  ne crée ni ne remplace aucune copie d'inventaire. En mode rapport seul, le
-  rapport J180 filtré d'un résultat bloqué reste disponible sur stdout et dans
-  le fichier `--report` facultatif si sa destination est libre.
-- [ ] stdout ne contient que le rapport J180 filtré. Les lignes restent
-  identifiées par index et direction; aucun ID ni chemin n'est exposé. La copie
-  complète ne part que vers le fichier explicitement demandé.
-- [ ] Les statuts et garanties J180 sont maintenus : les valeurs manquantes
-  restent `null`/`not_evaluated`; `validated` signifie seulement qu'un rapport
-  local a été produit; `launch_authorized=false`, sans readiness ni autorisation
-  de lancement.
+  ne crée ni ne remplace aucune copie d'inventaire. En mode rapport seul, une
+  destination `--report` libre reçoit le rapport filtré avant stdout; un
+  résultat bloqué apparaît dans les deux sorties. Une collision `--report`
+  produit une erreur générique sur stderr, laisse le fichier existant intact et
+  interrompt le rapport avant stdout.
+- [ ] Quand un rapport est produit, stdout ne contient que le rapport J180
+  filtré. Les lignes restent identifiées par index et direction; aucun ID ni
+  chemin n'est exposé. La copie complète ne part que vers le fichier demandé.
+- [ ] Les statuts et garanties J180 sont maintenus : les entrées de calcul
+  explicitement `null` restent `null`/`not_evaluated`; une clé requise omise
+  reste `schema_invalid`/`blocked`. `validated` signifie seulement qu'un
+  rapport local a été produit; `launch_authorized=false`, sans readiness ni
+  autorisation de lancement.
 - [ ] `BENCHMARKS.md` réutilise les références J179 sur les fichiers de
   métriques et `metrics diff` DVC comme repères conceptuels seulement, indique
   **Apache-2.0**, et exclut la reprise de code, format, schéma ou dépendance.

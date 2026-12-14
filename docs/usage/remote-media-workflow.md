@@ -900,26 +900,41 @@ copie JSON complète et recalculée où seuls
 `transfer_items[*].estimate.estimated_seconds_with_margin` changent. Tous les
 autres champs et valeurs, dont `margin_percent`, ainsi que l'ordre des
 propriétés et des tableaux, restent préservés; les espaces de sérialisation
-peuvent être normalisés. Quand une donnée requise manque ou est `null`, le
-champ dérivé correspondant est effacé en `null`, même si la source portait une
-ancienne estimation. La source reste immuable.
+peuvent être normalisés. Si `wire_bytes_estimated` ou le débit déclaré vaut
+explicitement `null`, les deux champs dérivés copiés sont `null`; si
+`margin_percent` vaut `null`, seul `estimated_seconds_with_margin` est `null`
+et l'idéal reste calculable quand ses entrées sont présentes. Le rapport leur
+associe `not_evaluated`. Les anciennes valeurs source de `ideal_seconds` et
+`estimated_seconds_with_margin` sont des dérivés, pas des entrées du calcul :
+J181 les recalcule et les remplace même si elles sont `null`. La source reste
+immuable.
 Le schéma v1.1 conserve `number|null` pour ces champs et reste compatible avec
 les valeurs fractionnaires historiques qu'il admet; la copie J181 ne produit
 que des plafonds en secondes entières bornés à `1_000_000_000`, conformément au
 schéma v1.1 inchangé. Aucun changement de schéma ou de version n'est introduit.
+
+Le schéma v1.1 exige la présence de `wire_bytes_estimated`,
+`declared_direction_speed_mbps`, de l'objet `estimate` et de tous ses membres
+requis. Une propriété exigée omise rend l'entrée `schema_invalid`/`blocked` et
+aucune copie d'inventaire enrichie n'est publiée. Une valeur d'entrée
+explicitement `null` reste admissible et donne `null`/`not_evaluated` seulement
+pour les durées qu'elle empêche d'évaluer.
 
 La version 1.0 reste disponible en mode rapport seul; `--output-inventory`
 est refusé pour cette version et `byte_count` n'est jamais réutilisé. Avant
 publication, l'entrée entière est validée, les calculs doivent rester dans les
 bornes et la copie JSON complète doit être sérialisée. Un échec de schéma,
 dépassement ou collision de destination ne crée ni ne remplace aucune copie
-d'inventaire. La copie est publiée sans écrasement. Dans les deux modes, stdout ne
-contient que le rapport J180 filtré : il donne un index et une direction par
+d'inventaire. La copie est publiée sans écrasement. Quand un rapport J180 est
+produit, stdout ne contient que sa forme filtrée : index et direction par
 ligne, sans ID ni chemin; la copie complète reste uniquement dans le fichier
 demandé.
-En mode rapport seul, un résultat bloqué reste disponible sur stdout et dans
-le fichier facultatif `--report`, si la destination est absente; aucun rapport
-existant n'est écrasé.
+
+En mode rapport seul, si `--report FILE` est demandé et que sa destination est
+libre, le rapport est écrit sans écrasement avant stdout. Un résultat bloqué
+reste alors disponible dans le fichier et sur stdout. Si la destination
+existe déjà, la collision renvoie une erreur générique sur stderr et interrompt
+le rapport avant stdout; le fichier existant reste intact.
 
 Pour chaque ligne, le rapport expose un index commençant à 1, sa direction et
 les champs de durée en secondes entières nullables avec leurs statuts
@@ -930,8 +945,11 @@ les champs de durée en secondes entières nullables avec leurs statuts
 `ceil(bytes × 8 × (100 + margin) / (Mbps × 10^6 × 100))` : la marge est incluse
 avant l'arrondi supérieur. Le champ `observed_speed_mbps` n'est pas utilisé
 comme remplacement du débit déclaré. Une marge de 0 % est valide; une taille
-connue de zéro produit 0 seconde. Toute donnée requise absente ou `null` reste
-inconnue et donne `null` avec `not_evaluated`, jamais une valeur zéro implicite.
+connue de zéro produit 0 seconde. Si `wire_bytes_estimated` ou le débit
+déclaré vaut explicitement `null`, les deux durées restent
+`null`/`not_evaluated`; si `margin_percent` vaut `null`, seule la durée avec
+marge est ainsi non évaluée. Une clé exigée par le schéma v1.1 qui est omise
+rend l'entrée `schema_invalid`/`blocked` et empêche la copie d'inventaire.
 
 En v1.1, une durée entière calculée qui dépasse `1_000_000_000` produit
 `status=blocked` avec `validation_code=duration_out_of_bounds`; aucune valeur brute ou copie
