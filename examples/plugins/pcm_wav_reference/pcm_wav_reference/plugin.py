@@ -25,6 +25,7 @@ OP_SCORE_TO_WAV = "audio.synthesize.score-json-to-pcm16-wav"
 OP_WAV_TO_SAMPLES = "audio.analyze.pcm16-wav-to-samples"
 OP_SAMPLES_TO_WAV = "audio.synthesize.pcm16-samples-to-canonical-wav"
 OP_WAV_SIGNAL_REPORT = "audio.analyze.pcm16-wav-signal-report"
+OP_WAV_LINEAR_GAIN = "audio.process.pcm16-wav-linear-gain"
 
 _SCHEMA_VERSION = "1.0.0"
 _PCM_PROFILE = "owow.pcm16-wav.v1"
@@ -32,6 +33,8 @@ _SAMPLE_FORMAT = "pcm-s16le"
 _SIGNAL_REPORT_PROFILE = "owow.pcm16-wav-signal-report.v1"
 _SIGNAL_REPORT_SCALE = 1_000_000
 _MAX_SIGNAL_REPORT_BYTES = 16 * 1024
+_LINEAR_GAIN_SCALE = 1_000_000
+_MAX_LINEAR_GAIN_PPM = 4_000_000
 
 _MIN_SAMPLE_RATE = 8_000
 _MAX_SAMPLE_RATE = 48_000
@@ -70,6 +73,7 @@ def handlers() -> Mapping[str, AdapterHandler]:
         OP_WAV_TO_SAMPLES: _wav_to_samples_handler,
         OP_SAMPLES_TO_WAV: _samples_to_wav_handler,
         OP_WAV_SIGNAL_REPORT: _wav_signal_report_handler,
+        OP_WAV_LINEAR_GAIN: _wav_linear_gain_handler,
     }
 
 
@@ -593,6 +597,68 @@ def _wav_signal_report_handler(
     pcm, sample_rate, channels, frame_count = _parse_strict_wave(wav_raw)
     report = _signal_report(pcm, sample_rate, channels, frame_count)
     return {"report": (report,)}
+
+
+def _round_signed_ratio_ties_away_from_zero(numerator: int, denominator: int) -> int:
+    """Round an exact signed rational to nearest, with ties away from zero."""
+
+    if denominator <= 0:
+        raise PcmWavAdapterError("Le dénominateur de gain doit être strictement positif.")
+    magnitude = abs(numerator)
+    quotient, remainder = divmod(magnitude, denominator)
+    if remainder * 2 >= denominator:
+        quotient += 1
+    return -quotient if numerator < 0 else quotient
+
+
+def _linear_gain_pcm(pcm: bytes, gain_ppm: int) -> bytes:
+    """Apply integer PCM16 gain after validating the complete result first."""
+
+    if not pcm or len(pcm) > _MAX_PCM_BYTES or len(pcm) % _SAMPLE_WIDTH_BYTES:
+        raise PcmWavAdapterError("Les échantillons PCM sont vides, hors budget ou non alignés.")
+
+    # Validate every transformed sample before allocating/serializing an output
+    # artifact. This operation refuses overflow; it never clips or truncates.
+    for (sample,) in struct.iter_unpack("<h", pcm):
+        transformed = _round_signed_ratio_ties_away_from_zero(
+            sample * gain_ppm,
+            _LINEAR_GAIN_SCALE,
+        )
+        if not -32_768 <= transformed <= 32_767:
+            raise PcmWavAdapterError(
+                "Le gain sortirait de la plage PCM16; aucune saturation n'est appliquée."
+            )
+
+    output_pcm = bytearray(len(pcm))
+    for sample_index, (sample,) in enumerate(struct.iter_unpack("<h", pcm)):
+        transformed = _round_signed_ratio_ties_away_from_zero(
+            sample * gain_ppm,
+            _LINEAR_GAIN_SCALE,
+        )
+        struct.pack_into("<h", output_pcm, sample_index * _SAMPLE_WIDTH_BYTES, transformed)
+    return bytes(output_pcm)
+
+
+def _wav_linear_gain_handler(
+    inputs: Mapping[str, Sequence[AdapterInput]],
+    parameters: Mapping[str, Any],
+    context: ExecutionContext,
+) -> Mapping[str, tuple[bytes, ...]]:
+    """Write a new canonical WAV at the requested exact linear gain."""
+
+    del context
+    if not isinstance(parameters, Mapping) or set(parameters) != {"gain_ppm"}:
+        raise PcmWavAdapterError("Cette opération exige uniquement le paramètre gain_ppm.")
+    gain_ppm = parameters["gain_ppm"]
+    if type(gain_ppm) is not int or not 0 <= gain_ppm <= _MAX_LINEAR_GAIN_PPM:
+        raise PcmWavAdapterError("gain_ppm doit être un entier de 0 à 4 000 000, booléen exclu.")
+
+    wav_reader = _one_reader(inputs, "wav")
+    wav_raw = _read_bounded(wav_reader, _MAX_WAV_BYTES, "Le fichier WAV")
+    pcm, sample_rate, channels, _frame_count = _parse_strict_wave(wav_raw)
+    gained_pcm = _linear_gain_pcm(pcm, gain_ppm)
+    wav_bytes = _write_canonical_wave(gained_pcm, sample_rate, channels)
+    return {"processed_wav": (wav_bytes,)}
 
 
 def _samples_to_wav_handler(
