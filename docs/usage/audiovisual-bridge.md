@@ -349,10 +349,11 @@ rapport choisi, jamais d'un timestamp libre.
 
 Avant le décodage, le handler compare le SHA-256 des octets MP4 exacts, l'index
 global du flux vidéo et le `time_base` du rapport à ceux mesurés sur le MP4
-courant. Il vérifie aussi la relation exacte entre `timestamp_seconds` et
-`pts × time_base`. La sélection FFmpeg `select` évalue son expression avec des
-`double`; seuls les PTS entiers dans [-2^53, 2^53] sont donc acceptés, puis
-chaque PTS showinfo est comparé aux valeurs demandées. `-copyts` conserve les
+courant. `timestamp_seconds` reste une valeur décimale d'affichage du rapport;
+le PTS entier interprété avec son `time_base` est l'autorité pour la position
+exacte. La sélection FFmpeg `select` évalue son expression avec des `double`;
+seuls les PTS entiers dans [-2^53, 2^53] sont donc acceptés, puis chaque PTS
+showinfo est comparé aux valeurs demandées. `-copyts` conserve les
 timestamps source; une différence de `time_base`, une frame manquante,
 supplémentaire, réordonnée ou une image PNG invalide échoue sans batch final.
 Le traitement ne décode ni ne publie de flux audio ou de sous-titres.

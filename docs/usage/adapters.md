@@ -689,10 +689,11 @@ refuse les timestamps saisis librement et ne choisit aucun candidat à la place
 de l'utilisateur.
 
 Le handler vérifie le SHA-256 exact du MP4, l'index global du flux vidéo et le
-`time_base` actuels contre le rapport, ainsi que l'égalité décimale
-`timestamp_seconds == pts × time_base` pour les candidats demandés. Puisque
-l'évaluateur d'expressions de FFmpeg (`select`) utilise `double`, tout PTS
-hors [-2^53, 2^53] est refusé avant le décodage. `-copyts` garde l'origine
+`time_base` actuels contre le rapport. `timestamp_seconds` reste la valeur
+décimale d'affichage; le PTS entier interprété avec son `time_base` est
+l'autorité de positionnement exact. Puisque l'évaluateur d'expressions de
+FFmpeg (`select`) utilise `double`, tout PTS hors [-2^53, 2^53] est refusé
+avant le décodage. `-copyts` garde l'origine
 temporelle source; le `time_base` de `showinfo`, le PTS de chaque frame et la
 cardinalité/l'ordre des PNG sont vérifiés. Les sources MP4 et rapport restent
 intactes, audio et sous-titres ne sont pas émis, et aucune sortie n'est
