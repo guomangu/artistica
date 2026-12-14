@@ -668,6 +668,10 @@ def _remote_transfer_reconciliation_report(
     quote_revalidated_at_binding_status: str | None = None,
     quote_valid_until_binding_status: str | None = None,
     plan_hard_cap_vs_inventory_cap_status: str | None = None,
+    storage_rate_binding_status: str | None = None,
+    storage_allocation_binding_status: str | None = None,
+    storage_gb_hours_binding_status: str | None = None,
+    storage_estimated_cost_binding_status: str | None = None,
     ingress_volume_status: str = "not_evaluated",
     egress_volume_status: str = "not_evaluated",
     ingress_wire_bytes_delta: int | None = None,
@@ -721,6 +725,18 @@ def _remote_transfer_reconciliation_report(
     if plan_hard_cap_vs_inventory_cap_status is not None:
         report["plan_hard_cap_vs_inventory_cap_status"] = (
             plan_hard_cap_vs_inventory_cap_status
+        )
+    if storage_rate_binding_status is not None:
+        report["storage_rate_binding_status"] = storage_rate_binding_status
+    if storage_allocation_binding_status is not None:
+        report["storage_allocation_binding_status"] = (
+            storage_allocation_binding_status
+        )
+    if storage_gb_hours_binding_status is not None:
+        report["storage_gb_hours_binding_status"] = storage_gb_hours_binding_status
+    if storage_estimated_cost_binding_status is not None:
+        report["storage_estimated_cost_binding_status"] = (
+            storage_estimated_cost_binding_status
         )
     if validation_code is not None:
         report["validation_code"] = validation_code
@@ -1937,6 +1953,10 @@ class OperatorService:
         quote_revalidated_at_binding_status: str | None = None
         quote_valid_until_binding_status: str | None = None
         plan_hard_cap_vs_inventory_cap_status: str | None = None
+        storage_rate_binding_status: str | None = None
+        storage_allocation_binding_status: str | None = None
+        storage_gb_hours_binding_status: str | None = None
+        storage_estimated_cost_binding_status: str | None = None
 
         transfer_item_quote_bindings: list[dict[str, Any]] | None = None
         direction_quote_bindings: dict[str, list[str]] = {
@@ -2010,6 +2030,60 @@ class OperatorService:
                 plan_hard_cap_vs_inventory_cap_status = "within_cap"
             else:
                 plan_hard_cap_vs_inventory_cap_status = "exceeds_cap"
+
+            inventory_rates = (
+                inventory_snapshot.get("rates_usd")
+                if isinstance(inventory_snapshot, Mapping)
+                else None
+            )
+            provider_rates = (
+                provider_offer.get("rates")
+                if isinstance(provider_offer, Mapping)
+                else None
+            )
+            storage_window = inventory.get("storage_window")
+            plan_storage = (
+                cost_plan.get("storage") if isinstance(cost_plan, Mapping) else None
+            )
+            plan_line_items = (
+                cost_plan.get("line_items_usd")
+                if isinstance(cost_plan, Mapping)
+                else None
+            )
+            storage_rate_binding_status = _reconciliation_numeric_match_status(
+                inventory_rates.get("storage_usd_per_gb_hour")
+                if isinstance(inventory_rates, Mapping)
+                else None,
+                provider_rates.get("storage_usd_per_gb_hour")
+                if isinstance(provider_rates, Mapping)
+                else None,
+            )
+            storage_allocation_binding_status = _reconciliation_numeric_match_status(
+                storage_window.get("allocation_gb")
+                if isinstance(storage_window, Mapping)
+                else None,
+                plan_storage.get("allocation_gb")
+                if isinstance(plan_storage, Mapping)
+                else None,
+            )
+            storage_gb_hours_binding_status = _reconciliation_numeric_match_status(
+                storage_window.get("estimated_gb_hours")
+                if isinstance(storage_window, Mapping)
+                else None,
+                plan_storage.get("gb_hours")
+                if isinstance(plan_storage, Mapping)
+                else None,
+            )
+            storage_estimated_cost_binding_status = (
+                _reconciliation_numeric_match_status(
+                    storage_window.get("estimated_storage_usd")
+                    if isinstance(storage_window, Mapping)
+                    else None,
+                    plan_line_items.get("storage")
+                    if isinstance(plan_line_items, Mapping)
+                    else None,
+                )
+            )
             items = inventory.get("transfer_items")
             if type(items) is not list:
                 return _remote_transfer_reconciliation_report(
@@ -2035,6 +2109,12 @@ class OperatorService:
                     quote_valid_until_binding_status=quote_valid_until_binding_status,
                     plan_hard_cap_vs_inventory_cap_status=(
                         plan_hard_cap_vs_inventory_cap_status
+                    ),
+                    storage_rate_binding_status=storage_rate_binding_status,
+                    storage_allocation_binding_status=storage_allocation_binding_status,
+                    storage_gb_hours_binding_status=storage_gb_hours_binding_status,
+                    storage_estimated_cost_binding_status=(
+                        storage_estimated_cost_binding_status
                     ),
                 )
             transfer_item_quote_bindings = []
@@ -2159,6 +2239,12 @@ class OperatorService:
                         plan_hard_cap_vs_inventory_cap_status=(
                             plan_hard_cap_vs_inventory_cap_status
                         ),
+                        storage_rate_binding_status=storage_rate_binding_status,
+                        storage_allocation_binding_status=storage_allocation_binding_status,
+                        storage_gb_hours_binding_status=storage_gb_hours_binding_status,
+                        storage_estimated_cost_binding_status=(
+                            storage_estimated_cost_binding_status
+                        ),
                         ingress_volume_status=ingress_volume_status,
                         egress_volume_status=egress_volume_status,
                         ingress_wire_bytes_delta=ingress_wire_bytes_delta,
@@ -2219,6 +2305,12 @@ class OperatorService:
                 plan_hard_cap_vs_inventory_cap_status=(
                     plan_hard_cap_vs_inventory_cap_status
                 ),
+                storage_rate_binding_status=storage_rate_binding_status,
+                storage_allocation_binding_status=storage_allocation_binding_status,
+                storage_gb_hours_binding_status=storage_gb_hours_binding_status,
+                storage_estimated_cost_binding_status=(
+                    storage_estimated_cost_binding_status
+                ),
                 ingress_volume_status=(
                     ingress_volume_status
                     if ingress_volume_status != "numeric_out_of_bounds"
@@ -2263,6 +2355,12 @@ class OperatorService:
             quote_valid_until_binding_status=quote_valid_until_binding_status,
             plan_hard_cap_vs_inventory_cap_status=(
                 plan_hard_cap_vs_inventory_cap_status
+            ),
+            storage_rate_binding_status=storage_rate_binding_status,
+            storage_allocation_binding_status=storage_allocation_binding_status,
+            storage_gb_hours_binding_status=storage_gb_hours_binding_status,
+            storage_estimated_cost_binding_status=(
+                storage_estimated_cost_binding_status
             ),
             ingress_volume_status=ingress_volume_status,
             egress_volume_status=egress_volume_status,
