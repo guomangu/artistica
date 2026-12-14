@@ -282,7 +282,7 @@ Le comportement documenté sert de repère; aucun code FFmpeg n'est repris.
 
 Références primaires consultées le 2026-12-14 : [filtre FFmpeg `select`](https://ffmpeg.org/ffmpeg-filters.html#select), [évaluation des expressions FFmpeg](https://ffmpeg.org/ffmpeg-utils.html#Expression-Evaluation), [API AVExpr Doxygen](https://ffmpeg.org/doxygen/trunk/eval_8h.html), [options CLI FFmpeg `-ss`, `-seek_timestamp`, `-copyts` et accurate seek](https://ffmpeg.org/ffmpeg.html). Le filtre et les codecs disponibles ainsi que la licence applicable dépendent du build FFmpeg local.
 
-## OpenTimelineIO — intervalles, références et plan manuel (J149/J151)
+## OpenTimelineIO — références et timelines éditoriales (J149/J151/J152)
 
 OpenTimelineIO sert de comparaison aux jalons J149/J151 : son API et son
 format d’interchange décrivent l’ordre des éléments, les plages source des
@@ -313,9 +313,23 @@ empreintes d'octets, pas des signatures d'authenticité. Aucune piste audio
 n'est jointe à ce plan; une étape future devra y lier explicitement sa
 provenance.
 
+L'audit J152 constate que les vidéos utilisateur sont multiples alors que le
+plan J151 accepte un seul MP4 et son catalogue J149. La documentation
+OpenTimelineIO présente un cut list comme plusieurs clips ordonnés sur un
+track, chacun lié à sa media reference et à son `source_range`; elle distingue
+gaps et transitions comme éléments de timeline séparés. J152 reprend seulement
+ce modèle conceptuel pour lier plusieurs couples source/catalogue à un même
+ordre éditorial. Chaque source OWOW conserve son hash et son `time_base` entier
+propres; les placements restent sur la timeline du transcript. J152 reste
+indépendant d'OpenTimelineIO : ni sa dépendance, ni son schéma, ni son code ne
+sont repris. Les transitions et overlays ne sont pas inclus dans la première
+version multi-source.
+
 Sources primaires consultées le 2026-12-14 : [dépôt et aperçu du modèle
 OpenTimelineIO](https://github.com/AcademySoftwareFoundation/OpenTimelineIO),
 [plages temporelles et `source_range`](https://github.com/AcademySoftwareFoundation/OpenTimelineIO/blob/main/docs/tutorials/time-ranges.md),
+[structure de timeline et cut list](https://github.com/AcademySoftwareFoundation/OpenTimelineIO/blob/main/docs/tutorials/otio-timeline-structure.md),
+[références média et source ranges dans un adapter](https://github.com/AcademySoftwareFoundation/OpenTimelineIO/blob/main/docs/tutorials/write-an-adapter.md),
 [schéma sérialisé `RationalTime`](https://github.com/AcademySoftwareFoundation/OpenTimelineIO/blob/main/docs/tutorials/otio-serialized-schema.md),
 [licence Apache-2.0](https://github.com/AcademySoftwareFoundation/OpenTimelineIO/blob/main/LICENSE.txt),
 [source Doxygen ffprobe pour `start_pts` et `duration_ts`](https://ffmpeg.org/doxygen/trunk/ffprobe_8c_source.html).
