@@ -10,7 +10,8 @@
   et hash. Aucun champ ne demande de secret.
 - [x] Le runbook choisit une méthode par direction selon taille, type d'instance
   VM/Docker, capacités de l'offre, vitesse et facturation : Vast.ai `copy`
-  (rsync interne, lien unique), Cloud Sync selon source/destination et support;
+  (rsync interne, lien unique), Cloud Sync pour Docker selon source/destination
+  et support explicite de l'offre;
   pour Docker, `copy` peut servir au transfert local↔instance/chemin compatible;
   pour VM, `copy` se limite à la migration du disque entier VM↔VM, sans
   sous-chemin ni staging PC↔VM. SSH via proxy peut être lent; `scp` via proxy
@@ -19,7 +20,9 @@
   Les identifiants `candidate_methods` du template distinguent ingress et
   egress : le candidat SSH direct n'apparaît que pour l'ingress et `vastai_copy_docker_*`
   est explicitement réservé aux transferts locaux/chemins compatibles Docker,
-  jamais au staging local vers une VM.
+  jamais au staging local vers une VM. `cloud_sync_docker_supported_endpoints`
+  est également réservé à Docker; aucun Cloud Sync n'est suggéré pour VM sans
+  documentation explicite des endpoints et de l'offre.
 - [x] Pré-staging uniquement si l'offre et la méthode choisies le permettent.
   Les octets de chaque transfert, reprise et répétition sont comptés selon les
   tarifs applicables; le stockage est estimé séparément de la création à

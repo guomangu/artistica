@@ -694,14 +694,17 @@ et distant, devis/rates, méthode choisie, estimation avec marge, retries,
 reprises et chemin de checkpoint local. Les méthodes ne sont pas
 interchangeables par défaut : Vast.ai `copy` utilise rsync en interne et est
 single-link; sur Docker il permet les transferts local↔instance/chemin pris en
-charge, tandis que Cloud Sync dépend des emplacements source/destination et
-des capacités de l'offre. Sur VM, `copy` ne fait qu'une migration de disque
-entier VM↔VM : ni sous-chemin ni transfert PC↔VM, donc pas de staging local.
+charge, tandis que Cloud Sync est présenté dans la section Docker et dépend
+des emplacements source/destination et des capacités de l'offre. Le template
+ne propose donc `cloud_sync_docker_supported_endpoints` que pour Docker; sur
+VM, ne pas envisager Cloud Sync sans documentation explicite des endpoints et
+de l'offre. Sur VM, `copy` ne fait qu'une migration de disque entier VM↔VM :
+ni sous-chemin ni transfert PC↔VM, donc pas de staging local.
 SSH via proxy peut être lent; `scp` via proxy convient aux petits transferts
 sous 1 GB; SSH direct est recommandé pour gros ingress uniquement, pas pour
 l'egress. Le template a donc des candidats distincts par sens; il n'inclut
-SSH direct que pour l'ingress et étiquette `vastai copy` comme Docker-only
-pour les transferts locaux/chemins compatibles. Pré-stage seulement si
+SSH direct que pour l'ingress et étiquette `vastai copy` et Cloud Sync comme
+Docker-only pour les transferts locaux/chemins compatibles. Pré-stage seulement si
 l'offre et la méthode choisies le permettent.
 
 Les transferts utilisateur vers/depuis l'instance sont estimés par direction
