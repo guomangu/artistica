@@ -697,7 +697,6 @@
       "description": "Applique un facteur de gain PCM16 explicite et borné à un WAV J12 strict, après validation complète de la plage de tous les samples. Crée un nouveau WAV canonique sans modifier la source et sans clipping.",
       "input_mode": "bounded-buffer",
       "max_input_bytes": 8388608,
-      "max_output_bytes": 8388608,
       "contract": {
         "schema_version": "1.0.0",
         "contract_id": "audio.process.pcm16-wav-linear-gain",
