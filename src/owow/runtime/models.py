@@ -6,7 +6,99 @@ from dataclasses import dataclass, field
 from typing import Any, Mapping
 
 from ..adapters.base import ExecutionContext
-from ..graph.types import PlanResult, ResourcePolicy
+from ..graph.types import (
+    ROUTE_PRIORITY_METRICS,
+    PlanResult,
+    ResourcePolicy,
+)
+from .envelope import (
+    EnvelopeBudget,
+    EnvelopeValidationError,
+    MAX_APPROVAL_DECISIONS,
+    canonical_json_bytes_bounded,
+    is_approval_digest,
+    snapshot_json_value,
+)
+
+
+def _snapshot_parameters_by_step(
+    value: Any, budget: EnvelopeBudget
+) -> dict[int, dict[str, Any]]:
+    if type(value) is not dict:
+        raise EnvelopeValidationError("parameters_by_step must be a built-in dict")
+    result: dict[int, dict[str, Any]] = {}
+    active = {id(value)}
+    budget.consume_node(0)
+    try:
+        for sequence, parameters in value.items():
+            budget.consume_node(1)
+            if type(sequence) is not int or sequence < 0:
+                raise EnvelopeValidationError("parameter sequence key is invalid")
+            budget.integer_text(sequence)
+            if type(parameters) is not dict:
+                raise EnvelopeValidationError("step parameters must be a built-in dict")
+            snapshot = snapshot_json_value(
+                parameters, budget, depth=2, active=active
+            )
+            canonical_json_bytes_bounded(snapshot, budget=budget)
+            result[sequence] = snapshot
+    finally:
+        active.remove(id(value))
+    return result
+
+
+def _snapshot_approval_mapping(
+    value: Any, budget: EnvelopeBudget
+) -> dict[str, bool]:
+    if type(value) is not dict or len(value) > MAX_APPROVAL_DECISIONS:
+        raise EnvelopeValidationError("approval mapping is invalid")
+    result: dict[str, bool] = {}
+    budget.consume_node(0)
+    for digest, decision in value.items():
+        budget.consume_node(1)
+        if not is_approval_digest(digest):
+            raise EnvelopeValidationError("approval digest is invalid")
+        budget.consume_text(digest)
+        budget.consume_node(2)
+        if type(decision) is not bool:
+            raise EnvelopeValidationError("approval decision is invalid")
+        budget.consume_text("true" if decision else "false")
+        result[digest] = decision
+    canonical_json_bytes_bounded(result, budget=budget)
+    return result
+
+
+def _snapshot_resource_policy(
+    value: ResourcePolicy | Mapping[str, Any] | None,
+    budget: EnvelopeBudget,
+) -> ResourcePolicy | None:
+    if value is None:
+        return None
+    if type(value) is ResourcePolicy:
+        priorities = value.route_priorities
+        if (
+            type(priorities) is not tuple
+            or not 1 <= len(priorities) <= len(ROUTE_PRIORITY_METRICS)
+            or any(type(item) is not str for item in priorities)
+        ):
+            raise EnvelopeValidationError("resource policy object is invalid")
+        raw: Any = value.to_dict()
+    elif type(value) is dict:
+        if (
+            "route_priorities" in value
+            and type(value["route_priorities"]) is not list
+        ):
+            raise EnvelopeValidationError("resource policy priorities are invalid")
+        raw = value
+    else:
+        raise EnvelopeValidationError("resource policy must be built-in JSON data")
+
+    snapshot = snapshot_json_value(raw, budget)
+    canonical_json_bytes_bounded(snapshot, budget=budget)
+    try:
+        return ResourcePolicy.from_dict(snapshot)
+    except Exception:
+        raise EnvelopeValidationError("resource policy is invalid") from None
 
 
 @dataclass(frozen=True, slots=True)
@@ -72,22 +164,22 @@ class ExecutionRequest:
     resource_policy: ResourcePolicy | Mapping[str, Any] | None = None
 
     def __post_init__(self) -> None:
-        if not isinstance(self.parameters_by_step, Mapping):
-            raise ValueError("parameters_by_step doit être un mapping sequence→paramètres.")
-        for sequence, parameters in self.parameters_by_step.items():
-            if not isinstance(sequence, int) or isinstance(sequence, bool) or sequence < 0:
-                raise ValueError("La clé de parameters_by_step doit être une séquence entière non négative.")
-            if not isinstance(parameters, Mapping):
-                raise ValueError(f"Les paramètres de l'étape {sequence} doivent former un objet.")
-        if not isinstance(self.approvals, Mapping):
-            raise ValueError("approvals doit être un mapping digest→décision.")
-        for digest, decision in self.approvals.items():
-            if not isinstance(digest, str) or not digest:
-                raise ValueError("Chaque décision doit être indexée par son digest d'approbation.")
-            if not isinstance(decision, bool):
-                raise ValueError("Chaque décision d'approbation doit être booléenne.")
         if not isinstance(self.resume, bool):
             raise ValueError("resume doit être booléen.")
+        budget = EnvelopeBudget()
+        try:
+            parameters = _snapshot_parameters_by_step(
+                self.parameters_by_step, budget
+            )
+            approvals = _snapshot_approval_mapping(self.approvals, budget)
+            resource_policy = _snapshot_resource_policy(self.resource_policy, budget)
+        except Exception:
+            raise ValueError(
+                "Les données de la requête dépassent les limites autorisées ou sont invalides."
+            ) from None
+        object.__setattr__(self, "parameters_by_step", parameters)
+        object.__setattr__(self, "approvals", approvals)
+        object.__setattr__(self, "resource_policy", resource_policy)
 
 
 @dataclass(frozen=True, slots=True)

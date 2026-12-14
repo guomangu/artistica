@@ -47,6 +47,11 @@ from ..graph.types import (
     Reversibility,
 )
 from ..storage.hashing import canonical_json_bytes, sha256_json
+from .envelope import (
+    EnvelopeBudget as _PlanNormalizationBudget,
+    EnvelopeValidationError as _PlanNormalizationFailure,
+    canonical_json_bytes_bounded,
+)
 from .models import (
     ApprovalRequest,
     ExecutionRequest,
@@ -150,12 +155,6 @@ def _get(value: object, key: str, default: Any = None) -> Any:
     return getattr(value, key, default)
 
 
-_MAX_PLAN_NORMALIZATION_NODES = 100_000
-_MAX_PLAN_NORMALIZATION_DEPTH = 32
-# Keep these limits aligned with OperatorService._MAX_PLAN_BYTES. RuntimeEngine
-# also accepts direct API calls that bypass the service's file-size check.
-_MAX_PLAN_TEXT_BYTES = 8 * 1024 * 1024
-_MAX_PLAN_CANONICAL_BYTES = 8 * 1024 * 1024
 _PLAN_TO_DICT_TYPES = frozenset(
     {
         ArtifactTarget,
@@ -171,62 +170,6 @@ _PLAN_TO_DICT_TYPES = frozenset(
         Reversibility,
     }
 )
-
-
-class _PlanNormalizationFailure(ValueError):
-    """A plan exceeded local input-normalization limits or was not JSON data."""
-
-
-class _PlanNormalizationBudget:
-    def __init__(self) -> None:
-        self.nodes = 0
-        self.text_bytes = 0
-
-    def consume_node(self, depth: int) -> None:
-        if depth > _MAX_PLAN_NORMALIZATION_DEPTH:
-            raise _PlanNormalizationFailure("plan nesting limit exceeded")
-        self.nodes += 1
-        if self.nodes > _MAX_PLAN_NORMALIZATION_NODES:
-            raise _PlanNormalizationFailure("plan node limit exceeded")
-
-    def consume_text(self, value: str) -> None:
-        remaining = _MAX_PLAN_TEXT_BYTES - self.text_bytes
-        if len(value) > remaining:
-            raise _PlanNormalizationFailure("plan text limit exceeded")
-        size = 0
-        for character in value:
-            codepoint = ord(character)
-            if 0xD800 <= codepoint <= 0xDFFF:
-                raise _PlanNormalizationFailure("plan contains invalid Unicode text")
-            size += (
-                1
-                if codepoint <= 0x7F
-                else 2
-                if codepoint <= 0x7FF
-                else 3
-                if codepoint <= 0xFFFF
-                else 4
-            )
-            if size > remaining:
-                raise _PlanNormalizationFailure("plan text limit exceeded")
-        self.text_bytes += size
-
-    def integer_text(self, value: int) -> str:
-        remaining = _MAX_PLAN_TEXT_BYTES - self.text_bytes
-        bits = value.bit_length()
-        # This upper bound avoids converting an unbounded integer to decimal
-        # before the aggregate text budget has been checked.
-        digits_upper = max(1, (bits * 30_103 + 99_999) // 100_000)
-        if value < 0:
-            digits_upper += 1
-        if digits_upper > remaining + 1:
-            raise _PlanNormalizationFailure("plan numeric text limit exceeded")
-        try:
-            rendered = str(value)
-        except (ValueError, OverflowError) as exc:
-            raise _PlanNormalizationFailure("plan integer is not serializable") from exc
-        self.consume_text(rendered)
-        return rendered
 
 
 def _plan_key_text(key: Any, budget: _PlanNormalizationBudget, depth: int) -> str:
@@ -423,13 +366,7 @@ def _normalize_plan_input(value: Any) -> Any:
 
 
 def _canonical_plan_bytes(plan: Mapping[str, Any]) -> bytes:
-    try:
-        plan_bytes = canonical_json_bytes(plan)
-    except (TypeError, ValueError, RecursionError, UnicodeError) as exc:
-        raise _PlanNormalizationFailure("plan is not canonical JSON") from exc
-    if len(plan_bytes) > _MAX_PLAN_CANONICAL_BYTES:
-        raise _PlanNormalizationFailure("canonical plan size limit exceeded")
-    return plan_bytes
+    return canonical_json_bytes_bounded(plan)
 
 
 def _preflight_json_plan_input(plan: Mapping[str, Any]) -> None:
@@ -519,6 +456,22 @@ class RuntimeEngine:
 
     def _execute(self, request: ExecutionRequest) -> ExecutionResult:
         try:
+            # ExecutionRequest normally snapshots these values at construction.
+            # Take a final local snapshot in case its mutable containers changed
+            # before execution; every hash and handler then sees this same copy.
+            request = ExecutionRequest(
+                plan=request.plan,
+                parameters_by_step=request.parameters_by_step,
+                approvals=request.approvals,
+                resume=request.resume,
+                resource_policy=request.resource_policy,
+            )
+        except Exception as exc:
+            raise _Blocked(
+                "invalid_request_envelope",
+                "Les données de la requête sont invalides ou dépassent les limites autorisées.",
+            ) from exc
+        try:
             plan = _normalize_plan_input(request.plan)
         except Exception as exc:
             raise _Blocked(
@@ -556,6 +509,11 @@ class RuntimeEngine:
         source_ids = tuple(raw_source_ids)
         if len(set(source_ids)) != len(source_ids):
             raise _Blocked("duplicate_sources", "Le plan contient des IDs source dupliqués.")
+        policy = (
+            self._resource_policy(request)
+            if request.resource_policy is not None
+            else None
+        )
         if not steps_data:
             if request.parameters_by_step or request.approvals:
                 raise _Blocked("unexpected_request_options", "Un plan sans transformation n'accepte ni paramètres ni approbations d'étape.")
@@ -592,7 +550,8 @@ class RuntimeEngine:
                 outputs=matching_sources,
                 limits=self.limits.to_dict(),
             )
-        policy = self._resource_policy(request)
+        if policy is None:
+            policy = self._resource_policy(request)
         resolved_steps = self._resolve_steps(steps_data, policy)
         unactivated = [
             step
@@ -671,7 +630,7 @@ class RuntimeEngine:
             raise _Blocked(
                 "approval_digest_mismatch",
                 "Une décision référence un autre plan ou un ancien digest d'approbation.",
-                details={"unknown_digests": sorted(unknown_approvals)},
+                details={"unknown_digest_count": len(unknown_approvals)},
             )
         side_effect_steps = [
             step
@@ -978,10 +937,13 @@ class RuntimeEngine:
         )
 
     def _resource_policy(self, request: ExecutionRequest) -> ResourcePolicy:
-        if isinstance(request.resource_policy, ResourcePolicy):
+        if type(request.resource_policy) is ResourcePolicy:
             return request.resource_policy
         if request.resource_policy is not None:
-            return ResourcePolicy.from_dict(request.resource_policy)
+            raise _Blocked(
+                "invalid_resource_policy",
+                "La politique de ressources de la requête est invalide.",
+            )
         manifest = self.store.load_manifest()
         return ResourcePolicy.from_manifest(manifest)
 
@@ -1322,7 +1284,11 @@ class RuntimeEngine:
         known_sequences = {int(step.get("sequence", index)) for index, step in enumerate(steps)}
         extra = set(parameters_by_step).difference(known_sequences)
         if extra:
-            raise _Blocked("unknown_step_parameters", "Des paramètres référencent une étape absente.", details={"sequences": sorted(extra)})
+            raise _Blocked(
+                "unknown_step_parameters",
+                "Des paramètres référencent une étape absente.",
+                details={"count": len(extra)},
+            )
         records = []
         for index, step in enumerate(steps):
             sequence = int(step.get("sequence", index))
@@ -1330,7 +1296,10 @@ class RuntimeEngine:
             try:
                 digest = sha256_json(params)
             except (TypeError, ValueError) as exc:
-                raise _Blocked("invalid_parameters", f"Les paramètres de l'étape {sequence} ne sont pas JSON normalisables.") from exc
+                raise _Blocked(
+                    "invalid_parameters",
+                    "Les paramètres d'une étape ne sont pas JSON normalisables.",
+                ) from exc
             records.append({"sequence": sequence, "sha256": digest})
         return records
 

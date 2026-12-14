@@ -31,6 +31,7 @@ from ..graph.planner import TransformationPlanner
 from ..graph.registry import TransformRegistry
 from ..graph.types import ArtifactTarget, ResourcePolicy
 from ..runtime import ExecutionRequest, RuntimeEngine
+from ..runtime.envelope import MAX_APPROVAL_DECISIONS, is_approval_digest
 from ..runtime.engine import _preflight_json_plan_input
 from ..storage.hashing import canonical_json_bytes, sha256_json
 from ..storage.store import ProjectStore
@@ -58,6 +59,34 @@ _CLOEXEC = getattr(os, "O_CLOEXEC", 0)
 _PROJECT_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 _PROJECT_ID_FALLBACK = "owow-project"
 _PROJECT_TITLE_FALLBACK = "Nouveau projet OWOW"
+
+
+def _snapshot_approval_iterable(approvals: Iterable[str]) -> dict[str, bool]:
+    """Consume explicit approval tokens once, with bounded and generic errors."""
+
+    if isinstance(approvals, (str, bytes, bytearray)):
+        raise ValueError("La liste des approbations est invalide ou trop grande.")
+    try:
+        iterator = iter(approvals)
+    except Exception:
+        raise ValueError("La liste des approbations est invalide ou trop grande.") from None
+
+    snapshot: dict[str, bool] = {}
+    count = 0
+    while True:
+        try:
+            digest = next(iterator)
+        except StopIteration:
+            break
+        except Exception:
+            raise ValueError(
+                "La liste des approbations est invalide ou trop grande."
+            ) from None
+        count += 1
+        if count > MAX_APPROVAL_DECISIONS or not is_approval_digest(digest):
+            raise ValueError("La liste des approbations est invalide ou trop grande.")
+        snapshot[digest] = True
+    return snapshot
 
 
 def _project_id_from_basename(name: str) -> str:
@@ -1056,6 +1085,14 @@ class OperatorService:
             raise ValueError(
                 "Le plan JSON est invalide ou dépasse les limites autorisées."
             ) from exc
+        approval_snapshot = _snapshot_approval_iterable(approvals)
+        policy = ResourcePolicy.from_manifest(self.store.load_manifest())
+        request = ExecutionRequest(
+            plan=plan,
+            approvals=approval_snapshot,
+            resume=resume,
+            resource_policy=policy,
+        )
         activations = tuple(plugin_activations) + ((plugin_activation,) if plugin_activation else ())
         manifests = tuple(item[0] for item in activations)
         transforms, adapters = self._registry(manifests)
@@ -1070,27 +1107,11 @@ class OperatorService:
                         manifest.version,
                         consent_digest=consent_digest,
                     )
-                policy = ResourcePolicy.from_manifest(self.store.load_manifest())
                 engine = RuntimeEngine(self.store, transforms, adapters)
-                result = engine.execute(
-                    ExecutionRequest(
-                        plan=plan,
-                        approvals={digest: True for digest in approvals},
-                        resume=resume,
-                        resource_policy=policy,
-                    )
-                )
+                result = engine.execute(request)
         else:
-            policy = ResourcePolicy.from_manifest(self.store.load_manifest())
             engine = RuntimeEngine(self.store, transforms, adapters)
-            result = engine.execute(
-                ExecutionRequest(
-                    plan=plan,
-                    approvals={digest: True for digest in approvals},
-                    resume=resume,
-                    resource_policy=policy,
-                )
-            )
+            result = engine.execute(request)
         return result.to_dict()
 
     def request_pause(self, plan_sha256: str) -> dict[str, Any]:
