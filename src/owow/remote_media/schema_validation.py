@@ -19,6 +19,7 @@ _PACKAGED_SCHEMAS = frozenset(
         "remote-media-session-budget-guard.schema.json",
         "remote-media-session-budget-guard-report.schema.json",
         "remote-media-job-plan.schema.json",
+        "remote-media-transfer-inventory.schema.json",
         "remote-media-stage-import.schema.json",
         "remote-media-archive-manifest.schema.json",
     }

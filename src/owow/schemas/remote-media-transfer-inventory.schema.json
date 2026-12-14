@@ -1,0 +1,381 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://owow.local/schemas/remote-media-transfer-inventory.schema.json",
+  "title": "OWOW remote media transfer inventory",
+  "description": "Closed shape for the local remote-media transfer inventory template v1.0.0. Schema validation bounds individual values and collections and conditionally rejects known method/direction/instance-kind combinations. The local service separately enforces the 1 MiB JSON file limit, 1 MiB cumulative UTF-8 string budget, 16 KiB UTF-8 per-string ceiling, depth 32, 100000 nodes, 64-digit/exponent numeric limits and signed 64-bit integer range, unique transfer IDs, unique (stage_id, artifact_id, direction) tuples, and chosen-method membership. Neither this schema nor its local validator checks external references, quote/offer validity or method availability, readiness, or aggregate transfer-byte and cost-budget calculations. This inventory is not a provider receipt or proof that a transfer method is available.",
+  "type": "object",
+  "maxProperties": 9,
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "job_id",
+    "plan_id",
+    "cumulative_hard_cap_usd",
+    "instance_kind",
+    "selected_offer_snapshot",
+    "storage_window",
+    "transfer_items",
+    "notes"
+  ],
+  "properties": {
+    "schema_version": { "const": "1.0.0" },
+    "job_id": { "$ref": "#/$defs/id" },
+    "plan_id": { "$ref": "#/$defs/id" },
+    "cumulative_hard_cap_usd": {
+      "type": "number",
+      "minimum": 0.01,
+      "maximum": 5,
+      "description": "Declared USD ceiling for this inventory, capped at 5.00 USD. This field is recorded as operator input; schema and handler do not reconcile aggregate transfer or job charges against it or authorize launch."
+    },
+    "instance_kind": {
+      "enum": ["docker", "vm", "replace-with-vm-or-docker"],
+      "description": "The placeholder is permitted in an unfilled template. Handler validation must not treat it as a resolved kind."
+    },
+    "selected_offer_snapshot": { "$ref": "#/$defs/selectedOfferSnapshot" },
+    "storage_window": { "$ref": "#/$defs/storageWindow" },
+    "transfer_items": {
+      "type": "array",
+      "maxItems": 4096,
+      "items": { "$ref": "#/$defs/transferItem" },
+      "description": "Operator-entered rows for artifact, stage, and direction. Schema bounds the collection; the handler checks duplicate transfer_id and (stage_id, artifact_id, direction) identities, but does not calculate aggregate byte totals or budgets."
+    },
+    "notes": {
+      "type": "array",
+      "maxItems": 32,
+      "items": { "type": "string", "minLength": 1, "maxLength": 4096 },
+      "description": "Bounded operator guidance only. Do not enter credentials, secrets, or secret-bearing command lines."
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": { "instance_kind": { "const": "vm" } },
+        "required": ["instance_kind"]
+      },
+      "then": {
+        "properties": {
+          "transfer_items": {
+            "items": {
+              "properties": {
+                "candidate_methods": {
+                  "items": {
+                    "not": {
+                      "enum": [
+                        "vastai_copy_docker_local_to_instance_path",
+                        "vastai_copy_docker_instance_path_to_local",
+                        "cloud_sync_docker_supported_endpoints"
+                      ]
+                    }
+                  }
+                },
+                "chosen_method": {
+                  "not": {
+                    "enum": [
+                      "vastai_copy_docker_local_to_instance_path",
+                      "vastai_copy_docker_instance_path_to_local",
+                      "cloud_sync_docker_supported_endpoints"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$"
+    },
+    "nullableId": {
+      "oneOf": [
+        { "type": "null" },
+        { "$ref": "#/$defs/id" }
+      ]
+    },
+    "boundedText": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 2048
+    },
+    "nullableText": {
+      "oneOf": [
+        { "type": "null" },
+        { "$ref": "#/$defs/boundedText" }
+      ]
+    },
+    "nullableDateTime": {
+      "oneOf": [
+        { "type": "null" },
+        { "type": "string", "format": "date-time", "maxLength": 64 }
+      ]
+    },
+    "nullableSha256": {
+      "oneOf": [
+        { "type": "null" },
+        { "type": "string", "pattern": "^[a-f0-9]{64}$", "minLength": 64, "maxLength": 64 }
+      ]
+    },
+    "nullableNonNegativeInteger": {
+      "oneOf": [
+        { "type": "null" },
+        { "type": "integer", "minimum": 0, "maximum": 9223372036854775807 }
+      ]
+    },
+    "nullableNonNegativeNumber": {
+      "oneOf": [
+        { "type": "null" },
+        { "type": "number", "minimum": 0, "maximum": 1000000000 }
+      ]
+    },
+    "nullablePositiveNumber": {
+      "oneOf": [
+        { "type": "null" },
+        { "type": "number", "exclusiveMinimum": 0, "maximum": 1000000000 }
+      ]
+    },
+    "nullableUsdAmount": {
+      "oneOf": [
+        { "type": "null" },
+        { "type": "number", "minimum": 0, "maximum": 5 }
+      ]
+    },
+    "nullableNonNegativeCount": {
+      "oneOf": [
+        { "type": "null" },
+        { "type": "integer", "minimum": 0, "maximum": 10000 }
+      ]
+    },
+    "method": {
+      "enum": [
+        "vastai_copy_docker_local_to_instance_path",
+        "vastai_copy_docker_instance_path_to_local",
+        "cloud_sync_docker_supported_endpoints",
+        "scp_ssh_proxy_under_1gb",
+        "ssh_direct_large_ingress_only"
+      ]
+    },
+    "selectedOfferSnapshot": {
+      "type": "object",
+      "maxProperties": 10,
+      "additionalProperties": false,
+      "required": [
+        "provider_id",
+        "offer_id",
+        "quote_id",
+        "quoted_at_utc",
+        "revalidated_at_utc",
+        "valid_until_utc",
+        "currency",
+        "rates_usd",
+        "declared_speed_mbps",
+        "selected_offer_source"
+      ],
+      "properties": {
+        "provider_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "offer_id": { "$ref": "#/$defs/nullableId" },
+        "quote_id": { "$ref": "#/$defs/nullableId" },
+        "quoted_at_utc": { "$ref": "#/$defs/nullableDateTime" },
+        "revalidated_at_utc": { "$ref": "#/$defs/nullableDateTime" },
+        "valid_until_utc": { "$ref": "#/$defs/nullableDateTime" },
+        "currency": { "const": "USD" },
+        "rates_usd": {
+          "type": "object",
+          "maxProperties": 4,
+          "additionalProperties": false,
+          "required": [
+            "compute_instance_usd_per_hour",
+            "storage_usd_per_gb_hour",
+            "ingress_usd_per_tb",
+            "egress_usd_per_tb"
+          ],
+          "properties": {
+            "compute_instance_usd_per_hour": { "$ref": "#/$defs/nullableNonNegativeNumber" },
+            "storage_usd_per_gb_hour": { "$ref": "#/$defs/nullableNonNegativeNumber" },
+            "ingress_usd_per_tb": { "$ref": "#/$defs/nullableNonNegativeNumber" },
+            "egress_usd_per_tb": { "$ref": "#/$defs/nullableNonNegativeNumber" }
+          }
+        },
+        "declared_speed_mbps": {
+          "type": "object",
+          "maxProperties": 2,
+          "additionalProperties": false,
+          "required": ["ingress", "egress"],
+          "properties": {
+            "ingress": { "$ref": "#/$defs/nullablePositiveNumber" },
+            "egress": { "$ref": "#/$defs/nullablePositiveNumber" }
+          }
+        },
+        "selected_offer_source": { "$ref": "#/$defs/nullableText" }
+      }
+    },
+    "storageWindow": {
+      "type": "object",
+      "maxProperties": 5,
+      "additionalProperties": false,
+      "required": [
+        "allocation_gb",
+        "created_at_utc",
+        "destroy_confirmed_at_utc",
+        "estimated_gb_hours",
+        "estimated_storage_usd"
+      ],
+      "properties": {
+        "allocation_gb": { "$ref": "#/$defs/nullableNonNegativeNumber" },
+        "created_at_utc": { "$ref": "#/$defs/nullableDateTime" },
+        "destroy_confirmed_at_utc": { "$ref": "#/$defs/nullableDateTime" },
+        "estimated_gb_hours": { "$ref": "#/$defs/nullableNonNegativeNumber" },
+        "estimated_storage_usd": { "$ref": "#/$defs/nullableUsdAmount" }
+      }
+    },
+    "transferItem": {
+      "type": "object",
+      "maxProperties": 23,
+      "additionalProperties": false,
+      "required": [
+        "transfer_id",
+        "stage_id",
+        "artifact_id",
+        "direction",
+        "byte_count",
+        "local_path",
+        "remote_path",
+        "local_sha256",
+        "remote_sha256",
+        "candidate_methods",
+        "chosen_method",
+        "chosen_method_reason",
+        "offer_quote_id",
+        "applicable_rate_usd_per_tb",
+        "declared_direction_speed_mbps",
+        "observed_speed_mbps",
+        "estimate",
+        "retries_estimated",
+        "resumptions_estimated",
+        "retries_actual",
+        "resumptions_actual",
+        "local_checkpoint_path",
+        "verification"
+      ],
+      "properties": {
+        "transfer_id": { "$ref": "#/$defs/id" },
+        "stage_id": { "$ref": "#/$defs/id" },
+        "artifact_id": { "$ref": "#/$defs/id" },
+        "direction": { "enum": ["ingress", "egress"] },
+        "byte_count": { "$ref": "#/$defs/nullableNonNegativeInteger" },
+        "local_path": { "$ref": "#/$defs/boundedText" },
+        "remote_path": { "$ref": "#/$defs/nullableText" },
+        "local_sha256": { "$ref": "#/$defs/nullableSha256" },
+        "remote_sha256": { "$ref": "#/$defs/nullableSha256" },
+        "candidate_methods": {
+          "type": "array",
+          "maxItems": 5,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/method" },
+          "description": "Closed candidates are suggestive only. Schema conditionals forbid incompatible direction and VM/Docker combinations. If chosen_method is non-null, the handler checks that it appears in this list; it does not check offer-specific availability or evidence. There is deliberately no PC-to-VM vastai_copy method, no vastai_rsync or docker cp method, and no SSH direct egress method."
+        },
+        "chosen_method": {
+          "oneOf": [
+            { "type": "null" },
+            { "$ref": "#/$defs/method" }
+          ]
+        },
+        "chosen_method_reason": { "$ref": "#/$defs/nullableText" },
+        "offer_quote_id": { "$ref": "#/$defs/nullableId" },
+        "applicable_rate_usd_per_tb": { "$ref": "#/$defs/nullableNonNegativeNumber" },
+        "declared_direction_speed_mbps": { "$ref": "#/$defs/nullablePositiveNumber" },
+        "observed_speed_mbps": { "$ref": "#/$defs/nullableNonNegativeNumber" },
+        "estimate": { "$ref": "#/$defs/transferEstimate" },
+        "retries_estimated": { "$ref": "#/$defs/nullableNonNegativeCount" },
+        "resumptions_estimated": { "$ref": "#/$defs/nullableNonNegativeCount" },
+        "retries_actual": { "$ref": "#/$defs/nullableNonNegativeCount" },
+        "resumptions_actual": { "$ref": "#/$defs/nullableNonNegativeCount" },
+        "local_checkpoint_path": { "$ref": "#/$defs/boundedText" },
+        "verification": { "$ref": "#/$defs/transferVerification" }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": { "direction": { "const": "ingress" } },
+            "required": ["direction"]
+          },
+          "then": {
+            "properties": {
+              "candidate_methods": {
+                "items": { "not": { "const": "vastai_copy_docker_instance_path_to_local" } }
+              },
+              "chosen_method": { "not": { "const": "vastai_copy_docker_instance_path_to_local" } }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": { "direction": { "const": "egress" } },
+            "required": ["direction"]
+          },
+          "then": {
+            "properties": {
+              "candidate_methods": {
+                "items": {
+                  "not": {
+                    "enum": [
+                      "vastai_copy_docker_local_to_instance_path",
+                      "ssh_direct_large_ingress_only"
+                    ]
+                  }
+                }
+              },
+              "chosen_method": {
+                "not": {
+                  "enum": [
+                    "vastai_copy_docker_local_to_instance_path",
+                    "ssh_direct_large_ingress_only"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "transferEstimate": {
+      "type": "object",
+      "maxProperties": 3,
+      "additionalProperties": false,
+      "required": ["ideal_seconds", "margin_percent", "estimated_seconds_with_margin"],
+      "properties": {
+        "ideal_seconds": { "$ref": "#/$defs/nullableNonNegativeNumber" },
+        "margin_percent": {
+          "oneOf": [
+            { "type": "null" },
+            { "type": "number", "minimum": 0, "maximum": 10000 }
+          ]
+        },
+        "estimated_seconds_with_margin": { "$ref": "#/$defs/nullableNonNegativeNumber" }
+      }
+    },
+    "transferVerification": {
+      "type": "object",
+      "maxProperties": 5,
+      "additionalProperties": false,
+      "required": [
+        "local_byte_count",
+        "remote_byte_count",
+        "size_matches",
+        "sha256_matches",
+        "verified_at_utc"
+      ],
+      "properties": {
+        "local_byte_count": { "$ref": "#/$defs/nullableNonNegativeInteger" },
+        "remote_byte_count": { "$ref": "#/$defs/nullableNonNegativeInteger" },
+        "size_matches": { "type": "boolean" },
+        "sha256_matches": { "type": "boolean" },
+        "verified_at_utc": { "$ref": "#/$defs/nullableDateTime" }
+      }
+    }
+  }
+}
