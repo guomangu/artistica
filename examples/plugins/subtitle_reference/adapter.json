@@ -479,7 +479,7 @@
           "entrypoint": "subtitle_reference.plugin:handlers"
         },
         "direction": "convert",
-        "description": "Lit un transcript source et son patch séparément, les valide, applique les remplacements en mémoire à une copie, puis revalide l’intégralité du transcript avant de publier un nouvel artefact JSON. La source et le patch restent inchangés et sont conservés comme deux entrées de provenance.",
+        "description": "Lit un transcript source et son patch séparément, les valide, applique les corrections en mémoire à une copie, puis revalide l’intégralité du transcript avant de publier un nouvel artefact JSON. Les patchs 1.0.0 restent lisibles avec leur allowlist stricte; 1.1.0 ajoute le remplacement de la liste complète words d’un segment. La source et le patch restent inchangés et sont conservés comme deux entrées de provenance.",
         "inputs": [
           {
             "port_id": "transcript",
@@ -542,10 +542,10 @@
           "notes": [
             "Python 3.10+ standard library only. Aucun sous-processus, modèle, moteur ASR, réseau, GPU ou téléchargement n’est utilisé.",
             "L’entrée transcript et l’entrée patch sont chacune bornées à 1 MiB, soit 2 MiB maximum au total. La sortie JSON réencodée est limitée à 1 MiB; le patch contient au plus 4096 corrections.",
-            "Le patch exige schema_version 1.0.0 et source_sha256, SHA-256 en minuscules des octets exacts de l’artefact source. Tout hash obsolète ou invalide est refusé.",
-            "Chaque correction contient exactement path, expected et value. Seuls les pointeurs JSON canoniques vers text, start_ms ou end_ms d’un index existant de segment ou de mot sont acceptés; les identifiants/index inconnus, index non canoniques, chemins interdits et chemins dupliqués sont refusés.",
-            "Les clés inconnues, clés JSON dupliquées et constantes non standard sont refusées. expected doit correspondre exactement à la valeur courante avec son type exact; les booléens ne sont pas des nombres et le type de value doit correspondre à la cible.",
-            "Le transcript source est intégralement validé avant application. Le patch est appliqué en mémoire à une copie; l’intégralité du transcript résultant est ensuite revalidée. Si une correction échoue, si une précondition ne correspond pas ou si une limite est dépassée, aucun artefact de sortie partiel n’est publié.",
+            "Le lecteur strict accepte schema_version 1.0.0 et 1.1.0; 1.0.0 conserve uniquement les pointeurs scalaires, tandis que 1.1.0 ajoute /segments/{i}/words. Les deux versions exigent source_sha256, SHA-256 en minuscules des octets exacts de l’artefact source; tout hash obsolète ou invalide est refusé.",
+            "Chaque correction contient exactement path, expected et value. En 1.0.0 seuls les pointeurs JSON canoniques vers text, start_ms ou end_ms d’un segment ou mot existant sont acceptés; en 1.1.0, /segments/{i}/words permet de comparer expected à null si le champ est absent ou au tableau exact sinon, puis de remplacer la liste complète avec value ou de la retirer avec null. Les tableaux words fournis sont bornés localement à 4096 éléments.",
+            "Les clés inconnues, clés JSON dupliquées et constantes non standard sont refusées. expected doit correspondre exactement à la valeur courante avec son type exact; les booléens ne sont pas des nombres et le type de value doit correspondre à la cible. Les patches vides, remplacements sans changement, chemins dupliqués et chevauchements ancêtre/enfant au sein d’un patch sont refusés.",
+            "Le transcript source est intégralement validé avant application. Le patch est appliqué en mémoire à une copie; l’intégralité du transcript résultant est ensuite revalidée, y compris les temps, l’ordre, le non-chevauchement et le plafond cumulatif de 4096 mots. Si une correction échoue, si une précondition ne correspond pas ou si une limite est dépassée, aucun artefact de sortie partiel n’est publié.",
             "La sortie est un nouvel artefact JSON UTF-8; le transcript source et le patch restent deux entrées distinctes de provenance et ne sont jamais écrits ou remplacés. Aucune parole, aucun texte ni horodatage n’est généré par un modèle."
           ]
         },
@@ -590,14 +590,24 @@
             "profile_id": "owow-audio-transcript-correction-v1",
             "operation_profile": "validated-source-hash-and-expected-value-correction",
             "patch_format": "owow-audio-transcript-correction-v1",
-            "patch_schema_version": "1.0.0",
+            "patch_schema_version": "1.1.0",
+            "supported_patch_schema_versions": [
+              "1.0.0",
+              "1.1.0"
+            ],
             "patch_schema_path": "audio-transcript-correction.schema.json",
             "transcript_schema_path": "audio-transcript.schema.json",
             "maximum_corrections": 4096,
             "source_hash_algorithm": "sha256",
             "source_hash_input": "exact source transcript bytes before decoding",
-            "pointer_allowlist": "canonical /segments/{index}/{text|start_ms|end_ms} or /segments/{index}/words/{index}/{text|start_ms|end_ms}; indices must resolve to existing array items",
+            "pointer_allowlist": "version 1.0.0: canonical /segments/{index}/{text|start_ms|end_ms} or /segments/{index}/words/{index}/{text|start_ms|end_ms}; version 1.1.0 adds /segments/{index}/words; indices must resolve to existing array items",
+            "maximum_words_per_patch_array": 4096,
+            "maximum_cumulative_words_after_revalidation": 4096,
+            "words_target_expected_policy": "null iff source segment.words is absent; otherwise the exact complete current words array",
+            "words_target_value_policy": "null removes the optional field; an array fully replaces the field",
             "unique_target_paths": true,
+            "no_ancestor_or_descendant_target_overlap": true,
+            "no_op_patches_rejected": true,
             "expected_value_policy": "exact current-value precondition with exact JSON target type",
             "source_and_patch_provenance": "both original artifacts remain separate immutable inputs",
             "application_policy": "validate source and patch; apply all corrections to an in-memory copy; revalidate the full transcript; emit only a complete new artifact",
