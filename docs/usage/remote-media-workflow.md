@@ -446,15 +446,22 @@ passent leurs planchers, alors que le rapport global demeure bloqué. Ces
 vérifications utilisent les débits déclarés du plan; elles ne consultent aucune
 offre live ni ne mesurent le réseau.
 
-`ingress_transfer` couvre tout le trafic entrant compté dans `ingress_tb`,
-notamment les modèles, outils, runtimes et conteneurs acquis à distance, les
-entrées utilisateur, ainsi que retries et reprises. `model_download_bytes` est
-déjà inclus dans `ingress_tb`; ne pas ajouter les mêmes octets une seconde fois.
-`model_download` est une sous-phase de cet ingress; son temps peut chevaucher
-d'autres activités et ne doit pas être ajouté une seconde fois au temps
-d'ingress ou à
+`ingress_transfer` couvre les transferts entrants de l'opérateur vers
+l'instance et les téléchargements de modèles, outils ou runtimes expressément
+prévus par le job, lorsqu'ils sont tarifés à l'utilisateur par l'offre, ainsi
+que les retries et reprises. `model_download_bytes` est déjà inclus dans
+`ingress_tb`; ne pas ajouter les mêmes octets une seconde fois. `model_download`
+est une sous-phase de cet ingress; son temps peut chevaucher d'autres activités
+et ne doit pas être ajouté une seconde fois au temps d'ingress ou à
 `instance_active`. De même, ne pas sommer les durées directionnelles pour
 reconstituer la durée active lorsque les transferts se chevauchent.
+
+Le téléchargement d'une image Docker gérée par le fournisseur pendant
+`Loading` n'est pas attribué automatiquement à `ingress_tb`: les sources
+citées ne déterminent ni sa source, ni son payeur, ni sa ligne de facturation.
+Ne le déclarez ni facturé au job ni gratuit. L'opérateur doit clarifier son
+traitement, laisser le gate bloqué ou couvrir prudemment l'exposition avant
+qu'un prévol hors ligne puisse autoriser le lancement.
 
 Cette borne de débit idéal est nécessaire, mais elle ne garantit ni le débit
 atteint ni la durée réelle : latence, contention, protocoles, reprises et autres
