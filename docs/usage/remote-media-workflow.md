@@ -821,6 +821,36 @@ tous `matched`. La commande ne prouve pas que le téléchargement modèle est
 absent des lignes de transfert soumises; elle rapporte uniquement l'addition
 déclarée, sans garantie de non-recouvrement ni d'exhaustivité.
 
+### Comparer les octets wire observés et estimés (J179)
+
+Pour un inventaire `schema_version=1.1.0`, le rapport de
+`reconcile-transfer-inventory` inclut les champs
+`ingress_wire_bytes_delta`/`ingress_wire_bytes_delta_status` et
+`egress_wire_bytes_delta`/`egress_wire_bytes_delta_status`. Chaque delta est
+une différence signée exacte en octets : somme `wire_bytes_observed` moins
+somme `wire_bytes_estimated` des lignes soumises dans la direction concernée.
+Le téléchargement des modèles du plan n'entre pas dans cette comparaison; il
+reste pris en compte une seule fois dans le contrôle de volume ingress.
+
+Le calcul n'est fait que pour la version 1.1 et lorsque
+`plan_id_status`, `provider_offer_quote_status` et
+`cost_plan_provider_quote_status` sont tous `matched`. La direction doit
+contenir au moins une ligne et chaque ligne doit avoir ses deux totaux
+observé/estimé. Si la direction est vide, si l'une des valeurs est absente ou
+`null`, ou si une liaison ne correspond pas, le delta reste `null` et son
+statut est `not_evaluated`; une valeur inconnue n'est jamais assimilée à zéro.
+En version 1.0, `byte_count` reste non qualifié et ne produit aucun delta.
+
+Les statuts d'un delta évalué sont `observed_above_estimate` pour une valeur
+positive, `matched` pour zéro et `observed_below_estimate` pour une valeur
+négative; `not_evaluated` indique un delta indisponible. Ici, `matched`
+signifie que les totaux observé et estimé sont égaux, et non que les
+identifiants plan/devis sont liés. `wire_bytes_observed` reste une déclaration
+locale de l'utilisateur, pas une télémétrie OWOW ou fournisseur. Ce contrôle
+est indépendant de `ingress_volume_status` et `egress_volume_status`; il porte
+sur `submitted_rows_only` et ne prouve ni trafic réel, ni inventaire complet,
+prix, readiness ou facture.
+
 Les champs décimaux du plan conservent leurs bornes de `costing` : coefficient
 d'au plus 256 chiffres, `abs(exponent) <= 1000` et `abs(adjusted) <= 1000`.
 Un nombre hors borne produit le rapport filtré `status=blocked` avec
