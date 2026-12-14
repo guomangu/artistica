@@ -207,7 +207,8 @@
         "frame_count": {
           "type": "integer",
           "minimum": 1,
-          "maximum": 9000
+          "maximum": 9000,
+          "description": "Measured frame count, at most 9000. The future handler also verifies frame_count / (duration_ts × time_base) ≤ 30 frames/s exactly; this cross-field relation is not enforced by JSON Schema."
         }
       },
       "required": [
@@ -219,7 +220,8 @@
         "time_base",
         "frame_count"
       ],
-      "additionalProperties": false
+      "additionalProperties": false,
+      "description": "Measured source silent-video stream. The handler enforces the average frame-rate invariant exactly as frame_count / (duration_ts × time_base) ≤ 30 frames/s using rational integer arithmetic; it does not infer this bound from rounded millisecond duration."
     },
     "audio": {
       "type": "object",

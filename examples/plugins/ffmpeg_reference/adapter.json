@@ -3839,6 +3839,7 @@
               "json_buffer_bytes_maximum": 9437184,
               "duration_ms_maximum": 300000,
               "video_frame_count_maximum": 9000,
+              "average_video_frame_rate_maximum": 30,
               "aac_access_unit_samples": 1024,
               "maximum_duration_delta_samples": 1024,
               "audio_channels_allowed": [
