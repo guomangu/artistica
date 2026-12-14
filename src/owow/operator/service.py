@@ -667,6 +667,7 @@ def _remote_transfer_reconciliation_report(
     quote_quoted_at_binding_status: str | None = None,
     quote_revalidated_at_binding_status: str | None = None,
     quote_valid_until_binding_status: str | None = None,
+    plan_hard_cap_vs_inventory_cap_status: str | None = None,
     ingress_volume_status: str = "not_evaluated",
     egress_volume_status: str = "not_evaluated",
     ingress_wire_bytes_delta: int | None = None,
@@ -717,6 +718,10 @@ def _remote_transfer_reconciliation_report(
         )
     if quote_valid_until_binding_status is not None:
         report["quote_valid_until_binding_status"] = quote_valid_until_binding_status
+    if plan_hard_cap_vs_inventory_cap_status is not None:
+        report["plan_hard_cap_vs_inventory_cap_status"] = (
+            plan_hard_cap_vs_inventory_cap_status
+        )
     if validation_code is not None:
         report["validation_code"] = validation_code
     if transfer_item_quote_bindings is not None:
@@ -1931,6 +1936,7 @@ class OperatorService:
         quote_quoted_at_binding_status: str | None = None
         quote_revalidated_at_binding_status: str | None = None
         quote_valid_until_binding_status: str | None = None
+        plan_hard_cap_vs_inventory_cap_status: str | None = None
 
         transfer_item_quote_bindings: list[dict[str, Any]] | None = None
         direction_quote_bindings: dict[str, list[str]] = {
@@ -1990,6 +1996,20 @@ class OperatorService:
                 if isinstance(provider_offer, Mapping)
                 else None,
             )
+            inventory_hard_cap = _reconciliation_decimal(
+                inventory.get("cumulative_hard_cap_usd")
+            )
+            plan_hard_cap = _reconciliation_decimal(
+                cost_plan.get("hard_cap_usd")
+                if isinstance(cost_plan, Mapping)
+                else None
+            )
+            if inventory_hard_cap is None or plan_hard_cap is None:
+                plan_hard_cap_vs_inventory_cap_status = "not_evaluated"
+            elif plan_hard_cap <= inventory_hard_cap:
+                plan_hard_cap_vs_inventory_cap_status = "within_cap"
+            else:
+                plan_hard_cap_vs_inventory_cap_status = "exceeds_cap"
             items = inventory.get("transfer_items")
             if type(items) is not list:
                 return _remote_transfer_reconciliation_report(
@@ -2013,6 +2033,9 @@ class OperatorService:
                         quote_revalidated_at_binding_status
                     ),
                     quote_valid_until_binding_status=quote_valid_until_binding_status,
+                    plan_hard_cap_vs_inventory_cap_status=(
+                        plan_hard_cap_vs_inventory_cap_status
+                    ),
                 )
             transfer_item_quote_bindings = []
             for item_index, item in enumerate(items, start=1):
@@ -2133,6 +2156,9 @@ class OperatorService:
                             quote_revalidated_at_binding_status
                         ),
                         quote_valid_until_binding_status=quote_valid_until_binding_status,
+                        plan_hard_cap_vs_inventory_cap_status=(
+                            plan_hard_cap_vs_inventory_cap_status
+                        ),
                         ingress_volume_status=ingress_volume_status,
                         egress_volume_status=egress_volume_status,
                         ingress_wire_bytes_delta=ingress_wire_bytes_delta,
@@ -2190,6 +2216,9 @@ class OperatorService:
                 quote_quoted_at_binding_status=quote_quoted_at_binding_status,
                 quote_revalidated_at_binding_status=quote_revalidated_at_binding_status,
                 quote_valid_until_binding_status=quote_valid_until_binding_status,
+                plan_hard_cap_vs_inventory_cap_status=(
+                    plan_hard_cap_vs_inventory_cap_status
+                ),
                 ingress_volume_status=(
                     ingress_volume_status
                     if ingress_volume_status != "numeric_out_of_bounds"
@@ -2232,6 +2261,9 @@ class OperatorService:
             quote_quoted_at_binding_status=quote_quoted_at_binding_status,
             quote_revalidated_at_binding_status=quote_revalidated_at_binding_status,
             quote_valid_until_binding_status=quote_valid_until_binding_status,
+            plan_hard_cap_vs_inventory_cap_status=(
+                plan_hard_cap_vs_inventory_cap_status
+            ),
             ingress_volume_status=ingress_volume_status,
             egress_volume_status=egress_volume_status,
             ingress_wire_bytes_delta=ingress_wire_bytes_delta,
