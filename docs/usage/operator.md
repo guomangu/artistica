@@ -45,6 +45,32 @@ python -m owow --project PATH remote-plan budget-guard --snapshot PATH [--report
 python -m owow --project PATH remote-plan archive-stage --plan PLAN --stage-id ID --source-dir PATH --inventory FILE --workspace-root PATH --max-total-bytes N
 ```
 
+L'option globale `--output-format {json,text}` se place après les options
+globales et avant la commande :
+
+```text
+python -m owow --project PATH --output-format text plan --sources ID... --target-json JSON --output PLAN.json
+```
+
+`json` reste le défaut et conserve la ligne JSON compacte sur stdout pour les
+scripts. `text` appelle le formateur opérateur sur le rapport déjà projeté par
+la liste blanche CLI. Il résume les états, IDs de contrôles/blocages,
+recommandations de garde, montants allowlistés, métadonnées de stage/archive,
+étapes et artefacts. Il ne rend ni messages libres, chemins absolus, contenu,
+prompts, paramètres, payloads, secrets ni données de plugin non allowlistées.
+Les erreurs interceptées gardent leur enveloppe JSON assainie sur stderr avec
+code `2`; le format choisi ne modifie pas les codes de sortie J165. Le fichier
+facultatif `remote-plan budget-guard --report` reste toujours JSON compact et
+créé sans écrasement; le fichier plan demandé par `plan --output` reste aussi
+JSON. `--output-format text` ne change que stdout.
+
+Le texte est un résumé borné : chaque collection présente au plus 20 éléments
+après un lookahead, l'arbre de collections partage un budget de 2 048 éléments,
+la traversée récursive des artefacts est bornée à 81 nœuds/profondeur 8, et la
+sortie est plafonnée à 256 lignes/32 768 caractères. Les marqueurs signalent une
+troncature. Le JSON par défaut reste la forme à utiliser pour les scripts et
+pour consulter toutes les valeurs du rapport autorisées par la liste blanche.
+
 ### Codes de sortie locaux
 
 Pour `init`, `artifact add/import`, `discover`, `preview`, `plan`, les
@@ -810,13 +836,15 @@ nombre de pertes déclarées. Il
 omet les messages libres, chemins/URI, paramètres, payloads, contenu et champs
 de secret.
 
-Ces formatteurs de texte ne sont pas appelés par la CLI. `python -m owow` et
+La CLI n'utilise ces formatteurs que si `--output-format text` est demandé, et
+leur transmet le rapport déjà filtré. Sans cette option, `python -m owow` et
 `owow` sérialisent le rapport projeté par la liste blanche en JSON compact sur
-stdout; une erreur interceptée produit un objet JSON assaini sur stderr avec
-code de sortie `2`. Les codes distincts de `remote-plan preflight`,
-`budget-guard`, `guard-snapshot`, `archive-stage` et `run`/`resume` sont décrits
-dans leurs sections ci-dessus. Les formateurs sont une API de présentation
-séparée pour un appelant qui possède déjà un rapport structuré.
+stdout. Les erreurs restent une enveloppe JSON assainie sur stderr avec code
+`2`, y compris en mode texte. Les codes distincts de `remote-plan preflight`,
+`budget-guard`, `guard-snapshot`, `archive-stage` et `run`/`resume` sont
+documentés dans leurs sections ci-dessus. Le formateur reste pur et séparé du
+dispatch : il ne lit pas le stockage, ne charge pas de plugin et ne lance pas
+d'action.
 
 Les détails structurés sont des aperçus bornés, pas des exports complets. Pour
 les collections séquentielles, ils conservent l'ordre des éléments affichés;
