@@ -358,26 +358,49 @@ timestamps source; une différence de `time_base`, une frame manquante,
 supplémentaire, réordonnée ou une image PNG invalide échoue sans batch final.
 Le traitement ne décode ni ne publie de flux audio ou de sous-titres.
 
+Pour éviter un scan séquentiel de tout le fichier, le handler fait au plus un
+seek par candidat. Il calcule en arithmétique entière exacte
+`seek_us = floor(PTS × time_base_num × 1 000 000 / time_base_den)`, puis refuse
+un résultat qui ne tient pas dans un int64 `AV_TIME_BASE` ou ne passe pas le
+parseur borné. Le nombre de microsecondes est formaté en secondes décimales
+avec une précision de 1 µs. `-ss <secondes>` est placé avant `-i`, avec
+`-seek_timestamp 1`, `-copyts`, `-accurate_seek` et `-t 3` avant l'entrée.
+Cette fenêtre de trois secondes réduit le démultiplexage; le seek ne choisit
+pas la frame. Le filtre `select` compare encore exactement le PTS demandé,
+puis `showinfo` confirme un seul PTS et le `time_base` attendu par processus.
+Un PTS, un `time_base` ou un départ non représentable échoue fermé. Chaque
+candidat utilise un processus FFmpeg distinct; la deadline de 600 s est
+globale aux 1–32 lancements, au staging et aux validations. La stratégie évite
+le décodage séquentiel intégral, mais peut redécoder un GOP et lance jusqu'à
+32 processus. Une erreur sur un seul candidat annule le batch complet.
+
 Le résultat est un PNG par index demandé, dans le même ordre, et un rapport
-fermé `owow-mp4-scene-preview-report-v1` conforme au
+fermé `owow-mp4-scene-preview-report-v1`, `schema_version: "1.0.0"`, conforme au
 [schéma du rapport](../../examples/plugins/ffmpeg_reference/mp4-scene-preview-report.schema.json).
-Le rapport lie le hash source et le hash du rapport J147 aux indexes, PTS,
-`time_base`, hashes SHA-256 et dimensions des PNG. La source reste intacte;
+Le rapport lie `source_sha256` et `scene_report_sha256`, `video_stream_index`,
+`time_base` et la liste `candidate_indexes` zéro-based, puis chaque
+`candidate_index`, PTS, hash SHA-256 et dimensions de PNG dans `frames`. La
+source reste intacte;
 les sorties ne sont retournées qu'après la validation complète du lot.
 
 | Limite | Valeur maximale |
 | --- | ---: |
-| MP4 source / staging du plugin | 128 / 256 Mio |
+| MP4 source / staging disque du plugin (MP4 + PNG) | 128 / 256 Mio |
 | Durée du conteneur et du flux choisi | 300 s |
 | Flux source | 8 |
-| Largeur / hauteur des aperçus | 1920 × 1080 |
+| Dimensions vidéo source codées | 1920 × 1080 au plus |
+| PNG après rotation automatique | 1920 px par côté, 2 073 600 pixels au total |
 | Index de candidats demandés | 32 |
 | PNG individuel / PNG cumulés | 16 / 128 Mio |
-| Rapport final | 256 Kio |
-| Threads et échéance globale | 1 thread, 600 s |
+| Rapport final en mémoire, hors staging disque | 256 Kio |
+| Sorties PNG + rapport | 128 Mio + 256 Kio |
+| Threads et échéance globale | 1 thread, 600 s pour au plus 32 processus FFmpeg |
 
-La limite 1920 × 1080 reprend le profil vidéo existant pour borner le coût du
-décodage et la taille des images. L'aperçu expose seulement les frames
+La limite 1920 × 1080 reprend le profil source vidéo existant pour borner le
+coût du décodage; la rotation automatique FFmpeg peut produire des images en
+1080 × 1920, permises par la limite de côtés et d'aire. Chaque image est
+convertie en RGB24 8 bits : le report n'est pas une copie sans perte du pixel
+format source et ne conserve pas les composantes HDR. L'aperçu expose seulement les frames
 ponctuelles choisies; ce n'est ni une sélection sémantique, ni un storyboard,
 ni une validation de plans. Les changements lumineux, les flashs et le
 mouvement peuvent rendre les candidats scdet peu pertinents. L'utilisateur

@@ -699,26 +699,53 @@ cardinalité/l'ordre des PNG sont vérifiés. Les sources MP4 et rapport restent
 intactes, audio et sous-titres ne sont pas émis, et aucune sortie n'est
 retournée si l'ensemble des images échoue à la validation.
 
-La sortie `frames` contient un PNG par index demandé. Le rapport fermé
-`owow-mp4-scene-preview-report-v1` lie `source_sha256` et
-`scene_report_sha256`, le `time_base` au niveau supérieur, puis chaque index,
-PTS, `image_sha256`, `width_px` et `height_px`. La forme JSON est décrite par
+Pour réduire le décodage, le handler exécute un seek par candidat. Le départ
+est calculé sans flottant :
+`seek_us = floor(PTS × time_base_num × 1 000 000 / time_base_den)`. Le résultat
+doit tenir dans un int64 `AV_TIME_BASE` et passer le parseur borné, sinon
+l'opération échoue fermé. Le nombre de microsecondes est formaté en secondes
+décimales à précision microseconde. `-ss <secondes>` est placé avant `-i`,
+avec `-seek_timestamp 1`, `-copyts`, `-accurate_seek` et `-t 3` avant
+l'entrée. Cette fenêtre d'entrée de trois secondes borne le démultiplexage;
+seul `select` choisit la frame en comparant exactement le PTS demandé. Pour
+chaque lancement, `showinfo` doit attester un unique PTS exact et le
+`time_base` attendu.
+
+Un délai global de 600 s couvre tous les candidats et au plus 32 processus
+FFmpeg, chacun utilisant un thread. Les seeks réduisent le travail sur les
+MP4 indexés par rapport à un scan séquentiel intégral, mais peuvent redécoder
+un GOP pour atteindre la frame et entraînent jusqu'à 32 lancements. Une erreur
+sur une invocation annule le résultat entier; les PNG et le rapport ne sont
+retournés qu'après validation complète de la sélection.
+
+La sortie `frames` contient exactement un PNG par index demandé. Le rapport
+fermé `owow-mp4-scene-preview-report-v1` (`schema_version: "1.0.0"`) lie
+`source_sha256`, `scene_report_sha256`, `video_stream_index`, `time_base` et
+`candidate_indexes`, puis chaque `candidate_index`, PTS, `image_sha256`,
+`width_px` et `height_px` dans `frames`. La forme JSON est décrite par
 [`mp4-scene-preview-report.schema.json`](../../examples/plugins/ffmpeg_reference/mp4-scene-preview-report.schema.json);
 les égalités de hash, PTS, flux et ordre relèvent du handler.
 
 | Cap de preview | Maximum |
 | --- | ---: |
-| MP4 source / staging du plugin | 128 / 256 Mio |
+| MP4 source / staging disque du plugin (MP4 + PNG) | 128 / 256 Mio |
 | Durée du conteneur et du flux choisi | 300 s |
 | Nombre de flux | 8 |
-| Largeur / hauteur | 1920 × 1080 |
+| Dimensions source codées | 1920 × 1080 au plus |
+| PNG après rotation automatique | 1920 px par côté, aire ≤2 073 600 pixels |
 | Candidats et PNG | 32 candidats; 16 Mio par PNG, 128 Mio au total |
-| Rapport final | 256 Kio |
-| Processus | 1 thread, échéance 600 s, logs bornés, protocoles `file`/`pipe` |
+| Rapport final en mémoire, hors staging disque | 256 Kio |
+| Sorties PNG + rapport | 128 Mio + 256 Kio |
+| Processus | 1 thread par invocation, délai global 600 s pour ≤32 invocations, logs bornés, protocoles `file`/`pipe` |
 
-1920 × 1080 reprend le profil des autres opérations vidéo et garde bornées
-les images décodées; la résolution plus élevée de certains MP4 est refusée
-pour cette preview. Un candidat scdet signale une différence visuelle, pas une
+1920 × 1080 reprend le profil d'entrée des autres opérations vidéo. FFmpeg
+garde sa rotation automatique; une source tournée peut donc produire un PNG
+1080 × 1920, accepté par les limites de côté et d'aire. Chaque image est
+convertie en RGB24 8 bits : une source haute profondeur, HDR ou à autre format
+pixel n'est pas copiée sans perte. La résolution codée plus élevée est refusée
+pour cette preview. L'invariant d'aire entre largeur et hauteur est vérifié
+par le handler, au-delà des limites individuelles du schéma JSON. Un candidat
+scdet signale une différence visuelle, pas une
 coupe narrative : flashs et mouvements rapides peuvent être de faux positifs.
 Le rapport n'encode ni qualité subjective ni décision de montage. La
 validation comportementale reste **`DEFERRED_USER`**.
