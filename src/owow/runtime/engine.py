@@ -47,6 +47,7 @@ from ..graph.types import (
     Reversibility,
 )
 from ..storage.hashing import canonical_json_bytes, sha256_json
+from ..storage.store import ProjectStore
 from .envelope import (
     EnvelopeBudget as _PlanNormalizationBudget,
     EnvelopeValidationError as _PlanNormalizationFailure,
@@ -83,6 +84,25 @@ class _Step:
     input_ports: Mapping[str, Any]
     output_ports: Mapping[str, Any]
     environment: Mapping[str, Any] | None = None
+
+
+def _supports_runtime_parameter_sha256(store: Any) -> bool:
+    """Use the digest path only when all ProjectStore methods are inherited unchanged."""
+
+    store_type = type(store)
+    return all(
+        getattr(store_type, name, None) is getattr(ProjectStore, name)
+        and getattr(getattr(store, name, None), "__func__", None)
+        is getattr(ProjectStore, name)
+        for name in (
+            "prepare_transform_run",
+            "find_cached_run",
+            "record_cached_run",
+            "_prepare_transform_run_with_parameter_sha256",
+            "_find_cached_run_with_parameter_sha256",
+            "_record_cached_run_with_parameter_sha256",
+        )
+    )
 
 
 class _SharedReadBudget:
@@ -1537,6 +1557,7 @@ class RuntimeEngine:
         input_records_by_id = {str(item["artifact_id"]): item for item in input_records}
         input_hashes = tuple(str(input_records_by_id[artifact_id]["sha256"]) for artifact_id in input_ids)
         parameters = request.parameters_by_step.get(step.sequence, {})
+        use_parameter_digest_store = _supports_runtime_parameter_sha256(self.store)
         run_id = "owow-run-" + sha256_json(
             {
                 "plan_sha256": plan_sha256,
@@ -1564,13 +1585,23 @@ class RuntimeEngine:
         )
         if expected_outputs and output_budget <= 0:
             raise _Blocked("output_budget_exceeded", "Le plan a épuisé son budget de sortie avant l'étape.")
-        prepared_run = self.store.prepare_transform_run(
-            step.contract.to_dict(),
-            list(input_ids),
-            parameters,
-            environment=environment,
-            run_id=run_id,
-        )
+        if use_parameter_digest_store:
+            prepared_run = self.store._prepare_transform_run_with_parameter_sha256(
+                step.contract.to_dict(),
+                list(input_ids),
+                parameters,
+                parameter_sha256=parameter_sha256,
+                environment=environment,
+                run_id=run_id,
+            )
+        else:
+            prepared_run = self.store.prepare_transform_run(
+                step.contract.to_dict(),
+                list(input_ids),
+                parameters,
+                environment=environment,
+                run_id=run_id,
+            )
         run = self.store.get_run(run_id)
         if run is None:
             run = prepared_run
@@ -1732,12 +1763,21 @@ class RuntimeEngine:
             and isinstance(cache_key, str)
         ):
             try:
-                cached_run = self.store.find_cached_run(
-                    step.contract.to_dict(),
-                    list(input_ids),
-                    parameters,
-                    environment=environment,
-                )
+                if use_parameter_digest_store:
+                    cached_run = self.store._find_cached_run_with_parameter_sha256(
+                        step.contract.to_dict(),
+                        list(input_ids),
+                        parameters,
+                        parameter_sha256=parameter_sha256,
+                        environment=environment,
+                    )
+                else:
+                    cached_run = self.store.find_cached_run(
+                        step.contract.to_dict(),
+                        list(input_ids),
+                        parameters,
+                        environment=environment,
+                    )
             except Exception as exc:
                 raise _Blocked("cache_lookup_failed", "Le cache n'a pas pu être vérifié; l'étape est bloquée.") from exc
             if isinstance(cached_run, Mapping):
@@ -1778,14 +1818,25 @@ class RuntimeEngine:
                     # malformed candidate and execute the planned operation.
                     cached_from_run_id = None
                 if isinstance(cached_from_run_id, str):
-                    cache_record = self.store.record_cached_run(
-                        step.contract.to_dict(),
-                        list(input_ids),
-                        parameters,
-                        environment=environment,
-                        cached_from_run_id=cached_from_run_id,
-                        run_id=run_id,
-                    )
+                    if use_parameter_digest_store:
+                        cache_record = self.store._record_cached_run_with_parameter_sha256(
+                            step.contract.to_dict(),
+                            list(input_ids),
+                            parameters,
+                            parameter_sha256=parameter_sha256,
+                            environment=environment,
+                            cached_from_run_id=cached_from_run_id,
+                            run_id=run_id,
+                        )
+                    else:
+                        cache_record = self.store.record_cached_run(
+                            step.contract.to_dict(),
+                            list(input_ids),
+                            parameters,
+                            environment=environment,
+                            cached_from_run_id=cached_from_run_id,
+                            run_id=run_id,
+                        )
                     if isinstance(cache_record, Mapping):
                         if (
                             cache_record.get("status") != "skipped_cache"

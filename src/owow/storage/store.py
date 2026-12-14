@@ -2010,6 +2010,8 @@ class ProjectStore:
         input_artifact_ids: list[str],
         parameters: Mapping[str, Any],
         environment: Mapping[str, Any] | None,
+        *,
+        parameter_sha256: str | None = None,
     ) -> tuple[dict[str, Any], list[str] | None, str | None, str]:
         contract_value = _require_mapping(contract, "TransformContract")
         plugin = contract_value.get("plugin")
@@ -2024,7 +2026,11 @@ class ProjectStore:
             raise InvalidRecordError("TransformContract.execution.side_effects doit être booléen.")
         if "cacheable" in execution and not isinstance(execution["cacheable"], bool):
             raise InvalidRecordError("TransformContract.execution.cacheable doit être booléen.")
-        parameter_hash = sha256_json(parameters)
+        parameter_hash = (
+            self._validate_runtime_parameter_sha256(parameter_sha256)
+            if parameter_sha256 is not None
+            else sha256_json(parameters)
+        )
         input_hashes: list[str] = []
         all_hashes_available = True
         for artifact_id in input_artifact_ids:
@@ -2109,6 +2115,18 @@ class ProjectStore:
             cache["environment"] = cache_environment
         return cache, input_hashes if all_hashes_available else None, key, parameter_hash
 
+    @staticmethod
+    def _validate_runtime_parameter_sha256(value: Any) -> str:
+        """Validate the private digest passed by a bounded RuntimeEngine snapshot."""
+        if (
+            type(value) is not str
+            or len(value) != 64
+            or _SHA256_RE.fullmatch(value) is None
+            or value != value.lower()
+        ):
+            raise InvalidRecordError("runtime parameter SHA-256 invalide.")
+        return value
+
     def prepare_transform_run(
         self,
         contract: Mapping[str, Any],
@@ -2120,12 +2138,58 @@ class ProjectStore:
         run_id: str | None = None,
     ) -> dict[str, Any]:
         """Build a planned TransformRun and cache descriptor without executing it."""
+        return self._prepare_transform_run(
+            contract,
+            input_artifact_ids,
+            parameters,
+            output_artifact_ids=output_artifact_ids,
+            environment=environment,
+            run_id=run_id,
+        )
+
+    def _prepare_transform_run_with_parameter_sha256(
+        self,
+        contract: Mapping[str, Any],
+        input_artifact_ids: list[str],
+        parameters: Mapping[str, Any] | None,
+        *,
+        parameter_sha256: str,
+        output_artifact_ids: list[str] | None = None,
+        environment: Mapping[str, Any] | None = None,
+        run_id: str | None = None,
+    ) -> dict[str, Any]:
+        digest = self._validate_runtime_parameter_sha256(parameter_sha256)
+        return self._prepare_transform_run(
+            contract,
+            input_artifact_ids,
+            parameters,
+            output_artifact_ids=output_artifact_ids,
+            environment=environment,
+            run_id=run_id,
+            parameter_sha256=digest,
+        )
+
+    def _prepare_transform_run(
+        self,
+        contract: Mapping[str, Any],
+        input_artifact_ids: list[str],
+        parameters: Mapping[str, Any] | None = None,
+        *,
+        output_artifact_ids: list[str] | None = None,
+        environment: Mapping[str, Any] | None = None,
+        run_id: str | None = None,
+        parameter_sha256: str | None = None,
+    ) -> dict[str, Any]:
         contract_value = _require_mapping(contract, "TransformContract")
         input_ids = _check_unique_strings(input_artifact_ids, "input_artifact_ids")
         output_ids = _check_unique_strings(output_artifact_ids or [], "output_artifact_ids")
         params = _require_mapping(parameters or {}, "parameters")
         cache, input_hashes, _, parameter_hash = self._cache_details(
-            contract_value, input_ids, params, environment
+            contract_value,
+            input_ids,
+            params,
+            environment,
+            parameter_sha256=parameter_sha256,
         )
         plugin = contract_value["plugin"]
         run: dict[str, Any] = {
@@ -2486,11 +2550,49 @@ class ProjectStore:
         key is never persisted. The runtime still compares outputs with its
         current planned ports.
         """
+        return self._find_cached_run(
+            contract,
+            input_artifact_ids,
+            parameters,
+            environment=environment,
+        )
+
+    def _find_cached_run_with_parameter_sha256(
+        self,
+        contract: Mapping[str, Any],
+        input_artifact_ids: list[str],
+        parameters: Mapping[str, Any] | None,
+        *,
+        parameter_sha256: str,
+        environment: Mapping[str, Any] | None = None,
+    ) -> dict[str, Any] | None:
+        digest = self._validate_runtime_parameter_sha256(parameter_sha256)
+        return self._find_cached_run(
+            contract,
+            input_artifact_ids,
+            parameters,
+            environment=environment,
+            parameter_sha256=digest,
+        )
+
+    def _find_cached_run(
+        self,
+        contract: Mapping[str, Any],
+        input_artifact_ids: list[str],
+        parameters: Mapping[str, Any] | None = None,
+        *,
+        environment: Mapping[str, Any] | None = None,
+        parameter_sha256: str | None = None,
+    ) -> dict[str, Any] | None:
         input_ids = _check_unique_strings(input_artifact_ids, "input_artifact_ids")
         params = _require_mapping(parameters or {}, "parameters")
         try:
             cache, input_hashes, key, parameter_hash = self._cache_details(
-                contract, input_ids, params, environment
+                contract,
+                input_ids,
+                params,
+                environment,
+                parameter_sha256=parameter_sha256,
             )
         except (
             ArtifactChangedError,
@@ -2674,6 +2776,48 @@ class ProjectStore:
         (including an existing requested run ID) returns ``None`` without
         changing the registry.
         """
+        return self._record_cached_run(
+            contract,
+            input_artifact_ids,
+            parameters,
+            environment=environment,
+            cached_from_run_id=cached_from_run_id,
+            run_id=run_id,
+        )
+
+    def _record_cached_run_with_parameter_sha256(
+        self,
+        contract: Mapping[str, Any],
+        input_artifact_ids: list[str],
+        parameters: Mapping[str, Any] | None,
+        *,
+        parameter_sha256: str,
+        environment: Mapping[str, Any] | None = None,
+        cached_from_run_id: str,
+        run_id: str,
+    ) -> dict[str, Any] | None:
+        digest = self._validate_runtime_parameter_sha256(parameter_sha256)
+        return self._record_cached_run(
+            contract,
+            input_artifact_ids,
+            parameters,
+            environment=environment,
+            cached_from_run_id=cached_from_run_id,
+            run_id=run_id,
+            parameter_sha256=digest,
+        )
+
+    def _record_cached_run(
+        self,
+        contract: Mapping[str, Any],
+        input_artifact_ids: list[str],
+        parameters: Mapping[str, Any] | None = None,
+        *,
+        environment: Mapping[str, Any] | None = None,
+        cached_from_run_id: str,
+        run_id: str,
+        parameter_sha256: str | None = None,
+    ) -> dict[str, Any] | None:
         source_id = _check_id(cached_from_run_id, "cached_from_run_id")
         new_run_id = _check_id(run_id, "run_id")
         cache_environment = _normalize_cache_environment(environment)
@@ -2682,13 +2826,23 @@ class ProjectStore:
         contract_value = _require_mapping(contract, "TransformContract")
         input_ids = _check_unique_strings(input_artifact_ids, "input_artifact_ids")
         params = _require_mapping(parameters or {}, "parameters")
-        planned = self.prepare_transform_run(
-            contract_value,
-            input_ids,
-            params,
-            environment=cache_environment,
-            run_id=new_run_id,
-        )
+        if parameter_sha256 is None:
+            planned = self.prepare_transform_run(
+                contract_value,
+                input_ids,
+                params,
+                environment=cache_environment,
+                run_id=new_run_id,
+            )
+        else:
+            planned = self._prepare_transform_run_with_parameter_sha256(
+                contract_value,
+                input_ids,
+                params,
+                parameter_sha256=parameter_sha256,
+                environment=cache_environment,
+                run_id=new_run_id,
+            )
         planned_cache = planned["cache"]
         if (
             planned_cache.get("eligible") is not True
@@ -2752,12 +2906,21 @@ class ProjectStore:
                 return None
             output_ports[port_id] = port
 
-        candidate = self.find_cached_run(
-            contract_value,
-            input_ids,
-            params,
-            environment=cache_environment,
-        )
+        if parameter_sha256 is None:
+            candidate = self.find_cached_run(
+                contract_value,
+                input_ids,
+                params,
+                environment=cache_environment,
+            )
+        else:
+            candidate = self._find_cached_run_with_parameter_sha256(
+                contract_value,
+                input_ids,
+                params,
+                parameter_sha256=parameter_sha256,
+                environment=cache_environment,
+            )
         if not isinstance(candidate, Mapping) or candidate.get("run_id") != source_id:
             return None
         output_ids = candidate.get("output_artifact_ids")
