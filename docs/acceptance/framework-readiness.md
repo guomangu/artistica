@@ -44,7 +44,7 @@ demeure fermé; l’installation, le build et les commandes OWOW restent
 | Graphe de transformations bidirectionnel | `src/owow/graph/types.py`, `src/owow/graph/planner.py`, `src/owow/graph/registry.py`, `docs/architecture/content_graph_contract.md`, `docs/architecture/workflows_bidirectionnels.md`; vérifier les directions, prérequis, coûts, pertes et possibilités de composition. | Non évalué | `DEFERRED_USER` |
 | Reprise et provenance | `src/owow/runtime/engine.py`, `src/owow/storage/store.py`, `src/owow/storage/hashing.py`, les schémas `project-manifest`, `artifact`, `transform-run` et `plan-pause-request`; vérifier historique, empreintes, checkpoints, cache déterministe lorsqu’il est possible et immutabilité des sources humaines. | Non évalué | `DEFERRED_USER` |
 | Adaptateurs déterministes documentés | `src/owow/adapters/`, `examples/plugins/`, `docs/usage/adapters.md` et guides des adaptateurs; vérifier les formats pris en charge, les résultats déterministes annoncés, les pertes, limites et prérequis. | Non évalué | `DEFERRED_USER` |
-| Interface utilisateur finale | `src/owow/operator/cli.py`, `src/owow/operator/service.py`, `src/owow/presentation/`, `docs/usage/operator.md`, `docs/usage/remote-media-workflow.md`; vérifier le parcours opérateur complet, les commandes, les rapports et la séparation entre import d’archive et prévol distant. | Non évalué | `DEFERRED_USER` |
+| Interface utilisateur finale | Revue statique J165 : `docs/acceptance/milestone165.md` trace le parser/CLI, dispatch/service, formatteurs, guides et README; vérifie les parcours locaux et distants, arguments, sorties, erreurs, codes et séparation entre prévol et import local d’archive. | Maturité **Non évalué** | `DEFERRED_USER` |
 | Consignes d’installation | Revue statique J163 datée du 2026-12-14 : comparer dans `pyproject.toml` le nom/version, Python, build backend/prérequis, dépendances noyau/extra, entrypoint et package data aux instructions de `docs/usage/installation.md`, aux renvois du `README.md` et aux références `remote-preflight` de `docs/usage/operator.md`/`README.md`. | Maturité **Non évalué**; revue documentaire statique **PASS** (2026-12-14; J163). | `DEFERRED_USER` |
 
 ### Revue statique J105 — contrats de plugins
@@ -448,6 +448,19 @@ Le socle doit aussi rester conforme aux exigences transversales du cahier des
 charges : sources humaines protégées, chargement de plugins explicite, formats
 opaques conservables, absence de téléchargement automatique de modèles et
 absence de dépendances GPU dans le noyau.
+
+### Revue statique J165 — parcours opérateur
+
+La revue datée du 2026-12-14 suit les interfaces terminales du parser au
+dispatch/service, aux formatteurs et aux documents, avec la matrice de commandes
+et les limites consignées dans [`milestone165.md`](milestone165.md). La CLI
+émet des rapports JSON filtrés; les formatteurs texte sont des fonctions de
+présentation séparées. La correction de l'allowlist fermée conserve les états
+de rapports framework connus; le code de sortie de `run`/`resume` distingue
+maintenant réussite/cache, blocage ou attente, et échec. La revue ne vérifie pas
+leur comportement en exécution, ni une offre distante ou l'exécution d'un plan.
+La maturité Interface reste **Non évalué**, le gate demeure fermé et toute
+validation comportementale reste **`DEFERRED_USER`**.
 
 ## Gate objectif de transition
 
