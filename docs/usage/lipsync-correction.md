@@ -199,6 +199,12 @@ et les échantillons au-delà de cette durée sont coupés. Le rapport doit sép
 troncature finale, le résidu d'arrondi et les durées mesurées des deux flux.
 Le comportement de priming/padding AAC et l'écart de durée muxé doivent aussi
 être rapportés; le ré-encodage AAC ne préserve pas les échantillons à l'octet.
+Dans le rapport J156, les champs racine `video_duration_ms` et
+`audio_duration_ms` recopient les durées déclarées du plan J155 hash-lié; la
+durée de sortie mesurée du rapport J155 est `output_duration_ms`. La durée
+exacte du flux vidéo J156 est `video.duration_ts × video.time_base`, et le
+bourrage ou la coupe audio cible la vidéo réellement sondée, pas la durée
+déclarée par le plan.
 
 ### Profil, caps et réversibilité
 
