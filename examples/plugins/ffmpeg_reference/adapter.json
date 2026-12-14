@@ -725,7 +725,7 @@
           "minimum_memory_mb": 512,
           "notes": [
             "Prérequis système facultatifs : ffprobe et ffmpeg préinstallés, avec démultiplexeur AAC ADTS et décodeur AAC disponibles. Les binaires ne sont vérifiés qu’à l’entrée du handler après consentement plugin et approbation par opération; planification et découverte ne les exécutent pas.",
-            "Les quatre paramètres obligatoires sont exactement start_ms (entier >= 0), duration_ms (entier de 1 à 30 000), sample_rate (entier de 8 000 à 48 000 Hz) et channels (1 ou 2); aucun flux, fenêtre, cadence ou canal n’est choisi implicitement. Il n’y a aucun arrondi temporel : start_ms * sample_rate et duration_ms * sample_rate doivent chacun être divisibles par 1 000, sinon les paramètres sont refusés (p. ex. pas de 10 ms à 44,1 kHz, pas de 1 ms à 48 kHz).",
+            "Les quatre paramètres obligatoires sont exactement start_ms (entier de 0 à 300 000), duration_ms (entier de 1 à 30 000), sample_rate (entier de 8 000 à 48 000 Hz) et channels (1 ou 2); aucun flux, fenêtre, cadence ou canal n’est choisi implicitement. Il n’y a aucun arrondi temporel : start_ms * sample_rate et duration_ms * sample_rate doivent chacun être divisibles par 1 000, sinon les paramètres sont refusés (p. ex. pas de 10 ms à 44,1 kHz, pas de 1 ms à 48 kHz).",
             "Le format accepté est un flux AAC brut ADTS autonome, démultiplexé comme AAC par ffprobe. Un média_type ou suffixe .aac n’atteste pas du contenu; les conteneurs M4A/MP4 ne sont pas pris en charge par cette opération et doivent suivre une opération adaptée. ffprobe doit confirmer le format aac, exactement un flux d’index 0 de type audio et le codec AAC; un flux absent, ambigu, invalide ou non-AAC ADTS est refusé.",
             "Le flux doit avoir une durée finie, positive et ≤300 s, une fréquence source de 1 à 192 000 Hz et 1 à 8 canaux. Une fenêtre hors durée ou supérieure à 30 s est refusée; chaque appel ne produit qu’un WAV correspondant exactement au nombre entier de frames demandé, sans arrondi, troncature ni prolongement silencieux.",
             "L’entrée AAC est limitée à 128 MiB. Le WAV est RIFF/WAVE PCM entier tag 1, 16 bits, mono ou stéréo, avec la fréquence cible; la sortie reste ≤8 MiB et ≤5 760 000 octets PCM. Une sortie vide, incomplète ou hors limite échoue sans artefact.",
@@ -777,6 +777,7 @@
               "start_ms": {
                 "type": "integer",
                 "minimum": 0,
+                "maximum": 300000,
                 "meaning": "Offset in milliseconds from the start of the AAC ADTS stream."
               },
               "duration_ms": {
