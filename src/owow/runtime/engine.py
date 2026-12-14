@@ -553,6 +553,9 @@ class RuntimeEngine:
         if policy is None:
             policy = self._resource_policy(request)
         resolved_steps = self._resolve_steps(steps_data, policy)
+        parameter_hashes = self._parameter_hashes(
+            steps_data, request.parameters_by_step
+        )
         unactivated = [
             step
             for step in resolved_steps
@@ -576,7 +579,6 @@ class RuntimeEngine:
                 "Un plugin activé ne correspond plus au fingerprint explicitement consenti.",
             ) from exc
         source_records = self._source_records(source_ids)
-        parameter_hashes = self._parameter_hashes(steps_data, request.parameters_by_step)
         contract_records = [self._contract_record(step) for step in resolved_steps]
         adapter_records = self._adapter_records(resolved_steps)
         contract_fingerprints = [
