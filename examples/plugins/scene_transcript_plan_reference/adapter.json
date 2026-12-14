@@ -139,6 +139,7 @@
           "minimum_memory_mb": 128,
           "notes": [
             "Le plugin est facultatif et utilise uniquement la bibliothèque standard. Aucun FFmpeg, ffprobe, sous-processus, modèle, téléchargement ou GPU n’est requis.",
+            "Le délai global de 600 s est coopératif: le handler le vérifie entre les lectures synchrones, mais il ne peut pas préempter un read() bloqué par le fournisseur de flux.",
             "Le MP4 est lu en flux uniquement pour calculer le SHA-256 des octets exacts; aucune donnée média n’est décodée et aucun fichier vidéo n’est temporairement copié. Sa taille maximale est 134217728 octets.",
             "Les plafonds sont 262144 octets pour le rapport J149, 1048576 octets pour le transcript, 262144 octets pour le plan, 262144 octets pour le rapport de sortie, et 135790592 octets cumulés pour les quatre entrées. Le plan contient de 1 à 32 entrées.",
             "Le transcript accepte une durée de 0 à 359999999 ms, au plus 4096 segments et au plus 4096 mots cumulés. Le handler valide les temps, l’ordre, le non-chevauchement, le confinement des mots dans leur segment parent et chaque référence d’ancre.",
@@ -153,7 +154,7 @@
           "peak_memory_mb": 128,
           "external_cost_minor_units": 0,
           "currency": "EUR",
-          "estimate_basis": "Estimation locale non mesurée; le délai global de 600 s borne le hachage streaming d’un MP4 de 128 MiB et la validation des rapports bornés. Cette estimation n’est pas une promesse de durée."
+          "estimate_basis": "Estimation locale non mesurée; le délai coopératif de 600 s est vérifié entre les lectures et la validation des rapports bornés, mais ne préempte pas une lecture synchrone bloquée. Cette estimation n’est pas une promesse de durée."
         },
         "reversibility": {
           "reversible": false,
