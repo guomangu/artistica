@@ -44,9 +44,7 @@
       "remote_sha256": null,
       "candidate_methods": [
         "vastai_copy",
-        "vastai_rsync",
         "cloud_sync",
-        "docker_copy_inactive",
         "scp_ssh_proxy",
         "ssh_direct"
       ],
@@ -86,9 +84,7 @@
       "remote_sha256": null,
       "candidate_methods": [
         "vastai_copy",
-        "vastai_rsync",
         "cloud_sync",
-        "docker_copy_inactive",
         "scp_ssh_proxy",
         "ssh_direct"
       ],

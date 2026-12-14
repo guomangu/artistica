@@ -9,12 +9,13 @@
   idéale et marge, retries/reprises, checkpoint local et vérification de taille
   et hash. Aucun champ ne demande de secret.
 - [x] Le runbook choisit une méthode par direction selon taille, type d'instance
-  VM/Docker, capacités de l'offre, vitesse et facturation : Vast.ai copy/rsync
-  à lien unique; Cloud Sync selon source/destination et coûts; Docker copy
-  seulement lorsque le conteneur est inactif; SSH via proxy potentiellement
-  lent, `scp` via proxy réservé aux petits transferts sous 1 GB; SSH direct
-  recommandé pour les gros ingress seulement, sans étendre cette recommandation
-  à l'egress.
+  VM/Docker, capacités de l'offre, vitesse et facturation : Vast.ai `copy`
+  (rsync interne, lien unique), Cloud Sync selon source/destination et support;
+  pour Docker, `copy` peut servir au transfert local↔instance/chemin compatible;
+  pour VM, `copy` se limite à la migration du disque entier VM↔VM, sans
+  sous-chemin ni staging PC↔VM. SSH via proxy peut être lent; `scp` via proxy
+  est réservé aux petits transferts sous 1 GB; SSH direct est recommandé pour
+  les gros ingress seulement, sans étendre cette recommandation à l'egress.
 - [x] Pré-staging uniquement si l'offre et la méthode choisies le permettent.
   Les octets de chaque transfert, reprise et répétition sont comptés selon les
   tarifs applicables; le stockage est estimé séparément de la création à
