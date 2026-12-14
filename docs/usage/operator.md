@@ -45,6 +45,26 @@ python -m owow --project PATH remote-plan budget-guard --snapshot PATH [--report
 python -m owow --project PATH remote-plan archive-stage --plan PLAN --stage-id ID --source-dir PATH --inventory FILE --workspace-root PATH --max-total-bytes N
 ```
 
+### Codes de sortie locaux
+
+Pour `init`, `artifact add/import`, `discover`, `preview`, `plan`, les
+commandes `plugin`, `consent`, `pause`, `export` et `export-run`, le code `0`
+signifie que la commande a retourné un rapport; il ne transforme pas un statut
+`blocked` de `preview`/`plan` en plan prêt. Une erreur interceptée retourne `2`
+et écrit un objet JSON d'erreur assaini sur stderr.
+
+`run` et `resume` utilisent le statut final du rapport :
+
+| Code | Statuts du rapport | Signification |
+| --- | --- | --- |
+| `0` | `succeeded`, `skipped_cache` | Étape terminée ou résultat du cache réutilisé. |
+| `1` | `blocked`, `awaiting_approval`, `paused`, `not_started` | L'étape n'a pas terminé avec succès; intervention, approbation ou reprise requise. |
+| `2` | `failed`, statut absent, mal formé ou inconnu; erreur de commande | Échec ou statut non classifiable de façon sûre. |
+
+Une sortie JSON produite n'est donc pas, à elle seule, une réussite shell ni
+une preuve d'exécution ou de résultat accepté. Les commandes distantes ont des
+codes spécifiques décrits ci-dessous.
+
 ### Codes de sortie du prévol distant
 
 `remote-plan preflight` conserve son rapport JSON filtré et ses codes de sortie
@@ -789,6 +809,14 @@ limites, checkpoints, raisons d'approbation, profil de réversibilité et
 nombre de pertes déclarées. Il
 omet les messages libres, chemins/URI, paramètres, payloads, contenu et champs
 de secret.
+
+Ces formatteurs de texte ne sont pas appelés par la CLI. `python -m owow` et
+`owow` sérialisent le rapport projeté par la liste blanche en JSON compact sur
+stdout; une erreur interceptée produit un objet JSON assaini sur stderr avec
+code de sortie `2`. Les codes distincts de `remote-plan preflight`,
+`budget-guard`, `guard-snapshot`, `archive-stage` et `run`/`resume` sont décrits
+dans leurs sections ci-dessus. Les formateurs sont une API de présentation
+séparée pour un appelant qui possède déjà un rapport structuré.
 
 Les détails structurés sont des aperçus bornés, pas des exports complets. Pour
 les collections séquentielles, ils conservent l'ordre des éléments affichés;
