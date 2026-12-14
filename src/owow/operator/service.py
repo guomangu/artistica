@@ -619,6 +619,7 @@ def _remote_transfer_reconciliation_report(
     ingress_wire_bytes_delta_status: str = "not_evaluated",
     egress_wire_bytes_delta: int | None = None,
     egress_wire_bytes_delta_status: str = "not_evaluated",
+    transfer_item_quote_bindings: Sequence[Mapping[str, Any]] | None = None,
 ) -> dict[str, Any]:
     report: dict[str, Any] = {
         "status": status,
@@ -639,6 +640,8 @@ def _remote_transfer_reconciliation_report(
     }
     if validation_code is not None:
         report["validation_code"] = validation_code
+    if transfer_item_quote_bindings is not None:
+        report["transfer_item_quote_bindings"] = list(transfer_item_quote_bindings)
     return report
 
 
@@ -1806,6 +1809,39 @@ class OperatorService:
             cost_plan_quote_id,
         )
 
+        transfer_item_quote_bindings: list[dict[str, Any]] | None = None
+        direction_quote_bindings: dict[str, list[str]] = {
+            "ingress": [],
+            "egress": [],
+        }
+        if inventory_version == "1.1.0":
+            items = inventory.get("transfer_items")
+            if type(items) is not list:
+                return _remote_transfer_reconciliation_report(
+                    status="blocked",
+                    inventory_schema_valid=True,
+                    plan_schema_valid=True,
+                    validation_code="schema_invalid",
+                    plan_id_status=plan_id_status,
+                    provider_offer_quote_status=provider_offer_quote_status,
+                    cost_plan_provider_quote_status=cost_plan_provider_quote_status,
+                )
+            transfer_item_quote_bindings = []
+            for item_index, item in enumerate(items, start=1):
+                direction = item["direction"]
+                quote_binding_status = _reconciliation_match_status(
+                    item.get("offer_quote_id"),
+                    inventory_quote_id,
+                )
+                direction_quote_bindings[direction].append(quote_binding_status)
+                transfer_item_quote_bindings.append(
+                    {
+                        "item_index": item_index,
+                        "direction": direction,
+                        "offer_quote_binding_status": quote_binding_status,
+                    }
+                )
+
         ingress_volume_status = "not_evaluated"
         egress_volume_status = "not_evaluated"
         ingress_wire_bytes_delta: int | None = None
@@ -1821,37 +1857,61 @@ class OperatorService:
             )
         )
         if inventory_version == "1.1.0" and bindings_match:
-            byte_totals_result = _transfer_inventory_directional_byte_totals(inventory, "1.1.0")
-            if isinstance(byte_totals_result, str):
-                return _remote_transfer_reconciliation_report(
-                    status="blocked",
-                    inventory_schema_valid=True,
-                    plan_schema_valid=True,
-                    validation_code=byte_totals_result,
-                    plan_id_status=plan_id_status,
-                    provider_offer_quote_status=provider_offer_quote_status,
-                    cost_plan_provider_quote_status=cost_plan_provider_quote_status,
-                )
-            byte_totals, _ = byte_totals_result
-            ingress_wire_bytes_delta, ingress_wire_bytes_delta_status = _reconciliation_wire_bytes_delta(
-                byte_totals.get("ingress_wire_bytes_observed"),
-                byte_totals.get("ingress_wire_bytes_estimated"),
-            )
-            egress_wire_bytes_delta, egress_wire_bytes_delta_status = _reconciliation_wire_bytes_delta(
-                byte_totals.get("egress_wire_bytes_observed"),
-                byte_totals.get("egress_wire_bytes_estimated"),
-            )
             plan_volumes = volumes if isinstance(volumes, Mapping) else {}
-            ingress_volume_status = _reconciliation_volume_status(
-                inventory_wire_bytes=byte_totals.get("ingress_wire_bytes_estimated"),
-                plan_volume_tb=plan_volumes.get("ingress_tb"),
-                model_download_bytes=plan_volumes.get("model_download_bytes"),
-                include_model_download_bytes=True,
-            )
-            egress_volume_status = _reconciliation_volume_status(
-                inventory_wire_bytes=byte_totals.get("egress_wire_bytes_estimated"),
-                plan_volume_tb=plan_volumes.get("egress_tb"),
-            )
+            for direction in ("ingress", "egress"):
+                submitted_bindings = direction_quote_bindings[direction]
+                if not submitted_bindings or any(
+                    binding != "matched" for binding in submitted_bindings
+                ):
+                    continue
+                direction_inventory = dict(inventory)
+                direction_inventory["transfer_items"] = [
+                    item
+                    for item in inventory["transfer_items"]
+                    if item["direction"] == direction
+                ]
+                byte_totals_result = _transfer_inventory_directional_byte_totals(
+                    direction_inventory,
+                    "1.1.0",
+                )
+                if isinstance(byte_totals_result, str):
+                    return _remote_transfer_reconciliation_report(
+                        status="blocked",
+                        inventory_schema_valid=True,
+                        plan_schema_valid=True,
+                        validation_code=byte_totals_result,
+                        plan_id_status=plan_id_status,
+                        provider_offer_quote_status=provider_offer_quote_status,
+                        cost_plan_provider_quote_status=cost_plan_provider_quote_status,
+                        ingress_volume_status=ingress_volume_status,
+                        egress_volume_status=egress_volume_status,
+                        ingress_wire_bytes_delta=ingress_wire_bytes_delta,
+                        ingress_wire_bytes_delta_status=ingress_wire_bytes_delta_status,
+                        egress_wire_bytes_delta=egress_wire_bytes_delta,
+                        egress_wire_bytes_delta_status=egress_wire_bytes_delta_status,
+                        transfer_item_quote_bindings=transfer_item_quote_bindings,
+                    )
+                byte_totals, _ = byte_totals_result
+                if direction == "ingress":
+                    ingress_wire_bytes_delta, ingress_wire_bytes_delta_status = _reconciliation_wire_bytes_delta(
+                        byte_totals.get("ingress_wire_bytes_observed"),
+                        byte_totals.get("ingress_wire_bytes_estimated"),
+                    )
+                    ingress_volume_status = _reconciliation_volume_status(
+                        inventory_wire_bytes=byte_totals.get("ingress_wire_bytes_estimated"),
+                        plan_volume_tb=plan_volumes.get("ingress_tb"),
+                        model_download_bytes=plan_volumes.get("model_download_bytes"),
+                        include_model_download_bytes=True,
+                    )
+                else:
+                    egress_wire_bytes_delta, egress_wire_bytes_delta_status = _reconciliation_wire_bytes_delta(
+                        byte_totals.get("egress_wire_bytes_observed"),
+                        byte_totals.get("egress_wire_bytes_estimated"),
+                    )
+                    egress_volume_status = _reconciliation_volume_status(
+                        inventory_wire_bytes=byte_totals.get("egress_wire_bytes_estimated"),
+                        plan_volume_tb=plan_volumes.get("egress_tb"),
+                    )
 
         if "numeric_out_of_bounds" in {ingress_volume_status, egress_volume_status}:
             return _remote_transfer_reconciliation_report(
@@ -1876,6 +1936,7 @@ class OperatorService:
                 ingress_wire_bytes_delta_status=ingress_wire_bytes_delta_status,
                 egress_wire_bytes_delta=egress_wire_bytes_delta,
                 egress_wire_bytes_delta_status=egress_wire_bytes_delta_status,
+                transfer_item_quote_bindings=transfer_item_quote_bindings,
             )
 
         return _remote_transfer_reconciliation_report(
@@ -1891,6 +1952,7 @@ class OperatorService:
             ingress_wire_bytes_delta_status=ingress_wire_bytes_delta_status,
             egress_wire_bytes_delta=egress_wire_bytes_delta,
             egress_wire_bytes_delta_status=egress_wire_bytes_delta_status,
+            transfer_item_quote_bindings=transfer_item_quote_bindings,
         )
 
     @staticmethod

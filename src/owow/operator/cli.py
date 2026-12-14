@@ -66,6 +66,7 @@ _SAFE_REPORT_KEYS = frozenset(
         "direction_speed_binding_status",
         "inventory_schema_valid", "plan_schema_valid", "plan_id_status",
         "provider_offer_quote_status", "cost_plan_provider_quote_status",
+        "transfer_item_quote_bindings",
         "ingress_volume_status", "egress_volume_status", "reconciliation_scope",
         "ingress_wire_bytes_delta", "ingress_wire_bytes_delta_status",
         "egress_wire_bytes_delta", "egress_wire_bytes_delta_status",
@@ -304,6 +305,32 @@ def _safe_report_value(value: Any, key: str | None = None) -> Any:
             if isinstance(child_key, str) and child_key in _SAFE_REPORT_KEYS
         }
     if isinstance(value, (list, tuple)):
+        if key == "transfer_item_quote_bindings":
+            allowed_fields = {
+                "item_index", "direction", "offer_quote_binding_status",
+            }
+            safe_bindings: list[dict[str, Any]] = []
+            for binding in value:
+                if not isinstance(binding, Mapping) or set(binding) != allowed_fields:
+                    continue
+                item_index = binding.get("item_index")
+                direction = binding.get("direction")
+                binding_status = binding.get("offer_quote_binding_status")
+                if (
+                    type(item_index) is not int or not 1 <= item_index <= 4_096
+                    or type(direction) is not str or direction not in {"ingress", "egress"}
+                    or type(binding_status) is not str
+                    or binding_status not in {"matched", "mismatch", "not_evaluated"}
+                ):
+                    continue
+                safe_bindings.append(
+                    {
+                        "item_index": item_index,
+                        "direction": direction,
+                        "offer_quote_binding_status": binding_status,
+                    }
+                )
+            return safe_bindings
         if key == "transfer_estimates":
             base_fields = {
                 "item_index", "direction", "ideal_seconds_ceiling", "ideal_seconds_status",
@@ -1003,6 +1030,15 @@ def main(argv: Sequence[str] | None = None) -> int:
                 f"budget_readiness : {safe_report.get('budget_readiness', 'not_evaluated')}",
                 f"launch_authorized : {'false' if safe_report.get('launch_authorized') is False else 'not_evaluated'}",
             ]
+            for binding in safe_report.get("transfer_item_quote_bindings", []):
+                lines.extend(
+                    [
+                        "transfer_item_quote_binding :",
+                        f"item_index : {binding['item_index']}",
+                        f"direction : {binding['direction']}",
+                        f"offer_quote_binding_status : {binding['offer_quote_binding_status']}",
+                    ]
+                )
             validation_code = safe_report.get("validation_code")
             if isinstance(validation_code, str):
                 lines.append(f"validation_code : {validation_code}")
