@@ -60,6 +60,9 @@ _SAFE_REPORT_KEYS = frozenset(
         "launch_authorized", "schema_version", "byte_totals_basis",
         "ingress_payload_bytes", "ingress_wire_bytes_estimated", "ingress_wire_bytes_observed",
         "egress_payload_bytes", "egress_wire_bytes_estimated", "egress_wire_bytes_observed",
+        "inventory_schema_valid", "plan_schema_valid", "plan_id_status",
+        "provider_offer_quote_status", "cost_plan_provider_quote_status",
+        "ingress_volume_status", "egress_volume_status", "reconciliation_scope",
         "recommendation", "reason_codes", "spend_basis", "prior_spend_basis",
         "preflight_binding_basis", "component_amounts_usd", "amounts_usd", "window_seconds",
         "preflight_status",
@@ -342,6 +345,12 @@ def _safe_string(key: str | None, value: Any) -> str | None:
         return value if value in {"ready_for_operator_review", "blocked"} else None
     if key == "byte_totals_basis":
         return value if value in {"declared_v1_1", "legacy_unqualified_v1_0"} else None
+    if key in {"plan_id_status", "provider_offer_quote_status", "cost_plan_provider_quote_status"}:
+        return value if value in {"matched", "mismatch", "not_evaluated"} else None
+    if key in {"ingress_volume_status", "egress_volume_status"}:
+        return value if value in {"covered", "not_covered", "not_evaluated"} else None
+    if key == "reconciliation_scope":
+        return value if value == "submitted_rows_only" else None
     if key in {"budget_readiness", "remote_verification"}:
         return value if value == "not_evaluated" else None
     if key == "validation_code":
@@ -349,6 +358,7 @@ def _safe_string(key: str | None, value: Any) -> str | None:
             "schema_valid", "schema_invalid", "schema_validator_unavailable",
             "input_invalid", "limits_exceeded", "duplicate_identifier",
             "chosen_method_not_candidate", "byte_value_invalid", "aggregate_bytes_overflow",
+            "numeric_out_of_bounds",
         } else None
     if key == "reason_codes":
         return value if value in _GUARD_REASON_CODES and _PREFLIGHT_CODE_RE.fullmatch(value) else None
@@ -649,6 +659,18 @@ def _parser() -> argparse.ArgumentParser:
         "--inventory", required=True, type=Path,
         help="Fichier JSON local d’inventaire; validation structurelle seulement.",
     )
+    remote_reconcile_transfer_inventory = remote_plan_commands.add_parser(
+        "reconcile-transfer-inventory",
+        help="Rapprocher localement les déclarations d’un inventaire et d’un plan, sans ouvrir de chemin d’artefact.",
+    )
+    remote_reconcile_transfer_inventory.add_argument(
+        "--inventory", required=True, type=Path,
+        help="Fichier JSON local d’inventaire borné.",
+    )
+    remote_reconcile_transfer_inventory.add_argument(
+        "--plan", required=True, type=Path,
+        help="Fichier JSON local de plan borné.",
+    )
     return parser
 
 
@@ -697,6 +719,8 @@ def _add_run_arguments(parser: argparse.ArgumentParser) -> None:
 def _dispatch(args: argparse.Namespace) -> dict[str, Any]:
     if args.command == "remote-plan" and args.remote_plan_command == "validate-transfer-inventory":
         return OperatorService.validate_remote_transfer_inventory(args.inventory)
+    if args.command == "remote-plan" and args.remote_plan_command == "reconcile-transfer-inventory":
+        return OperatorService.reconcile_remote_transfer_inventory(args.inventory, args.plan)
     if args.command == "remote-plan" and args.remote_plan_command == "budget-guard":
         return OperatorService.evaluate_remote_budget_guard(args.snapshot)
     if args.command == "remote-plan" and args.remote_plan_command == "guard-snapshot":
@@ -796,6 +820,10 @@ def main(argv: Sequence[str] | None = None) -> int:
             args.command == "remote-plan"
             and args.remote_plan_command == "validate-transfer-inventory"
         )
+        is_transfer_reconciliation = (
+            args.command == "remote-plan"
+            and args.remote_plan_command == "reconcile-transfer-inventory"
+        )
         if (
             is_transfer_inventory
             and isinstance(report, Mapping)
@@ -813,7 +841,30 @@ def main(argv: Sequence[str] | None = None) -> int:
         if is_budget_guard and args.report is not None:
             # Keep the optional file artifact independent from stdout format.
             OperatorService.write_local_report_no_clobber(args.report, safe_report)
-        if is_transfer_inventory and args.output_format == "text":
+        if is_transfer_reconciliation and args.output_format == "text":
+            def rendered_boolean(key: str) -> str:
+                value = safe_report.get(key)
+                return "true" if value is True else "false" if value is False else "not_evaluated"
+
+            lines = [
+                "OWOW — rapprochement local de l’inventaire des transferts",
+                f"status : {safe_report.get('status')}",
+                f"inventory_schema_valid : {rendered_boolean('inventory_schema_valid')}",
+                f"plan_schema_valid : {rendered_boolean('plan_schema_valid')}",
+                f"plan_id_status : {safe_report.get('plan_id_status', 'not_evaluated')}",
+                f"provider_offer_quote_status : {safe_report.get('provider_offer_quote_status', 'not_evaluated')}",
+                f"cost_plan_provider_quote_status : {safe_report.get('cost_plan_provider_quote_status', 'not_evaluated')}",
+                f"ingress_volume_status : {safe_report.get('ingress_volume_status', 'not_evaluated')}",
+                f"egress_volume_status : {safe_report.get('egress_volume_status', 'not_evaluated')}",
+                f"reconciliation_scope : {safe_report.get('reconciliation_scope', 'submitted_rows_only')}",
+                f"budget_readiness : {safe_report.get('budget_readiness', 'not_evaluated')}",
+                f"launch_authorized : {'false' if safe_report.get('launch_authorized') is False else 'not_evaluated'}",
+            ]
+            validation_code = safe_report.get("validation_code")
+            if isinstance(validation_code, str):
+                lines.append(f"validation_code : {validation_code}")
+            stdout_report = "\n".join(lines) + "\n"
+        elif is_transfer_inventory and args.output_format == "text":
             schema_valid = safe_report.get("schema_valid")
             inventory_valid = safe_report.get("inventory_valid") is True
             validation_code = safe_report.get("validation_code")
@@ -884,6 +935,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return 0 if safe_report.get("status") == "archived" else 2
         if is_transfer_inventory:
             return 0 if safe_report.get("inventory_valid") is True else 2
+        if is_transfer_reconciliation:
+            return 0 if safe_report.get("status") == "validated" else 2
         if args.command in {"run", "resume"}:
             return _execution_exit_code(safe_report)
         return 0
