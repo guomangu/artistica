@@ -469,6 +469,7 @@
             ],
             "metric_fields": [
               "channel_index",
+              "sample_count",
               "peak_abs_sample",
               "peak_full_scale_ppm",
               "rms_full_scale_ppm",
@@ -503,7 +504,6 @@
             ],
             "full_scale_sample_count_range": "0..sample_count",
             "ppm_formula": "amplitude / 32768 * scale; nearest integer, ties away from zero",
-            "all_zero_signal_values_zero": true,
             "full_scale_sample_count_is_perceptual_clipping_proof": false,
             "perceptual_silence_or_quality_classification": false,
             "lufs_or_true_peak_measurement": false,
@@ -520,7 +520,8 @@
             "metric_sample_count_rule": {
               "global_metrics": "frame_count",
               "windows.metrics_by_channel": "frame_end_exclusive - frame_start"
-            }
+            },
+            "all_zero_amplitude_metrics_and_full_scale_count_zero": true
           }
         }
       }
