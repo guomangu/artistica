@@ -1,4 +1,4 @@
-# Pont PNG, WAV, MP4 et AAC (Jalons 13, 135, 143–151)
+# Pont PNG, WAV, MP4 et AAC (Jalons 13, 135, 143–152)
 
 Le plugin facultatif `examples/plugins/ffmpeg_reference/` ajoute deux
 opérations audiovisuelles à J9 au jalon J13, une conversion audio par fenêtres
@@ -11,7 +11,8 @@ plugin n'est pas explicitement activé.
 | --- | --- | --- |
 | `video.analyze.mp4-scene-cuts` | `video` (MP4) → `report` JSON de candidats | Exige `video_stream_index` et `threshold_milli`; J147 ajoute un PTS entier exact par événement, sans thumbnail ni vidéo dérivée. |
 | `video.synthesize.selected-scene-intervals-to-mp4` | `video` (MP4) + `interval_report` (J149) → `clips` ordonnés + `report` | Encode les seuls indexes explicitement choisis dans les bornes PTS sources; clips de revue avec perte, sans audio. |
-| `video.package.selected-scene-transcript-edit-plan` | MP4 + rapport J149 + transcript + plan source JSON → rapport de plan vérifié | Lie les scènes explicitement choisies à des ancres de segment/mot et placements saisis; aucun rendu ou calcul audio. |
+| `video.package.selected-scene-transcript-edit-plan` | MP4 + rapport J149 + transcript + plan source JSON → rapport de plan vérifié | Lie une scène à une ancre explicite; aucun rendu. |
+| `video.package.multi-source-scene-transcript-edit-plan` | 2–8 MP4 + 2–8 rapports J149 + transcript + plan source → rapport hash-bound | Lie plusieurs sources par hashes explicites, sans rendu, coupe ni audio. |
 | `video.synthesize.png-sequence-wav-to-mp4` | `frames` (1–120 PNG) + `audio` (WAV PCM16 strict J12) → `video` (MP4) | Muxe explicitement la séquence à 24 fps et le WAV dans un MP4 contenant vidéo MPEG-4 Part 2 et audio AAC. |
 | `audio.analyze.mp4-stream-to-pcm16-wav` | `video` (MP4) → `wav` (WAV PCM16 strict J12) | Extrait un flux audio choisi par son index global explicite, puis le convertit au `sample_rate` et au nombre de `channels` demandés. |
 | `audio.analyze.aac-adts-window-to-pcm16-wav` | `audio` (AAC ADTS standalone) → `wav` (WAV PCM16 strict J12) | Décode une fenêtre définie par `start_ms` et `duration_ms`; `sample_rate` et `channels` sont fournis explicitement. |
@@ -634,6 +635,73 @@ préempter une lecture bloquée et ne constitue pas une borne système dure. Ell
 ne contacte pas Vast.ai. Les validations de
 comportement et la pertinence artistique restent
 **`DEFERRED_USER`**.
+
+## Plan multi-source de scènes relié au transcript (Jalon 152)
+
+Le plugin facultatif
+`examples/plugins/multi_source_scene_transcript_plan_reference/` expose
+`video.package.multi-source-scene-transcript-edit-plan` (`direction: package`,
+capability `video.package.multi-source-scene-transcript-edit-plan`). Il prend
+2 à 8 MP4, 2 à 8 catalogues J149, un transcript J137/J141/J142 et un plan
+source JSON; il produit un rapport JSON hash-bound sans média. Le contrat
+utilise les ports `videos`, `interval_reports`, `transcript` et `plan`, puis
+`report` en sortie. Il ne modifie pas le contrat J151, qui continue de traiter
+un seul couple MP4/catalogue.
+
+Le plan `owow-multi-source-scene-transcript-edit-plan-v1` v1.0.0 contient une
+liste `sources` explicite de 2 à 8 couples, indexée par `source_index` de 0 à
+n−1. Chaque couple lie `source_sha256`, `interval_report_sha256`,
+`video_stream_index` et `time_base`. Les champs `source_index` des entrées
+renvoient à cette liste; chaque entrée nomme aussi un `candidate_index` J149,
+un segment, un mot facultatif, son bord `start`/`end`, un `offset_ms` et un
+`timeline_start_ms`. Les candidats peuvent être réordonnés et réutilisés si
+l'utilisateur les indique dans des entrées distinctes. Les entrées sont dans
+l'ordre du montage et au moins deux sources distinctes doivent y être
+utilisées.
+
+Les ports `videos` et `interval_reports` ont chacun une cardinalité de 2 à 8,
+mais le runtime les résout indépendamment. Il ne forme pas de paires en
+associant leurs positions : les candidats de chaque port sont ordonnés
+indépendamment par identifiant d'artefact. Le handler calcule le SHA-256 exact
+de chaque MP4 en flux, puis associe les rapports J149 par leur
+`source_sha256` et compare le hash exact du rapport au plan. Il refuse les
+hashes MP4 dupliqués, les catalogues manquants ou multiples et toute paire
+ambiguë. Les `source_index` du plan, jamais l'ordre des tableaux runtime,
+déterminent le montage.
+
+Chaque source conserve son index global de flux, son `time_base` et ses PTS
+entiers exacts. L'opération ne convertit pas les PTS d'une vidéo vers le
+`time_base` d'une autre; tous les placements sont exprimés en millisecondes
+entières du transcript. Les scènes utilisent l'intervalle J149 complet à
+vitesse d'origine sur une seule piste, sans transition ni overlay. Les gaps
+sont permis. Les départs de montage sont strictement croissants; les
+chevauchements et toute fin après la durée du transcript échouent par
+comparaison rationnelle exacte avec le `time_base` propre à chaque ligne. Les
+candidats réutilisés restent des placements distincts. Aucune conversion par
+flottant ni arrondi des PTS n'est appliqué.
+
+Les caps sont 128 Mio par MP4 et 512 Mio cumulés; 256 Kio par rapport J149 et
+2 Mio cumulés; transcript 1 Mio; plan 512 Kio; rapport de sortie 1 Mio et
+toutes les entrées 540 540 928 octets au plus. Chaque catalogue a au plus 32
+intervalles; le plan comprend 2–256 entrées et utilise au moins deux sources.
+Le transcript reste borné à 4096 segments, 4096 mots cumulés et 359 999 999
+ms; `offset_ms` est limité à ±86 400 000 ms. La mémoire estimée est de 256
+Mio sans staging média; c'est une estimation déclarée, pas un plafond système.
+La deadline globale coopérative est de 600 s, vérifiée entre lectures; elle
+n'interrompt pas une lecture bloquée.
+
+Le MP4 est lu uniquement pour le hash, sans staging, décodage ou ffprobe.
+J149 fournit les hashes et métadonnées de flux; les octets J147/J148 ne sont
+pas relus, et un SHA-256 ne prouve pas l'authenticité. Aucun audio n'est fourni
+pour attester que le transcript provient de la musique. L'étape ne rend, ne
+coupe ni ne modifie les médias. La normalisation des dimensions, fps et
+couleurs entre vidéos est une étape nécessaire avant tout futur rendu. La
+qualité comportementale reste **`DEFERRED_USER`**.
+
+Schémas fermés plugin-owned :
+[`multi-source-scene-transcript-edit-plan.schema.json`](../../examples/plugins/multi_source_scene_transcript_plan_reference/multi-source-scene-transcript-edit-plan.schema.json)
+et
+[`multi-source-scene-transcript-edit-plan-report.schema.json`](../../examples/plugins/multi_source_scene_transcript_plan_reference/multi-source-scene-transcript-edit-plan-report.schema.json).
 
 ## Prérequis, consentement et limites
 
