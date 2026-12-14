@@ -340,6 +340,8 @@ def _safe_string(key: str | None, value: Any) -> str | None:
         return value if value in {"continue", "checkpoint_and_destroy", "manual_intervention"} else None
     if key == "preflight_status":
         return value if value in {"ready_for_operator_review", "blocked"} else None
+    if key == "byte_totals_basis":
+        return value if value in {"declared_v1_1", "legacy_unqualified_v1_0"} else None
     if key in {"budget_readiness", "remote_verification"}:
         return value if value == "not_evaluated" else None
     if key == "validation_code":
