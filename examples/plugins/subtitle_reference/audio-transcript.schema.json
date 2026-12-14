@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:owow:schema:audio-transcript:1.0.0",
   "title": "OWOW audio transcript v1",
-  "description": "Forme de base fermée du transcript corrigeable owow-audio-transcript-v1. Le schéma vérifie les types, les clés connues et les bornes structurelles. L’opération de conversion contrôle les invariants inter-champs (durée, start_ms < end_ms, ordre, non-chevauchement et confinement des mots), les contrôles et le markup WebVTT. Les temps sont des millisecondes entières; le maximum de durée est 99:59:59.999 pour rester représentable par le profil WebVTT du plugin.",
+  "description": "Forme de base fermée du transcript corrigeable owow-audio-transcript-v1. Les maxItems du schéma limitent chaque tableau localement; ils ne calculent pas le total des mots présents dans plusieurs tableaux words. L’opération de conversion impose en plus un maximum cumulatif de 4096 annotations de mots dans tous les segments, en mode segment comme en mode word, et vérifie chaque annotation de mot (durée, confinement dans le segment parent, ordre et non-chevauchement) dans les deux modes. Le schéma vérifie les types, les clés connues et les bornes structurelles; l’opération contrôle aussi les invariants inter-champs, les contrôles et le markup WebVTT. Les temps sont des millisecondes entières; le maximum de durée est 99:59:59.999 pour rester représentable par le profil WebVTT du plugin.",
   "type": "object",
   "properties": {
     "schema_version": {
@@ -16,6 +16,7 @@
     "segments": {
       "type": "array",
       "maxItems": 4096,
+      "description": "Maximum local de 4096 segments; le maximum cumulatif des mots annotés dans leurs tableaux words est appliqué par l’opération.",
       "items": {
         "$ref": "#/$defs/segment"
       }
@@ -48,6 +49,7 @@
         "words": {
           "type": "array",
           "maxItems": 4096,
+          "description": "Maximum local de 4096 mots dans ce segment. L’opération limite aussi le total des annotations de mots dans tous les segments à 4096, quel que soit le mode d’export.",
           "items": {
             "$ref": "#/$defs/word"
           }
