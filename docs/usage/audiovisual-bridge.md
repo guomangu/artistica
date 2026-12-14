@@ -1,15 +1,17 @@
-# Pont PNG, WAV, MP4 et AAC (Jalons 13 et 135)
+# Pont PNG, WAV, MP4 et AAC (Jalons 13, 135 et 143)
 
 Le plugin facultatif `examples/plugins/ffmpeg_reference/` ajoute deux
-opérations audiovisuelles à J9 au jalon J13, puis une conversion audio par
-fenêtres au jalon J135. Le manifeste décrit les formats et prérequis; ces
-capacités ne sont pas disponibles si le plugin n'est pas explicitement activé.
+opérations audiovisuelles à J9 au jalon J13, une conversion audio par fenêtres
+au J135 et une analyse R128 au J143. Le manifeste décrit les formats et
+prérequis; ces capacités ne sont pas disponibles si le plugin n'est pas
+explicitement activé.
 
 | Opération | Entrées → sortie | Paramètres et effet |
 | --- | --- | --- |
 | `video.synthesize.png-sequence-wav-to-mp4` | `frames` (1–120 PNG) + `audio` (WAV PCM16 strict J12) → `video` (MP4) | Muxe explicitement la séquence à 24 fps et le WAV dans un MP4 contenant vidéo MPEG-4 Part 2 et audio AAC. |
 | `audio.analyze.mp4-stream-to-pcm16-wav` | `video` (MP4) → `wav` (WAV PCM16 strict J12) | Extrait un flux audio choisi par son index global explicite, puis le convertit au `sample_rate` et au nombre de `channels` demandés. |
 | `audio.analyze.aac-adts-window-to-pcm16-wav` | `audio` (AAC ADTS standalone) → `wav` (WAV PCM16 strict J12) | Décode une fenêtre définie par `start_ms` et `duration_ms`; `sample_rate` et `channels` sont fournis explicitement. |
+| `audio.analyze.aac-adts-loudness-r128` | Un `audio.recording` AAC ADTS mono → `report` JSON `analysis_report` | Mesure les valeurs d'entrée R128, sans sortie audio. |
 
 ## Séquence PNG avec audio vers MP4
 
@@ -145,6 +147,49 @@ version et les codecs des exécutables locaux ne sont pas fingerprintés.
 Le décodage AAC, le rééchantillonnage, le changement de canaux et la
 quantification PCM16 sont avec perte : le WAV ne restitue pas les octets AAC,
 les tags ni les métadonnées source.
+
+## Rapport de loudness R128 depuis AAC ADTS mono (Jalon 143)
+
+`audio.analyze.aac-adts-loudness-r128` prend exactement un artefact
+`audio.recording` déclaré `audio/aac`, format `aac`, et renvoie seulement un
+artefact `analysis_report` en JSON (`owow-aac-adts-loudness-r128-report-v1`).
+L'opération n'a pas de paramètres. ffprobe doit confirmer un flux brut ADTS
+(`format_name: aac`), un unique stream d'index 0, codec AAC, un canal mono et
+une durée mesurée finie, strictement positive et ≤300 s. L'entrée source
+fait au plus 128 Mio. M4A/MP4 ne satisfait pas ce profil, et une extension ou
+un media type déclaré ne prouve pas la structure réelle.
+
+Le handler appelle FFmpeg avec `loudnorm=print_format=json`, puis dirige le
+signal vers le muxer `null`. Les mesures sont celles d'entrée uniquement :
+`input_i`, `input_lra`, `input_tp` et `input_thresh`; les mesures `output_*`
+de FFmpeg ne sont pas publiées. Le rapport porte `schema_version: "1.0.0"`,
+la `source_duration_seconds` canonique, `metric_scale: "centi"` et les
+quatre entiers `input_*` ou `null`. Chaque entier exprime 1/100 de l'unité
+native : LUFS pour `input_i` et `input_thresh`, LU pour `input_lra`, dBTP pour
+`input_tp`. Chaque chaîne décimale est lue comme
+Decimal puis multipliée par 100 exactement : aucune valeur n'est arrondie.
+La valeur `-inf` ou `N/A` devient `null` pour indiquer qu'une mesure n'est pas
+disponible; toute autre valeur non finie ou conversion non exacte est refusée.
+Le schéma JSON fermé est fourni par le
+[plugin FFmpeg](../../examples/plugins/ffmpeg_reference/aac-adts-loudness-r128-report.schema.json).
+Il décrit la structure, tandis que le handler valide les relations de durée,
+les formes canoniques et la correspondance des mesures.
+
+L'entrée/staging reste ≤128 Mio et ≤300 s; la réponse JSON de ffprobe est
+plafonnée à 1 Mio, la capture combinée stdout/stderr de FFmpeg à 64 Kio et le
+rapport final à 4096 octets. Un thread et une deadline globale de 600 s
+couvrent staging, validation, analyse et publication. Une erreur de processus,
+un résultat `loudnorm` manquant, multiple, incomplet, tronqué ou invalide, ou
+un dépassement de cap/timeout échoue sans rapport partiel. L'opération exige
+ffmpeg/ffprobe préinstallés par l'opérateur; rien n'est installé ou téléchargé.
+La source reste immuable, aucun audio n'est écrit ou retourné, et les limites
+de bytes/deadline ne confinent pas durement CPU ou RSS des processus natifs.
+
+Le rapport mesure des propriétés R128, pas une qualité subjective, une
+préférence musicale ou une conformité de mastering; il ne normalise ni ne
+corrige le son. FFmpeg indique que `loudnorm` peut suréchantillonner à 192 kHz
+pour la mesure de true peak en mode dynamique. Ici, toute sortie du filtre est
+jetée. Tous les comportements réels restent **`DEFERRED_USER`**.
 
 ## Prérequis, consentement et limites
 

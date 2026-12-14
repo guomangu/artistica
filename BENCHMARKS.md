@@ -175,6 +175,39 @@ Aucun code de bibliothèque ni dépendance RFC 6902 n'est intégré.
 
 Source primaire : [RFC 6902, JavaScript Object Notation (JSON) Patch](https://www.rfc-editor.org/info/rfc6902/). Référence conceptuelle consultée avant J141; aucune recherche réseau n'a été faite pour ce jalon.
 
+## FFmpeg `loudnorm` — mesures de loudness R128 (J143)
+
+### Concepts retenus
+
+Le filtre `loudnorm` expose notamment des mesures d'entrée (`input_i`,
+`input_lra`, `input_tp`, `input_thresh`) et un format de rapport JSON. J143
+utilise seulement ces champs d'entrée pour créer un rapport d'analyse borné
+depuis un AAC ADTS mono; il n'utilise pas les valeurs calculées pour la sortie
+du filtre. En mode dynamique, le filtre peut suréchantillonner l'audio à
+192 kHz afin de mesurer le true peak. Le handler dirige le signal vers un
+muxer `null` et n'écrit pas de nouvel audio.
+
+Les valeurs décimales du processus sont converties exactement en entiers de
+centi-unités (`metric_scale: "centi"`) sans passage par float ni arrondi.
+Chaque champ garde son unité native : LUFS pour `input_i` et `input_thresh`,
+LU pour `input_lra`, et dBTP pour `input_tp`.
+Les chaînes `-inf` et `N/A` indiquent des valeurs non mesurables et deviennent
+`null` dans le JSON; les autres valeurs non finies sont refusées. Ce choix est
+une représentation du rapport OWOW et ne modifie pas les mesures FFmpeg.
+
+### Limites et non-applicabilité
+
+Un résultat R128 décrit les métriques calculées sur le signal traité; il ne
+représente pas un jugement subjectif de qualité musicale, ne certifie pas un
+mastering et ne corrige ni ne normalise l'audio. L'opération est facultative,
+locale et dépend des capacités du binaire FFmpeg déjà installé par l'opérateur.
+OWOW ne fournit, n'installe ni ne télécharge FFmpeg; aucun code ou dépendance
+n'est repris de la documentation ou du code source de référence.
+
+Sources primaires : [documentation du filtre `loudnorm`](https://ffmpeg.org/ffmpeg-filters.html#loudnorm) et [code source de `af_loudnorm.c`](https://www.ffmpeg.org/doxygen/trunk/af__loudnorm_8c_source.html).
+Références fournies et consultées avant J143; aucune recherche réseau
+additionnelle n'a été effectuée.
+
 ## Réutilisation
 
 Ces benchmarks ont été examinés pour comparer des idées uniquement. **Aucun
