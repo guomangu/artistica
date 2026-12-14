@@ -783,7 +783,17 @@ Le rapport JSON et texte expose les mêmes champs : `status=validated` ou
 `reconciliation_scope=submitted_rows_only`,
 `budget_readiness=not_evaluated`, `launch_authorized=false` et un
 `validation_code` générique. `validated` décrit l'issue de la comparaison
-locale, pas une readiness.
+locale et signifie seulement que les deux entrées ont été lues/validées et
+qu'un rapport a été produit; le code de sortie est `0`. `blocked` désigne une
+erreur d'entrée, de schéma, de limite ou de calcul et retourne le code `2`.
+Le code `0` ne garantit ni la concordance des IDs/quotes, ni `covered`, ni la
+readiness. Les mismatches restent dans leurs champs; ils empêchent le volume
+d'être `covered` sans devenir un verdict global de volume.
+
+Le plan est limité à 8 MiB, profondeur 32, 100 000 nœuds et 8 MiB de texte
+UTF-8 cumulé. L'inventaire conserve les caps J176 : 1 MiB, profondeur 32,
+100 000 nœuds et 1 MiB de texte cumulé, avec ses autres limites par chaîne,
+objet et tableau. Les bornes numériques du plan sont détaillées ci-dessous.
 
 La concordance compare l'`inventory.plan_id` au `plan_id` du plan, puis
 `selected_offer_snapshot.quote_id` à la fois avec
@@ -810,6 +820,12 @@ statuts de volume ne sont évalués que si le plan ID et les deux quotes sont
 tous `matched`. La commande ne prouve pas que le téléchargement modèle est
 absent des lignes de transfert soumises; elle rapporte uniquement l'addition
 déclarée, sans garantie de non-recouvrement ni d'exhaustivité.
+
+Les champs décimaux du plan conservent leurs bornes de `costing` : coefficient
+d'au plus 256 chiffres, `abs(exponent) <= 1000` et `abs(adjusted) <= 1000`.
+Un nombre hors borne produit le rapport filtré `status=blocked` avec
+`validation_code=numeric_out_of_bounds` et le code `2`; aucune valeur brute
+n'est reflétée dans le rapport.
 
 Le résultat couvre seulement les lignes soumises; il ne prouve ni
 l'exhaustivité de l'inventaire, ni un transfert ou une facture réelle, ni la

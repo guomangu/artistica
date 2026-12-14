@@ -1202,11 +1202,20 @@ Le rapport filtré, en texte ou JSON, expose `inventory_schema_valid`,
 `egress_volume_status`, `reconciliation_scope=submitted_rows_only`,
 `budget_readiness=not_evaluated`, `launch_authorized=false`, `status=validated`
 ou `blocked` et un code `validation_code` générique. `validated` ne signifie
-pas readiness. Les statuts d'identité/devis sont
-`matched`/`mismatch`/`not_evaluated`; les statuts de volume sont
+que les deux documents ont été lus/validés et qu'un rapport a été généré; il
+retourne le code `0`, même si un statut de champ indique mismatch,
+`not_covered` ou `not_evaluated`. `blocked` couvre les erreurs d'entrée,
+schéma, limites ou calcul et retourne le code `2`; le succès syntaxique ne
+prouve ni une correspondance, ni une readiness. Les statuts d'identité/devis
+sont `matched`/`mismatch`/`not_evaluated`; les statuts de volume sont
 `covered`/`not_covered`/`not_evaluated`. Un volume ne peut être `covered` ou
 `not_covered` que si les liens vers le plan et ses deux quotes sont tous
 `matched`.
+
+Le plan est limité à 8 MiB, profondeur 32, 100 000 nœuds et 8 MiB de texte
+UTF-8 cumulé. L'inventaire conserve les caps J176 : 1 MiB, profondeur 32,
+100 000 nœuds et 1 MiB de texte cumulé, avec ses autres limites par chaîne,
+objet et tableau.
 
 Pour une fiche v1.1, l'ingress soumis est la somme des
 `ingress_wire_bytes_estimated` plus `cost_plan.volumes.model_download_bytes`
@@ -1228,6 +1237,12 @@ tarifs d'une offre. Il ne lit aucun chemin d'artefact, ne mesure aucun débit,
 ne calcule aucun prix et ne valide aucune readiness budgétaire. Le rapport
 garde `budget_readiness=not_evaluated` et `launch_authorized=false`. Il ne
 remplace pas `remote-plan preflight` et n'autorise aucun lancement.
+
+Les champs décimaux du plan conservent les limites de `costing` : coefficient
+d'au plus 256 chiffres, `abs(exponent) <= 1000` et `abs(adjusted) <= 1000`.
+Un dépassement échoue fermé avec `status=blocked`,
+`validation_code=numeric_out_of_bounds` et code `2`, sans exposer de valeur
+brute.
 
 En 1.1.0, une ligne est unique par `(stage_id, artifact_id, direction)` et
 représente tous les essais de ce transfert logique. `payload_bytes` est la

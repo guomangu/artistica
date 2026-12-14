@@ -196,6 +196,11 @@ owow --project PATH [--output-format json|text] remote-plan reconcile-transfer-i
 `--output-format` ne change que la présentation; les noms et valeurs de
 statut restent identiques en JSON et en texte.
 
+Le plan est limité à 8 MiB, profondeur 32, 100 000 nœuds et 8 MiB de texte
+UTF-8 cumulé. Le fichier d'inventaire conserve les caps J176 : 1 MiB, profondeur
+32, 100 000 nœuds et 1 MiB de texte cumulé, avec ses autres limites par
+chaîne, objet et tableau.
+
 Le rapport JSON et le texte exposent les mêmes statuts filtrés :
 `inventory_schema_valid`, `plan_schema_valid`, `plan_id_status`,
 `provider_offer_quote_status`, `cost_plan_provider_quote_status`,
@@ -203,8 +208,13 @@ Le rapport JSON et le texte exposent les mêmes statuts filtrés :
 `reconciliation_scope=submitted_rows_only`,
 `budget_readiness=not_evaluated`, `launch_authorized=false` et un
 `validation_code` générique. `status=validated` ou `blocked` décrit l'issue de
-la validation locale; `validated` ne signifie jamais readiness ou
-autorisation.
+la validation locale : `validated` signifie seulement que les deux entrées ont
+été lues/validées et qu'un rapport a été produit; le code de sortie est `0`.
+`blocked` signale un échec d'entrée, schéma, limites ou calcul et retourne le
+code `2`. Le code `0` ne signifie ni concordance des IDs/quotes, ni volume
+`covered`, ni readiness ou autorisation. Un mismatch reste un statut de champ;
+il empêche le volume d'être `covered`, sans remplacer les autres champs par un
+statut global d'erreur.
 L'identifiant de plan est comparé à celui du plan; le quote ID de l'inventaire
 (`selected_offer_snapshot.quote_id`) est comparé séparément à
 `provider_offer.quote_id` et `cost_plan.provider_quote_id`. Les statuts de
@@ -232,6 +242,12 @@ volume n'en est déduit et les deux statuts de volume restent
 `not_evaluated`. Le validateur ne peut pas démontrer que les octets de modèle
 ne sont pas aussi déclarés dans les lignes soumises; il rapporte seulement
 l'addition définie par le contrat, sans preuve de non-recouvrement.
+
+Les champs numériques du plan respectent aussi les limites de `costing` : le
+coefficient décimal comporte au plus 256 chiffres, avec `abs(exponent) <= 1000`
+et `abs(adjusted) <= 1000`. Un dépassement renvoie `status=blocked`, le code
+générique `numeric_out_of_bounds` et le code de sortie `2`; aucune valeur
+numérique brute n'est exposée.
 
 Le périmètre est celui des lignes effectivement soumises. Le résultat ne
 prouve pas que l'inventaire est exhaustif, que des octets ont réellement été
