@@ -210,6 +210,13 @@ contrat ne déclare ni LUFS, ni true-peak, ni détection de silence, paroles,
 rythme, notation de qualité ou modification du WAV. Voir le
 [guide WAV PCM](wav-pcm.md#rapport-technique-de-signal-pcm16-j136).
 
+Chaque entrée de métrique inclut `sample_count`, le nombre de frames/samples
+pris pour ce canal : `frame_count` pour l'ensemble du WAV, ou
+`frame_end_exclusive - frame_start` pour un bucket. `full_scale_sample_count`
+est donc toujours ≤ `sample_count`; même lorsque le signal est nul,
+`sample_count` conserve la longueur mesurée tandis que les mesures d'amplitude
+et le compte pleine échelle valent zéro.
+
 ## Plugin Wavefront OBJ ↔ glTF (J15, facultatif)
 
 Le plugin indépendant `examples/plugins/obj_reference/` expose deux opérations

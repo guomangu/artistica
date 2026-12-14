@@ -146,6 +146,7 @@ Exemple de forme pour un WAV stéréo d'une seconde :
   "global_metrics": [
     {
       "channel_index": 0,
+      "sample_count": 48000,
       "peak_abs_sample": 16384,
       "peak_full_scale_ppm": 500000,
       "rms_full_scale_ppm": 250000,
@@ -154,6 +155,7 @@ Exemple de forme pour un WAV stéréo d'une seconde :
     },
     {
       "channel_index": 1,
+      "sample_count": 48000,
       "peak_abs_sample": 0,
       "peak_full_scale_ppm": 0,
       "rms_full_scale_ppm": 0,
@@ -169,6 +171,7 @@ Exemple de forme pour un WAV stéréo d'une seconde :
       "metrics_by_channel": [
         {
           "channel_index": 0,
+          "sample_count": 48000,
           "peak_abs_sample": 16384,
           "peak_full_scale_ppm": 500000,
           "rms_full_scale_ppm": 250000,
@@ -177,6 +180,7 @@ Exemple de forme pour un WAV stéréo d'une seconde :
         },
         {
           "channel_index": 1,
+          "sample_count": 48000,
           "peak_abs_sample": 0,
           "peak_full_scale_ppm": 0,
           "rms_full_scale_ppm": 0,
@@ -192,6 +196,9 @@ Exemple de forme pour un WAV stéréo d'une seconde :
 Chaque métrique par canal possède les champs suivants :
 
 - `channel_index` : index du canal, à partir de zéro;
+- `sample_count` : nombre de samples de ce canal dans la portée mesurée. Il
+  vaut `frame_count` pour `global_metrics` et
+  `frame_end_exclusive - frame_start` pour un bucket;
 - `peak_abs_sample` : maximum absolu des échantillons, de 0 à 32 768;
 - `peak_full_scale_ppm` : crête d'échantillon rapportée à 32 768;
 - `rms_full_scale_ppm` : racine carrée de la moyenne des carrés, rapportée à
@@ -199,18 +206,21 @@ Chaque métrique par canal possède les champs suivants :
 - `dc_offset_full_scale_ppm` : moyenne signée des échantillons, rapportée à
   32 768;
 - `full_scale_sample_count` : nombre exact de samples de ce canal dont la
-  valeur vaut `-32768` ou `32767`.
+  valeur vaut `-32768` ou `32767`, toujours inférieur ou égal à
+  `sample_count`.
 
 Les trois rapports `*_full_scale_ppm` sont des entiers en millionièmes de
 pleine échelle : `round_half_away_from_zero(ratio × 1 000 000)`. Le ratio de
-crête est `peak_abs_sample / 32768`; le ratio RMS est
+crête est explicitement `peak_abs_sample / 32768`; le ratio RMS est
 `sqrt(sum(sample²) / sample_count) / 32768`; le ratio DC est
 `sum(sample) / sample_count / 32768`. Le calcul utilise une arithmétique
 entière et un arrondi au plus proche, les égalités étant éloignées de zéro.
-Ainsi un signal nul renvoie zéro pour toutes ces métriques, sans `null`, NaN,
-infini ou valeur non JSON. Les canaux sont toujours mesurés séparément : aucune
-moyenne stéréo susceptible d'annuler deux signaux en opposition de phase n'est
-produite.
+Ainsi, pour un signal nul, `peak_abs_sample`, les trois mesures ppm et
+`full_scale_sample_count` valent zéro. `sample_count` conserve le nombre réel
+de frames/samples par canal dans la portée. Toutes les valeurs restent finies
+et en JSON, sans `null`, NaN ni infini. Les canaux sont toujours mesurés
+séparément : aucune moyenne stéréo susceptible d'annuler deux signaux en
+opposition de phase n'est produite.
 
 `full_scale_sample_count` signale uniquement les samples aux deux valeurs
 extrêmes du PCM16; ce compte ne prouve pas qu'un fichier est écrêté ou mauvais à
