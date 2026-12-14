@@ -556,6 +556,10 @@ class RuntimeEngine:
         parameter_hashes = self._parameter_hashes(
             steps_data, request.parameters_by_step
         )
+        parameter_hashes_by_sequence = {
+            int(item["sequence"]): str(item["sha256"])
+            for item in parameter_hashes
+        }
         unactivated = [
             step
             for step in resolved_steps
@@ -698,7 +702,7 @@ class RuntimeEngine:
                         resolved_steps[:start_index],
                         source_ids=set(source_ids),
                         plan_map=plan_map,
-                        parameters=request.parameters_by_step,
+                        parameter_hashes_by_sequence=parameter_hashes_by_sequence,
                         plan_sha256=execution_plan_sha256,
                         approvals=approvals,
                     )
@@ -771,6 +775,7 @@ class RuntimeEngine:
                     plan_map=plan_map,
                     approval=approvals[index],
                     source_records=source_records,
+                    parameter_sha256=parameter_hashes_by_sequence[step.sequence],
                     parameter_hashes=parameter_hashes,
                     contract_records=contract_records,
                     adapter_records=adapter_records,
@@ -1518,6 +1523,7 @@ class RuntimeEngine:
         plan_map: Mapping[str, str],
         approval: ApprovalRequest | None,
         source_records: Sequence[Mapping[str, Any]],
+        parameter_sha256: str,
         parameter_hashes: Sequence[Mapping[str, Any]],
         contract_records: Sequence[Mapping[str, Any]],
         adapter_records: Sequence[Mapping[str, Any]],
@@ -1532,7 +1538,6 @@ class RuntimeEngine:
         input_records_by_id = {str(item["artifact_id"]): item for item in input_records}
         input_hashes = tuple(str(input_records_by_id[artifact_id]["sha256"]) for artifact_id in input_ids)
         parameters = request.parameters_by_step.get(step.sequence, {})
-        parameter_hash = sha256_json(parameters)
         run_id = "owow-run-" + sha256_json(
             {
                 "plan_sha256": plan_sha256,
@@ -1543,7 +1548,7 @@ class RuntimeEngine:
                 "plugin_version": step.contract.plugin_version,
                 "input_artifact_ids": list(input_ids),
                 "input_sha256": list(input_hashes),
-                "parameter_sha256": parameter_hash,
+                "parameter_sha256": parameter_sha256,
             }
         )[:48]
         environment = step.environment
@@ -1593,14 +1598,14 @@ class RuntimeEngine:
                 step=step,
                 input_ids=input_ids,
                 input_hashes=input_hashes,
-                parameter_hash=parameter_hash,
+                parameter_hash=parameter_sha256,
                 prepared_run=prepared_run,
                 run_id=run_id,
                 plan_sha256=plan_sha256,
             )
         else:
             self._verify_existing_run(
-                run, step, input_ids, input_hashes, parameter_hash, plan_sha256, environment
+                run, step, input_ids, input_hashes, parameter_sha256, plan_sha256, environment
             )
 
         if run["status"] == "blocked":
@@ -1693,7 +1698,7 @@ class RuntimeEngine:
                 step=step,
                 input_ids=input_ids,
                 input_hashes=input_hashes,
-                parameter_hash=parameter_hash,
+                parameter_hash=parameter_sha256,
                 environment=environment,
                 cache_key=cache_key,
                 require_hit_state=False,
@@ -1756,7 +1761,7 @@ class RuntimeEngine:
                         step=step,
                         input_ids=input_ids,
                         input_hashes=input_hashes,
-                        parameter_hash=parameter_hash,
+                        parameter_hash=parameter_sha256,
                         environment=environment,
                         cache_key=cache_key,
                         require_hit_state=True,
@@ -1798,7 +1803,7 @@ class RuntimeEngine:
                             step=step,
                             input_ids=input_ids,
                             input_hashes=input_hashes,
-                            parameter_hash=parameter_hash,
+                            parameter_hash=parameter_sha256,
                             environment=environment,
                             cache_key=cache_key,
                             require_hit_state=False,
@@ -1830,7 +1835,7 @@ class RuntimeEngine:
                             step=step,
                             input_ids=input_ids,
                             input_hashes=input_hashes,
-                            parameter_hash=parameter_hash,
+                            parameter_hash=parameter_sha256,
                             environment=environment,
                             cache_key=cache_key,
                             require_hit_state=False,
@@ -3035,7 +3040,7 @@ class RuntimeEngine:
         *,
         source_ids: set[str],
         plan_map: Mapping[str, str],
-        parameters: Mapping[int, Mapping[str, Any]],
+        parameter_hashes_by_sequence: Mapping[int, str],
         plan_sha256: str,
         approvals: Mapping[int, ApprovalRequest | None],
     ) -> list[ExecutionStepResult]:
@@ -3054,6 +3059,7 @@ class RuntimeEngine:
             input_ids = _unique(item for values in input_mapping.values() for item in values)
             input_record_by_id = {str(item["artifact_id"]): item for item in input_records}
             hashes = tuple(str(input_record_by_id[artifact_id]["sha256"]) for artifact_id in input_ids)
+            parameter_sha256 = parameter_hashes_by_sequence[step.sequence]
             run_id = "owow-run-" + sha256_json(
                 {
                     "plan_sha256": plan_sha256,
@@ -3064,7 +3070,7 @@ class RuntimeEngine:
                     "plugin_version": step.contract.plugin_version,
                     "input_artifact_ids": list(input_ids),
                     "input_sha256": list(hashes),
-                    "parameter_sha256": sha256_json(parameters.get(step.sequence, {})),
+                    "parameter_sha256": parameter_sha256,
                 }
             )[:48]
             run = self.store.get_run(run_id)
@@ -3079,7 +3085,7 @@ class RuntimeEngine:
                     step=step,
                     input_ids=input_ids,
                     input_hashes=hashes,
-                    parameter_hash=sha256_json(parameters.get(step.sequence, {})),
+                    parameter_hash=parameter_sha256,
                     environment=environment,
                     cache_key=run.get("cache", {}).get("key_sha256"),
                     require_hit_state=False,
