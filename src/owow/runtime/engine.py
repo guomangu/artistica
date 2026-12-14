@@ -629,7 +629,12 @@ class RuntimeEngine:
             if callable(consume_pause):
                 # A stale one-shot request from an earlier pause must not stop this resume again.
                 consume_pause(execution_plan_sha256)
-        approvals = self._approval_requests(execution_plan_sha256, resolved_steps, source_records, parameter_hashes)
+        approvals = self._approval_requests(
+            execution_plan_sha256,
+            resolved_steps,
+            source_records,
+            parameter_hashes_by_sequence,
+        )
         required_approvals = tuple(item for item in approvals.values() if item is not None)
         unknown_approvals = set(request.approvals).difference(item.approval_digest for item in required_approvals)
         if unknown_approvals:
@@ -1331,9 +1336,8 @@ class RuntimeEngine:
         plan_sha256: str,
         steps: Sequence[_Step],
         source_records: Sequence[Mapping[str, Any]],
-        parameter_hashes: Sequence[Mapping[str, Any]],
+        parameter_hashes_by_sequence: Mapping[int, str],
     ) -> dict[int, ApprovalRequest | None]:
-        hashes_by_sequence = {int(item["sequence"]): str(item["sha256"]) for item in parameter_hashes}
         requests: dict[int, ApprovalRequest | None] = {}
         for step in steps:
             gate = step.contract.extensions.get("owow.execution", {})
@@ -1381,7 +1385,7 @@ class RuntimeEngine:
                 cost_profile=context["cost_profile"],
                 approval_reasons=approval_reasons,
                 input_sha256=input_hashes,
-                parameter_sha256=hashes_by_sequence[step.sequence],
+                parameter_sha256=parameter_hashes_by_sequence[step.sequence],
             )
         return requests
 
