@@ -1367,6 +1367,28 @@ strictement inchangée. Les statuts comparent des déclarations locales et ne
 vérifient ni fournisseur ou offre en direct, ni fraîcheur/disponibilité,
 prix, readiness ou autorisation.
 
+### Vérifier les vitesses déclarées du plan (J186)
+
+Pour un inventaire `schema_version=1.1.0`,
+`reconcile-transfer-inventory` ajoute
+`selected_host_ingress_speed_binding_status` et
+`selected_host_egress_speed_binding_status`. Ils comparent respectivement
+`selected_offer_snapshot.declared_speed_mbps.ingress/egress` aux champs
+directionnels `resources.selected_host.ingress_mbps/egress_mbps` du plan. Les
+comparaisons numériques sont exactes (`Decimal`/entiers), sans flottant; les
+sorties filtrées ne révèlent aucune vitesse. Chaque statut vaut `matched`,
+`mismatch` ou `not_evaluated`. Une valeur explicitement `null` donne
+`not_evaluated`; une propriété requise absente ou mal typée bloque le document
+au niveau du schéma.
+
+Ces bindings J186 sont informatifs : ils ne rejoignent pas le gate des volumes
+et deltas J183/J185, ne changent pas les calculs de coût/readiness ou
+d'autorisation et ne modifient pas les estimations de durée J180–J182. Ils
+vérifient uniquement la cohérence entre deux déclarations locales. Un débit
+déclaré ne mesure pas le trafic réel et ne garantit ni débit soutenu ni durée.
+Le rapport historique v1.0 reste strictement inchangé; ces statuts sont
+présents uniquement en v1.1.
+
 ## Estimer les durées directionnelles et copier l'inventaire (J180/J181/J182)
 
 La commande locale `remote-plan estimate-transfer-times --inventory FILE

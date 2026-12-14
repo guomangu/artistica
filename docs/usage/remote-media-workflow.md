@@ -945,6 +945,27 @@ l'offre en direct, ni sa fraîcheur, sa disponibilité, son prix, la readiness
 ou une autorisation. J185 n'ajoute aucun champ au rapport v1.0, dont la forme
 historique reste inchangée.
 
+### Comparer les vitesses déclarées du snapshot et du plan (J186)
+
+Pour un inventaire v1.1, `reconcile-transfer-inventory` ajoute
+`selected_host_ingress_speed_binding_status` et
+`selected_host_egress_speed_binding_status`. Le premier compare
+`selected_offer_snapshot.declared_speed_mbps.ingress` à
+`resources.selected_host.ingress_mbps`; le second compare les valeurs `egress`
+correspondantes. Les nombres sont comparés exactement en `Decimal`/entiers,
+sans flottant. Le rapport filtré ne révèle que `matched`, `mismatch` ou
+`not_evaluated`, sans exposer de vitesse. Une valeur explicitement `null`
+reste `not_evaluated`; une propriété requise omise ou mal typée rend l'entrée
+`schema_invalid` avant les bindings.
+
+J186 ajoute des statuts informatifs seulement. Ils ne font pas partie du gate
+global qui contrôle volumes et deltas, ne changent pas les estimations de
+durée de transfert J180–J182, et n'affectent ni prix, readiness ou
+autorisation. Ils vérifient la cohérence de deux déclarations locales, sans
+interroger le fournisseur : une vitesse déclarée n'est ni une mesure de trafic
+réel, ni une garantie de débit soutenu ou de durée. Ces champs n'apparaissent
+qu'en v1.1; la forme du rapport v1.0 reste strictement inchangée.
+
 ## Estimer les durées et produire une copie d'inventaire (J180/J181)
 
 Depuis le checkout local, produire une estimation consultable avant toute
