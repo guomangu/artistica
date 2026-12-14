@@ -15,6 +15,11 @@
     "owow-mp4-scene-preview-report-v1",
     "owow-mp4-scene-intervals-report-v1",
     "owow-mp4-selected-scene-interval-clips-report-v1"
+,
+    "owow-audio-transcript-v1",
+    "owow-multi-source-scene-transcript-edit-plan-v1",
+    "owow-multi-source-scene-transcript-edit-plan-report-v1",
+    "owow-multi-source-audiovisual-preview-report-v1"
   ],
   "capabilities": [
     "video.encode.image-sequence",
@@ -32,7 +37,8 @@
     "video.analyze.scene-cuts",
     "video.analyze.selected-scene-previews",
     "video.analyze.scene-interval-catalog",
-    "video.synthesize.selected-scene-interval-clips"
+    "video.synthesize.selected-scene-interval-clips",
+    "video.synthesize.multi-source-scene-transcript-plan-to-mp4"
   ],
   "entrypoint": "ffmpeg_reference.plugin:handlers",
   "description": "Plugin local facultatif. Il assemble des PNG bornés en MP4, inspecte un MP4, extrait des PNG, ajoute des pistes WAV PCM16 ou WebVTT, extrait des flux audio/sous-titres, analyse puis normalise linéairement un AAC ADTS mono ou stéréo vers PCM16 WAV, relève des candidats de coupe visuelle scdet, et peut graver des cues WebVTT sur un fond noir uniforme silencieux. Le rendu texte-vers-vidéo ne génère aucun contenu sémantique; les formats webvtt et kind text.subtitle_track restent des artefacts textuels explicites. Aucun binaire n'est fourni, installé ou lancé par la découverte du manifeste.",
@@ -3046,6 +3052,442 @@
             },
             "retry_policy": "cache disabled; rerun only explicit corrected candidate_indexes with a matching corrected J149 report; selected endpoints/durations outside the exact ±2^53 AVExpr/setpts range fail closed before any encode",
             "remote_execution": "not_performed_by_adapter; no Vast.ai API, SSH, upload or instance launch"
+          }
+        }
+      }
+    },
+    {
+      "operation_id": "video.synthesize.multi-source-scene-transcript-plan-to-mp4",
+      "implementation_available": true,
+      "direction": "synthesize",
+      "formats": [
+        "mp4",
+        "json",
+        "wav",
+        "owow-audio-transcript-v1",
+        "owow-aac-adts-r128-normalization-report-v1",
+        "owow-mp4-scene-intervals-report-v1",
+        "owow-multi-source-scene-transcript-edit-plan-v1",
+        "owow-multi-source-scene-transcript-edit-plan-report-v1",
+        "owow-multi-source-audiovisual-preview-report-v1"
+      ],
+      "capabilities": [
+        "video.synthesize.multi-source-scene-transcript-plan-to-mp4"
+      ],
+      "description": "Assemble localement un proxy audiovisuel de revue à partir d’un plan éditorial J152 validé, des scènes complètes J149 et du WAV PCM16 linéaire J145 explicitement hashés. Les paramètres de sortie sont obligatoires. Les sources restent immuables; aucun choix sémantique, rendu GPU, Vast.ai, installation ou téléchargement.",
+      "input_mode": "stream",
+      "max_input_bytes": 675811328,
+      "max_output_bytes": 268959744,
+      "contract": {
+        "schema_version": "1.0.0",
+        "contract_id": "video.synthesize.multi-source-scene-transcript-plan-to-mp4",
+        "version": "1.0.0",
+        "plugin": {
+          "plugin_id": "owow.media.ffmpeg-reference",
+          "version": "0.1.0",
+          "entrypoint": "ffmpeg_reference.plugin:handlers"
+        },
+        "direction": "synthesize",
+        "description": "Produit un seul MP4 proxy contenant le track unique du rapport J152 et l’audio WAV PCM16 associé au rapport de normalisation J145. Les inputs MP4, catalogues J149, transcript, plan, rapport J152, WAV et rapport J145 sont relus et liés par SHA-256 exact. Les scènes utilisent les PTS/time_base propres à chaque source; gaps leading, between et trailing deviennent des aplats de couleur déclarés. Le profil est fermé, MPEG-4 Part 2 natif qscale 5 + AAC natif 128 kb/s; contain ajoute du padding sans crop. Les frontières absolues début/fin sont converties indépendamment en frames CFR avec arrondi nearest ties-away-from-zero; les gaps/durées sont dérivés des index absolus, jamais d’une somme de durées arrondies. La vidéo complète la durée PCM par un gap trailing couleur si nécessaire. Le rapport conserve les erreurs rationnelles et les écarts audio/vidéo mesurés. Le proxy est avec perte et ne certifie ni qualité perceptuelle ni synchronisation labiale.",
+        "inputs": [
+          {
+            "port_id": "videos",
+            "role": "multi_source_mp4_inputs_linked_to_j149",
+            "kinds": [
+              "video.clip"
+            ],
+            "media_types": [
+              "video/mp4"
+            ],
+            "formats": [
+              "mp4"
+            ],
+            "min_artifacts": 2,
+            "max_artifacts": 8,
+            "optional": false
+          },
+          {
+            "port_id": "interval_reports",
+            "role": "one_j149_catalog_per_source_video",
+            "kinds": [
+              "analysis_report"
+            ],
+            "media_types": [
+              "application/json"
+            ],
+            "formats": [
+              "owow-mp4-scene-intervals-report-v1"
+            ],
+            "min_artifacts": 2,
+            "max_artifacts": 8,
+            "optional": false
+          },
+          {
+            "port_id": "transcript",
+            "role": "j137_versioned_transcript",
+            "kinds": [
+              "data.transcript"
+            ],
+            "media_types": [
+              "application/json"
+            ],
+            "formats": [
+              "owow-audio-transcript-v1"
+            ],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          },
+          {
+            "port_id": "edit_plan",
+            "role": "user_editable_j152_multi_source_plan",
+            "kinds": [
+              "data.timeline"
+            ],
+            "media_types": [
+              "application/json"
+            ],
+            "formats": [
+              "owow-multi-source-scene-transcript-edit-plan-v1"
+            ],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          },
+          {
+            "port_id": "edit_report",
+            "role": "validated_j152_report_for_exact_plan",
+            "kinds": [
+              "analysis_report"
+            ],
+            "media_types": [
+              "application/json"
+            ],
+            "formats": [
+              "owow-multi-source-scene-transcript-edit-plan-report-v1"
+            ],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          },
+          {
+            "port_id": "audio",
+            "role": "normalized_pcm16_wav_from_j145",
+            "kinds": [
+              "audio.recording"
+            ],
+            "media_types": [
+              "audio/wav"
+            ],
+            "formats": [
+              "wav"
+            ],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          },
+          {
+            "port_id": "normalization_report",
+            "role": "j145_linear_normalization_report_for_exact_wav",
+            "kinds": [
+              "analysis_report"
+            ],
+            "media_types": [
+              "application/json"
+            ],
+            "formats": [
+              "owow-aac-adts-r128-normalization-report-v1"
+            ],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          }
+        ],
+        "outputs": [
+          {
+            "port_id": "video",
+            "role": "one_lossy_audiovisual_review_proxy",
+            "kinds": [
+              "video.clip"
+            ],
+            "media_types": [
+              "video/mp4"
+            ],
+            "formats": [
+              "mp4"
+            ],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          },
+          {
+            "port_id": "report",
+            "role": "closed_hash_bound_render_provenance",
+            "kinds": [
+              "analysis_report"
+            ],
+            "media_types": [
+              "application/json"
+            ],
+            "formats": [
+              "owow-multi-source-audiovisual-preview-report-v1"
+            ],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          }
+        ],
+        "capabilities": [
+          "video.synthesize.multi-source-scene-transcript-plan-to-mp4"
+        ],
+        "requirements": {
+          "network": "not_required",
+          "gpu": "not_required",
+          "minimum_memory_mb": 1024,
+          "notes": [
+            "Exige ffmpeg et ffprobe préinstallés avec démultiplexeurs MP4/WAV, filtres trim/scale/pad/fps/concat/color, muxer MP4 et encodeurs natifs MPEG-4 Part 2 et AAC. Le handler sonde les capacités avant rendu et échoue clairement si un élément manque; aucun téléchargement, installation, repli opaque ou codec alternatif.",
+            "Les vidéos, catalogues, transcript, plan source J152 et rapport J152 sont lus comme artefacts distincts. Le handler hache chaque input exact, vérifie le SHA du plan relu contre edit_plan_sha256 du rapport J152, valide transcript_sha256, puis établit chaque paire vidéo/J149 par source_sha256 et contrôle les source_index, time_base, flux, PTS et candidate_index du plan/rapport.",
+            "Le WAV PCM16 est lié au rapport J145 par output_wav_sha256 et son hash exact. Les champs source_aac_sha256/source_duration_seconds du J145 report ne sont pas assimilés au WAV: le nombre exact de frames PCM et sample_rate_hz mesurés depuis le WAV déterminent sa durée; la durée décimale du rapport AAC est informative et arrondie.",
+            "Le profil obligatoire est owow-av-mpeg4-q5-yuv420p-bt709-sdr-aac128-v1: MPEG-4 Part 2 natif qscale=5, AAC natif 128 kb/s, MP4, BT.709 SDR; le pixel format paramétré est limité à yuv420p et fit_mode à contain. Les paramètres obligatoires exacts sont profile_id, width_px, height_px, fps_num, fps_den, pixel_format, fit_mode et gap_color; aucune valeur n’est implicite. width_px/height_px doivent être pairs et ≤1920×1080; la cadence rationnelle doit être réduite et dans [1,30] images/s. Le padding contain conserve l’image sans crop.",
+            "Seules les sources progressives SDR avec métadonnées BT.709 explicites et formats pixels de la whitelist 8-bit `yuv420p,yuv422p,yuv444p,nv12,nv21,yuyv422,uyvy422`; les variantes `yuvj420p,yuvj422p,yuvj444p` sont acceptées uniquement avec color_range=pc. Le color_range doit être tv ou pc; échec fermé pour HDR, métadonnées absentes/inconnues, source entrelacée et tout format non supporté. Le filtre scale reçoit explicitement la matrice BT.709 et la plage source, convertit vers yuv420p BT.709 limité tv. gap_color est la couleur RGB explicite canonique majuscule #RRGGBB pour tous les gaps.",
+            "Le plan J152 conserve son ordre et ses placements; chaque scène utilise son intervalle J149 complet. Les frontières absolues start/end sont converties indépendamment sur la grille FPS par arrondi au plus proche, égalités éloignées de zéro; les erreurs start/end/duration sont rapportées comme fractions exactes réduites. Les gaps/durées dérivent des indexes absolus, sans accumulation de durées arrondies. Le nombre vidéo total est round-nearest-ties-away-from-zero(pcm_frame_count*fps_num/fps_den); le WAV complet est encodé sans `-shortest` et un gap trailing couleur complète jusqu’à cette borne. Le rendu refuse scène vide, overlap après quantification ou scène dépassant cette grille.",
+            "Durée audio exacte: nombre de frames WAV PCM / sample_rate_hz; jamais source_duration_seconds J145 arrondi. Le WAV complet est rééchantillonné explicitement à 48000 Hz puis encodé AAC sans `-shortest`; timeline/transcript/audio ≤300 s et vidéo ≤9000 frames. Le rapport donne les comptes exacts de frames PCM, rate/canaux d’entrée, durée vidéo frames/FPS, durée AAC muxée mesurée par ffprobe et deltas rationnels réduits exacts. La durée transcript/audio doit être à au plus une frame de sortie; la durée vidéo/audio AAC muxée doit rester à ≤ une frame vidéo +1024 samples. Ces tolérances ne prouvent pas la synchronisation labiale.",
+            "Caps d’entrée: MP4 ≤128 MiB chacun et ≤512 MiB agrégés (2–8, durée individuelle ≤300 s, ≤8 streams/source, dimensions ≤1920×1080); catalogues J149 ≤256 KiB chacun et ≤2 MiB cumulés (2–8; ≤32 intervalles/source); transcript ≤1 MiB; plan J152 ≤512 KiB; rapport J152 ≤1 MiB; WAV PCM16 ≤128 MiB; rapport J145 ≤4096 octets. Total exact d’entrées: 675811328 octets. Plan J152 limité à 2–128 placements pour ce rendu.",
+            "Écritures seulement en staging privé: inputs MP4 cumulés ≤512 MiB + WAV ≤128 MiB + MP4 proxy ≤256 MiB = 896 MiB; les rapports, probes et captures bornés sont en mémoire. Aucun artefact n’est publié avant validation complète du proxy et du rapport. Un thread, un seul processus d’encodage, trois listings FFmpeg de capacité ≤1 MiB chacun, jusqu’à neuf invocations ffprobe ≤1 MiB chacune, stderr encodeur ≤2 MiB et sorties capturées au plus 14 MiB cumulés.",
+            "Deadline monotone globale coopérative de 3600 s couvrant lecture/hash, staging, sondes de capacités, ffprobe, encode, validation/hash de sortie et sérialisation. Elle ne préempte pas un read système bloqué et n’est pas une borne CPU/RSS native; mémoire estimée 1024 MiB sans confinement OS dur.",
+            "Le proxy réencode les scènes MPEG-4 Part 2 et l’audio AAC; il est avec perte, dépend du build FFmpeg et sert à la revue/correction, jamais de master. Le build FFmpeg et ses composants optionnels déterminent sa licence: FFmpeg est LGPL par défaut, mais une compilation avec composants GPL peut être GPL. Le rapport structurel ne certifie pas la qualité perceptuelle, l’intention artistique ni la synchronisation labiale.",
+            "Les relations de hashes, paires multivaluées, chaîne J145/J152, validité des time_base/PTS, calcul rationnel des placements/gaps, comptes des frames/durées et tolérances sont invariants inter-artefacts du handler; JSON Schema valide uniquement la forme fermée et les plages locales."
+          ]
+        },
+        "cost_profile": {
+          "estimated_seconds": 3600,
+          "peak_memory_mb": 1024,
+          "external_cost_minor_units": 0,
+          "currency": "EUR",
+          "estimate_basis": "Estimation locale non mesurée, 1 thread, max 8 sources/300 s, timeline ≤300 s/9000 frames et un rendu MPEG-4/AAC; FFmpeg natif peut être plus lent selon le build et CPU/RSS ne sont pas confinés."
+        },
+        "reversibility": {
+          "reversible": false,
+          "loss_profile": "lossy",
+          "losses": [
+            "MPEG-4 Part 2 qscale 5 et AAC réencodent les sources avec perte.",
+            "Le padding, le changement de dimensions/cadence et l’arrondi de frontières peuvent modifier les images; le proxy ne permet pas de reconstruire les MP4/WAV d’entrée."
+          ],
+          "notes": "Proxy audiovisuel de revue seulement; les sources et tous rapports restent immuables. Toute correction exige un nouveau plan/J152 report puis un nouveau run."
+        },
+        "execution": {
+          "deterministic": false,
+          "output_policy": "new_artifact",
+          "side_effects": false,
+          "cacheable": false,
+          "timeout_seconds": 3600
+        },
+        "extensions": {
+          "owow.adapter": {
+            "input_mode": "stream",
+            "max_input_bytes": 675811328,
+            "max_output_bytes": 268959744
+          },
+          "owow.execution": {
+            "requires_human_approval": true,
+            "parameters": {
+              "required": [
+                "profile_id",
+                "width_px",
+                "height_px",
+                "fps_num",
+                "fps_den",
+                "pixel_format",
+                "fit_mode",
+                "gap_color"
+              ],
+              "additional_properties": false,
+              "width_px": {
+                "type": "integer",
+                "minimum": 2,
+                "maximum": 1920,
+                "multiple_of": 2
+              },
+              "height_px": {
+                "type": "integer",
+                "minimum": 2,
+                "maximum": 1080,
+                "multiple_of": 2
+              },
+              "fps_num": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 30000
+              },
+              "fps_den": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 1001
+              },
+              "fps_rational_constraints": "fps_num/fps_den doit être réduit et compris dans [1,30]; runtime refuse booléens, couples non réduits ou hors plage.",
+              "pixel_format": {
+                "type": "string",
+                "enum": [
+                  "yuv420p"
+                ],
+                "profile": "8-bit BT.709 SDR only"
+              },
+              "gap_color": {
+                "type": "string",
+                "pattern": "^#[0-9A-F]{6}$",
+                "meaning": "Canonical uppercase RGB fill for all timeline gaps; no default",
+                "description": "Couleur RGB canonique majuscule #RRGGBB, obligatoire pour les gaps leading, internes et trailing."
+              },
+              "profile_id": {
+                "type": "string",
+                "enum": [
+                  "owow-av-mpeg4-q5-yuv420p-bt709-sdr-aac128-v1"
+                ],
+                "description": "Profil encodeur fermé unique; aucune valeur par défaut ni fallback."
+              },
+              "fit_mode": {
+                "type": "string",
+                "enum": [
+                  "contain"
+                ],
+                "description": "Ajustement sans crop avec padding; valeur obligatoire."
+              }
+            }
+          },
+          "owow.ffmpeg": {
+            "system_binaries": [
+              {
+                "command": "ffprobe",
+                "purpose": "validate every source stream and the complete output MP4",
+                "checked_at_handler_entry_before_subprocess": true
+              },
+              {
+                "command": "ffmpeg",
+                "purpose": "preflight the fixed encode profile and render one private staged audiovisual MP4",
+                "checked_at_handler_entry_before_subprocess": true
+              }
+            ],
+            "profile_id": "owow-av-mpeg4-q5-yuv420p-bt709-sdr-aac128-v1",
+            "video_encoder": "mpeg4",
+            "video_qscale": 5,
+            "audio_encoder": "aac",
+            "audio_bitrate_kbps": 128,
+            "container": "mp4",
+            "pixel_format": "yuv420p",
+            "color_profile": "BT.709 SDR; HDR/unknown input metadata rejected",
+            "fit_mode": "contain",
+            "gap_color_parameter": "gap_color",
+            "rounding_policy": "absolute start/end boundary to nearest output frame; exact ties away from zero; no accumulated per-segment duration rounding",
+            "audio_duration_authority": "exact PCM WAV frame_count/sample_rate_hz; J145 source_duration_seconds is rounded and informational",
+            "report_format": "owow-multi-source-audiovisual-preview-report-v1",
+            "report_schema_version": "1.0.0",
+            "report_schema_path": "multi-source-audiovisual-preview-report.schema.json",
+            "report_maximum_bytes": 524288,
+            "report_schema_scope": "closed structural format, per-field type/range/constants, exact rational value representations and local artifact arrays; cross-input hash equality, source/catalogue/plans, MP4 time_base/PTS/candidate relations, transcript anchoring, frame rounding, overlap/gap computations, PCM sample duration, encoder observations and exact A/V duration deltas/tolerances are handler invariants",
+            "resource_limits": {
+              "source_count_minimum": 2,
+              "source_count_maximum": 8,
+              "source_mp4_bytes_maximum_each": 134217728,
+              "source_mp4_bytes_maximum_total": 536870912,
+              "source_mp4_duration_seconds_maximum_each": 300,
+              "source_mp4_streams_maximum_each": 8,
+              "source_width_px_maximum": 1920,
+              "source_height_px_maximum": 1080,
+              "j149_report_bytes_maximum_each": 262144,
+              "j149_report_bytes_maximum_total": 2097152,
+              "j149_candidates_maximum_each": 32,
+              "transcript_bytes_maximum": 1048576,
+              "edit_plan_bytes_maximum": 524288,
+              "edit_report_bytes_maximum": 1048576,
+              "normalized_wav_bytes_maximum": 134217728,
+              "normalization_report_bytes_maximum": 4096,
+              "input_bytes_maximum_total": 675811328,
+              "plan_entries_minimum": 2,
+              "plan_entries_maximum": 128,
+              "audio_duration_seconds_maximum": 300,
+              "transcript_timeline_duration_seconds_maximum": 300,
+              "output_width_px_maximum": 1920,
+              "output_height_px_maximum": 1080,
+              "output_frames_maximum": 9000,
+              "output_video_bytes_maximum": 268435456,
+              "report_bytes_maximum": 524288,
+              "output_bytes_maximum_total": 268959744,
+              "temporary_disk_bytes_maximum": 939524096,
+              "temporary_disk_arithmetic": "512 MiB staged MP4 sources + 128 MiB staged WAV + 256 MiB staged output = 896 MiB; reports/probes/log captures are bounded separately in memory",
+              "memory_estimate_mb": 1024,
+              "memory_is_hard_os_limit": false,
+              "maximum_threads": 1,
+              "maximum_ffmpeg_encode_processes": 1,
+              "maximum_ffmpeg_capability_listings": 3,
+              "maximum_ffmpeg_listing_bytes_each": 1048576,
+              "maximum_ffprobe_invocations": 9,
+              "maximum_ffprobe_json_bytes_each": 1048576,
+              "maximum_ffmpeg_encode_stderr_bytes": 2097152,
+              "maximum_captured_process_output_bytes_total": 14680064,
+              "operation_timeout_seconds": 3600,
+              "deadline_scope": "one monotonic cooperative deadline spans all input reads/hashes/staging, three bounded FFmpeg listings, at most nine bounded ffprobe calls, one encode, output verification/hash and report serialization; it cannot preempt a blocked synchronous read",
+              "allowed_protocols": [
+                "file",
+                "pipe"
+              ],
+              "atomic_publication": "video and report are returned only after the entire output MP4 passes file/stream/codec/dimension/rate/duration/hash/cap checks; failure returns no partial artifact",
+              "maximum_output_frames": 9000,
+              "audio_duration_authority": "exact PCM WAV frame_count/sample_rate_hz; source_duration_seconds from J145 report is rounded informational data only",
+              "video_frame_count_policy": "round_nearest_ties_away_from_zero(pcm_frame_count*fps_num/fps_den); report exact integer frame count",
+              "scene_boundary_rounding": "convert absolute J152 start and exact J149 end independently to fps frame indexes with nearest ties away from zero; reject empty, overlap and beyond audio-frame-grid; gaps from boundary indexes, not accumulated rounded durations",
+              "audio_video_tolerance": "transcript/audio duration difference <= one selected output frame; video versus muxed AAC <= one video frame +1024 PCM samples; report exact reduced rational differences",
+              "source_field_order": "progressive only",
+              "source_color_profile": "explicit BT.709 primaries/transfer/matrix and tv|pc range, SDR only; HDR, missing/unknown metadata rejected",
+              "source_pixel_format_allowlist": "yuv420p,yuv422p,yuv444p,nv12,nv21,yuyv422,uyvy422,yuvj420p,yuvj422p,yuvj444p (yuvj variants require pc range)",
+              "output_profile_id": "owow-av-mpeg4-q5-yuv420p-bt709-sdr-aac128-v1",
+              "fit_mode": "contain without crop; explicit parameter required",
+              "required_parameters_exact": "profile_id,width_px,height_px,fps_num,fps_den,pixel_format,fit_mode,gap_color; no defaults or extra keys",
+              "output_audio_sample_rate_hz": 48000,
+              "source_color_conversion": "BT.709 matrix input/output explicitly selected; tv|pc source range mapped to tv output range",
+              "profile_id": "owow-av-mpeg4-q5-yuv420p-bt709-sdr-aac128-v1"
+            },
+            "source_pairing": "videos and interval_reports are independent multivalued ports. Pair only by exact source_sha256 after hashing; require one unique J149 per exact MP4, then verify every source_index and selected candidate against J152 edit_plan and edit_report.",
+            "audio_binding": "normalization_report.output_wav_sha256 must equal exact normalized_wav_sha256; exact source AAC SHA is provenance only because AAC bytes are not a J153 input.",
+            "no_fallback_policy": "missing FFmpeg/ffprobe capability or unsupported source color/HDR/codec fails closed; no install, download, alternative encoder, GPU, remote execution or Vast.ai call",
+            "source_mutability": "read_only; every source and report remains unchanged",
+            "media_streams": {
+              "video": "one normalized video stream",
+              "audio": "one AAC 128 kb/s track derived from exact PCM16 WAV",
+              "subtitle": "none"
+            },
+            "frame_count_policy": "nearest exact PCM frame count * fps_num/fps_den, ties away from zero; scenes use independently rounded absolute start/end boundaries; gaps are derived from absolute frame indexes and a trailing gap extends to total output frame count",
+            "source_pixel_format_allowlist": [
+              "yuv420p",
+              "yuv422p",
+              "yuv444p",
+              "nv12",
+              "nv21",
+              "yuyv422",
+              "uyvy422",
+              "yuvj420p",
+              "yuvj422p",
+              "yuvj444p"
+            ],
+            "source_scan_policy": "require progressive field_order and explicit BT.709 primaries/transfer/matrix; reject HDR, unspecified/unknown metadata, interlaced and pixel formats outside the allowlist",
+            "report_fields": [
+              "format",
+              "schema_version",
+              "edit_plan_sha256",
+              "edit_report_sha256",
+              "transcript_sha256",
+              "normalized_wav_sha256",
+              "normalization_report_sha256",
+              "source_aac_sha256",
+              "transcript_duration_ms",
+              "sources",
+              "entries",
+              "gaps",
+              "audio",
+              "output"
+            ],
+            "source_yuvj_range_rule": "yuvj420p/yuvj422p/yuvj444p require color_range=pc; other allowlisted YUV formats accept measured tv or pc input range",
+            "scale_color_conversion": "explicit in_color_matrix=bt709/out_color_matrix=bt709 and measured in_range tv|pc/out_range=tv; output YUV420P BT.709 limited-range SDR",
+            "output_audio_sample_rate_hz": 48000
           }
         }
       }

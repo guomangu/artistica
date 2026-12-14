@@ -1,0 +1,622 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:owow:schema:multi-source-audiovisual-preview-report:v1",
+  "title": "OWOW multi-source audiovisual review proxy report v1",
+  "description": "Closed structural schema for one lossy multi-source audiovisual review proxy. It records exact source/report hashes, source-local J149 PTS/time_base, J152 placements, absolute frame-grid rounding errors, PCM frame duration, output stream observations and rational duration deltas. The handler enforces hash equality, bijective source/catalogue pairing, exact transcript/plan/report relationships, source PTS association, no overlap after frame quantization, audio/timeline limits, FFmpeg capabilities, output codecs/streams/dimensions/frame rate/durations/hashes and atomic publication. SHA-256 is byte identity, not authentication. This report does not certify perceptual quality or lip-sync.",
+  "type": "object",
+  "properties": {
+    "format": {
+      "const": "owow-multi-source-audiovisual-preview-report-v1"
+    },
+    "schema_version": {
+      "const": "1.0.0"
+    },
+    "edit_plan_sha256": {
+      "$ref": "#/$defs/sha256"
+    },
+    "edit_report_sha256": {
+      "$ref": "#/$defs/sha256"
+    },
+    "transcript_sha256": {
+      "$ref": "#/$defs/sha256"
+    },
+    "normalized_wav_sha256": {
+      "$ref": "#/$defs/sha256"
+    },
+    "normalization_report_sha256": {
+      "$ref": "#/$defs/sha256"
+    },
+    "source_aac_sha256": {
+      "$ref": "#/$defs/sha256",
+      "description": "Original AAC hash inherited from J145 report; AAC bytes are not an operation input."
+    },
+    "transcript_duration_ms": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 300000
+    },
+    "sources": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 8,
+      "items": {
+        "$ref": "#/$defs/source"
+      }
+    },
+    "entries": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 128,
+      "items": {
+        "$ref": "#/$defs/entry"
+      }
+    },
+    "gaps": {
+      "type": "array",
+      "minItems": 0,
+      "maxItems": 129,
+      "items": {
+        "$ref": "#/$defs/gap"
+      }
+    },
+    "audio": {
+      "$ref": "#/$defs/audio"
+    },
+    "output": {
+      "$ref": "#/$defs/output"
+    }
+  },
+  "required": [
+    "format",
+    "schema_version",
+    "edit_plan_sha256",
+    "edit_report_sha256",
+    "transcript_sha256",
+    "normalized_wav_sha256",
+    "normalization_report_sha256",
+    "source_aac_sha256",
+    "transcript_duration_ms",
+    "sources",
+    "entries",
+    "gaps",
+    "audio",
+    "output"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "time_base": {
+      "type": "string",
+      "maxLength": 25,
+      "pattern": "^[1-9][0-9]{0,11}/[1-9][0-9]{0,11}$"
+    },
+    "signed_pts": {
+      "type": "integer",
+      "minimum": -9223372036854775808,
+      "maximum": 9223372036854775807
+    },
+    "duration_pts": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 18446744073709551615
+    },
+    "rational": {
+      "type": "object",
+      "properties": {
+        "numerator": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^(?:0|-?[1-9][0-9]*)$"
+        },
+        "denominator": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[1-9][0-9]*$"
+        },
+        "unit": {
+          "type": "string",
+          "enum": [
+            "seconds",
+            "frames"
+          ]
+        }
+      },
+      "required": [
+        "numerator",
+        "denominator",
+        "unit"
+      ],
+      "additionalProperties": false,
+      "description": "Exact signed rational; the handler emits reduced fractions and verifies cross-field meaning by integer arithmetic."
+    },
+    "source": {
+      "type": "object",
+      "properties": {
+        "source_index": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 7
+        },
+        "source_sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "interval_report_sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "video_stream_index": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 7
+        },
+        "time_base": {
+          "$ref": "#/$defs/time_base"
+        },
+        "width_px": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1920
+        },
+        "height_px": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1080
+        },
+        "pixel_format": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "enum": [
+            "yuv420p",
+            "yuv422p",
+            "yuv444p",
+            "nv12",
+            "nv21",
+            "yuyv422",
+            "uyvy422",
+            "yuvj420p",
+            "yuvj422p",
+            "yuvj444p"
+          ]
+        },
+        "color_primaries": {
+          "const": "bt709"
+        },
+        "color_transfer": {
+          "const": "bt709"
+        },
+        "color_space": {
+          "const": "bt709"
+        },
+        "color_range": {
+          "type": "string",
+          "enum": [
+            "tv",
+            "pc"
+          ]
+        },
+        "field_order": {
+          "const": "progressive"
+        }
+      },
+      "required": [
+        "source_index",
+        "source_sha256",
+        "interval_report_sha256",
+        "video_stream_index",
+        "time_base",
+        "width_px",
+        "height_px",
+        "pixel_format",
+        "color_primaries",
+        "color_transfer",
+        "color_space",
+        "color_range",
+        "field_order",
+        "field_order",
+        "field_order"
+      ],
+      "additionalProperties": false,
+      "description": "Measured per-source stream metadata; only explicit BT.709 SDR, progressive YUV 8-bit pixel formats are admitted. yuvj variants require full pc range. Pairing/hash/time_base checks are handler invariants.",
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "pixel_format": {
+                "enum": [
+                  "yuvj420p",
+                  "yuvj422p",
+                  "yuvj444p"
+                ]
+              }
+            },
+            "required": [
+              "pixel_format"
+            ]
+          },
+          "then": {
+            "properties": {
+              "color_range": {
+                "const": "pc"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "rounding_error": {
+      "type": "object",
+      "properties": {
+        "numerator": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^(?:0|-?[1-9][0-9]*)$"
+        },
+        "denominator": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[1-9][0-9]*$"
+        },
+        "unit": {
+          "const": "frames"
+        }
+      },
+      "required": [
+        "numerator",
+        "denominator",
+        "unit"
+      ],
+      "additionalProperties": false,
+      "description": "Exact signed difference between the selected output frame boundary and its absolute rational position; reduced by the handler."
+    },
+    "entry": {
+      "type": "object",
+      "properties": {
+        "montage_index": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 127
+        },
+        "source_index": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 7
+        },
+        "candidate_index": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4095
+        },
+        "start_pts": {
+          "$ref": "#/$defs/signed_pts"
+        },
+        "end_pts_exclusive": {
+          "$ref": "#/$defs/signed_pts"
+        },
+        "duration_pts": {
+          "$ref": "#/$defs/duration_pts"
+        },
+        "source_time_base": {
+          "$ref": "#/$defs/time_base"
+        },
+        "preview_sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "timeline_start_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 300000
+        },
+        "output_start_frame": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 8999
+        },
+        "output_end_frame_exclusive": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9000
+        },
+        "start_rounding_error_frames": {
+          "$ref": "#/$defs/rounding_error",
+          "description": "Exact reduced difference between the independently rounded absolute timeline start and its rational output-frame location; ties round away from zero."
+        },
+        "duration_rounding_error_frames": {
+          "$ref": "#/$defs/rounding_error",
+          "description": "Exact reduced difference between quantized duration (end frame minus start frame) and exact source-PTS duration converted to output frames; not accumulated into next boundaries."
+        },
+        "end_rounding_error_frames": {
+          "$ref": "#/$defs/rounding_error",
+          "description": "Exact reduced difference between the independently rounded absolute scene end and its rational output-frame location; ties round away from zero."
+        }
+      },
+      "required": [
+        "montage_index",
+        "source_index",
+        "candidate_index",
+        "start_pts",
+        "end_pts_exclusive",
+        "duration_pts",
+        "source_time_base",
+        "preview_sha256",
+        "timeline_start_ms",
+        "output_start_frame",
+        "output_end_frame_exclusive",
+        "start_rounding_error_frames",
+        "end_rounding_error_frames",
+        "duration_rounding_error_frames"
+      ],
+      "additionalProperties": false,
+      "description": "Scene rows follow the exact J152 montage order. The handler verifies source/candidate/PTS/time_base and preview hashes, absolute boundary conversion, non-empty ranges and no overlap."
+    },
+    "gap": {
+      "type": "object",
+      "properties": {
+        "position": {
+          "type": "string",
+          "enum": [
+            "leading",
+            "between",
+            "trailing"
+          ]
+        },
+        "before_entry_index": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 127
+        },
+        "start_frame": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 8999
+        },
+        "end_frame_exclusive": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9000
+        },
+        "frame_count": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9000
+        },
+        "color": {
+          "type": "string",
+          "pattern": "^#[0-9A-F]{6}$"
+        }
+      },
+      "required": [
+        "position",
+        "before_entry_index",
+        "start_frame",
+        "end_frame_exclusive",
+        "frame_count",
+        "color"
+      ],
+      "additionalProperties": false,
+      "description": "Non-empty placeholder span derived from quantized absolute scene boundaries; before_entry_index identifies the following scene, or is null for a trailing gap."
+    },
+    "audio": {
+      "type": "object",
+      "properties": {
+        "source_aac_sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "normalized_wav_sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "normalization_report_sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "normalization_type": {
+          "const": "linear"
+        },
+        "pcm_sample_rate_hz": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 192000
+        },
+        "channels": {
+          "type": "integer",
+          "enum": [
+            1,
+            2
+          ]
+        },
+        "pcm_frame_count": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 67108842
+        },
+        "pcm_data_bytes": {
+          "type": "integer",
+          "minimum": 2,
+          "maximum": 134217684
+        },
+        "exact_duration_numerator": {
+          "type": "string",
+          "maxLength": 32,
+          "pattern": "^[1-9][0-9]*$"
+        },
+        "exact_duration_denominator": {
+          "type": "string",
+          "maxLength": 16,
+          "pattern": "^[1-9][0-9]*$"
+        },
+        "transcript_duration_ms": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 300000
+        },
+        "duration_delta_vs_transcript": {
+          "$ref": "#/$defs/rational",
+          "description": "Exact reduced seconds difference from PCM frames/sample_rate; handler limits absolute duration delta to one selected output frame."
+        }
+      },
+      "required": [
+        "source_aac_sha256",
+        "normalized_wav_sha256",
+        "normalization_report_sha256",
+        "normalization_type",
+        "pcm_sample_rate_hz",
+        "channels",
+        "pcm_frame_count",
+        "pcm_data_bytes",
+        "exact_duration_numerator",
+        "exact_duration_denominator",
+        "transcript_duration_ms",
+        "duration_delta_vs_transcript"
+      ],
+      "additionalProperties": false,
+      "description": "Duration authority is exact WAV PCM frame count / sample rate; J145 source_duration_seconds is rounded and is not used for frame timing. Handler binds WAV/report and checks cross-field frame/byte/rate relationships."
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "bytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 268435456
+        },
+        "container": {
+          "const": "mp4"
+        },
+        "video_codec": {
+          "const": "mpeg4"
+        },
+        "video_qscale": {
+          "const": 5
+        },
+        "pixel_format": {
+          "const": "yuv420p"
+        },
+        "color_primaries": {
+          "const": "bt709"
+        },
+        "color_transfer": {
+          "const": "bt709"
+        },
+        "color_space": {
+          "const": "bt709"
+        },
+        "color_range": {
+          "const": "tv"
+        },
+        "width_px": {
+          "type": "integer",
+          "minimum": 2,
+          "maximum": 1920,
+          "multipleOf": 2
+        },
+        "height_px": {
+          "type": "integer",
+          "minimum": 2,
+          "maximum": 1080,
+          "multipleOf": 2
+        },
+        "fps_num": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 30000,
+          "description": "Reduced rational output FPS numerator; relation with fps_den and the [1,30] rate range are handler invariants."
+        },
+        "fps_den": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1001,
+          "description": "Reduced rational output FPS denominator; relation with fps_num is checked by handler."
+        },
+        "frame_count": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9000
+        },
+        "video_duration_ts": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9223372036854775807
+        },
+        "video_time_base": {
+          "$ref": "#/$defs/time_base"
+        },
+        "audio_codec": {
+          "const": "aac"
+        },
+        "audio_bitrate_kbps": {
+          "const": 128
+        },
+        "audio_sample_rate_hz": {
+          "const": 48000,
+          "description": "Measured output AAC sample rate after explicit resampling."
+        },
+        "audio_channels": {
+          "type": "integer",
+          "enum": [
+            1,
+            2
+          ]
+        },
+        "audio_duration_ts": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9223372036854775807
+        },
+        "audio_time_base": {
+          "$ref": "#/$defs/time_base"
+        },
+        "video_minus_input_audio_delta": {
+          "$ref": "#/$defs/rational",
+          "description": "Exact reduced seconds difference between output video frames/FPS and exact normalized PCM frame_count/sample_rate; handler checks the declared tolerance."
+        },
+        "video_minus_muxed_audio_delta": {
+          "$ref": "#/$defs/rational",
+          "description": "Exact reduced seconds difference measured between output MP4 video and AAC stream durations; handler requires absolute delta <= one video frame +1024 PCM samples."
+        },
+        "audio_input_sample_rate_hz": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 192000,
+          "description": "Measured exact source PCM WAV sample rate before explicit resampling to 48000 Hz."
+        }
+      },
+      "required": [
+        "sha256",
+        "bytes",
+        "container",
+        "video_codec",
+        "video_qscale",
+        "pixel_format",
+        "color_primaries",
+        "color_transfer",
+        "color_space",
+        "color_range",
+        "width_px",
+        "height_px",
+        "fps_num",
+        "fps_den",
+        "frame_count",
+        "video_duration_ts",
+        "video_time_base",
+        "audio_codec",
+        "audio_bitrate_kbps",
+        "audio_input_sample_rate_hz",
+        "audio_sample_rate_hz",
+        "audio_channels",
+        "audio_duration_ts",
+        "audio_time_base",
+        "video_minus_input_audio_delta",
+        "video_minus_muxed_audio_delta"
+      ],
+      "additionalProperties": false,
+      "description": "Measured output facts. Handler requires requested profile/codecs/streams, frame count and duration relations, reduced fps rational, source audio sample rate/channels and exact reduced rational A/V deltas/tolerance."
+    }
+  }
+}
