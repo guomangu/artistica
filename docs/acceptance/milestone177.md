@@ -2,27 +2,32 @@
 
 ## Contrat et revue documentaire
 
-- [ ] Le template emploie la nouvelle version `schema_version: "1.1.0"` et
+- [x] Le template emploie la nouvelle version `schema_version: "1.1.0"` et
   garde une seule ligne par `(stage_id, artifact_id, direction)`; une ligne
   n'est pas répliquée pour les retries, transferts partiels ou reprises.
-- [ ] Chaque ligne 1.1 sépare `payload_bytes`, `wire_bytes_estimated` et
+- [x] Chaque ligne 1.1 sépare `payload_bytes`, `wire_bytes_estimated` et
   `wire_bytes_observed`. Payload désigne la taille logique du contenu; les
   totaux wire représentent tous les octets des tentatives, y compris les
   octets partiels/retry/reprise. Les compteurs de tentatives sont explicatifs
   et ne sont pas ajoutés une deuxième fois.
-- [ ] Une valeur inconnue est `null`. Les sommes ingress/egress sont séparées
+- [x] Une valeur inconnue est `null`. Les sommes ingress/egress sont séparées
   pour chaque mesure, calculées comme des additions entières exactes dans la
   borne signée 64 bits; elles restent `null` si la direction est vide ou si
   une valeur est inconnue. Un total déclaré connu hors borne échoue fermé.
-- [ ] Le format 1.0 reste disponible avec son schéma d'origine. Son
+- [x] Le format 1.0 reste disponible avec son schéma d'origine. Son
   `byte_count` demeure legacy et non qualifié : aucune conversion implicite en
   payload/wire ni agrégation à partir de cette valeur.
-- [ ] La documentation distingue ces agrégats déclarés d'une mesure réseau,
+- [x] La documentation distingue ces agrégats déclarés d'une mesure réseau,
   d'une preuve d'exhaustivité, d'une facture, d'un prix, d'une readiness ou
   d'une confirmation de l'offre. Aucun chemin déclaré n'est lu, staté ou haché.
-- [ ] Le rapprochement du plan indique que `model_download_bytes` est un
+- [x] Le rapprochement du plan indique que `model_download_bytes` est un
   sous-total d'ingress déjà inclus dans `ingress_bytes`, à ne pas additionner
   deux fois.
+- [x] Le rapport expose `byte_totals_basis=declared_v1_1` pour la nouvelle
+  interprétation ou `legacy_unqualified_v1_0` pour l'ancien `byte_count`, afin
+  que le consommateur n'attribue pas la nouvelle sémantique aux données 1.0.
+- [x] Revue indépendante statique : PASS après correction des deux écarts
+  documentaires; aucun comportemental n'a été exécuté.
 
 ## Limites
 

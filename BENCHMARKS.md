@@ -744,7 +744,8 @@ wire. Le `byte_count` de 1.0.0 reste accepté selon son schéma historique, sans
 interprétation rétroactive comme payload ou wire et sans somme calculée depuis
 ce champ.
 
-Le rapport nomme les sommes `ingress_payload_bytes`,
+Le rapport étiquette la provenance avec `byte_totals_basis` : `declared_v1_1`
+ou `legacy_unqualified_v1_0`. Il nomme les sommes `ingress_payload_bytes`,
 `ingress_wire_bytes_estimated`, `ingress_wire_bytes_observed` et leurs
 équivalents `egress_*`. Elles sont calculées indépendamment pour les trois
 mesures, par entiers exacts et sous une borne signée 64 bits. Elles sont nulles

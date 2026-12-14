@@ -1183,8 +1183,10 @@ ne doivent pas être ajoutés aux totaux wire. `null` signifie valeur inconnue.
 Le `byte_count` de la version 1.0.0 reste legacy/non qualifié : aucune
 conversion implicite ni inclusion dans les sommes 1.1.0 n'est faite.
 
-Le rapport ajoute `ingress_payload_bytes`, `ingress_wire_bytes_estimated`,
-`ingress_wire_bytes_observed` et leurs équivalents `egress_*`. Une somme est
+Le rapport marque l'interprétation avec `byte_totals_basis=declared_v1_1` ou
+`legacy_unqualified_v1_0`, puis ajoute `ingress_payload_bytes`,
+`ingress_wire_bytes_estimated`, `ingress_wire_bytes_observed` et leurs
+équivalents `egress_*`. Une somme est
 `null` si sa direction n'a aucune ligne ou si une valeur correspondante
 manque; sinon elle est calculée par addition entière
 exacte et doit rester dans la borne signée 64 bits, faute de quoi l'opération
