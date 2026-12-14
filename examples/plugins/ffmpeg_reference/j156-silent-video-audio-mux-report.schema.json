@@ -310,7 +310,7 @@
         "output_duration_rounding_residual_samples"
       ],
       "additionalProperties": false,
-      "description": "Input and output PCM sample accounting. Inter-field sample-sum, offset-rounding, trim/pad and exact video-duration relations are handler invariants."
+      "description": "Input and output PCM sample accounting. The input profile represented by these fields is restricted to a canonical 44-byte RIFF/WAVE header, PCM signed 16-bit little-endian, a 16-byte `fmt ` chunk immediately followed by `data`, and no extra chunks; mono/stereo at 8000–48000 Hz. The handler rejects other WAV layouts. Inter-field sample-sum, offset-rounding, trim/pad and exact video-duration relations are handler invariants."
     },
     "output": {
       "type": "object",

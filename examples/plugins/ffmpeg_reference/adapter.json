@@ -3695,7 +3695,7 @@
           },
           {
             "port_id": "audio",
-            "role": "pcm16_wav_hash_bound_as_j155_selected_audio_track",
+            "role": "canonical_44_byte_riff_wave_pcm16le_hash_bound_as_j155_selected_audio_track",
             "kinds": [
               "audio.recording"
             ],
@@ -3753,7 +3753,7 @@
           "minimum_memory_mb": 512,
           "notes": [
             "No dependency/provider/install/download or fallback. FFmpeg and ffprobe must be preinstalled. The handler prevalidates only executable presence and three bounded capability listings: `-filters` must include `atrim`, `adelay`, `apad`, `asetpts`; `-encoders` must include `aac`; `-muxers` must include `mp4`. These listings do not prove source-video codec compatibility or support for the exact AAC profile/bitrate at every sample-rate/channel combination; the single FFmpeg invocation applies those settings and fails closed if unsupported, without retry, fallback or partial output.",
-            "Les quatre artefacts sont distincts et les hashes couvrent exactement les octets lus: le MP4 silencieux doit égaler report.output_video_sha256 et porter output_audio_policy=video_only_no_audio; le plan J155 doit égaler report.plan_sha256; le WAV PCM16 doit égaler à la fois plan.selected_audio_track_sha256 et report.selected_audio_track_sha256. Le rapport et plan J155 doivent concorder sur le hash de la vidéo de travail, indexes de flux, durées et audio_offset_ms. L’opération refuse une source MP4 qui ne contient pas exactement un flux vidéo et aucun autre flux.",
+            "Les quatre artefacts sont distincts et les hashes couvrent exactement les octets lus: le MP4 silencieux doit égaler report.output_video_sha256 et porter output_audio_policy=video_only_no_audio; le plan J155 doit égaler report.plan_sha256; le WAV PCM16 doit égaler à la fois plan.selected_audio_track_sha256 et report.selected_audio_track_sha256. Le rapport et plan J155 doivent concorder sur le hash de la vidéo de travail, indexes de flux, durées et audio_offset_ms. L’opération refuse une source MP4 qui ne contient pas exactement un flux vidéo et aucun autre flux. Le port WAV accepte uniquement un RIFF/WAVE canonique à en-tête de 44 octets, PCM16 little-endian, chunk `fmt ` de 16 octets immédiatement suivi du chunk `data`, sans chunk supplémentaire; les autres variantes WAV sont refusées.",
             "L’unique offset est plan.audio_offset_ms, lié par hash au plan J155; aucun paramètre d’offset indépendant n’est accepté. Pour un instant vidéo t, la lecture audio provient de t+audio_offset_ms. La conversion exacte en samples est nearest integer avec égalités éloignées de zéro; le résidu signé est conservé comme fraction rationnelle réduite. Offset positif retire les samples initiaux; offset négatif insère du silence initial; la piste est ensuite ajustée strictement à la durée vidéo par trim ou padding, sans modification de la source WAV.",
             "The final output contains exactly one video stream copied without re-encoding and one AAC-LC audio stream. Encoder profile `aac_low` and target 320000 bit/s are explicit; the measured stream profile must be LC and its measured bitrate is reported as a positive integer no greater than 512000 b/s, which may differ from the target. Stream-copy codec/container incompatibility fails during the sole mux invocation. AAC priming/padding may cause an absolute AAC/video duration delta up to 1024 samples/sample_rate; the exact reduced rational seconds and sample deltas, target/measured bitrate, and trim/pad counts are reported. The MP4 uses fragmented review flags `frag_keyframe+empty_moov+default_base_moof`; player compatibility is not evaluated and no final-master suitability is promised. AAC conversion is lossy; no video re-encode or source mutation is allowed.",
             "One thread and a cooperative global 600 s deadline cover read/hash, staging, validation, preflight, one mux invocation, output validation/hash and report. At most six children: source ffprobe, three capability listings, one mux, output ffprobe. Each listing ≤512 KiB, each ffprobe capture ≤256 KiB, mux stderr ≤1 MiB and total captured output ≤4 MiB (worst-case 3 MiB). The deadline cannot preempt a blocked system read or impose hard native CPU/RSS limits."
@@ -3795,7 +3795,19 @@
             }
           },
           "owow.ffmpeg": {
-            "input_profile": "j155-silent-mp4-plus-matching-j155-plan-report-plus-pcm16-wav",
+            "input_profile": "j155-silent-mp4-plus-matching-j155-plan-report-plus-canonical-riff-wave-pcm16le-44-byte-wav",
+            "pcm16_wav_input_profile_id": "canonical-riff-wav-44-byte-fmt16-data",
+            "pcm16_wav_input_profile": {
+              "container": "RIFF/WAVE",
+              "header_bytes": 44,
+              "encoding": "PCM signed 16-bit little-endian",
+              "format_chunk_bytes": 16,
+              "chunk_order": ["fmt ", "data"],
+              "additional_chunks": "reject",
+              "channels_allowed": [1, 2],
+              "sample_rate_hz_minimum": 8000,
+              "sample_rate_hz_maximum": 48000
+            },
             "j155_plan_format": "owow-segmented-lipsync-correction-plan-v1",
             "j155_report_format": "owow-segmented-lipsync-correction-report-v1",
             "report_format": "owow-j156-silent-video-audio-mux-report-v1",
