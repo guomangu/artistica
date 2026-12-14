@@ -1174,6 +1174,61 @@ ni chemin fourni. Voir le
 [guide opérateur](docs/usage/operator.md) pour les caps et la distinction avec
 les autres étapes de prévol.
 
+La commande facultative
+`remote-plan reconcile-transfer-inventory --inventory FILE --plan FILE`
+valide les deux documents avec leurs schémas locaux versionnés puis rapproche
+les déclarations de l'inventaire soumis avec les identifiants et volumes du
+plan. Elle n'altère pas la validation structurelle de
+`validate-transfer-inventory`. Une erreur de lecture, de limite ou de schéma
+échoue fermé; les IDs et chemins ne sont pas recopiés dans le rapport filtré.
+
+```sh
+PROJECT=./workspace/mon-projet
+TRANSFER_INVENTORY="$PROJECT/remote-media-transfer-inventory.json"
+PLAN="$PROJECT/remote-media-job-plan.json"
+owow --project "$PROJECT" remote-plan reconcile-transfer-inventory \
+  --inventory "$TRANSFER_INVENTORY" --plan "$PLAN"
+```
+
+Elle distingue le statut de concordance du `plan_id` et des trois quotes
+(`selected_offer_snapshot.quote_id` contre `provider_offer.quote_id` et
+`cost_plan.provider_quote_id`). Des valeurs présentes qui diffèrent produisent
+un mismatch; une valeur absente, nulle ou impossible à évaluer reste
+`not_evaluated`, jamais zéro.
+
+Le rapport filtré, en texte ou JSON, expose `inventory_schema_valid`,
+`plan_schema_valid`, `plan_id_status`, `provider_offer_quote_status`,
+`cost_plan_provider_quote_status`, `ingress_volume_status`,
+`egress_volume_status`, `reconciliation_scope=submitted_rows_only`,
+`budget_readiness=not_evaluated`, `launch_authorized=false`, `status=validated`
+ou `blocked` et un code `validation_code` générique. `validated` ne signifie
+pas readiness. Les statuts d'identité/devis sont
+`matched`/`mismatch`/`not_evaluated`; les statuts de volume sont
+`covered`/`not_covered`/`not_evaluated`. Un volume ne peut être `covered` ou
+`not_covered` que si les liens vers le plan et ses deux quotes sont tous
+`matched`.
+
+Pour une fiche v1.1, l'ingress soumis est la somme des
+`ingress_wire_bytes_estimated` plus `cost_plan.volumes.model_download_bytes`
+une seule fois; elle est comparée à `cost_plan.volumes.ingress_tb × 10^12`.
+Le sous-total de téléchargement des modèles est distinct des lignes soumises,
+mais déjà compris dans le volume ingress déclaré par le plan. L'egress soumis
+est comparé à `cost_plan.volumes.egress_tb × 10^12` à partir de
+`egress_wire_bytes_estimated`. Le calcul utilise un décimal exact et renvoie
+`covered`, `not_covered` ou `not_evaluated`; aucun champ nécessaire manquant
+ou nul n'est traité comme zéro. En v1.0, `byte_count` reste non qualifié et
+n'alimente aucun contrôle de volume; les deux statuts de volume restent
+`not_evaluated`. Le validateur ne prouve pas que le téléchargement modèle
+n'est pas aussi inclus dans les lignes soumises; il rapporte seulement
+l'addition définie, sans garantie de non-recouvrement.
+
+Ce rapprochement couvre uniquement les lignes effectivement soumises; il ne
+prouve pas l'exhaustivité, un volume réel ou facturé, la disponibilité ou les
+tarifs d'une offre. Il ne lit aucun chemin d'artefact, ne mesure aucun débit,
+ne calcule aucun prix et ne valide aucune readiness budgétaire. Le rapport
+garde `budget_readiness=not_evaluated` et `launch_authorized=false`. Il ne
+remplace pas `remote-plan preflight` et n'autorise aucun lancement.
+
 En 1.1.0, une ligne est unique par `(stage_id, artifact_id, direction)` et
 représente tous les essais de ce transfert logique. `payload_bytes` est la
 taille du contenu utile; `wire_bytes_estimated` et `wire_bytes_observed` sont
