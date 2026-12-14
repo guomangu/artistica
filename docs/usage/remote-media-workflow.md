@@ -780,6 +780,7 @@ Le rapport JSON et texte expose les mêmes champs : `status=validated` ou
 `blocked`, `inventory_schema_valid`, `plan_schema_valid`, `plan_id_status`,
 `provider_offer_quote_status`, `cost_plan_provider_quote_status`,
 `transfer_item_quote_bindings` en v1.1,
+`provider_id_binding_status` et `offer_id_binding_status` (v1.1),
 `ingress_volume_status`, `egress_volume_status`,
 `reconciliation_scope=submitted_rows_only`,
 `budget_readiness=not_evaluated`, `launch_authorized=false` et un
@@ -850,9 +851,10 @@ somme `wire_bytes_estimated` des lignes soumises dans la direction concernée.
 Le téléchargement des modèles du plan n'entre pas dans cette comparaison; il
 reste pris en compte une seule fois dans le contrôle de volume ingress.
 
-Le calcul n'est fait que pour la version 1.1 et lorsque
-`plan_id_status`, `provider_offer_quote_status` et
-`cost_plan_provider_quote_status` sont tous `matched`. La direction doit
+Le calcul n'est fait que pour la version 1.1 et lorsque les cinq liaisons
+globales — `plan_id_status`, `provider_offer_quote_status`,
+`cost_plan_provider_quote_status`, `provider_id_binding_status` et
+`offer_id_binding_status` — sont toutes `matched`. La direction doit
 contenir au moins une ligne, chaque ligne doit avoir son binding quote
 `matched` et ses deux totaux observé/estimé. Si la direction est vide, si l'une
 des valeurs est absente ou `null`, ou si une liaison ne correspond pas, le
@@ -866,7 +868,7 @@ négative; `not_evaluated` indique un delta indisponible. Ici, `matched`
 signifie que les totaux observé et estimé sont égaux, et non que les
 identifiants plan/devis sont liés. `wire_bytes_observed` reste une déclaration
 locale de l'utilisateur, pas une télémétrie OWOW ou fournisseur. Le delta et
-le volume ont des calculs distincts, mais partagent le gate des trois liaisons
+le volume ont des calculs distincts, mais partagent le gate des cinq liaisons
 globales et des quotes de chaque ligne de la direction. Le rapport porte sur
 `submitted_rows_only` et ne prouve ni trafic réel, ni inventaire complet,
 prix, readiness ou facture.
@@ -912,6 +914,36 @@ et ne déclenchent aucun calcul de prix, readiness ou autorisation;
 `launch_authorized=false` reste requis. Le `cost_plan` et le
 `budget-guard` continuent d'utiliser `provider_offer.rates`. Un binding ne
 constitue ni une facture ni une preuve d'offre actuelle ou de taux disponibles.
+
+### Vérifier l'identité déclarée du fournisseur et de l'offre (J185)
+
+Pour un inventaire `schema_version=1.1.0`, la sortie de
+`reconcile-transfer-inventory` ajoute `provider_id_binding_status` et
+`offer_id_binding_status`. Ils comparent respectivement
+`selected_offer_snapshot.provider_id` à `provider_offer.provider_id` et
+`selected_offer_snapshot.offer_id` à `provider_offer.offer_id`. Les statuts
+sont `matched`, `mismatch` ou `not_evaluated`; le rapport ne révèle pas les
+identifiants. `provider_id` est requis et non-null dans le schéma v1.1; seul
+`offer_id` est nullable et, s'il est explicitement `null`, son statut est
+`not_evaluated`. Une propriété obligatoire absente ou mal typée bloque la
+validation du schéma avant les bindings.
+
+Les deux statuts rejoignent le gate global des volumes et des deltas, avec
+`plan_id_status`, `provider_offer_quote_status` et
+`cost_plan_provider_quote_status`, `provider_id_binding_status` et
+`offer_id_binding_status`. Si l'un de ces cinq liens n'est pas
+`matched`, les volumes et deltas ingress et egress restent `null`/
+`not_evaluated`. Les bindings quote J183 par ligne et taux J184 restent
+rapportés indépendamment; les taux sont informatifs et n'entrent pas dans le
+gate, alors que le binding quote d'une ligne garde son effet sur sa seule
+direction.
+
+Ce mismatch reste un statut de champ : `status=validated` indique seulement
+qu'un rapport a été produit, jamais que les valeurs concordent. La sortie
+garde `launch_authorized=false`. Ces comparaisons locales ne vérifient ni
+l'offre en direct, ni sa fraîcheur, sa disponibilité, son prix, la readiness
+ou une autorisation. J185 n'ajoute aucun champ au rapport v1.0, dont la forme
+historique reste inchangée.
 
 ## Estimer les durées et produire une copie d'inventaire (J180/J181)
 
