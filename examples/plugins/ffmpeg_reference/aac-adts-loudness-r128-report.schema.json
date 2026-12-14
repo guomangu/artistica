@@ -14,9 +14,9 @@
       "pattern": "^(?:0|[1-9][0-9]*)(?:\\.[0-9]*[1-9])?$",
       "description": "Canonical finite base-10 decimal without exponent, plus sign, leading zeroes, or trailing fractional zeroes. The handler additionally enforces 0 < duration <= 300 seconds."
     },
-    "metric_unit": {
-      "const": "centi_db",
-      "description": "Integer metric values use an exact scale of 100 units; input_lra is expressed in centi-LU, while loudness levels and true peak use centi-dB units."
+    "metric_scale": {
+      "const": "centi",
+      "description": "Integer metric values use one hundredth of each field's native unit: input_i and input_thresh are centi-LUFS, input_lra is centi-LU, and input_tp is centi-dBTP."
     },
     "metrics": {
       "type": "object",
@@ -70,7 +70,7 @@
   "required": [
     "schema_version",
     "source_duration_seconds",
-    "metric_unit",
+    "metric_scale",
     "metrics"
   ],
   "additionalProperties": false
