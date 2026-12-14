@@ -1,0 +1,174 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:owow:schema:mp4-selected-scene-interval-clips-report:v1",
+  "title": "OWOW MP4 selected scene interval clips report v1",
+  "description": "Closed structural schema for a batch of independently encoded silent MP4 proxy clips. Each interval’s source PTS values are restricted to the exact-integer range used by FFmpeg AVExpr/setpts. The report binds source interval provenance to output files but does not assert output frame-count or exact end-coverage equivalence. Cross-artifact equality, selection order and output validation are enforced by the handler.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": "1.0.0"
+    },
+    "source_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "SHA-256 of exact source MP4 bytes."
+    },
+    "interval_report_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "SHA-256 of exact J149 selected scene interval report bytes."
+    },
+    "scene_report_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "J147 source report hash inherited from J149."
+    },
+    "preview_report_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "J148 preview report hash inherited from J149."
+    },
+    "video_stream_index": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 7,
+      "description": "Global ffprobe stream index selected in the source MP4."
+    },
+    "time_base": {
+      "type": "string",
+      "maxLength": 32,
+      "pattern": "^[1-9][0-9]*/[1-9][0-9]*$",
+      "description": "Exact positive source stream time_base used by every reported start/end PTS."
+    },
+    "timestamp_origin": {
+      "const": "zero_based_after_source_pts_trim",
+      "description": "Each output clip timeline is rebased to zero only after exact source-PTS trimming."
+    },
+    "encoding_profile": {
+      "const": "ffmpeg-mpeg4-qv5-yuv420p-fragmented-mp4",
+      "description": "Fixed lossy MPEG-4 Part 2 profile using the native mpeg4 encoder, q:v 5 and yuv420p in a fragmented MP4 container."
+    },
+    "candidate_indexes": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 32,
+      "uniqueItems": true,
+      "items": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 4095
+      },
+      "description": "Explicit requested J149 candidate indexes. Strict ascending order and membership in the J149 intervals array are handler invariants."
+    },
+    "clips": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 32,
+      "items": {
+        "type": "object",
+        "properties": {
+          "candidate_index": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 4095,
+            "description": "J149 candidate index represented by this output artifact."
+          },
+          "start_pts": {
+            "type": "integer",
+            "minimum": -9007199254740992,
+            "maximum": 9007199254740992,
+            "description": "Exact source PTS in the source time_base, constrained to ±2^53 so FFmpeg AVExpr can compare it without integer-rounding."
+          },
+          "end_pts_exclusive": {
+            "type": "integer",
+            "minimum": -9007199254740992,
+            "maximum": 9007199254740992,
+            "description": "Exact source PTS in the source time_base, constrained to ±2^53 so FFmpeg AVExpr can compare it without integer-rounding."
+          },
+          "duration_pts": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740992,
+            "description": "Exact positive source-tick duration=end_pts_exclusive-start_pts, capped at 2^53 for exact setpts arithmetic; handler checks the relation with integer arithmetic."
+          },
+          "output_sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "description": "SHA-256 of exact output MP4 clip bytes."
+          },
+          "output_bytes": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 268435456,
+            "description": "Output MP4 byte count; each clip is capped at 256 MiB and the batch aggregate is capped at 512 MiB by the handler."
+          },
+          "video_codec": {
+            "const": "mpeg4",
+            "description": "ffprobe codec_name for the MPEG-4 Part 2 output video stream."
+          },
+          "pixel_format": {
+            "const": "yuv420p",
+            "description": "Output pixel format of the fixed encoding profile."
+          },
+          "timestamp_origin": {
+            "const": "zero_based_after_source_pts_trim"
+          },
+          "width_px": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1920,
+            "description": "Measured output video width; handler also checks the configured pixel-area cap."
+          },
+          "height_px": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1920,
+            "description": "Measured output video height; handler also checks the configured pixel-area cap."
+          },
+          "output_time_base": {
+            "type": "string",
+            "maxLength": 32,
+            "pattern": "^[1-9][0-9]*/[1-9][0-9]*$",
+            "description": "Exact positive rational time_base measured by ffprobe on this output clip; distinct from the source time_base."
+          },
+          "output_start_pts": {
+            "const": 0,
+            "description": "ffprobe-measured first output stream PTS; handler requires zero origin for each standalone clip."
+          }
+        },
+        "required": [
+          "candidate_index",
+          "start_pts",
+          "end_pts_exclusive",
+          "duration_pts",
+          "output_sha256",
+          "output_bytes",
+          "video_codec",
+          "pixel_format",
+          "timestamp_origin",
+          "width_px",
+          "height_px",
+          "output_time_base",
+          "output_start_pts"
+        ],
+        "additionalProperties": false,
+        "description": "One output artifact per requested candidate, in candidate_indexes order. Handler verifies the clip count, exact source interval, output time_base/start PTS, dimensions, codec, pixel format, zero origin and hashes."
+      },
+      "description": "One output proxy per requested candidate, in candidate_indexes order. Handler verifies the clip count, source interval association and output codec/time_base/zero start/dimensions/hash, but does not verify output frame count or end coverage against the source interval."
+    }
+  },
+  "required": [
+    "schema_version",
+    "source_sha256",
+    "interval_report_sha256",
+    "scene_report_sha256",
+    "preview_report_sha256",
+    "video_stream_index",
+    "time_base",
+    "timestamp_origin",
+    "encoding_profile",
+    "candidate_indexes",
+    "clips"
+  ],
+  "additionalProperties": false
+}
