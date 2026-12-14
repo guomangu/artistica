@@ -46,6 +46,7 @@ OP_EXTRACT_WEBVTT = "video.analyze.mp4-subtitles-to-webvtt"
 OP_BURN_WEBVTT = "video.synthesize.webvtt-to-burned-mp4"
 OP_EXTRACT_FRAME_SEQUENCE = "video.analyze.mp4-to-png-sequence"
 OP_ANALYZE_SCENE_CUTS = "video.analyze.mp4-scene-cuts"
+OP_PREVIEW_SCENE_CUTS = "video.analyze.mp4-selected-scene-previews"
 
 _MAX_FRAMES = 120
 _MAX_FRAME_BYTES = 32 * 1024 * 1024
@@ -103,6 +104,15 @@ _SCENE_CUT_CANDIDATE_LINE_BYTES_MAX = 256
 _SCENE_CUT_NON_EVENT_BYTES_MAX = 1024 * 1024
 _SCENE_CUT_REPORT_BYTES = 512 * 1024
 _SCENE_CUT_CANDIDATES_MAX = 4096
+_SCENE_PREVIEW_CANDIDATES_MAX = 32
+_SCENE_PREVIEW_FRAME_BYTES = 16 * 1024 * 1024
+_SCENE_PREVIEW_TOTAL_BYTES = 128 * 1024 * 1024
+_SCENE_PREVIEW_TEMP_BYTES = 256 * 1024 * 1024
+_SCENE_PREVIEW_REPORT_BYTES = 256 * 1024
+_SCENE_PREVIEW_LOG_BYTES_PER_FRAME = 32 * 1024
+_SCENE_PREVIEW_LOG_BYTES_MAX = _SCENE_PREVIEW_CANDIDATES_MAX * _SCENE_PREVIEW_LOG_BYTES_PER_FRAME
+_SCENE_PREVIEW_MAX_EXACT_DOUBLE_INT = 1 << 53
+_SCENE_PREVIEW_TIMEOUT_SECONDS = 600.0
 _SCENE_CUT_DECIMAL = re.compile(r"(?:0|[1-9][0-9]*)(?:\.[0-9]+)?\Z")
 _SCENE_CUT_SIGNED_DECIMAL = re.compile(r"-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?\Z")
 _SCENE_CUT_TIME_BASE = re.compile(r"([1-9][0-9]{0,11})/([1-9][0-9]{0,11})\Z")
@@ -156,6 +166,7 @@ def handlers() -> Mapping[str, AdapterHandler]:
         OP_BURN_WEBVTT: _burn_webvtt_handler,
         OP_EXTRACT_FRAME_SEQUENCE: _extract_frame_sequence_handler,
         OP_ANALYZE_SCENE_CUTS: _analyze_scene_cuts_handler,
+        OP_PREVIEW_SCENE_CUTS: _preview_scene_cuts_handler,
     }
 
 
@@ -339,6 +350,123 @@ def _stream_stdout(
         reader.join(timeout=1.0)
 
 
+def _stream_stdout_bounded_stderr(
+    executable: str,
+    arguments: Sequence[str],
+    *,
+    cwd: str,
+    deadline: float,
+    max_stdout_bytes: int,
+    max_stderr_bytes: int,
+    stderr_capture: bytearray,
+) -> Iterator[bytes]:
+    """Stream binary stdout while draining a separately capped diagnostic pipe."""
+
+    _remaining(deadline)
+    try:
+        process = subprocess.Popen(
+            [executable, *arguments],
+            cwd=cwd,
+            env=_minimal_environment(executable, cwd),
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            shell=False,
+            close_fds=True,
+            start_new_session=(os.name == "posix"),
+        )
+    except OSError as exc:
+        raise FFmpegAdapterError("Le processus multimédia n'a pas pu démarrer.") from exc
+
+    assert process.stdout is not None and process.stderr is not None
+    events: queue.Queue[tuple[str, object]] = queue.Queue(maxsize=4)
+    stop_reader = threading.Event()
+    reader_errors: list[BaseException] = []
+    eof = object()
+
+    def drain_pipe(kind: str, source: Any) -> None:
+        try:
+            while not stop_reader.is_set():
+                chunk = source.read(_READ_CHUNK)
+                if not chunk:
+                    break
+                while not stop_reader.is_set():
+                    try:
+                        events.put((kind, chunk), timeout=0.1)
+                        break
+                    except queue.Full:
+                        continue
+        except BaseException as exc:  # noqa: BLE001 - relayed to the owning thread
+            reader_errors.append(exc)
+        finally:
+            while not stop_reader.is_set():
+                try:
+                    events.put((kind, eof), timeout=0.1)
+                    break
+                except queue.Full:
+                    continue
+
+    readers = (
+        threading.Thread(target=drain_pipe, args=("stdout", process.stdout), name="owow-ffmpeg-stdout", daemon=True),
+        threading.Thread(target=drain_pipe, args=("stderr", process.stderr), name="owow-ffmpeg-stderr", daemon=True),
+    )
+    for reader in readers:
+        reader.start()
+
+    completed: set[str] = set()
+    stdout_total = 0
+    try:
+        while len(completed) < 2:
+            timeout = min(0.1, _remaining(deadline))
+            try:
+                kind, item = events.get(timeout=timeout)
+            except queue.Empty:
+                if process.poll() is not None and not any(reader.is_alive() for reader in readers):
+                    break
+                continue
+            if item is eof:
+                completed.add(kind)
+                continue
+            if not isinstance(item, bytes):
+                raise FFmpegAdapterError("Le processus multimédia a produit un bloc non binaire.")
+            if kind == "stdout":
+                stdout_total += len(item)
+                if stdout_total > max_stdout_bytes:
+                    raise FFmpegAdapterError("Les images sélectionnées dépassent leur plafond total.")
+                yield item
+            else:
+                if len(stderr_capture) + len(item) > max_stderr_bytes:
+                    raise FFmpegAdapterError("Les journaux FFmpeg dépassent leur plafond combiné.")
+                stderr_capture.extend(item)
+
+        try:
+            return_code = process.wait(timeout=_remaining(deadline))
+        except subprocess.TimeoutExpired as exc:
+            raise FFmpegAdapterError("Le délai maximal du sous-processus est dépassé.") from exc
+        if reader_errors:
+            raise FFmpegAdapterError("La lecture des sorties du sous-processus a échoué.") from reader_errors[0]
+        if completed != {"stdout", "stderr"}:
+            raise FFmpegAdapterError("Les pipes du processus multimédia se sont interrompus.")
+        if return_code != 0:
+            raise FFmpegAdapterError("Le processus multimédia a échoué; ses détails système sont masqués.")
+        if stdout_total == 0:
+            raise FFmpegAdapterError("Le processus multimédia n'a produit aucune image sélectionnée.")
+    except (FFmpegAdapterError, GeneratorExit):
+        _stop_process(process)
+        raise
+    finally:
+        stop_reader.set()
+        if process.poll() is None:
+            _stop_process(process)
+        for pipe in (process.stdout, process.stderr):
+            try:
+                pipe.close()
+            except OSError:
+                pass
+        for reader in readers:
+            reader.join(timeout=1.0)
+
+
 def _ffmpeg_listing(ffmpeg: str, option: str, cwd: str, deadline: float) -> str:
     chunks = _stream_stdout(
         ffmpeg,
@@ -432,15 +560,24 @@ def _read_exact(source: AdapterInput, amount: int) -> bytes:
     return result
 
 
-def _check_png_header(header: bytes) -> tuple[int, int]:
+def _check_png_header(
+    header: bytes,
+    *,
+    max_width: int = _MAX_WIDTH,
+    max_height: int = _MAX_HEIGHT,
+    max_pixels: int = _MAX_WIDTH * _MAX_HEIGHT,
+) -> tuple[int, int]:
     if len(header) < 24 or header[:8] != _PNG_SIGNATURE:
         raise FFmpegAdapterError("Une image d'entrée n'est pas un PNG reconnu.")
     if int.from_bytes(header[8:12], "big") != 13 or header[12:16] != b"IHDR":
         raise FFmpegAdapterError("L'image PNG ne possède pas un en-tête IHDR simple valide.")
     width = int.from_bytes(header[16:20], "big")
     height = int.from_bytes(header[20:24], "big")
-    if width < 1 or height < 1 or width > _MAX_WIDTH or height > _MAX_HEIGHT:
-        raise FFmpegAdapterError("Les dimensions PNG dépassent le profil maximal 1920×1080.")
+    if (
+        width < 1 or height < 1 or width > max_width or height > max_height
+        or width * height > max_pixels
+    ):
+        raise FFmpegAdapterError("Les dimensions PNG dépassent le profil maximal déclaré.")
     return width, height
 
 
@@ -646,6 +783,13 @@ def _stage_png_sequence(
     *,
     source_bytes: int,
     deadline: float,
+    expected_count: int = _FRAME_SEQUENCE_COUNT,
+    max_frame_bytes: int = _MAX_FRAME_BYTES,
+    max_total_bytes: int = _MAX_SEQUENCE_BYTES,
+    max_width: int = _MAX_WIDTH,
+    max_height: int = _MAX_HEIGHT,
+    max_pixels: int = _MAX_WIDTH * _MAX_HEIGHT,
+    max_staging_bytes: int = _FRAME_SEQUENCE_TEMP_BYTES,
 ) -> tuple[tuple[Path, ...], tuple[int, int], int]:
     """Split, CRC-check, and stage the full sequence; close FFmpeg on every exit path."""
 
@@ -656,6 +800,13 @@ def _stage_png_sequence(
             directory,
             source_bytes=source_bytes,
             deadline=deadline,
+            expected_count=expected_count,
+            max_frame_bytes=max_frame_bytes,
+            max_total_bytes=max_total_bytes,
+            max_width=max_width,
+            max_height=max_height,
+            max_pixels=max_pixels,
+            max_staging_bytes=max_staging_bytes,
         )
     finally:
         source.close()
@@ -667,6 +818,13 @@ def _stage_png_sequence_from_reader(
     *,
     source_bytes: int,
     deadline: float,
+    expected_count: int = _FRAME_SEQUENCE_COUNT,
+    max_frame_bytes: int = _MAX_FRAME_BYTES,
+    max_total_bytes: int = _MAX_SEQUENCE_BYTES,
+    max_width: int = _MAX_WIDTH,
+    max_height: int = _MAX_HEIGHT,
+    max_pixels: int = _MAX_WIDTH * _MAX_HEIGHT,
+    max_staging_bytes: int = _FRAME_SEQUENCE_TEMP_BYTES,
 ) -> tuple[tuple[Path, ...], tuple[int, int], int]:
     """Validate PNG signatures, chunk boundaries/CRCs, dimensions and sequence count."""
 
@@ -678,8 +836,8 @@ def _stage_png_sequence_from_reader(
         signature = source.read_exact(len(_PNG_SIGNATURE), allow_eof=True)
         if signature is None:
             break
-        if len(staged) >= _FRAME_SEQUENCE_COUNT:
-            raise FFmpegAdapterError("FFmpeg a produit plus de 120 images PNG.")
+        if len(staged) >= expected_count:
+            raise FFmpegAdapterError("FFmpeg a produit plus d'images PNG que le nombre sélectionné.")
         if signature != _PNG_SIGNATURE:
             raise FFmpegAdapterError("La séquence FFmpeg contient une image PNG mal formée.")
 
@@ -698,12 +856,12 @@ def _stage_png_sequence_from_reader(
                     nonlocal frame_bytes, total_bytes
                     next_frame_bytes = frame_bytes + len(data)
                     next_total_bytes = total_bytes + len(data)
-                    if next_frame_bytes > _MAX_FRAME_BYTES:
-                        raise FFmpegAdapterError("Une image extraite dépasse 32 Mio.")
-                    if next_total_bytes > _MAX_SEQUENCE_BYTES:
-                        raise FFmpegAdapterError("La séquence extraite dépasse 128 Mio au total.")
-                    if source_bytes + next_total_bytes > _FRAME_SEQUENCE_TEMP_BYTES:
-                        raise FFmpegAdapterError("Le staging temporaire dépasse 256 Mio.")
+                    if next_frame_bytes > max_frame_bytes:
+                        raise FFmpegAdapterError("Une image extraite dépasse le plafond par image.")
+                    if next_total_bytes > max_total_bytes:
+                        raise FFmpegAdapterError("La séquence extraite dépasse le plafond cumulé.")
+                    if source_bytes + next_total_bytes > max_staging_bytes:
+                        raise FFmpegAdapterError("Le staging temporaire dépasse le plafond déclaré.")
                     written = target.write(data)
                     if written != len(data):
                         raise FFmpegAdapterError("L'écriture temporaire d'un PNG extrait est incomplète.")
@@ -719,12 +877,12 @@ def _stage_png_sequence_from_reader(
                     chunk_type = chunk_header[4:8]
                     if any(not (65 <= byte <= 90 or 97 <= byte <= 122) for byte in chunk_type):
                         raise FFmpegAdapterError("Le PNG extrait contient un type de chunk invalide.")
-                    if frame_bytes + 12 + length > _MAX_FRAME_BYTES:
-                        raise FFmpegAdapterError("Une image extraite dépasserait 32 Mio.")
-                    if total_bytes + 12 + length > _MAX_SEQUENCE_BYTES:
-                        raise FFmpegAdapterError("La séquence extraite dépasserait 128 Mio.")
-                    if source_bytes + total_bytes + 12 + length > _FRAME_SEQUENCE_TEMP_BYTES:
-                        raise FFmpegAdapterError("Le staging temporaire dépasserait 256 Mio.")
+                    if frame_bytes + 12 + length > max_frame_bytes:
+                        raise FFmpegAdapterError("Une image extraite dépasserait le plafond par image.")
+                    if total_bytes + 12 + length > max_total_bytes:
+                        raise FFmpegAdapterError("La séquence extraite dépasserait le plafond cumulé.")
+                    if source_bytes + total_bytes + 12 + length > max_staging_bytes:
+                        raise FFmpegAdapterError("Le staging temporaire dépasserait le plafond déclaré.")
                     if first_chunk:
                         if chunk_type != b"IHDR" or length != 13:
                             raise FFmpegAdapterError("Chaque PNG extrait doit commencer par un IHDR valide.")
@@ -746,7 +904,12 @@ def _stage_png_sequence_from_reader(
                         assert data is not None
                         write_checked(data)
                         checksum = zlib.crc32(data, checksum)
-                        width_height = _check_png_header(signature + chunk_header + data)
+                        width_height = _check_png_header(
+                            signature + chunk_header + data,
+                            max_width=max_width,
+                            max_height=max_height,
+                            max_pixels=max_pixels,
+                        )
                         if dimensions is None:
                             dimensions = width_height
                         elif width_height != dimensions:
@@ -780,8 +943,8 @@ def _stage_png_sequence_from_reader(
             raise FFmpegAdapterError("Les PNG extraits ne peuvent pas être préparés dans le stockage temporaire.") from exc
         staged.append(path)
 
-    if len(staged) != _FRAME_SEQUENCE_COUNT or dimensions is None:
-        raise FFmpegAdapterError("FFmpeg n'a pas produit exactement 120 PNG structurellement complets pour la fenêtre demandée.")
+    if len(staged) != expected_count or dimensions is None:
+        raise FFmpegAdapterError("FFmpeg n'a pas produit le nombre exact de PNG structurellement complets demandé.")
     return tuple(staged), dimensions, total_bytes
 
 
@@ -1385,6 +1548,379 @@ def _analyze_scene_cuts_handler(
             raise FFmpegAdapterError("Le rapport scdet dépasse 512 Kio.")
         _remaining(deadline)
         return {"report": (serialized,)}
+
+
+def _validate_scene_preview_parameters(parameters: Mapping[str, Any]) -> list[int]:
+    if not isinstance(parameters, Mapping) or set(parameters) != {"candidate_indexes"}:
+        raise FFmpegAdapterError("L'aperçu exige uniquement candidate_indexes explicite.")
+    indexes = parameters["candidate_indexes"]
+    if type(indexes) is not list or not 1 <= len(indexes) <= _SCENE_PREVIEW_CANDIDATES_MAX:
+        raise FFmpegAdapterError("candidate_indexes doit contenir de 1 à 32 indexes explicites.")
+    previous = -1
+    for index in indexes:
+        if type(index) is not int or index < 0 or index <= previous:
+            raise FFmpegAdapterError("Les indexes candidats doivent être des entiers exacts, distincts et strictement ordonnés.")
+        previous = index
+    return indexes
+
+
+def _read_scene_preview_report(reader: AdapterInput, deadline: float) -> bytes:
+    data = bytearray()
+    while True:
+        _remaining(deadline)
+        chunk = _read_chunk(reader, min(_READ_CHUNK, _SCENE_CUT_REPORT_BYTES + 1 - len(data)))
+        if not chunk:
+            return bytes(data)
+        data.extend(chunk)
+        if len(data) > _SCENE_CUT_REPORT_BYTES:
+            raise FFmpegAdapterError("Le rapport scdet dépasse 512 Kio.")
+
+
+def _strict_scene_preview_json(raw: bytes) -> Mapping[str, Any]:
+    def object_pairs(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+        result: dict[str, Any] = {}
+        for key, value in pairs:
+            if key in result:
+                raise ValueError("duplicate key")
+            result[key] = value
+        return result
+
+    def reject_constant(_value: str) -> None:
+        raise ValueError("non-finite number")
+
+    try:
+        value = json.loads(
+            raw.decode("utf-8", errors="strict"),
+            object_pairs_hook=object_pairs,
+            parse_constant=reject_constant,
+        )
+    except (UnicodeDecodeError, ValueError, RecursionError) as exc:
+        raise FFmpegAdapterError("Le rapport scdet n'est pas un JSON UTF-8 strict valide.") from exc
+    if not isinstance(value, Mapping):
+        raise FFmpegAdapterError("Le rapport scdet doit être un objet JSON.")
+    return value
+
+
+def _validate_scene_preview_report(
+    raw: bytes,
+    candidate_indexes: Sequence[int],
+) -> tuple[Mapping[str, Any], tuple[Mapping[str, Any], ...]]:
+    report = _strict_scene_preview_json(raw)
+    expected_fields = {
+        "schema_version", "source_sha256", "source_duration_seconds",
+        "video_stream_index", "time_base", "threshold_milli", "candidates",
+    }
+    if set(report) != expected_fields or report.get("schema_version") != "1.1.0":
+        raise FFmpegAdapterError("L'aperçu exige la forme fermée d'un rapport scdet J147 schema_version 1.1.0.")
+    source_sha256 = report.get("source_sha256")
+    if type(source_sha256) is not str or re.fullmatch(r"[0-9a-f]{64}", source_sha256) is None:
+        raise FFmpegAdapterError("Le hash source du rapport scdet est invalide.")
+    duration_text = report.get("source_duration_seconds")
+    duration = _scene_cut_decimal(
+        duration_text,
+        label="La durée du rapport scdet",
+        maximum=_MAX_VIDEO_DURATION,
+    )
+    if duration <= 0 or _canonical_scene_decimal(duration) != duration_text:
+        raise FFmpegAdapterError("La durée du rapport scdet n'est pas canonique ou positive.")
+    stream_index = report.get("video_stream_index")
+    if type(stream_index) is not int or not 0 <= stream_index < _MAX_STREAMS:
+        raise FFmpegAdapterError("L'index de flux du rapport scdet est invalide.")
+    time_base = report.get("time_base")
+    canonical_time_base = _canonical_scene_time_base(time_base)
+    if canonical_time_base != time_base:
+        raise FFmpegAdapterError("Le time_base du rapport scdet n'est pas canonique.")
+    threshold_milli = report.get("threshold_milli")
+    if type(threshold_milli) is not int or not 0 <= threshold_milli <= 100_000:
+        raise FFmpegAdapterError("Le seuil du rapport scdet est invalide.")
+    candidates = report.get("candidates")
+    if type(candidates) is not list or len(candidates) > _SCENE_CUT_CANDIDATES_MAX:
+        raise FFmpegAdapterError("La liste de candidats du rapport scdet dépasse sa limite de 4096.")
+
+    previous_pts: int | None = None
+    previous_timestamp: Decimal | None = None
+    for candidate in candidates:
+        if not isinstance(candidate, Mapping) or set(candidate) != {"timestamp_seconds", "score_milli", "pts"}:
+            raise FFmpegAdapterError("Un candidat scdet ne respecte pas ses clés fermées v1.1.")
+        timestamp_text = candidate.get("timestamp_seconds")
+        timestamp = _scene_cut_signed_decimal(timestamp_text, label="Le timestamp d'affichage scdet")
+        if _canonical_scene_decimal(timestamp) != timestamp_text or timestamp >= duration:
+            raise FFmpegAdapterError("Le timestamp d'affichage scdet n'est pas canonique ou dépasse la durée.")
+        score_milli = candidate.get("score_milli")
+        if type(score_milli) is not int or not threshold_milli <= score_milli <= 100_000:
+            raise FFmpegAdapterError("Le score entier d'un candidat scdet est invalide.")
+        pts = candidate.get("pts")
+        if type(pts) is not int or not -(1 << 63) <= pts <= (1 << 63) - 1:
+            raise FFmpegAdapterError("Le PTS d'un candidat doit être un entier signé int64 exact.")
+        if previous_pts is not None and pts <= previous_pts:
+            raise FFmpegAdapterError("Les PTS candidats du rapport ne sont pas strictement ordonnés.")
+        if previous_timestamp is not None and timestamp <= previous_timestamp:
+            raise FFmpegAdapterError("Les timestamps d'affichage des candidats ne sont pas strictement ordonnés.")
+        previous_pts = pts
+        previous_timestamp = timestamp
+
+    if not candidates or candidate_indexes[-1] >= len(candidates):
+        raise FFmpegAdapterError("Un index choisi ne désigne aucun candidat du rapport scdet.")
+    selected = tuple(candidates[index] for index in candidate_indexes)
+    if any(abs(candidate["pts"]) > _SCENE_PREVIEW_MAX_EXACT_DOUBLE_INT for candidate in selected):
+        raise FFmpegAdapterError("Un PTS choisi dépasse la plage exactement représentable par select AVExpr.")
+    return report, selected
+
+
+def _scene_preview_seek_timestamp(pts: int, time_base: str) -> str:
+    numerator_text, denominator_text = time_base.split("/", 1)
+    numerator, denominator = int(numerator_text), int(denominator_text)
+    # Floor at AV_TIME_BASE precision so the demux seek cannot move past the
+    # exact source PTS. This remains a hint only; select(pts) is authoritative.
+    seek_microseconds = (pts * numerator * 1_000_000) // denominator
+    if not -(1 << 63) <= seek_microseconds <= (1 << 63) - 1:
+        raise FFmpegAdapterError("Le PTS dépasse la plage signée microseconde du parseur seek FFmpeg.")
+    sign = "-" if seek_microseconds < 0 else ""
+    whole, fractional = divmod(abs(seek_microseconds), 1_000_000)
+    return f"{sign}{whole}.{fractional:06d}"
+
+
+def _scene_preview_showinfo_pts(raw: bytes, source_time_base: str) -> int:
+    if not raw or len(raw) > _SCENE_PREVIEW_LOG_BYTES_PER_FRAME or not raw.endswith(b"\n"):
+        raise FFmpegAdapterError("Les journaux showinfo sont absents, tronqués ou trop volumineux.")
+    try:
+        text = raw.decode("utf-8", errors="strict")
+    except UnicodeDecodeError as exc:
+        raise FFmpegAdapterError("Les journaux FFmpeg ne sont pas en UTF-8 strict.") from exc
+
+    configs: list[tuple[str, str]] = []
+    frames: list[tuple[str, int, int]] = []
+    for line in text.splitlines():
+        if "Parsed_showinfo_" not in line:
+            continue
+        if len(line.encode("utf-8")) + 1 > 4096:
+            raise FFmpegAdapterError("Une ligne showinfo dépasse 4096 octets.")
+        config_match = _SCENE_CUT_SHOWINFO_CONFIG_LINE.fullmatch(line)
+        if config_match is not None:
+            context, time_base = config_match.groups()
+            configs.append((context, _canonical_scene_time_base(time_base)))
+            continue
+        frame_match = _SCENE_CUT_SHOWINFO_FRAME_LINE.fullmatch(line)
+        if frame_match is None:
+            raise FFmpegAdapterError("Une ligne showinfo est ambiguë ou tronquée.")
+        context, frame_index_text, pts_text, _pts_time_text = frame_match.groups()
+        frame_index, pts = int(frame_index_text), int(pts_text)
+        if frame_index != 0 or not -(1 << 63) <= pts <= (1 << 63) - 1:
+            raise FFmpegAdapterError("La frame showinfo n'a pas un index/PTS valide.")
+        if abs(pts) > _SCENE_PREVIEW_MAX_EXACT_DOUBLE_INT:
+            raise FFmpegAdapterError("Le PTS showinfo dépasse la plage exacte de select AVExpr.")
+        frames.append((context, frame_index, pts))
+
+    if len(configs) != 1 or len(frames) != 1:
+        raise FFmpegAdapterError("Chaque extraction doit produire une configuration et exactement une frame showinfo.")
+    config_context, filter_time_base = configs[0]
+    frame_context, _frame_index, pts = frames[0]
+    if frame_context != config_context or filter_time_base != source_time_base:
+        raise FFmpegAdapterError("Le time_base showinfo ne correspond pas au flux vidéo source.")
+    return pts
+
+
+def _sha256_file(path: Path, *, maximum: int, deadline: float) -> tuple[str, int]:
+    digest = hashlib.sha256()
+    total = 0
+    try:
+        with path.open("rb") as source:
+            while True:
+                _remaining(deadline)
+                chunk = source.read(_READ_CHUNK)
+                if not chunk:
+                    break
+                total += len(chunk)
+                if total > maximum:
+                    raise FFmpegAdapterError("Une image sélectionnée dépasse 16 Mio.")
+                digest.update(chunk)
+    except OSError as exc:
+        raise FFmpegAdapterError("Une image sélectionnée ne peut pas être hachée.") from exc
+    if total < 45:
+        raise FFmpegAdapterError("Une image sélectionnée est incomplète.")
+    return digest.hexdigest(), total
+
+
+def _preview_scene_cuts_handler(
+    inputs: Mapping[str, Sequence[AdapterInput]],
+    parameters: Mapping[str, Any],
+    context: ExecutionContext,
+) -> Mapping[str, AdapterOutputBatch | Iterable[bytes]]:
+    """Return only explicitly selected, exact-PTS PNG previews plus provenance."""
+    del context
+    candidate_indexes = _validate_scene_preview_parameters(parameters)
+    ports = _exact_ports(inputs, {"video", "scene_report"})
+    if len(ports["video"]) != 1 or len(ports["scene_report"]) != 1:
+        raise FFmpegAdapterError("L'aperçu exige exactement un MP4 et un rapport scdet.")
+
+    deadline = time.monotonic() + _SCENE_PREVIEW_TIMEOUT_SECONDS
+    raw_report = _read_scene_preview_report(ports["scene_report"][0], deadline)
+    if not raw_report:
+        raise FFmpegAdapterError("Le rapport scdet est vide.")
+    report, selected_candidates = _validate_scene_preview_report(raw_report, candidate_indexes)
+
+    ffprobe = _resolve_binary("ffprobe")
+    ffmpeg = _resolve_binary("ffmpeg")
+    temporary: tempfile.TemporaryDirectory | None = tempfile.TemporaryDirectory(
+        prefix="owow-ffmpeg-scene-preview-"
+    )
+    try:
+        assert temporary is not None
+        directory = Path(temporary.name)
+        video_path = directory / "input.mp4"
+        source_hasher = hashlib.sha256()
+        source_bytes = _copy_video_input(
+            ports["video"][0],
+            video_path,
+            deadline,
+            hasher=source_hasher,
+        )
+        if source_bytes <= 12:
+            raise FFmpegAdapterError("Le MP4 source est vide ou trop court pour son conteneur.")
+        source_sha256 = source_hasher.hexdigest()
+        if source_sha256 != report["source_sha256"]:
+            raise FFmpegAdapterError("Le rapport scdet appartient à des octets MP4 différents.")
+
+        stream_index = report["video_stream_index"]
+        probe_arguments = [
+            "-nostdin", "-v", "error", "-xerror",
+            "-protocol_whitelist", "file,pipe", "-threads", "1",
+            "-show_entries",
+            "format=format_name,duration:format_tags=major_brand,compatible_brands:stream=index,codec_type,time_base,duration,width,height",
+            "-show_format", "-show_streams", "-of", "json", str(video_path),
+        ]
+        raw_probe = b"".join(_stream_stdout(
+            ffprobe,
+            probe_arguments,
+            cwd=str(directory),
+            deadline=deadline,
+            max_bytes=_MAX_METADATA_BYTES,
+        ))
+        duration, source_time_base = _scene_cut_source_properties(raw_probe, selected_index=stream_index)
+        if duration != _scene_cut_decimal(
+            report["source_duration_seconds"],
+            label="La durée du rapport scdet",
+            maximum=_MAX_VIDEO_DURATION,
+        ):
+            raise FFmpegAdapterError("La durée mesurée du MP4 ne correspond pas au rapport scdet.")
+        if source_time_base != report["time_base"]:
+            raise FFmpegAdapterError("Le time_base du flux vidéo courant ne correspond pas au rapport scdet.")
+        probe_value = _strict_ffprobe_json(raw_probe)
+        matching_streams = [
+            stream for stream in probe_value["streams"]
+            if isinstance(stream, Mapping) and stream.get("index") == stream_index
+        ]
+        if len(matching_streams) != 1:
+            raise FFmpegAdapterError("ffprobe n'a pas identifié sans ambiguïté le flux vidéo choisi.")
+        width, height = matching_streams[0].get("width"), matching_streams[0].get("height")
+        if (
+            type(width) is not int or type(height) is not int
+            or not 1 <= width <= _MAX_WIDTH or not 1 <= height <= _MAX_HEIGHT
+        ):
+            raise FFmpegAdapterError("Les dimensions source dépassent la limite preview 1920×1080.")
+
+        png_paths: list[Path] = []
+        png_records: list[dict[str, Any]] = []
+        total_png_bytes = 0
+        total_log_bytes = 0
+        for index, candidate in zip(candidate_indexes, selected_candidates):
+            pts = candidate["pts"]
+            seek_timestamp = _scene_preview_seek_timestamp(pts, source_time_base)
+            remaining_total = _SCENE_PREVIEW_TOTAL_BYTES - total_png_bytes
+            if remaining_total <= 0 or source_bytes + total_png_bytes >= _SCENE_PREVIEW_TEMP_BYTES:
+                raise FFmpegAdapterError("Le lot d'images dépasse son budget de stockage temporaire.")
+            candidate_directory = directory / f"candidate-{index:04d}"
+            candidate_directory.mkdir(mode=0o700)
+            select_expression = f"eq(pts\\,{pts})"
+            arguments = [
+                "-nostdin", "-hide_banner", "-loglevel", "info", "-nostats", "-xerror",
+                "-protocol_whitelist", "file,pipe", "-threads", "1", "-filter_threads", "1",
+                "-max_pixels", str(_MAX_WIDTH * _MAX_HEIGHT),
+                "-copyts", "-seek_timestamp", "1", "-accurate_seek",
+                "-ss", seek_timestamp, "-t", "3", "-i", str(video_path),
+                "-map", f"0:{stream_index}", "-an", "-sn", "-dn",
+                "-vf", f"select={select_expression},showinfo=checksum=0",
+                "-fps_mode", "passthrough", "-frames:v", "2",
+                "-pix_fmt", "rgb24", "-c:v", "png", "-threads", "1",
+                "-f", "image2pipe", "pipe:1",
+            ]
+            stderr_capture = bytearray()
+            output = _stream_stdout_bounded_stderr(
+                ffmpeg,
+                arguments,
+                cwd=str(candidate_directory),
+                deadline=deadline,
+                max_stdout_bytes=min(_SCENE_PREVIEW_FRAME_BYTES, remaining_total),
+                max_stderr_bytes=_SCENE_PREVIEW_LOG_BYTES_PER_FRAME,
+                stderr_capture=stderr_capture,
+            )
+            local_limit = min(_SCENE_PREVIEW_FRAME_BYTES, remaining_total)
+            paths, dimensions, staged_bytes = _stage_png_sequence(
+                output,
+                candidate_directory,
+                source_bytes=source_bytes + total_png_bytes,
+                deadline=deadline,
+                expected_count=1,
+                max_frame_bytes=_SCENE_PREVIEW_FRAME_BYTES,
+                max_total_bytes=local_limit,
+                max_width=_MAX_WIDTH,
+                max_height=_MAX_WIDTH,
+                max_pixels=_MAX_WIDTH * _MAX_HEIGHT,
+                max_staging_bytes=_SCENE_PREVIEW_TEMP_BYTES,
+            )
+            actual_pts = _scene_preview_showinfo_pts(bytes(stderr_capture), source_time_base)
+            if actual_pts != pts:
+                raise FFmpegAdapterError("Le PTS showinfo extrait diffère du PTS exact demandé.")
+            if len(paths) != 1 or staged_bytes > remaining_total:
+                raise FFmpegAdapterError("Le lot PNG ne correspond pas au candidat sélectionné.")
+            image_sha256, image_bytes = _sha256_file(
+                paths[0],
+                maximum=_SCENE_PREVIEW_FRAME_BYTES,
+                deadline=deadline,
+            )
+            total_png_bytes += image_bytes
+            total_log_bytes += len(stderr_capture)
+            if total_png_bytes > _SCENE_PREVIEW_TOTAL_BYTES or total_log_bytes > _SCENE_PREVIEW_LOG_BYTES_MAX:
+                raise FFmpegAdapterError("Le lot dépasse son budget d'images ou de journaux.")
+            png_paths.append(paths[0])
+            png_records.append({
+                "candidate_index": index,
+                "pts": pts,
+                "image_sha256": image_sha256,
+                "width_px": dimensions[0],
+                "height_px": dimensions[1],
+            })
+
+        result_report = {
+            "schema_version": "1.0.0",
+            "source_sha256": source_sha256,
+            "scene_report_sha256": hashlib.sha256(raw_report).hexdigest(),
+            "video_stream_index": stream_index,
+            "time_base": source_time_base,
+            "candidate_indexes": candidate_indexes,
+            "frames": png_records,
+        }
+        try:
+            serialized_report = json.dumps(
+                result_report,
+                ensure_ascii=True,
+                allow_nan=False,
+                separators=(",", ":"),
+            ).encode("utf-8", errors="strict")
+        except (TypeError, ValueError, UnicodeEncodeError, RecursionError) as exc:
+            raise FFmpegAdapterError("Le rapport d'aperçus ne peut pas être encodé en JSON UTF-8.") from exc
+        if len(serialized_report) > _SCENE_PREVIEW_REPORT_BYTES:
+            raise FFmpegAdapterError("Le rapport d'aperçus dépasse 256 Kio.")
+        _remaining(deadline)
+        lease = _PNGSequenceLease(temporary, png_paths, deadline)
+        temporary = None
+        return {
+            "frames": AdapterOutputBatch(tuple(lease.stream(path) for path in png_paths)),
+            "report": (serialized_report,),
+        }
+    finally:
+        if temporary is not None:
+            temporary.cleanup()
 
 
 def _validate_frame_window(parameters: Mapping[str, Any]) -> int:
