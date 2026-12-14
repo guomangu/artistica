@@ -21,10 +21,14 @@ Les jalons J131–J133 ajoutent des repères documentaires; J158 relie le
 validateur local au parcours d'archive. Ces jalons ne démontrent ni la maturité
 du framework ni le passage du gate. La culture et les benchmarks orientent les
 décisions sans remplacer le `CAHIER_DES_CHARGES.md`; la documentation du
-validateur local décrit sa portée sans constituer une preuve d’exécution. Les
-sept conditions de fin ci-dessous restent **Non évalué**, le gate demeure
-fermé, et les états du développement doivent être relus dans la `ROADMAP.md`
-actuelle au moment de décider du passage.
+validateur local décrit sa portée sans constituer une preuve d’exécution.
+La revue documentaire statique J163 des consignes d’installation est **PASS**
+au 2026-12-14; elle confirme uniquement l’alignement des métadonnées et
+instructions, et ne complète pas l’évaluation de maturité. Les sept conditions
+de fin restent **Non évalué**, y compris les consignes d’installation. Le gate
+demeure fermé; l’installation, le build et les commandes OWOW restent
+**`DEFERRED_USER`**. Les états du développement doivent être relus dans la
+`ROADMAP.md` actuelle au moment de décider du passage.
 
 ## Conditions de fin du cahier des charges
 
@@ -36,7 +40,7 @@ actuelle au moment de décider du passage.
 | Reprise et provenance | `src/owow/runtime/engine.py`, `src/owow/storage/store.py`, `src/owow/storage/hashing.py`, les schémas `project-manifest`, `artifact`, `transform-run` et `plan-pause-request`; vérifier historique, empreintes, checkpoints, cache déterministe lorsqu’il est possible et immutabilité des sources humaines. | Non évalué | `DEFERRED_USER` |
 | Adaptateurs déterministes documentés | `src/owow/adapters/`, `examples/plugins/`, `docs/usage/adapters.md` et guides des adaptateurs; vérifier les formats pris en charge, les résultats déterministes annoncés, les pertes, limites et prérequis. | Non évalué | `DEFERRED_USER` |
 | Interface utilisateur finale | `src/owow/operator/cli.py`, `src/owow/operator/service.py`, `src/owow/presentation/`, `docs/usage/operator.md`, `docs/usage/remote-media-workflow.md`; vérifier le parcours opérateur complet, les commandes, les rapports et la séparation entre import d’archive et prévol distant. | Non évalué | `DEFERRED_USER` |
-| Consignes d’installation | `pyproject.toml`, `docs/usage/installation.md`, les instructions du `README.md`; vérifier les prérequis et distinguer les dépendances obligatoires du noyau des extras optionnels tels que `remote-preflight`. | Non évalué | `DEFERRED_USER` |
+| Consignes d’installation | Revue statique J163 datée du 2026-12-14 : comparer dans `pyproject.toml` le nom/version, Python, build backend/prérequis, dépendances noyau/extra, entrypoint et package data aux instructions de `docs/usage/installation.md`, aux renvois du `README.md` et aux références `remote-preflight` de `docs/usage/operator.md`/`README.md`. | Maturité **Non évalué**; revue documentaire statique **PASS** (2026-12-14; J163). | `DEFERRED_USER` |
 
 ### Revue statique J105 — contrats de plugins
 
@@ -482,7 +486,8 @@ est vérifiée et consignée dans une révision ultérieure de cette grille :
 
 Un seul statut de développement actif ou en échec, une condition de fin sans
 preuve statique référencée, ou une incohérence non résolue maintient le gate
-fermé. Cette grille ne marque actuellement aucune condition comme satisfaite.
+fermé. Cette grille ne marque actuellement aucune condition de maturité comme
+satisfaite.
 
 ## Plan de l’essai concret après le gate
 
