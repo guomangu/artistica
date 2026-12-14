@@ -1,15 +1,16 @@
-# Pont PNG, WAV, MP4 et AAC (Jalons 13, 135, 143, 144, 146 et 147)
+# Pont PNG, WAV, MP4 et AAC (Jalons 13, 135, 143, 144, 146, 147 et 150)
 
 Le plugin facultatif `examples/plugins/ffmpeg_reference/` ajoute deux
 opérations audiovisuelles à J9 au jalon J13, une conversion audio par fenêtres
 au J135, une analyse R128 étendue aux jalons J143–144, des repères visuels
-scdet au J146 et des PTS exacts au J147. Le manifeste décrit les formats et
-prérequis; ces capacités ne sont pas disponibles si le plugin n'est pas
-explicitement activé.
+scdet au J146, des PTS exacts au J147 et des clips séparés J150. Le manifeste
+décrit les formats et prérequis; ces capacités ne sont pas disponibles si le
+plugin n'est pas explicitement activé.
 
 | Opération | Entrées → sortie | Paramètres et effet |
 | --- | --- | --- |
 | `video.analyze.mp4-scene-cuts` | `video` (MP4) → `report` JSON de candidats | Exige `video_stream_index` et `threshold_milli`; J147 ajoute un PTS entier exact par événement, sans thumbnail ni vidéo dérivée. |
+| `video.synthesize.selected-scene-intervals-to-mp4` | `video` (MP4) + `interval_report` (J149) → `clips` ordonnés + `report` | Encode les seuls indexes explicitement choisis dans les bornes PTS sources; clips de revue avec perte, sans audio. |
 | `video.synthesize.png-sequence-wav-to-mp4` | `frames` (1–120 PNG) + `audio` (WAV PCM16 strict J12) → `video` (MP4) | Muxe explicitement la séquence à 24 fps et le WAV dans un MP4 contenant vidéo MPEG-4 Part 2 et audio AAC. |
 | `audio.analyze.mp4-stream-to-pcm16-wav` | `video` (MP4) → `wav` (WAV PCM16 strict J12) | Extrait un flux audio choisi par son index global explicite, puis le convertit au `sample_rate` et au nombre de `channels` demandés. |
 | `audio.analyze.aac-adts-window-to-pcm16-wav` | `audio` (AAC ADTS standalone) → `wav` (WAV PCM16 strict J12) | Décode une fenêtre définie par `start_ms` et `duration_ms`; `sample_rate` et `channels` sont fournis explicitement. |
@@ -463,6 +464,98 @@ La sortie ne contient que les intervalles et leur provenance. La validation
 comportementale reste **`DEFERRED_USER`**. La source primaire consultée le
 2026-12-14 décrit `start_pts` et `duration_ts` dans le `time_base` du flux :
 [source Doxygen ffprobe](https://ffmpeg.org/doxygen/trunk/ffprobe_8c_source.html).
+
+## Clips autonomes depuis les intervalles J149 (Jalon 150)
+
+`video.synthesize.selected-scene-intervals-to-mp4` consomme le MP4 source et
+le catalogue exact J149 v1.0. Le paramètre `candidate_indexes` est obligatoire
+et contient de 1 à 32 indexes zéro-based du tableau `intervals`, strictement
+croissants et distincts. Il n'y a pas de sélection implicite. Avant l'encodage,
+le handler compare les hashes exacts du MP4 et du catalogue, le hash source du
+rapport, l'index global du flux vidéo, le `time_base` et chaque intervalle
+sélectionné. Les hashes J147/J148 déjà reliés au catalogue sont recopiés dans
+la provenance J150; aucun média source ni rapport précédent n'est réécrit.
+
+Chaque intervalle `[start_pts, end_pts_exclusive)` est traité dans les unités
+entières du `time_base` source, avec une borne de fin exclusive. Le seek
+d'entrée est calculé par plancher à la microseconde depuis le PTS de début;
+il borne la recherche sans définir la coupe. `trim` sélectionne les frames
+avec les PTS exacts du catalogue, puis `setpts=PTS-STARTPTS` s'applique pour
+que le fichier autonome commence à zéro. Le rapport garde les bornes
+sources et l'origine des nouveaux timestamps. Un clip est produit par index
+demandé, dans le même ordre. Si une entrée, une borne ou un encodage échoue,
+l'ensemble du lot est rejeté sans publier de clip partiel. La sortie ne
+comporte aucune piste audio source, aucun choix sémantique et aucun assemblage
+final.
+
+J149 accepte des PTS int64, mais J150 n'accepte les `start_pts` et
+`end_pts_exclusive` que dans `[-2^53, 2^53]`, et `duration_pts` doit être au
+plus `2^53`. Tout intervalle hors de ce profil échoue fermé, sans arrondi.
+Toutes les bornes sont vérifiées avant le premier encodage.
+Chaque encodage inclut une branche `showinfo` bornée qui vérifie le
+`time_base` du filtre et son premier PTS; cette capture entre dans le budget
+de logs de l'encodage.
+
+Le profil est l'encodeur natif logiciel FFmpeg `mpeg4` avec `-q:v 5`, format
+pixel `yuv420p`, muxeur MP4 fragmenté (fMP4) et un thread. Les octets sortent
+sur stdout borné pour imposer le cap de taille avant staging. Le handler
+prévalide que le binaire local annonce l'encodeur et le muxeur, puis échoue
+sans fallback s'ils manquent. `-q:v 5` est un quantizer et ne fixe pas le
+débit, la taille finale ni une qualité perceptuelle. MPEG-4 avec `yuv420p` est
+une conversion avec perte : ces fichiers sont des proxies autonomes pour révision et
+correction, pas des masters. Pour tout rendu final, repartez du MP4 original
+et des PTS exacts J149 plutôt que de réencoder un proxy. Le profil n'utilise
+pas le GPU/NVENC et n'exige pas `libx264`; la licence exacte dépend de la
+configuration FFmpeg locale (LGPL 2.1+ par défaut, avec des composants
+optionnels GPL).
+
+Le rapport JSON fermé et hash-bound
+`owow-mp4-selected-scene-interval-clips-report-v1` v1.0.0 relie les hashes de
+la source et du catalogue, les hashes J147/J148 du catalogue, le flux et le
+`time_base`, les indexes explicites, `timestamp_origin` égal à
+`zero_based_after_source_pts_trim` et le profil
+`ffmpeg-mpeg4-qv5-yuv420p-fragmented-mp4`. Chaque clip est
+associé à son index, ses bornes et sa durée PTS sources, son SHA-256, sa taille,
+ses dimensions, son codec, son format pixel, son `output_time_base` et son
+`output_start_pts` mesuré égal à zéro. Le schéma fermé est
+[`mp4-selected-scene-interval-clips-report.schema.json`](../../examples/plugins/ffmpeg_reference/mp4-selected-scene-interval-clips-report.schema.json);
+les égalités de provenance et les invariants de lot sont contrôlés par le
+handler.
+
+ffprobe confirme un conteneur lisible, une sortie avec le seul flux vidéo
+(sans audio ni sous-titres), le codec, le pixel format, les dimensions, le
+`output_time_base` et le début à zéro. Il ne valide
+pas le nombre total de frames ni la couverture complète de la borne de fin;
+le rapport atteste l'intervalle source demandé et son lien au proxy avec
+perte, pas la couverture de chaque frame. Le rendu final doit donc repartir de
+la source originale et des PTS J149.
+
+| Cap J150 | Maximum |
+| --- | ---: |
+| MP4 source / durée / flux / dimensions codées | 128 Mio / 300 s / 8 / 1920 × 1080 |
+| Rapport J149 / clips sélectionnés | 256 Kio en mémoire / 32 |
+| Clip de sortie / sorties cumulées | 256 / 512 Mio |
+| Staging temporaire plugin (source + clips) | 640 Mio (128 + 512 Mio) |
+| Rapport de sortie en mémoire | 256 Kio |
+| JSON ffprobe source / par clip | 1 Mio / 64 Kio |
+| Logs FFmpeg (hors octets MP4) | listings stdout/stderr ≤1 Mio chacun, 2 Mio cumulés; encodages stderr (showinfo inclus) ≤64 Kio chacun, 2 Mio cumulés; diagnostics ≤4 Mio au total |
+| Processus / threads / protocole / deadline | 34 FFmpeg max (2 listings + 32 encodes avec showinfo); 33 ffprobe max (source + sorties); 1 / `file` et `pipe` / 3 600 s |
+
+La deadline de 3 600 s couvre la copie bornée, les deux vérifications des
+capacités encodeur/muxeur, un ffprobe source, un ffprobe par clip (33 au plus),
+jusqu'à 32 encodages séquentiels avec leur branche `showinfo`, les hashes, les
+captures de logs bornées et la publication
+atomique. Le coût de décodage dépend des index et keyframes du fichier; si le
+délai expire, le lot complet échoue. La compatibilité des fMP4 avec le lecteur ou le logiciel de montage
+de l'utilisateur doit être vérifiée.
+
+Ces valeurs sont des maxima de rejet, pas un benchmark ni une garantie de
+temps, de qualité, de RSS ou de coût. Une liste d'indexes corrigée permet de
+recalculer seulement les scènes concernées. L'opération demeure un traitement
+local : elle ne contacte jamais Vast.ai. Lors d'un traitement distant futur,
+les modèles et tout le lot devront être préparés dans une seule session/job
+planifié; ne démarrez pas une instance par clip. Les validations de qualité et
+de compatibilité réelles restent **`DEFERRED_USER`**.
 
 ## Prérequis, consentement et limites
 

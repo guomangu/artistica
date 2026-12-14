@@ -287,6 +287,55 @@ manque (`N/A`), si les unités diffèrent ou si une somme déborde, l'opération
 les aperçus J148 et le catalogue J149. Aucun placement audio ou choix
 automatique n'est appliqué; le comportement réel reste **`DEFERRED_USER`**.
 
+J150 ajoute `video.synthesize.selected-scene-intervals-to-mp4`. L'opération
+consomme le MP4 et le catalogue d'intervalles J149, avec `candidate_indexes`
+obligatoire pour ne traiter que les scènes choisies. Elle retourne un MP4
+autonome par index, dans l'ordre demandé, et un rapport de provenance fermé
+qui lie les hashes, le flux, le `time_base`, les bornes PTS et les sorties.
+Le filtre `trim` reçoit directement les PTS entiers et la fin exclusive du
+catalogue; `setpts=PTS-STARTPTS` ne vient qu'ensuite pour donner à chaque
+fichier une origine à zéro. Aucune piste audio source n'est copiée. Le profil
+CPU local utilise l'encodeur FFmpeg natif `mpeg4`, `-q:v 5`, `yuv420p`, MP4
+fragmenté (fMP4) et un thread; le handler prévalide l'encodeur et le muxeur
+MP4 disponibles, puis échoue sans fallback s'ils manquent. Il vérifie chaque
+clip avec ffprobe et exige notamment une origine mesurée égale à zéro. Il ne
+suppose ni 3090, ni NVENC, ni `libx264`. Le profil avec perte produit des proxies de revue/correction, pas
+des masters; un rendu final ultérieur doit repartir du MP4 original et du
+catalogue J149, jamais d'un proxy. Une nouvelle liste d'indexes permet de
+recalculer seulement les scènes corrigées.
+
+Même si J149 peut contenir des PTS int64, J150 échoue fermé si `start_pts` ou
+`end_pts_exclusive` sort de `[-2^53, 2^53]` ou si `duration_pts > 2^53`.
+Chaque intervalle est prévalidé avant le premier encodage, sans arrondi.
+Chaque encodage inclut une branche `showinfo` qui vérifie le `time_base` du filtre et
+son premier PTS. ffprobe confirme qu'un clip est lisible, vidéo uniquement,
+et mesure codec, format
+pixel, dimensions, `output_time_base` et PTS de départ zéro; il ne prouve ni le
+nombre complet de frames ni la couverture de la borne de fin. Le rapport lie
+donc l'intervalle PTS source demandé au proxy lossy, sans attester une
+couverture complète.
+
+Le lot est publié d'un seul coup après réussite de toutes les scènes; une
+erreur ne laisse aucun clip partiel. Les limites sont 32 clips, 256 Mio par
+clip, 512 Mio de MP4 au total, 128 Mio de MP4 source stagé, 640 Mio de staging
+temporaire, un rapport en mémoire de 256 Kio, un thread et une deadline
+globale de 3 600 s. Elle inclut deux listings de capacités, un ffprobe source,
+jusqu'à 32 ffprobe de sortie et 32 encodages (34 processus FFmpeg maximum);
+chaque encodage vérifie aussi son `showinfo`. Les diagnostics capturés sont
+bornés à 4 Mio, dont au plus 2 Mio pour les encodages, showinfo compris. Le
+rapport lie chaque sortie aux bornes PTS source et consigne hash/taille,
+dimensions, codec, pixel format, `output_time_base`,
+`output_start_pts=0` et `timestamp_origin=zero_based_after_source_pts_trim`.
+Ces plafonds ne sont pas des mesures de temps ni de
+qualité. Cette opération reste locale et ne contacte jamais Vast.ai. Un
+futur traitement distant devra regrouper les clips corrigés dans un seul job
+planifié, pas démarrer une instance par clip. La compatibilité de MP4
+fragmenté dépend du lecteur ou logiciel de montage. Les codecs et la licence
+applicable dépendent du build FFmpeg local; FFmpeg est sous LGPL 2.1+ par
+défaut et certains composants optionnels sont GPL. La validation réelle reste
+**`DEFERRED_USER`**; voir le [guide vidéo](docs/usage/video-frame-extraction.md)
+et le [guide audiovisuel](docs/usage/audiovisual-bridge.md).
+
 Le plugin facultatif `examples/plugins/karaoke_reference/` ajoute le pont J22
 `timeline_sync.json` v2 → cues karaoké canoniques → ASS, ainsi que l'extraction
 ASS → cues sur le seul profil ASS qu'il génère. `\kf` porte une durée entière

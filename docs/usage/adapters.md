@@ -599,6 +599,7 @@ Le plugin de référence est fourni sous
 | `video.analyze.mp4-to-png-sequence` | `video` (MP4), paramètre explicite `window_start_ms` → `frames` (exactement 120 PNG ordonnés) | Échantillonne une fenêtre complète de cinq secondes à 24 fps; la séquence est compatible avec les entrées J9/J13. |
 | `video.analyze.mp4-scene-cuts` | `video` (MP4), paramètres explicites `video_stream_index` et `threshold_milli` → `report` JSON | Produit un rapport v1.1 avec PTS exacts par candidat; le schéma garde la lecture v1.0.0. Aucun thumbnail ni média dérivé. |
 | `video.analyze.mp4-selected-scene-previews` | `video` (MP4) + `scene_report` (J147 v1.1), `candidate_indexes` explicites → `frames` (PNG ordonnés) + `report` de provenance | Extrait les seuls candidats explicitement choisis, vérifie les PTS exacts, la source et chaque image; aucun choix automatique. |
+| `video.synthesize.selected-scene-intervals-to-mp4` | `video` (MP4) + `interval_report` (J149 v1.0), `candidate_indexes` obligatoires → `clips` (MP4 autonomes ordonnés) + `report` hash-bound | Encode seulement les intervalles demandés selon leurs PTS source exacts; clips de revue avec perte, aucun audio ni montage final. |
 | `video.synthesize.png-sequence-wav-to-mp4` | `frames` (1–120 PNG) + `audio` (WAV PCM16 J12) → `video` (MP4) | Muxage explicite d'une séquence à 24 fps et d'une piste AAC; exige une durée exacte compatible. |
 | `audio.analyze.mp4-stream-to-pcm16-wav` | `video` (MP4), paramètres explicites `audio_stream_index`, `sample_rate`, `channels` → `wav` (WAV PCM16 J12) | Extrait uniquement le flux audio indexé; refuse le flux absent et la piste complète de plus de 30 s. |
 | `audio.analyze.aac-adts-window-to-pcm16-wav` | `audio` (AAC ADTS standalone), paramètres `start_ms`, `duration_ms`, `sample_rate`, `channels` → `wav` (PCM16 J12) | Décode une seule fenêtre bornée, sans sélectionner automatiquement le format ni tronquer silencieusement la sortie. |
@@ -800,6 +801,98 @@ sinon il n'existe pas de valeur de remplacement. Le comportement réel reste
 validées en streaming via les checks IHDR/CRC sans copie temporaire. Une seule
 deadline de 600 s couvre la copie du MP4, les hashes, l'unique ffprobe, la
 validation des images et le rapport final.
+
+### Clips autonomes depuis les intervalles J149 (Jalon 150)
+
+`video.synthesize.selected-scene-intervals-to-mp4` consomme exactement un
+MP4 et un `interval_report` J149 v1.0. Son paramètre obligatoire
+`candidate_indexes` contient de 1 à 32 indexes zéro-based du tableau
+`intervals`, strictement croissants, distincts et sans booléens; aucun index
+n'est choisi implicitement. L'opération vérifie le SHA-256 exact du MP4 et du
+rapport, le hash source du rapport J149, l'index de flux et le `time_base`
+actuels, ainsi que l'égalité de chaque intervalle indexé. Son `direction` est
+`synthesize` et sa capability `video.synthesize.selected-scene-interval-clips`.
+Le rapport de sortie
+reprend les hashes du MP4, du catalogue et les hashes J147/J148 déjà liés au
+catalogue; aucun rapport d'origine ni aucune image ne sont modifiés.
+
+Chaque sortie `clips` correspond à un index dans l'ordre demandé. Le filtre
+`trim` utilise les `start_pts` et `end_pts_exclusive` entiers du catalogue
+dans le `time_base` source; la borne de fin est exclusive. Le seek d'entrée,
+calculé par plancher à la microseconde depuis le PTS de début et son `time_base`,
+ne définit pas la coupe; `trim` choisit exactement les frames selon les PTS du
+catalogue. Après la sélection, `setpts=PTS-STARTPTS` place le premier
+timestamp de chaque fichier à zéro. Cette origine modifie uniquement l'horloge
+de la copie dérivée : le rapport conserve les bornes PTS et le `time_base` de
+la source. Une opération échoue en entier si une vérification ou un encodage
+échoue; le lot n'expose aucun clip partiel.
+
+J149 stocke des PTS int64, mais J150 n'accepte les `start_pts` et
+`end_pts_exclusive` que dans `[-2^53, 2^53]`, et `duration_pts` doit être au
+plus `2^53`. Tout intervalle hors de ce profil échoue fermé, sans arrondi.
+Toutes les bornes sont vérifiées avant le premier encodage.
+Chaque encodage contient une branche `showinfo` bornée qui vérifie le
+`time_base` du filtre et son premier PTS; cette capture est comprise dans le
+budget de logs de l'encodage.
+
+Le profil vérifié à l'invocation est l'encodeur logiciel natif FFmpeg `mpeg4`,
+`-q:v 5`, format pixel `yuv420p`, muxeur MP4 fragmenté (fMP4) et un thread. Les
+octets fMP4 passent par une sortie stdout bornée afin de respecter le cap de
+taille avant staging. L'opération
+refuse de démarrer si le build local n'annonce pas l'encodeur ou le muxeur;
+elle ne retombe pas silencieusement sur un autre codec. `-q:v 5` est un
+quantizer, pas un débit cible ni une limite de taille ou une mesure subjective.
+Les clips sont des proxies avec perte pour révision/correction, pas des
+masters. Tout rendu final devra repartir du MP4 source et des bornes du
+catalogue J149, jamais d'un proxy. Ce profil n'exige ni GPU/NVENC, ni
+`libx264`; la licence exacte dépend toujours du build local, FFmpeg étant sous
+LGPL 2.1+ par défaut avec des composants optionnels GPL.
+
+Le rapport `owow-mp4-selected-scene-interval-clips-report-v1` v1.0.0 lie le
+hash exact de la source, du catalogue J149 et les hashes J147/J148 qu'il porte,
+puis le flux, le `time_base`, `candidate_indexes`,
+`timestamp_origin: "zero_based_after_source_pts_trim"` et le profil
+`ffmpeg-mpeg4-qv5-yuv420p-fragmented-mp4`.
+Pour chaque clip, il consigne l'index, l'intervalle et la durée PTS sources,
+le SHA-256 et la taille de sortie, les dimensions, le codec, le pixel format,
+le `output_time_base` et le `output_start_pts` validé égal à zéro.
+ffprobe confirme un conteneur lisible, une sortie avec le seul flux vidéo
+(sans audio ni sous-titres), le codec, le pixel format, les dimensions, le
+`output_time_base` et le début à zéro. Il ne valide
+pas le nombre total de frames ni la couverture complète de la borne de fin;
+le rapport atteste l'intervalle source demandé et son lien au proxy avec
+perte, pas la couverture de chaque frame. Le rendu final doit donc repartir de
+la source originale et des PTS J149.
+Sa structure fermée est décrite dans le
+[`mp4-selected-scene-interval-clips-report.schema.json`](../../examples/plugins/ffmpeg_reference/mp4-selected-scene-interval-clips-report.schema.json);
+les égalités de hash, les correspondances d'intervalles, l'ordre et les sommes
+de caps restent des vérifications du handler.
+
+| Limite J150 | Maximum |
+| --- | ---: |
+| MP4 source / durée / flux / dimensions codées | 128 Mio / 300 s / 8 / 1920 × 1080 |
+| Rapport J149 / clips sélectionnés | 256 Kio en mémoire / 32 |
+| Clip de sortie / sorties MP4 cumulées | 256 / 512 Mio |
+| Staging disque temporaire (MP4 source + clips) | 640 Mio (128 + 512 Mio) |
+| Rapport de sortie en mémoire | 256 Kio |
+| JSON ffprobe source / sortie | 1 Mio / 64 Kio par clip |
+| Logs FFmpeg (hors octets MP4) | listings stdout/stderr ≤1 Mio chacun, 2 Mio cumulés; encodages stderr (showinfo inclus) ≤64 Kio chacun, 2 Mio cumulés; diagnostics ≤4 Mio au total |
+| Processus / deadline globale | 34 FFmpeg max (2 listings + 32 encodes avec showinfo); 33 ffprobe max (source + sorties); 1 thread, 3 600 s |
+
+Le délai global couvre le staging source, les deux préflights encodeur/muxeur,
+un ffprobe source, un ffprobe de validation par clip (33 au plus), jusqu'à 32
+encodages séquentiels incluant leur branche `showinfo`, le hachage et la publication
+atomique. Le JSON ffprobe et les captures FFmpeg sont bornés par les maxima
+ci-dessus. Le seek d'entrée est calculé par plancher à la microseconde; le coût
+de décodage dépend des index et keyframes du fichier. Le batch échoue sans
+sortie si la deadline globale expire. Les caps sont des plafonds de rejet,
+pas un benchmark de durée, qualité, mémoire RSS ou coût. Une liste d'indexes différente relance seulement
+les clips sélectionnés; la sortie ne compose ni une séquence finale ni une
+piste audio. L'opération reste locale et ne contacte jamais Vast.ai. Le plan
+futur devra regrouper tous les clips à traiter dans un seul job distant, et
+non lancer une instance par clip. La validation comportementale reste
+**`DEFERRED_USER`**. La compatibilité des fMP4 avec les lecteurs et monteurs
+doit être vérifiée sur les logiciels de l'utilisateur.
 
 L'extraction J16 exige un MP4 du profil accepté par le handler, limité à
 128 Mio, 300 secondes, huit flux et 1920 × 1080; il faut exactement un flux
