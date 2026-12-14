@@ -236,7 +236,7 @@ class RuntimeEngine:
         if plan.get("status") != "ready":
             return self._not_started_result(
                 plan,
-                sha256_json(plan),
+                hashlib.sha256(plan_bytes).hexdigest(),
                 (_failure("plan_not_ready", "Le runtime refuse un plan qui n'est pas prêt."),),
             )
         raw_steps = plan.get("steps")
