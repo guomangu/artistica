@@ -796,6 +796,16 @@ def main(argv: Sequence[str] | None = None) -> int:
             args.command == "remote-plan"
             and args.remote_plan_command == "validate-transfer-inventory"
         )
+        if (
+            is_transfer_inventory
+            and isinstance(report, Mapping)
+            and isinstance(safe_report, dict)
+            and (
+                type(report.get("schema_version")) is not str
+                or report.get("schema_version") not in {"1.0.0", "1.1.0"}
+            )
+        ):
+            safe_report.pop("schema_version", None)
         if is_budget_guard:
             # Validate the final allowlisted object before either publishing it
             # on stdout or creating the optional no-clobber report file.
