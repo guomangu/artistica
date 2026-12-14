@@ -19,7 +19,10 @@
     "owow-audio-transcript-v1",
     "owow-multi-source-scene-transcript-edit-plan-v1",
     "owow-multi-source-scene-transcript-edit-plan-report-v1",
-    "owow-multi-source-audiovisual-preview-report-v1"
+    "owow-multi-source-audiovisual-preview-report-v1",
+    "owow-segmented-lipsync-correction-plan-v1",
+    "owow-segmented-lipsync-correction-report-v1",
+    "owow-j156-silent-video-audio-mux-report-v1"
   ],
   "capabilities": [
     "video.encode.image-sequence",
@@ -38,7 +41,8 @@
     "video.analyze.selected-scene-previews",
     "video.analyze.scene-interval-catalog",
     "video.synthesize.selected-scene-interval-clips",
-    "video.synthesize.multi-source-scene-transcript-plan-to-mp4"
+    "video.synthesize.multi-source-scene-transcript-plan-to-mp4",
+    "video.synthesize.j155-silent-mp4-wav-to-mp4"
   ],
   "entrypoint": "ffmpeg_reference.plugin:handlers",
   "description": "Plugin local facultatif. Il assemble des PNG bornés en MP4, inspecte un MP4, extrait des PNG, ajoute des pistes WAV PCM16 ou WebVTT, extrait des flux audio/sous-titres, analyse puis normalise linéairement un AAC ADTS mono ou stéréo vers PCM16 WAV, relève des candidats de coupe visuelle scdet, et peut graver des cues WebVTT sur un fond noir uniforme silencieux. Le rendu texte-vers-vidéo ne génère aucun contenu sémantique; les formats webvtt et kind text.subtitle_track restent des artefacts textuels explicites. Aucun binaire n'est fourni, installé ou lancé par la découverte du manifeste.",
@@ -3609,6 +3613,272 @@
               "frame_count",
               "color"
             ]
+          }
+        }
+      }
+    },
+    {
+      "operation_id": "video.synthesize.j155-silent-mp4-wav-to-mp4",
+      "implementation_available": true,
+      "direction": "synthesize",
+      "formats": [
+        "mp4",
+        "wav",
+        "owow-segmented-lipsync-correction-plan-v1",
+        "owow-segmented-lipsync-correction-report-v1",
+        "owow-j156-silent-video-audio-mux-report-v1"
+      ],
+      "capabilities": [
+        "video.synthesize.j155-silent-mp4-wav-to-mp4"
+      ],
+      "description": "Muxes the normalized PCM16 WAV selected by a hash-bound J155 plan/report into its validated silent MP4. The video stream is copied without re-encoding; only AAC-LC audio is encoded with an explicit 320000 bit/s target, and the measured bitrate is separately bounded/reported. The output is a fragmented MP4 review artifact; player compatibility and final-master suitability are not promised.",
+      "input_mode": "stream",
+      "contract": {
+        "schema_version": "1.0.0",
+        "contract_id": "video.synthesize.j155-silent-mp4-wav-to-mp4",
+        "version": "1.0.0",
+        "plugin": {
+          "plugin_id": "owow.media.ffmpeg-reference",
+          "version": "0.1.0",
+          "entrypoint": "ffmpeg_reference.plugin:handlers"
+        },
+        "direction": "synthesize",
+        "description": "Consumes one silent J155 MP4, its exact editable plan and correction report, and the PCM16 WAV selected by the J155 plan. Validates SHA-256 and J155 provenance, confirms the input MP4 has exactly one video stream and no audio/other streams, then stream-copies that video while encoding only the aligned WAV audio as AAC-LC with a configured target bitrate of 320000 bit/s. Positive plan.audio_offset_ms trims initial audio samples; negative offset inserts leading silence. Offset conversion uses exact nearest/ties-away-from-zero arithmetic with a rational residual; audio is then trimmed/padded to video duration. Sources remain immutable; unsupported codec/profile/container combinations fail closed without fallback. Output is fragmented MP4 profile fragmented_mp4_review, intended for review only; player compatibility is unverified and it is not promised as a final master.",
+        "inputs": [
+          {
+            "port_id": "video",
+            "role": "exact_silent_mp4_output_named_by_j155_report",
+            "kinds": [
+              "video.clip"
+            ],
+            "media_types": [
+              "video/mp4"
+            ],
+            "formats": [
+              "mp4"
+            ],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          },
+          {
+            "port_id": "plan",
+            "role": "exact_j155_segmented_correction_plan_for_video_and_audio",
+            "kinds": [
+              "data.timeline"
+            ],
+            "media_types": [
+              "application/json"
+            ],
+            "formats": [
+              "owow-segmented-lipsync-correction-plan-v1"
+            ],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          },
+          {
+            "port_id": "report",
+            "role": "exact_j155_correction_report_binding_plan_and_silent_mp4",
+            "kinds": [
+              "analysis_report"
+            ],
+            "media_types": [
+              "application/json"
+            ],
+            "formats": [
+              "owow-segmented-lipsync-correction-report-v1"
+            ],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          },
+          {
+            "port_id": "audio",
+            "role": "pcm16_wav_hash_bound_as_j155_selected_audio_track",
+            "kinds": [
+              "audio.recording"
+            ],
+            "media_types": [
+              "audio/wav"
+            ],
+            "formats": [
+              "wav"
+            ],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          }
+        ],
+        "outputs": [
+          {
+            "port_id": "video",
+            "role": "new_mp4_with_stream_copied_video_and_single_aac_audio_stream",
+            "kinds": [
+              "video.clip"
+            ],
+            "media_types": [
+              "video/mp4"
+            ],
+            "formats": [
+              "mp4"
+            ],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          },
+          {
+            "port_id": "report",
+            "role": "closed_hash_bound_j156_audio_mux_provenance_report",
+            "kinds": [
+              "analysis_report"
+            ],
+            "media_types": [
+              "application/json"
+            ],
+            "formats": [
+              "owow-j156-silent-video-audio-mux-report-v1"
+            ],
+            "min_artifacts": 1,
+            "max_artifacts": 1,
+            "optional": false
+          }
+        ],
+        "capabilities": [
+          "video.synthesize.j155-silent-mp4-wav-to-mp4"
+        ],
+        "requirements": {
+          "network": "not_required",
+          "gpu": "not_required",
+          "minimum_memory_mb": 512,
+          "notes": [
+            "No dependency/provider/install/download or fallback. FFmpeg and ffprobe must be preinstalled. The handler prevalidates only executable presence and three bounded capability listings: `-filters` must include `atrim`, `adelay`, `apad`, `asetpts`; `-encoders` must include `aac`; `-muxers` must include `mp4`. These listings do not prove source-video codec compatibility or support for the exact AAC profile/bitrate at every sample-rate/channel combination; the single FFmpeg invocation applies those settings and fails closed if unsupported, without retry, fallback or partial output.",
+            "Les quatre artefacts sont distincts et les hashes couvrent exactement les octets lus: le MP4 silencieux doit égaler report.output_video_sha256 et porter output_audio_policy=video_only_no_audio; le plan J155 doit égaler report.plan_sha256; le WAV PCM16 doit égaler à la fois plan.selected_audio_track_sha256 et report.selected_audio_track_sha256. Le rapport et plan J155 doivent concorder sur le hash de la vidéo de travail, indexes de flux, durées et audio_offset_ms. L’opération refuse une source MP4 qui ne contient pas exactement un flux vidéo et aucun autre flux.",
+            "L’unique offset est plan.audio_offset_ms, lié par hash au plan J155; aucun paramètre d’offset indépendant n’est accepté. Pour un instant vidéo t, la lecture audio provient de t+audio_offset_ms. La conversion exacte en samples est nearest integer avec égalités éloignées de zéro; le résidu signé est conservé comme fraction rationnelle réduite. Offset positif retire les samples initiaux; offset négatif insère du silence initial; la piste est ensuite ajustée strictement à la durée vidéo par trim ou padding, sans modification de la source WAV.",
+            "The final output contains exactly one video stream copied without re-encoding and one AAC-LC audio stream. Encoder profile `aac_low` and target 320000 bit/s are explicit; the measured stream profile must be LC and its measured bitrate is reported as a positive integer no greater than 512000 b/s, which may differ from the target. Stream-copy codec/container incompatibility fails during the sole mux invocation. AAC priming/padding may cause an absolute AAC/video duration delta up to 1024 samples/sample_rate; the exact reduced rational seconds and sample deltas, target/measured bitrate, and trim/pad counts are reported. The MP4 uses fragmented review flags `frag_keyframe+empty_moov+default_base_moof`; player compatibility is not evaluated and no final-master suitability is promised. AAC conversion is lossy; no video re-encode or source mutation is allowed.",
+            "One thread and a cooperative global 600 s deadline cover read/hash, staging, validation, preflight, one mux invocation, output validation/hash and report. At most six children: source ffprobe, three capability listings, one mux, output ffprobe. Each listing ≤512 KiB, each ffprobe capture ≤256 KiB, mux stderr ≤1 MiB and total captured output ≤4 MiB (worst-case 3 MiB). The deadline cannot preempt a blocked system read or impose hard native CPU/RSS limits.",
+            "Un seul thread et un délai coopératif global de 600 s couvrent lecture/hash, staging, validation ffprobe, préflight de capacités, mux/encodage, validation/hash de sortie et rapport. Les captures de sous-processus sont plafonnées à 4 MiB au total et à cinq processus enfants. La deadline ne préempte pas un read système bloqué et n’impose pas de limite dure CPU/RSS native."
+          ]
+        },
+        "cost_profile": {
+          "estimated_seconds": 600,
+          "peak_memory_mb": 512,
+          "external_cost_minor_units": 0,
+          "currency": "EUR",
+          "estimate_basis": "Borne opérationnelle locale 600 s, 1 thread; mémoire estimation de capacité, non RSS dure."
+        },
+        "reversibility": {
+          "reversible": false,
+          "loss_profile": "lossy",
+          "losses": [
+            "AAC-LC re-encodes PCM16 with loss; stream copy preserves the video bitstream but MP4 remux may alter container metadata and timestamps.",
+            "Audio trim removes samples and padding inserts generated silence; neither operation is reversible from the output alone."
+          ],
+          "notes": "Original silent MP4, plan/report and PCM WAV remain separate and immutable."
+        },
+        "execution": {
+          "deterministic": false,
+          "output_policy": "new_artifact",
+          "side_effects": false,
+          "cacheable": false,
+          "timeout_seconds": 600
+        },
+        "extensions": {
+          "owow.adapter": {
+            "input_mode": "stream"
+          },
+          "owow.execution": {
+            "requires_human_approval": true,
+            "parameters": {
+              "required": [],
+              "additional_properties": false,
+              "offset_source": "plan.audio_offset_ms only; no operation offset parameter"
+            }
+          },
+          "owow.ffmpeg": {
+            "input_profile": "j155-silent-mp4-plus-matching-j155-plan-report-plus-pcm16-wav",
+            "j155_plan_format": "owow-segmented-lipsync-correction-plan-v1",
+            "j155_report_format": "owow-segmented-lipsync-correction-report-v1",
+            "report_format": "owow-j156-silent-video-audio-mux-report-v1",
+            "report_schema_version": "1.0.0",
+            "report_schema_path": "j156-silent-video-audio-mux-report.schema.json",
+            "report_fields": [
+              "format",
+              "schema_version",
+              "video_sha256",
+              "plan_sha256",
+              "j155_report_sha256",
+              "audio_wav_sha256",
+              "working_video_sha256",
+              "selected_audio_track_sha256",
+              "video_stream_index",
+              "audio_stream_index",
+              "video_duration_ms",
+              "audio_duration_ms",
+              "audio_offset_ms",
+              "video",
+              "audio",
+              "output"
+            ],
+            "input_video_policy": "exactly-one-video-stream-no-audio-or-other-streams",
+            "output_video_policy": "stream-copy-only-no-fallback",
+            "output_audio_policy": "exactly-one-aac-lc-stream-target-320000-bps-with-measured-bitrate-reported-and-capped-512000",
+            "audio_offset_source": "j155-plan.audio_offset_ms",
+            "rounding": "nearest integer samples; ties away from zero; exact integer/rational arithmetic only",
+            "cache_disabled_reason": "The local FFmpeg/ffprobe builds and codec configuration are not fingerprinted by the OWOW cache.",
+            "offset_policy": "Use only the hash-bound J155 plan audio_offset_ms. Positive trims initial source samples; negative inserts leading silence. Round ms-to-samples exactly to nearest integer, ties away from zero, and record a signed reduced rational residual.",
+            "resource_limits": {
+              "silent_video_bytes_maximum": 268435456,
+              "pcm16_wav_bytes_maximum": 134217728,
+              "plan_bytes_maximum": 1048576,
+              "j155_report_bytes_maximum": 4194304,
+              "input_bytes_maximum_total": 407896064,
+              "output_mp4_bytes_maximum": 285212672,
+              "output_report_bytes_maximum": 4194304,
+              "output_bytes_maximum_total": 289406976,
+              "temporary_disk_bytes_maximum": 687865856,
+              "json_buffer_bytes_maximum": 9437184,
+              "duration_ms_maximum": 300000,
+              "video_frame_count_maximum": 9000,
+              "aac_access_unit_samples": 1024,
+              "maximum_duration_delta_samples": 1024,
+              "audio_channels_allowed": [
+                1,
+                2
+              ],
+              "pcm16_sample_rate_hz_minimum": 8000,
+              "pcm16_sample_rate_hz_maximum": 48000,
+              "thread_count_maximum": 1,
+              "operation_timeout_seconds": 600,
+              "captured_process_output_bytes_maximum": 4194304,
+              "child_process_count_maximum": 6,
+              "ffprobe_output_bytes_maximum": 262144,
+              "ffmpeg_listing_output_bytes_maximum": 524288,
+              "encode_stderr_bytes_maximum": 1048576,
+              "video_width_px_maximum": 1920,
+              "video_height_px_maximum": 1080,
+              "measured_audio_bitrate_bps_maximum": 512000,
+              "ffmpeg_capability_listings_maximum": 3
+            },
+            "required_audio_filters": [
+              "atrim",
+              "adelay",
+              "apad",
+              "asetpts"
+            ],
+            "capability_preflight_listings": [
+              "-filters",
+              "-encoders",
+              "-muxers"
+            ],
+            "container_profile": "fragmented_mp4_review",
+            "container_flags": [
+              "frag_keyframe",
+              "empty_moov",
+              "default_base_moof"
+            ],
+            "player_compatibility": "not_evaluated",
+            "final_master_promise": false
           }
         }
       }
