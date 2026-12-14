@@ -1,23 +1,47 @@
 # Plan de correction labiale segmenté (Jalon 155)
 
-J155 définit un contrat versionné et neutre vis-à-vis du fournisseur pour
-préparer et suivre des corrections labiales segment par segment. C'est une
-description de plan et de provenance; elle ne rend pas de média et ne fournit
-pas de modèle. Dans le manifeste, `implementation_available: false` signifie
-qu'aucun moteur n'est utilisable ou activé. Aucun fournisseur, modèle,
+Le plugin facultatif `examples/plugins/lipsync_correction_reference/`
+déclare `video.synthesize.segmented-lipsync-correction` et la capability du
+même identifiant. Le contrat versionné est neutre vis-à-vis du fournisseur;
+il prépare la provenance et la portée d'une correction segmentée, sans rendre
+de média. Le manifeste
+[adapter.json](../../examples/plugins/lipsync_correction_reference/adapter.json) indique
+`implementation_available: false` : il n'existe aucun entrypoint, moteur,
+fournisseur ou modèle utilisable ou activé. Aucun fournisseur, modèle,
 paramètre ou segment n'est choisi par défaut; OWOW ne télécharge ni n'installe
-de poids ou de dépendance.
+de poids ou de dépendance. Ce contrat ne promet pas qu'une correction puisse
+être exécutée.
 
 ## Plan explicite et provenance
 
-Le plan versionné lie par SHA-256 les octets exacts des sources vidéo et audio
-et désigne explicitement les segments concernés. Une liste vide, un segment
-implicitement sélectionné ou une modification source ne peut pas être traité
-comme un choix équivalent. La portée de chaque correction est segmentée afin
-qu'une reprise puisse retraiter uniquement les segments choisis. Le contrat
-du plan et du rapport est fermé et lié aux versions de ses formes JSON; les
-empreintes identifient les octets retenus, mais ne prouvent ni leur
-authenticité, ni leur origine, ni l'accord du titulaire des droits.
+Les formats source sont `owow-segmented-lipsync-correction-plan-v1` et
+`owow-segmented-lipsync-correction-report-v1`. Leurs schémas fermés
+plugin-owned sont [plan.schema.json](../../examples/plugins/lipsync_correction_reference/plan.schema.json)
+et [report.schema.json](../../examples/plugins/lipsync_correction_reference/report.schema.json).
+Le plan lie par SHA-256 les octets exacts de la vidéo MP4 et de la piste audio
+choisie (WAV ou AAC), et déclare explicitement leurs index de flux globaux
+0–7 ainsi que leurs durées, chacune au plus 300 000 ms. Il peut référencer les
+empreintes d'une vidéo et d'un rapport antérieurs; ces hashes sont nuls s'il
+n'y a pas de reprise.
+
+Le plan comporte 1–128 cibles de face (`face_track` et boîte en parties par
+million), quatre paramètres globaux obligatoires en ppm, 1–4096 segments
+explicites (`segment_id`, `start_ms`, `end_ms`, `target_id`), une liste
+`selected_segment_ids` explicite de 1–4096 IDs et des intervalles `gaps`
+explicitement sans correction. Aucun segment n'est sélectionné par défaut.
+Les segments et les gaps doivent décrire une timeline sans lacunes implicites
+ni recouvrement, dans la durée commune vidéo/audio; les durées déclarées
+doivent correspondre. Les bornes, unicités, références de cibles et
+cohérences entre sources sont des contraintes inter-champs; sans moteur, leur
+validation comportementale n'a pas été démontrée.
+
+Les empreintes identifient les octets retenus, mais ne prouvent ni leur
+authenticité, ni leur origine, ni l'accord du titulaire des droits. Le rapport
+lie les hashes vidéo, audio, plan, rapport antérieur et nouvelle sortie. Il
+sépare les IDs recalculés (`selected_segment_ids`) des IDs réutilisés depuis
+une ancienne vidéo et son rapport vérifiés par hash. Une reprise n'est valide
+qu'avec les deux artefacts antérieurs ensemble et leur provenance concordante;
+les segments sélectionnés sont recalculés depuis les sources de travail.
 
 Les sources vidéo/audio restent immuables. Toute correction ultérieure crée
 des artefacts dérivés distincts, qui gardent leur propre provenance et ne
@@ -25,14 +49,38 @@ remplacent pas silencieusement les originaux. Une modification de l'entrée ou
 du plan invalide le résultat dérivé correspondant; il faut générer une
 nouvelle sortie pour la portée de segments choisie.
 
+## Ports et plafonds déclarés
+
+| Port | Cardinalité | Format / limite |
+| --- | ---: | --- |
+| `source_video` | 1 | MP4, ≤256 MiB |
+| `selected_audio_track` | 1 | WAV ou AAC, ≤128 MiB |
+| `plan` | 1 | JSON, ≤1 MiB |
+| `prior_video` | 0–1 | MP4, ≤256 MiB; fourni avec `prior_report` ou absent avec lui |
+| `prior_report` | 0–1 | JSON, ≤4 MiB; fourni avec `prior_video` ou absent avec lui |
+| `video` | 1 | nouvelle vidéo dérivée, ≤256 MiB |
+| `report` | 1 | provenance JSON, ≤4 MiB |
+
+Le total d'entrées est ≤645 MiB (676 331 520 octets), les sorties ≤260 MiB
+(272 629 760 octets), le staging média ≤896 MiB et les buffers JSON ≤9 MiB.
+La durée est ≤300 s et le plan contient ≤4096 segments. Ce sont des plafonds
+contractuels, pas une estimation de mémoire d'un moteur ni une promesse de
+temps d'exécution ou de débit. Comme aucun moteur n'est disponible, le
+fournisseur ne peut pas encore attester la manière dont ces limites seraient
+appliquées aux ressources de calcul.
+
 ## Trois évaluations différentes
 
-Un score de synchronisation automatique décrit uniquement la mesure que le
-futur moteur déclare et la portée réellement évaluée. Il ne prouve pas qu'une
-personne a vérifié la vidéo, ni que les mouvements de bouche sont naturels ou
-convaincants. La revue visuelle humaine doit rester séparée et rattachée à la
-sortie exacte examinée. La qualité de chant, de voix, de mixage ou de musique
-est encore un autre jugement; aucun score labial n'en tient lieu.
+Le rapport réserve des champs séparés à la provenance provider/engine/model,
+aux composants et licences, paramètres, pertes et scores automatiques en ppm,
+ainsi qu'à `visual_review` et `singing_quality_review`. Un score de
+synchronisation décrit uniquement la mesure que le moteur déclare et la
+portée réellement évaluée. Il ne prouve pas qu'une personne a vérifié la vidéo,
+ni que les mouvements de bouche sont naturels ou convaincants. La revue
+visuelle humaine doit rester séparée et rattachée à la sortie exacte examinée.
+La qualité de chant, de voix, de mixage ou de musique est encore un autre
+jugement; aucun score labial n'en tient lieu. Le manifeste indisponible ne
+produit actuellement ni score ni revue.
 
 Le contrat ne garantit pas la synchronisation pour le rap français, le chant,
 les paroles rapides, les accents, les prises de vue ou les personnes hors du
@@ -45,8 +93,9 @@ les poids, dépendances, identités ou contenus.
 
 ## Références de contrat
 
-Les schémas versionnés et l'entrée manifeste correspondante définissent les
-formats et propriétés normatifs. Cette page explique leur portée produit sans
-les remplacer : l'implémentation demeure indisponible et les validations
-comportementales sont **`DEFERRED_USER`**. Aucun moteur n'est exécuté dans le
-cadre de J155.
+Le contrat exige le refus des gaps/overlaps non décrits et de toute incohérence
+de durée ou de timeline entre piste audio et vidéo; il ne corrige pas ces
+écarts automatiquement. Les schémas et le manifeste définissent les propriétés
+normatives; cette page explique leur portée produit sans les remplacer.
+L'implémentation demeure indisponible et les validations comportementales
+restent **`DEFERRED_USER`**. Aucun moteur n'est exécuté dans le cadre de J155.

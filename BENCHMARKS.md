@@ -473,6 +473,17 @@ arrière-plan. L'existence d'un plan ou de scores automatiques ne prouve ni la
 qualité visuelle, ni une synchronisation validée par une personne, ni la
 qualité musicale ou vocale.
 
+Le contrat J155 associe l'opération/capability
+`video.synthesize.segmented-lipsync-correction` aux formats
+`owow-segmented-lipsync-correction-plan-v1` et
+`owow-segmented-lipsync-correction-report-v1`. Le plan lie vidéo/audio et
+décrit cibles, segments, portée choisie et gaps; le rapport hash-lie plan,
+sources, sortie et provenance du moteur, et sépare IDs recalculés/réutilisés,
+scores, revue visuelle et jugement de chant. Les plafonds d'entrée/sortie et
+les règles de reprise sont propres au contrat OWOW; ils ne constituent ni un
+benchmark de performance ni une estimation de mémoire d'un moteur. Voir le
+[guide des formats et limites J155](docs/usage/lipsync-correction.md).
+
 Les licences doivent être évaluées séparément pour le code, les poids, les
 dépendances et les ressources tierces. VocaLiST est associé à une licence
 CC BY-NC et à des composants tiers aux licences mixtes. Le code MuseTalk est

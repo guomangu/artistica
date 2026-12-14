@@ -494,17 +494,18 @@ elle reste **`DEFERRED_USER`**.
 
 ## J155 — plan de correction labiale segmenté
 
-J155 décrit un contrat versionné et neutre vis-à-vis du fournisseur pour
-préparer puis tracer une correction sur des segments explicitement choisis.
-Le manifeste déclare son implémentation indisponible : aucun moteur n'est
-utilisable ou activé, aucun modèle n'est téléchargé et aucun défaut ne choisit
-un fournisseur ou des segments. Le plan/rapport hash-lie les entrées et les
-sorties dérivées; les sources vidéo/audio restent immuables et une correction
-produit de nouveaux artefacts. Les reprises restent bornées aux segments
-explicitement ciblés. Les scores automatiques, la revue visuelle humaine et
-la qualité de chant/musique sont des évaluations distinctes. OWOW ne garantit
-pas la synchronisation du rap français, du chant ou des performances labiales.
-Voir le [guide de correction labiale segmentée](docs/usage/lipsync-correction.md).
+L'opération et sa capability `video.synthesize.segmented-lipsync-correction`
+exposent les formats
+versionnés `owow-segmented-lipsync-correction-plan-v1` et
+`owow-segmented-lipsync-correction-report-v1`. `implementation_available: false`
+et l'absence d'entrypoint signifient qu'aucun moteur n'est utilisable ou
+activé, aucun modèle n'est téléchargé et aucun défaut ne choisit fournisseur
+ou segments. Les entrées et sorties sont hash-liées; les sources vidéo/audio
+restent immuables, les sorties sont nouvelles et une reprise distingue les
+segments recalculés de ceux réutilisés depuis une vidéo/rapport antérieurs
+vérifiés par hash. Voir les [formats et plafonds dans le guide](docs/usage/lipsync-correction.md).
+Les scores automatiques, la revue visuelle humaine et la qualité de chant ou
+musique sont séparés. Aucune garantie de lip-sync du rap français ou du chant.
 Le contrat n'active aucun rendu; son comportement réel reste
 **`DEFERRED_USER`**.
 
