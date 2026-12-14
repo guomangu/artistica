@@ -4,15 +4,16 @@
 
 Après l’appel existant à `_parameter_hashes`, le runtime construit une seule
 table `sequence → sha256` à partir de la liste complète obtenue. La même table
-est transmise à `_execute_step` et `_restored_steps`, y compris au chemin qui
-vérifie le cache avec le `run_id`. Les appels concernés font une recherche par
-séquence au lieu de reparcourir la liste des paramètres et de recalculer une
-empreinte à chaque étape.
+est réutilisée par `_approval_requests` et transmise à `_execute_step` et
+`_restored_steps`, y compris au chemin qui vérifie le cache avec le `run_id`.
+Ces chemins font une recherche par séquence au lieu de reparcourir la liste des
+paramètres et de recalculer une empreinte à chaque étape; `_approval_requests`
+ne reconstruit pas un dictionnaire parallèle.
 
 La table est un index de travail uniquement. La liste complète des empreintes
-reste disponible aux chemins qui en ont besoin pour les approbations, les
-checkpoints et le contexte persisté. Aucun champ persisté ni format de rapport
-ne change.
+reste disponible aux chemins qui en ont besoin pour les checkpoints et le
+contexte persisté; `_approval_requests` utilise le même index. Aucun champ
+persisté ni format de rapport ne change.
 
 La revue statique vérifie que les valeurs SHA-256, l’ordre des séquences et le
 comportement des valeurs par défaut restent identiques. Elle vérifie aussi que
