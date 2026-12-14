@@ -181,12 +181,17 @@ validation comportementale différée.
 
 ## Sources et exactitude opérationnelle
 
-- [x] Le runbook cite les pages officielles Vast.ai et date la consultation au
-  **2026-12-13**; il décrit les prix comme variables à revalider.
-- [x] Il distingue l’état `Loading` Docker indiqué comme non facturé dans la
-  FAQ officielle du setup et des téléchargements de modèles pendant `Running`.
-- [x] Il sépare compute et stockage, indique que le stockage reste facturé
-  jusqu’à destruction malgré un arrêt, et que `Destroy` supprime les données.
+- [x] Le runbook cite les pages primaires Vast.ai et date la consultation au
+  **2026-12-14**; il décrit les prix comme variables à revalider.
+- [x] Il distingue compute actif/connecté à la seconde, stockage estimé de la
+  création jusqu’à `Destroy` et bandwidth compté selon les octets transférés.
+- [x] Il conserve explicitement l’ambiguïté de `Loading`: la FAQ ne nomme pas
+  la ligne visée par « not charged », tandis que Managing Instances parle du
+  téléchargement d’image Docker. Il n’en déduit pas que l’état entier est
+  gratuit et n’accorde aucune économie Loading au prévisionnel, au plafond
+  global de 5,00 USD ou à la réserve; la ligne ambiguë bloque ou requiert une
+  réserve conservative. Le stockage est évalué jusqu’à `Destroy` même après
+  arrêt, et `Destroy` supprime les données.
 - [x] Les références pointent vers les pages officielles Pricing, Billing,
   Managing Instances, Templates et Data Movement.
 

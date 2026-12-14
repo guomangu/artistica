@@ -580,14 +580,26 @@ revalidation absente ou un dépassement apparaître dans
 `cost_plan.launch_gate.blockers` avec `launch_allowed=false`; la forme JSON
 seule ne valide ni fraîcheur de quote, ni arithmétique, ni respect du plafond.
 
-La documentation Vast.ai indique que compute, stockage et bandwidth sont des
-lignes distinctes; le compute actif est facturé à la seconde. Le stockage
-continue de coûter sur une instance arrêtée; détruire l'instance est nécessaire
-pour couper cette charge. La FAQ de gestion indique que l'état `Loading` du
-conteneur Docker n'est pas facturé. Une fois l'instance `Running`, setup et
-téléchargement des modèles utilisent le temps compute actif et leur trafic
-compte dans bandwidth. Séparer ces phases dans `cost_plan`, prévoir leur durée
-et revalider l'état réel au lancement.
+La documentation Vast.ai sépare compute actif/connecté (facturé à la seconde),
+stockage et bandwidth (compté selon les octets transférés et les tarifs
+applicables). Estimer le stockage conservativement depuis la création de
+l'allocation jusqu'à la confirmation de `Destroy`, même si l'instance est
+arrêtée entre-temps. Compter tout le trafic ingress/egress, y compris les
+téléchargements et transferts pendant `Loading`, selon les tarifs applicables,
+sans déduction liée à l'état.
+
+La portée de `Loading` n'est pas résolue par les textes cités : la FAQ de
+gestion indique « not charged » sans nommer la ligne de facturation; la page
+Managing Instances décrit le téléchargement de l'image Docker et indique que
+ce téléchargement n'est pas facturé. Cela ne permet pas de conclure que tout
+l'état `Loading` est gratuit ni que le compute, le stockage et le bandwidth y
+sont tous exonérés. Ne retranchez aucune économie `Loading` du prévisionnel,
+du plafond global de **5,00 USD** ou de la réserve. Tant que la ligne concernée
+reste ambiguë, le prévol doit bloquer ou la réserve doit couvrir de façon
+conservative les coûts plausibles. Si l'intervalle `Loading` n'est pas
+attribuable avec certitude, incluez sa durée dans la prévision compute au taux
+applicable ou traitez cette exposition comme un risque réservé; ne le traitez
+pas comme une période gratuite.
 
 Choisir le transfert après comparaison des offres de copie locale/Vast,
 Cloud Sync, `scp`/`sftp` ou `rsync`, des débits observés/estimés et des tarifs
@@ -1053,7 +1065,7 @@ le gate fermé et validation/test/runtime **`DEFERRED_USER`**.
 
 ## Sources officielles Vast.ai et OCI
 
-Consultées le **2026-12-13**; les tarifs restent dynamiques et doivent être
+Consultées le **2026-12-14**; les tarifs restent dynamiques et doivent être
 relevés à nouveau au moment du lancement.
 
 - [Pricing — modèle marketplace, compute, stockage et bandwidth](https://github.com/vast-ai/docs/blob/main/guides/instances/pricing.mdx)
