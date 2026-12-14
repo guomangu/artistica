@@ -67,6 +67,8 @@ _SAFE_REPORT_KEYS = frozenset(
         "inventory_schema_valid", "plan_schema_valid", "plan_id_status",
         "provider_offer_quote_status", "cost_plan_provider_quote_status",
         "provider_id_binding_status", "offer_id_binding_status",
+        "selected_host_ingress_speed_binding_status",
+        "selected_host_egress_speed_binding_status",
         "transfer_item_quote_bindings",
         "provider_offer_ingress_rate_binding_status",
         "provider_offer_egress_rate_binding_status", "transfer_item_rate_bindings",
@@ -504,6 +506,8 @@ def _safe_string(key: str | None, value: Any) -> str | None:
     if key in {
         "plan_id_status", "provider_offer_quote_status", "cost_plan_provider_quote_status",
         "provider_id_binding_status", "offer_id_binding_status",
+        "selected_host_ingress_speed_binding_status",
+        "selected_host_egress_speed_binding_status",
     }:
         return value if value in {"matched", "mismatch", "not_evaluated"} else None
     if key in {"ingress_volume_status", "egress_volume_status"}:
@@ -1076,6 +1080,15 @@ def main(argv: Sequence[str] | None = None) -> int:
                         f"{safe_report['provider_id_binding_status']}",
                         "offer_id_binding_status : "
                         f"{safe_report['offer_id_binding_status']}",
+                    ]
+                )
+            if "selected_host_ingress_speed_binding_status" in safe_report:
+                lines.extend(
+                    [
+                        "selected_host_ingress_speed_binding_status : "
+                        f"{safe_report['selected_host_ingress_speed_binding_status']}",
+                        "selected_host_egress_speed_binding_status : "
+                        f"{safe_report['selected_host_egress_speed_binding_status']}",
                     ]
                 )
             for binding in safe_report.get("transfer_item_quote_bindings", []):

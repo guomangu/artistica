@@ -503,7 +503,7 @@ def _reconciliation_match_status(left: Any, right: Any) -> str:
 
 
 def _reconciliation_decimal(value: Any, *, integer: bool = False) -> Decimal | None:
-    """Return a bounded exact decimal for plan volume declarations only."""
+    """Return a bounded exact decimal for a JSON numeric declaration."""
 
     if type(value) is int:
         number = Decimal(value)
@@ -625,6 +625,8 @@ def _remote_transfer_reconciliation_report(
     cost_plan_provider_quote_status: str = "not_evaluated",
     provider_id_binding_status: str | None = None,
     offer_id_binding_status: str | None = None,
+    selected_host_ingress_speed_binding_status: str | None = None,
+    selected_host_egress_speed_binding_status: str | None = None,
     ingress_volume_status: str = "not_evaluated",
     egress_volume_status: str = "not_evaluated",
     ingress_wire_bytes_delta: int | None = None,
@@ -659,6 +661,14 @@ def _remote_transfer_reconciliation_report(
         report["provider_id_binding_status"] = provider_id_binding_status
     if offer_id_binding_status is not None:
         report["offer_id_binding_status"] = offer_id_binding_status
+    if selected_host_ingress_speed_binding_status is not None:
+        report["selected_host_ingress_speed_binding_status"] = (
+            selected_host_ingress_speed_binding_status
+        )
+    if selected_host_egress_speed_binding_status is not None:
+        report["selected_host_egress_speed_binding_status"] = (
+            selected_host_egress_speed_binding_status
+        )
     if validation_code is not None:
         report["validation_code"] = validation_code
     if transfer_item_quote_bindings is not None:
@@ -1845,6 +1855,17 @@ class OperatorService:
         provider_offer_offer_id = (
             provider_offer.get("offer_id") if isinstance(provider_offer, Mapping) else None
         )
+        declared_speeds = (
+            inventory_snapshot.get("declared_speed_mbps")
+            if isinstance(inventory_snapshot, Mapping)
+            else None
+        )
+        resources = plan.get("resources")
+        selected_host = (
+            resources.get("selected_host")
+            if isinstance(resources, Mapping)
+            else None
+        )
 
         plan_id_status = _reconciliation_match_status(inventory.get("plan_id"), plan.get("plan_id"))
         provider_offer_quote_status = _reconciliation_match_status(
@@ -1857,6 +1878,8 @@ class OperatorService:
         )
         provider_id_binding_status: str | None = None
         offer_id_binding_status: str | None = None
+        selected_host_ingress_speed_binding_status: str | None = None
+        selected_host_egress_speed_binding_status: str | None = None
 
         transfer_item_quote_bindings: list[dict[str, Any]] | None = None
         direction_quote_bindings: dict[str, list[str]] = {
@@ -1872,6 +1895,26 @@ class OperatorService:
                 inventory_offer_id,
                 provider_offer_offer_id,
             )
+            selected_host_ingress_speed_binding_status = (
+                _reconciliation_numeric_match_status(
+                    declared_speeds.get("ingress")
+                    if isinstance(declared_speeds, Mapping)
+                    else None,
+                    selected_host.get("ingress_mbps")
+                    if isinstance(selected_host, Mapping)
+                    else None,
+                )
+            )
+            selected_host_egress_speed_binding_status = (
+                _reconciliation_numeric_match_status(
+                    declared_speeds.get("egress")
+                    if isinstance(declared_speeds, Mapping)
+                    else None,
+                    selected_host.get("egress_mbps")
+                    if isinstance(selected_host, Mapping)
+                    else None,
+                )
+            )
             items = inventory.get("transfer_items")
             if type(items) is not list:
                 return _remote_transfer_reconciliation_report(
@@ -1884,6 +1927,12 @@ class OperatorService:
                     cost_plan_provider_quote_status=cost_plan_provider_quote_status,
                     provider_id_binding_status=provider_id_binding_status,
                     offer_id_binding_status=offer_id_binding_status,
+                    selected_host_ingress_speed_binding_status=(
+                        selected_host_ingress_speed_binding_status
+                    ),
+                    selected_host_egress_speed_binding_status=(
+                        selected_host_egress_speed_binding_status
+                    ),
                 )
             transfer_item_quote_bindings = []
             for item_index, item in enumerate(items, start=1):
@@ -1993,6 +2042,12 @@ class OperatorService:
                         cost_plan_provider_quote_status=cost_plan_provider_quote_status,
                         provider_id_binding_status=provider_id_binding_status,
                         offer_id_binding_status=offer_id_binding_status,
+                        selected_host_ingress_speed_binding_status=(
+                            selected_host_ingress_speed_binding_status
+                        ),
+                        selected_host_egress_speed_binding_status=(
+                            selected_host_egress_speed_binding_status
+                        ),
                         ingress_volume_status=ingress_volume_status,
                         egress_volume_status=egress_volume_status,
                         ingress_wire_bytes_delta=ingress_wire_bytes_delta,
@@ -2041,6 +2096,12 @@ class OperatorService:
                 cost_plan_provider_quote_status=cost_plan_provider_quote_status,
                 provider_id_binding_status=provider_id_binding_status,
                 offer_id_binding_status=offer_id_binding_status,
+                selected_host_ingress_speed_binding_status=(
+                    selected_host_ingress_speed_binding_status
+                ),
+                selected_host_egress_speed_binding_status=(
+                    selected_host_egress_speed_binding_status
+                ),
                 ingress_volume_status=(
                     ingress_volume_status
                     if ingress_volume_status != "numeric_out_of_bounds"
@@ -2074,6 +2135,12 @@ class OperatorService:
             cost_plan_provider_quote_status=cost_plan_provider_quote_status,
             provider_id_binding_status=provider_id_binding_status,
             offer_id_binding_status=offer_id_binding_status,
+            selected_host_ingress_speed_binding_status=(
+                selected_host_ingress_speed_binding_status
+            ),
+            selected_host_egress_speed_binding_status=(
+                selected_host_egress_speed_binding_status
+            ),
             ingress_volume_status=ingress_volume_status,
             egress_volume_status=egress_volume_status,
             ingress_wire_bytes_delta=ingress_wire_bytes_delta,
