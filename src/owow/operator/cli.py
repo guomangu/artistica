@@ -856,6 +856,8 @@ def main(argv: Sequence[str] | None = None) -> int:
 
             def rendered_delta_value(key: str) -> str:
                 value = safe_report.get(key)
+                if value is None:
+                    return "null"
                 return str(value) if type(value) is int and -((1 << 63) - 1) <= value <= (1 << 63) - 1 else "unknown"
 
             def rendered_delta_status(key: str) -> str:
