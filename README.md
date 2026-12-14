@@ -440,7 +440,9 @@ requis, sans valeur par défaut ni propriété supplémentaire. Les MP4 doivent
 YUV 8 bits `yuv420p,yuv422p,yuv444p,nv12,nv21,yuyv422,uyvy422`; `yuvj420p`,
 `yuvj422p` et `yuvj444p` sont acceptés uniquement en range `pc`. La plage
 source `tv|pc` est convertie explicitement vers BT.709 `tv`; HDR, BT.601,
-RGB, entrelacé et métadonnées inconnues sont refusés.
+RGB, entrelacé et métadonnées inconnues sont refusés. Le sample aspect ratio
+doit être exactement `1:1`; rotations non nulles/ambiguës ou SAR anamorphique
+sont refusés et l'autorotation est désactivée.
 
 Chaque frontière absolue de scène est arrondie indépendamment à la frame de
 sortie la plus proche (égalité demi-frame éloignée de zéro); les gaps et
@@ -459,10 +461,18 @@ Caps : 128 Mio/MP4 (512 Mio agrégés), catalogue J149 256 Kio/source et 2 Mio
 agrégés, transcript 1 Mio, plan J152 512 Kio, rapport J152 1 Mio, WAV 128 Mio,
 rapport J145 4096 octets, entrées 675 811 328 octets, durée 300 s, 128
 placements et 9000 frames. Le MP4 de sortie est limité à 256 Mio, rapport à
-512 Kio et staging à 896 Mio; l'estimation mémoire est 1024 Mio, non imposée
-par l'OS. Un thread, un encodage, quatre listings de capacités (1 Mio chacun),
-neuf probes au plus (1 Mio chacun), captures cumulées 15 Mio, au plus 14
-processus enfants et deadline coopérative de 3600 s. Détails et protocoles de
+512 Kio, sortie agrégée à 268 959 744 octets et staging exactement à
+940 048 384 octets (896 Mio +512 Kio); le
+filtergraph UTF-8 stagé est ≤512 Kio. L'estimation mémoire est 1024 Mio, non
+imposée par l'OS. Un thread, un encodage, cinq listings de capacités (1 Mio
+chacun), neuf probes au plus (1 Mio chacun), captures cumulées 16 Mio, au plus
+15 processus enfants et deadline coopérative de 3600 s. Le graph utilise
+`-filter_complex_script` s'il est annoncé par `-h full`, sinon
+`-/filter_complex`; aucun mode disponible ou échec de préflight bloque avant
+l'encodage. Le rapport enregistre `filter_graph_input_mode` (`filter_complex_script`
+ou `slash_filter_complex`), le SAR source et la rotation nulle;
+`audio_bitrate_kbps: 128` est une valeur configurée, pas une mesure. Détails
+et protocoles de
 refus dans le
 [guide audiovisuel](docs/usage/audiovisual-bridge.md#proxy-audiovisuel-multi-source-de-revue-jalon-153),
 le [contrat des adaptateurs](docs/usage/adapters.md#proxy-audiovisuel-depuis-un-plan-j152-jalon-153)

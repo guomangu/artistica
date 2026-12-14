@@ -1033,9 +1033,11 @@ conversion de plage et la matrice BT.709 sont indiquées explicitement à
 BT.601, HDR, inconnues, entrelacées ou hors liste sont rejetées. Aucun
 retagging de couleur et aucun format de substitution ne sont utilisés.
 L'autorotation implicite est désactivée avec `-noautorotate`. Une display
-matrix absente ou une rotation explicitement nulle est admise; une rotation
-non nulle ou des side data inconnues sont refusées. Le rapport atteste
-`display_rotation_degrees: 0` pour chaque source acceptée.
+matrix et tag de rotation absents ou explicitement nuls sont admis; une
+rotation non nulle ou des side data inconnues/ambiguës sont refusées. Le SAR
+doit être explicitement `1:1`; anamorphique ou inconnu est refusé. Le rapport
+atteste `sample_aspect_ratio: "1:1"` et `display_rotation_degrees: 0` pour
+chaque source acceptée.
 
 La durée de la piste audio est calculée exactement comme
 `pcm_frame_count / sample_rate_hz` depuis le WAV; `source_duration_seconds`
@@ -1064,11 +1066,16 @@ Le rapport fermé/versionné est
 `owow-multi-source-audiovisual-preview-report-v1` v1.0, défini par le [schéma
 plugin-owned](../../examples/plugins/ffmpeg_reference/multi-source-audiovisual-preview-report.schema.json).
 Le bloc `output` conserve toujours `profile_id`, `fit_mode` et `gap_color`,
-même si aucun gap n'est présent; il indique aussi `container_duration_seconds`
-mesuré. `muxed_audio_minus_input_delta` conserve le delta rationnel signé
-AAC muxé moins PCM d'entrée; le delta vidéo moins AAC muxé est également mesuré.
-Le rapport répète `declared_duration_seconds` du J145 seulement comme
-métadonnée d'origine, sans calculer sa durée à partir de cette chaîne.
+même si aucun gap n'est présent; il enregistre aussi
+`filter_graph_input_mode`. Cette valeur est `filter_complex_script` si `-h full`
+l'annonce, sinon `slash_filter_complex` pour l'option moderne
+`-/filter_complex`; si aucune syntaxe n'est annoncée, l'opération échoue avant
+encodage. `audio_bitrate_kbps: 128` est la valeur AAC configurée, pas un débit
+mesuré. `muxed_audio_minus_input_delta` conserve le delta rationnel signé AAC
+muxé moins PCM d'entrée; le delta vidéo moins AAC muxé est également mesuré.
+`audio.declared_source_duration_seconds` garde la durée J145 comme métadonnée
+d'origine informative; la durée audio est toujours calculée depuis les frames
+PCM/sample rate exacts et non depuis cette chaîne.
 Il lie les hashes du plan/rapport J152, transcript, WAV/rapport de
 normalisation, hash AAC historique du rapport J145, chaque source/catalogue
 J149 et le MP4 final. Le champ `source_aac_sha256` est une provenance héritée;
@@ -1080,18 +1087,23 @@ Le handler vérifie le conteneur, exactement un flux vidéo et un flux audio AAC
 l'absence de sous-titres, codecs, dimensions, cadence, frames, durées, hashes
 et caps de sortie avant de rendre les deux artefacts. Sources
 et plans restent immuables; une erreur ne publie aucun artefact partiel.
-FFmpeg/ffprobe doivent déjà être installés localement. Quatre listings de
-capacités FFmpeg (filtres, encodeurs, muxeurs et aide du muxeur MP4) sont
-bornés à 1 Mio chacun; jusqu'à neuf sorties ffprobe sont limitées à 1 Mio
+FFmpeg/ffprobe doivent déjà être installés localement. Le handler sonde
+`-h full` et quatre listings de capacités FFmpeg; chaque listing est borné à
+1 Mio. Le filtergraph est UTF-8 dans un fichier de staging borné à 512 Kio et
+passé avec l'option legacy `-filter_complex_script` si annoncée, sinon avec
+`-/filter_complex`. Aucune interpolation libre dans la ligne de commande et
+aucun fallback d'encodage. Jusqu'à neuf sorties ffprobe sont limitées à 1 Mio
 chacune; le stderr d'encodage est limité à 2 Mio et les sorties de processus
-capturées à 15 Mio au total. Il y a au plus 14 sous-processus enfants, un seul
+capturées à 16 Mio au total. Il y a au plus 15 sous-processus enfants, un seul
 encodage, un thread et une échéance monotone globale coopérative de 3600 s.
 La limite d'entrées est 675 811 328 octets. Les MP4 font ≤128 Mio par source
 et ≤512 Mio agrégés, chaque catalogue J149 ≤256 Kio et 2 Mio cumulés; les
 autres caps sont transcript 1 Mio, plan J152 512 Kio, rapport J152 1 Mio,
 WAV 128 Mio et rapport J145 4096 octets. Sources: 2–8, jusqu'à 32 intervalles
 par catalogue; le plan contient 2–128 placements, max 300 s et 9000 frames.
-La sortie MP4 est ≤256 Mio, rapport ≤512 Kio et staging total ≤896 Mio.
+La sortie MP4 est ≤256 Mio, rapport ≤512 Kio, sortie agrégée
+≤268 959 744 octets et staging exact ≤940 048 384 octets (896 Mio +512 Kio
+de script filtergraph).
 L'estimation mémoire est 1024 Mio, pas une limite RSS de l'OS. La deadline
 coopérative ne peut pas préempter une lecture synchrone bloquée.
 
