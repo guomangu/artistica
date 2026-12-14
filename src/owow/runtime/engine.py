@@ -87,21 +87,29 @@ class _Step:
 
 
 def _supports_runtime_parameter_sha256(store: Any) -> bool:
-    """Use the digest path only for an unmodified ProjectStore instance."""
+    """Use the digest path only for a base store without method shadowing."""
 
     if type(store) is not ProjectStore:
+        return False
+    method_names = (
+        "prepare_transform_run",
+        "find_cached_run",
+        "record_cached_run",
+        "_prepare_transform_run_with_parameter_sha256",
+        "_find_cached_run_with_parameter_sha256",
+        "_record_cached_run_with_parameter_sha256",
+        "_cache_details",
+        "_prepare_transform_run",
+        "_find_cached_run",
+        "_record_cached_run",
+        "_validate_runtime_parameter_sha256",
+    )
+    if any(name in vars(store) for name in method_names):
         return False
     return all(
         getattr(getattr(store, name, None), "__func__", None)
         is getattr(ProjectStore, name)
-        for name in (
-            "prepare_transform_run",
-            "find_cached_run",
-            "record_cached_run",
-            "_prepare_transform_run_with_parameter_sha256",
-            "_find_cached_run_with_parameter_sha256",
-            "_record_cached_run_with_parameter_sha256",
-        )
+        for name in method_names[:6]
     )
 
 
