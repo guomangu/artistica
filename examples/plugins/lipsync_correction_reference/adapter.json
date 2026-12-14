@@ -183,22 +183,48 @@
           "notes": [
             "implementation_available=false. Ce plugin ne déclare aucun entrypoint, handler, package, exécutable ou dependency; sa capacité est une référence de schéma/planification indisponible, pas un moteur utilisable.",
             "Aucun provider, engine ou modèle n’est choisi, activé, installé ou téléchargé. Aucun appel réseau, API, Vast.ai, SSH ou GPU n’est fait par ce contrat. Une future implémentation nécessitera une sélection et approbation explicites par run, et devra vérifier la licence pour le declared_use avant toute activation.",
-            "Le plan owow-segmented-lipsync-correction-plan-v1 v1.0 lie les SHA-256 exacts de working_video et selected_audio_track, des index globaux video/audio, les durées, audio_offset_ms manuel, declared_use explicite, cibles face-track et réglages génériques en ppm. Les bytes des entrées ne sont jamais destinés à être remplacés. prior_plan_sha256, prior_video_sha256 et prior_report_sha256 sont tous null sans reprise ou tous des hashes avec reprise.",
+            "Le plan owow-segmented-lipsync-correction-plan-v1 v1.0 lie les SHA-256 exacts de working_video et selected_audio_track, des index globaux video/audio, les durées, audio_offset_ms manuel, declared_use et declared_use_description explicites, cibles face-track et réglages génériques en ppm. Les bytes des entrées ne sont jamais destinés à être remplacés. prior_plan_sha256, prior_video_sha256 et prior_report_sha256 sont tous null sans reprise ou tous des hashes avec reprise.",
             "Chaque plan a 1–4096 segment_id distincts, bornés et chronologiques, plus une liste explicite selected_segment_ids non vide; une future opération doit traiter exactement ce scope, refuser les IDs inconnus et ne jamais interpréter une liste absente comme “tous”. Les boîtes cibles doivent rester dans le cadre. Les settings n’emploient aucune valeur par défaut.",
             "Les segments de correction sont des intervalles vidéo positifs, bornés, strictement ordonnés et non chevauchants. Chaque trou positif avant, entre ou après les segments doit être représenté par un gap exact; segments et gaps partitionnent [0, video_duration_ms] sans trou ni overlap. Les gaps sont toujours préservés, jamais interpolés. selected_segment_ids est un sous-ensemble non vide obligatoire : seuls ces segments sont corrigés; les autres candidats sont réutilisés s’ils sont disponibles dans le rapport antérieur hash-lié et sinon préservés sans modification depuis la vidéo de travail. Pour chaque segment, l’intervalle audio est exactement [start_ms + audio_offset_ms, end_ms + audio_offset_ms); une future implémentation vérifie ses bornes dans l’axe audio, son ordre et l’absence de chevauchement. Elle refuse des axes ou index de flux incohérents et n’effectue aucune synchronisation automatique.",
-            "Pour reprise partielle, prior_plan, prior_video et prior_report sont soit tous absents, soit tous présents; le plan lie les hashes exacts des trois artefacts. Le prior_report.plan_sha256 doit égaler le hash des octets prior_plan et prior_report.output_video_sha256 celui du prior_video; ses hashes de source working/audio, indexes de flux, durées déclarées, audio_offset_ms et declared_use doivent aussi correspondre au plan courant. Les sources et génération antérieure restent immuables. Le handler futur corrige exactement selected_segment_ids depuis working_video. Il peut réutiliser seulement des IDs non sélectionnés que le prior_report marque processed ou reused et dont l’ancien plan et le plan courant attestent une compatibilité exacte (même ID, intervalle, target/boîte et settings); si la compatibilité n’est pas exacte, ces IDs sont préservés inchangés depuis working_video. processed, reused et preserved sont disjoints et couvrent exactement tous les segment_id du plan. Les gaps planifiés sont pass-through et jamais interpolés. La licence et son approbation sont réévaluées à chaque run; tout échec bloque également la réutilisation. La sortie est un MP4 vidéo seule sans aucune piste audio; selected_audio_track sert uniquement au conditionnement/fenêtres d’inférence.",
+            "Pour reprise partielle, prior_plan, prior_video et prior_report sont soit tous absents, soit tous présents; le plan lie les hashes exacts des trois artefacts. Le prior_report.plan_sha256 doit égaler le hash des octets prior_plan et prior_report.output_video_sha256 celui du prior_video; ses hashes de source working/audio, indexes de flux, durées déclarées et audio_offset_ms doivent correspondre au prior_plan; ses declared_use et declared_use_description doivent égaler ceux de prior_plan. Les sources et génération antérieure restent immuables. Le handler futur corrige exactement selected_segment_ids depuis working_video. Il peut réutiliser seulement des IDs non sélectionnés que le prior_report marque processed ou reused et dont l’ancien plan et le plan courant attestent une compatibilité exacte (même ID, intervalle, target/boîte et settings). Le contexte declared_use + declared_use_description doit matcher entre prior et courant pour reuse normal; si le contexte change, le current license_review doit réapprouver explicitement le contexte courant et couvrir les artefacts réutilisés, sinon ces IDs sont préservés inchangés depuis working_video. processed, reused et preserved sont disjoints et couvrent exactement tous les segment_id du plan. Les gaps planifiés sont pass-through et jamais interpolés. La licence et son approbation sont réévaluées à chaque run; tout échec bloque également la réutilisation. La sortie est un MP4 vidéo seule sans aucune piste audio; selected_audio_track sert uniquement au conditionnement/fenêtres d’inférence.",
             "Caps structurelles communes: working/prior MP4 ≤256 MiB chacun, piste audio ≤128 MiB, plan courant/précédent ≤1 MiB chacun, rapports précédent/produit ≤4 MiB chacun, vidéo de sortie ≤256 MiB, durées vidéo/audio/prior ≤300000 ms, au plus 4096 segments et 4097 gaps. Avec toutes les entrées facultatives présentes, lecture totale ≤646 MiB (677380096 octets); sans reprise ≤385 MiB (403701760 octets). Output total ≤260 MiB (272629760 octets).",
             "Staging futur au plus 896 MiB (939524096 octets): working vidéo 256 + piste audio 128 + prior vidéo 256 + nouvelle vidéo 256; aucun fichier source n’est modifié. Les objets JSON plan courant/précédent 1 MiB chacun + rapport prior/nouveau 4 MiB chacun bornent les buffers contractuels à 10 MiB (10485760 octets). Cette limite ne couvre aucun processus natif/provider; comme aucune implémentation n’existe, budget réel de RAM/CPU, délai, déterminisme et coût ne sont pas mesurés ou déclarés; ils devront être publiés avant le premier handler exécutable.",
             "Le rapport fermé versionné lie hashes de source, plan courant/précédent, rapports/générations antérieurs et sortie; il consigne provider, engine, composants, modèle (ou null explicite), versions, licences, références source, code/weights hashes, paramètres effectifs non secrets, IDs traités/réutilisés/préservés, pertes et scores automatiques entiers ppm. output_audio_policy est video_only_no_audio et toute sortie future contenant une piste audio doit être refusée. Les revues humaines visuelle et de qualité de chant restent deux champs indépendants.",
-            "JSON Schema vérifie uniquement la forme locale, types, enums, plages, cardinalités et closed keys. Un futur handler doit vérifier égalité des hashes, indexes/durations, subset IDs, partition exacte des IDs en processed/reused/preserved, ordre/non-chevauchement, partition temporelle segments/gaps exacte, mappings vidéo/audio exacts, liaison des trois artefacts prior et correspondance plan/report/vidéo antérieurs, compatibilité exacte des candidats avant reuse, sortie sans piste audio, licence gate réévalué selon declared_use et caps en octets. La propriété `integer` d’un schéma seule ne certifie pas le token JSON exact.",
+            "JSON Schema vérifie uniquement la forme locale, types, enums, plages, cardinalités et closed keys. Un futur handler doit vérifier égalité des hashes, indexes/durations, subset IDs, partition exacte des IDs en processed/reused/preserved, ordre/non-chevauchement, partition temporelle segments/gaps exacte, mappings vidéo/audio exacts, liaison des trois artefacts prior et correspondance plan/report/vidéo antérieurs, compatibilité exacte des candidats avant reuse, contexte prior exact ou réapprobation explicite, sortie sans piste audio, licence gate réévalué selon declared_use et declared_use_description, revue manuelle, contexte prior ou réapprobation explicite, et caps en octets. La propriété `integer` d’un schéma seule ne certifie pas le token JSON exact.",
             "La sortie future peut modifier les pixels de bouche, identité apparente, expression, texture ou continuité; le résultat peut ajouter pertes et artefacts. Aucune mesure automatique ne remplace la revue visuelle humaine ni la revue de qualité de chant; aucune synchronisation labiale n’est garantie par le contrat. Aucun essai n’ayant été réalisé, déterminisme, réversibilité et profil de pertes restent inconnus."
           ]
         },
         "extensions": {
           "owow.adapter": {
-            "input_mode": "stream",
-            "max_input_bytes": 677380096,
-            "max_output_bytes": 272629760,
+            "input_mode": "stream"
+          },
+          "owow.execution": {
+            "requires_human_approval": true,
+            "implementation_available": false,
+            "parameters": {
+              "required": [],
+              "additional_properties": false,
+              "scope_source": "plan.selected_segment_ids is mandatory; no implicit selection"
+            }
+          },
+          "owow.segmented_lipsync_correction": {
+            "implementation_status": "contract_only_unavailable",
+            "plan_format": "owow-segmented-lipsync-correction-plan-v1",
+            "plan_schema_version": "1.0.0",
+            "plan_schema_path": "plan.schema.json",
+            "plan_maximum_bytes": 1048576,
+            "report_format": "owow-segmented-lipsync-correction-report-v1",
+            "report_schema_version": "1.0.0",
+            "report_schema_path": "report.schema.json",
+            "report_maximum_bytes": 4194304,
+            "resume_policy": "prior_plan, prior_video and prior_report must be supplied together and their exact hashes must match plan prior_plan_sha256/prior_video_sha256/prior_report_sha256. Require prior_report.plan_sha256 to equal the SHA-256 of prior_plan bytes and prior_report.output_video_sha256 to equal the prior_video SHA-256. Require prior_report working-video/audio hashes, stream indexes, declared durations and audio_offset_ms to match the corresponding prior plan; prior_report.declared_use and prior_report.declared_use_description must exactly match prior_plan. Require declared_use and declared_use_description to match exactly between prior and current plans for reuse marked matched_prior; if current context differs, reuse is allowed only after current-run explicit license review records reapproved_prior_context covering the reused artifacts, otherwise preserve unchanged from working_video. Source artifacts remain immutable. Reprocess exactly selected_segment_ids from working_video. Reuse an unselected ID only when the prior report marks it processed or reused and the prior/current plans match that candidate by ID, interval, target/reference box and settings; otherwise preserve it unchanged from working_video. Re-evaluate declared_use and license approval on every run; if they do not pass, fail closed. processed, reused and preserved IDs are disjoint and cover all candidate segment IDs. Explicit timeline gaps are passed through unchanged and never interpolated.",
+            "axis_policy": "audio_offset_ms is an explicit manual mapping for inference windows only: every segment maps [video_start,video_end) to [video_start+offset,video_end+offset). Require exact in-bounds windows; no automatic synchronization or final audio placement/muxing is inferred. selected_audio_track is conditioning/reference input only.",
+            "license_policy": "A future handler must block execution unless all provider, engine, component and model licenses are explicitly known and approved for both declared_use and declared_use_description. The detailed context may be personal, research, academic, commercial or another bounded use and must be supplied without a default. Any license incompatible with the actual context, noncommercial-only terms for commercial use, additional restrictions not satisfied by the stated context, missing/unknown licenses, or any prohibited use blocks. Require explicit manual approval each run and record reviewer, UTC time, rationale and approval reference in license_review. Reuse requires the exact prior context or fresh explicit reapproval covering reused artifacts. license_gate=approved or a recorded license string alone never grants authorization; approval must be substantiated before any provider/model activation.",
+            "output_audio_policy": "video_only_no_audio",
+            "output_validation": "Future handler must inspect the produced MP4 and reject any audio stream; no audio is muxed, transcoded or placed. The selected_audio_track is only a conditioning/reference input.",
+            "execution_status": "not_measured_no_implementation",
+            "determinism_status": "not_measured_no_implementation",
+            "runtime_limits_status": "not_measured_no_implementation",
             "resource_limits": {
               "working_video_bytes_maximum": 268435456,
               "selected_audio_track_bytes_maximum": 134217728,
@@ -223,34 +249,6 @@
               "prior_plan_bytes_maximum": 1048576,
               "input_bytes_maximum_without_prior": 403701760
             }
-          },
-          "owow.execution": {
-            "requires_human_approval": true,
-            "implementation_available": false,
-            "parameters": {
-              "required": [],
-              "additional_properties": false,
-              "scope_source": "plan.selected_segment_ids is mandatory; no implicit selection"
-            }
-          },
-          "owow.segmented_lipsync_correction": {
-            "implementation_status": "contract_only_unavailable",
-            "plan_format": "owow-segmented-lipsync-correction-plan-v1",
-            "plan_schema_version": "1.0.0",
-            "plan_schema_path": "plan.schema.json",
-            "plan_maximum_bytes": 1048576,
-            "report_format": "owow-segmented-lipsync-correction-report-v1",
-            "report_schema_version": "1.0.0",
-            "report_schema_path": "report.schema.json",
-            "report_maximum_bytes": 4194304,
-            "resume_policy": "prior_plan, prior_video and prior_report must be supplied together and their exact hashes must match plan prior_plan_sha256/prior_video_sha256/prior_report_sha256. Require prior_report.plan_sha256 to equal the SHA-256 of prior_plan bytes and prior_report.output_video_sha256 to equal the prior_video SHA-256. Require prior_report working-video/audio hashes, stream indexes, declared durations, audio_offset_ms and declared_use to match the current plan. Source artifacts remain immutable. Reprocess exactly selected_segment_ids from working_video. Reuse an unselected ID only when the prior report marks it processed or reused and the prior/current plans match that candidate by ID, interval, target/reference box and settings; otherwise preserve it unchanged from working_video. Re-evaluate declared_use and license approval on every run; if they do not pass, fail closed. processed, reused and preserved IDs are disjoint and cover all candidate segment IDs. Explicit timeline gaps are passed through unchanged and never interpolated.",
-            "axis_policy": "audio_offset_ms is an explicit manual mapping for inference windows only: every segment maps [video_start,video_end) to [video_start+offset,video_end+offset). Require exact in-bounds windows; no automatic synchronization or final audio placement/muxing is inferred. selected_audio_track is conditioning/reference input only.",
-            "license_policy": "A future handler must block execution unless all provider, engine, component and model licenses are explicitly known and approved for the declared_use. Any license incompatible with the declared use, any noncommercial-only terms when declared_use=commercial, or any additional condition that prohibits the declared use blocks execution; this applies equally when declared_use=noncommercial. Missing/unknown licenses also block. Recheck approval on every run and before reuse. Merely recording a license string or setting license_gate=approved does not grant authorization; approval must be explicit and substantiated before any provider/model activation.",
-            "output_audio_policy": "video_only_no_audio",
-            "output_validation": "Future handler must inspect the produced MP4 and reject any audio stream; no audio is muxed, transcoded or placed. The selected_audio_track is only a conditioning/reference input.",
-            "execution_status": "not_measured_no_implementation",
-            "determinism_status": "not_measured_no_implementation",
-            "runtime_limits_status": "not_measured_no_implementation"
           }
         },
         "reversibility": {
