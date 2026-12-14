@@ -96,14 +96,28 @@ _FRAME_SEQUENCE_WINDOW_MS = 5_000
 _FRAME_SEQUENCE_FPS = 24
 _FRAME_SEQUENCE_TEMP_BYTES = _MAX_VIDEO_INPUT_BYTES + _MAX_SEQUENCE_BYTES
 _SCENE_CUT_TIMEOUT_SECONDS = 600.0
-_SCENE_CUT_CAPTURE_BYTES = 1024 * 1024
+# 4096 event/frame pairs at <=256 bytes per line use at most 2 MiB; reserve
+# the remaining 1 MiB for one showinfo config line and bounded FFmpeg diagnostics.
+_SCENE_CUT_CAPTURE_BYTES = 3 * 1024 * 1024
+_SCENE_CUT_CANDIDATE_LINE_BYTES_MAX = 256
+_SCENE_CUT_NON_EVENT_BYTES_MAX = 1024 * 1024
 _SCENE_CUT_REPORT_BYTES = 512 * 1024
 _SCENE_CUT_CANDIDATES_MAX = 4096
 _SCENE_CUT_DECIMAL = re.compile(r"(?:0|[1-9][0-9]*)(?:\.[0-9]+)?\Z")
+_SCENE_CUT_SIGNED_DECIMAL = re.compile(r"-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?\Z")
 _SCENE_CUT_TIME_BASE = re.compile(r"([1-9][0-9]{0,11})/([1-9][0-9]{0,11})\Z")
 _SCENE_CUT_EVENT_LINE = re.compile(
-    r"^\[Parsed_scdet_0 @ [^\]\r\n]{1,128}\] lavfi\.scd\.score: "
-    r"([0-9][0-9.]{0,31}), lavfi\.scd\.time: ([0-9][0-9.]{0,31})$"
+    r"^\[Parsed_scdet_[0-9]{1,3} @ [^\]\r\n]{1,48}\] lavfi\.scd\.score: "
+    r"([0-9][0-9.]{0,31}), lavfi\.scd\.time: (-?[0-9][0-9.]{0,31})$"
+)
+_SCENE_CUT_SHOWINFO_CONFIG_LINE = re.compile(
+    r"^\[(Parsed_showinfo_[0-9]{1,3} @ [^\]\r\n]{1,48})\] config in time_base: "
+    r"([0-9]{1,12}/[0-9]{1,12}), frame_rate: [^\s,]{1,32}(?:,.*)?$"
+)
+_SCENE_CUT_SHOWINFO_FRAME_LINE = re.compile(
+    r"^\[(Parsed_showinfo_[0-9]{1,3} @ [^\]\r\n]{1,48})\] n:\s*([0-9]{1,20})"
+    r"\s+pts:\s*(-?(?:0|[1-9][0-9]{0,18}))\s+pts_time:"
+    r"(-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?)(?:\s+.*)?$"
 )
 _WEBVTT_TIMESTAMP = re.compile(r"([0-9]{2}):([0-5][0-9]):([0-5][0-9])\.([0-9]{3})\Z")
 
@@ -1032,10 +1046,28 @@ def _scene_cut_decimal(value: Any, *, label: str, maximum: Decimal) -> Decimal:
 
 
 def _canonical_scene_decimal(value: Decimal) -> str:
+    if value == 0:
+        return "0"
     encoded = format(value, "f")
     if "." in encoded:
         encoded = encoded.rstrip("0").rstrip(".")
     return encoded or "0"
+
+
+def _scene_cut_signed_decimal(value: Any, *, label: str) -> Decimal:
+    if (
+        type(value) is not str
+        or not 1 <= len(value) <= 32
+        or _SCENE_CUT_SIGNED_DECIMAL.fullmatch(value) is None
+    ):
+        raise FFmpegAdapterError(f"{label} doit être une chaîne décimale signée finie et bornée.")
+    try:
+        result = Decimal(value)
+    except InvalidOperation as exc:
+        raise FFmpegAdapterError(f"{label} n'est pas une décimale valide.") from exc
+    if not result.is_finite():
+        raise FFmpegAdapterError(f"{label} doit être une décimale finie.")
+    return result
 
 
 def _canonical_scene_time_base(value: Any) -> str:
@@ -1147,9 +1179,10 @@ def _scene_cut_events(
     *,
     duration: Decimal,
     threshold_milli: int,
+    source_time_base: str,
 ) -> list[dict[str, Any]]:
     if not raw or len(raw) > _SCENE_CUT_CAPTURE_BYTES:
-        raise FFmpegAdapterError("La capture scdet est vide ou dépasse 1 Mio.")
+        raise FFmpegAdapterError("La capture FFmpeg est vide ou dépasse 3 Mio.")
     if not raw.endswith(b"\n"):
         raise FFmpegAdapterError("La capture FFmpeg se termine par une ligne tronquée.")
     try:
@@ -1157,31 +1190,102 @@ def _scene_cut_events(
     except UnicodeDecodeError as exc:
         raise FFmpegAdapterError("La capture FFmpeg n'est pas un texte UTF-8 valide.") from exc
 
-    candidates: list[dict[str, Any]] = []
-    previous_timestamp: Decimal | None = None
+    events: list[tuple[Decimal, int]] = []
+    frames: list[tuple[int, int, Decimal]] = []
+    showinfo_configs: list[tuple[str, str]] = []
+    scdet_contexts: set[str] = set()
+    showinfo_contexts: set[str] = set()
+    candidate_line_bytes = 0
     for line in text.splitlines():
         if "lavfi.scd." not in line:
+            if "Parsed_showinfo_" not in line:
+                continue
+
+        if "lavfi.scd." in line:
+            if len(line.encode("utf-8")) + 1 > _SCENE_CUT_CANDIDATE_LINE_BYTES_MAX:
+                raise FFmpegAdapterError("Une ligne événement scdet dépasse sa limite de 256 octets.")
+            match = _SCENE_CUT_EVENT_LINE.fullmatch(line)
+            if match is None:
+                raise FFmpegAdapterError("Une ligne événement scdet est ambiguë, répétée ou tronquée.")
+            score_milli = _scene_cut_score_milli(match.group(1))
+            if score_milli < threshold_milli:
+                raise FFmpegAdapterError("Un événement scdet est inférieur au seuil déclaré.")
+            timestamp = _scene_cut_signed_decimal(
+                match.group(2),
+                label="Le timestamp scdet",
+            )
+            if timestamp >= duration:
+                raise FFmpegAdapterError("Un timestamp scdet dépasse la durée mesurée.")
+            if events and timestamp <= events[-1][0]:
+                raise FFmpegAdapterError("Les événements scdet ne sont pas strictement ordonnés et uniques.")
+            if len(events) >= _SCENE_CUT_CANDIDATES_MAX:
+                raise FFmpegAdapterError("La vidéo dépasse la limite de 4096 candidats de scène.")
+            events.append((timestamp, score_milli))
+            scdet_contexts.add(line[1:line.index("]")])
+            candidate_line_bytes += len(line.encode("utf-8")) + 1
             continue
-        match = _SCENE_CUT_EVENT_LINE.fullmatch(line)
-        if match is None:
-            raise FFmpegAdapterError("Une ligne événement scdet est ambiguë, répétée ou tronquée.")
-        score_milli = _scene_cut_score_milli(match.group(1))
-        if score_milli < threshold_milli:
-            raise FFmpegAdapterError("Un événement scdet est inférieur au seuil déclaré.")
-        timestamp = _scene_cut_decimal(
-            match.group(2),
-            label="Le timestamp scdet",
-            maximum=_MAX_VIDEO_DURATION,
-        )
-        if timestamp >= duration:
-            raise FFmpegAdapterError("Un timestamp scdet dépasse la durée du flux vidéo.")
+
+        if "Parsed_showinfo_" not in line:
+            continue
+        if len(line.encode("utf-8")) + 1 > _SCENE_CUT_CANDIDATE_LINE_BYTES_MAX:
+            raise FFmpegAdapterError("Une ligne frame showinfo dépasse sa limite de 256 octets.")
+        config_match = _SCENE_CUT_SHOWINFO_CONFIG_LINE.fullmatch(line)
+        if config_match is not None:
+            config_context, configured_time_base = config_match.groups()
+            canonical_time_base = _canonical_scene_time_base(configured_time_base)
+            showinfo_configs.append((config_context, canonical_time_base))
+            showinfo_contexts.add(config_context)
+            continue
+
+        frame_match = _SCENE_CUT_SHOWINFO_FRAME_LINE.fullmatch(line)
+        if frame_match is None:
+            raise FFmpegAdapterError("Une ligne showinfo est ambiguë, répétée ou tronquée.")
+        frame_context, frame_index_text, pts_text, pts_time_text = frame_match.groups()
+        frame_index = int(frame_index_text)
+        pts = int(pts_text)
+        if frame_index != len(frames):
+            raise FFmpegAdapterError("Les numéros de frames showinfo ne sont pas consécutifs depuis zéro.")
+        if not -(1 << 63) <= pts <= (1 << 63) - 1:
+            raise FFmpegAdapterError("Le PTS showinfo dépasse la plage entière signée int64.")
+        pts_time = _scene_cut_signed_decimal(pts_time_text, label="Le pts_time showinfo")
+        if frames and pts <= frames[-1][1]:
+            raise FFmpegAdapterError("Les PTS showinfo sont répétés ou non strictement ordonnés.")
+        if len(frames) >= _SCENE_CUT_CANDIDATES_MAX:
+            raise FFmpegAdapterError("Showinfo dépasse la limite de 4096 frames candidates.")
+        frames.append((frame_index, pts, pts_time))
+        showinfo_contexts.add(frame_context)
+        candidate_line_bytes += len(line.encode("utf-8")) + 1
+
+    if len(showinfo_configs) != 1:
+        raise FFmpegAdapterError("La chaîne showinfo doit produire exactement une configuration time_base.")
+    config_context, filter_time_base = showinfo_configs[0]
+    if showinfo_contexts != {config_context}:
+        raise FFmpegAdapterError("Les lignes showinfo proviennent de contextes de filtre multiples ou ambigus.")
+    if _canonical_scene_time_base(source_time_base) != filter_time_base:
+        raise FFmpegAdapterError("Le time_base effectif de la chaîne showinfo diffère du flux source.")
+    if len(scdet_contexts) > 1:
+        raise FFmpegAdapterError("Les événements scdet proviennent de contextes de filtre multiples ou ambigus.")
+    if len(events) != len(frames):
+        raise FFmpegAdapterError("Le nombre de frames showinfo ne correspond pas au nombre d'événements scdet.")
+    if len(raw) - candidate_line_bytes > _SCENE_CUT_NON_EVENT_BYTES_MAX:
+        raise FFmpegAdapterError("Les journaux FFmpeg hors événements dépassent leur budget combiné de 1 Mio.")
+
+    time_base_numerator, time_base_denominator = (int(value) for value in source_time_base.split("/", 1))
+    duration_numerator, duration_denominator = _decimal_ratio(duration)
+    candidates: list[dict[str, Any]] = []
+    previous_timestamp: Decimal | None = None
+    for (timestamp, score_milli), (_frame_index, pts, pts_time) in zip(events, frames):
+        if timestamp != pts_time:
+            raise FFmpegAdapterError("Le timestamp scdet ne correspond pas au pts_time showinfo de sa frame.")
         if previous_timestamp is not None and timestamp <= previous_timestamp:
-            raise FFmpegAdapterError("Les événements scdet ne sont pas strictement ordonnés et uniques.")
-        if len(candidates) >= _SCENE_CUT_CANDIDATES_MAX:
-            raise FFmpegAdapterError("La vidéo dépasse la limite de 4096 candidats de scène.")
+            raise FFmpegAdapterError("Les timestamps d'affichage scdet ne sont pas strictement ordonnés.")
+        frame_time_numerator = pts * time_base_numerator
+        if frame_time_numerator * duration_denominator >= duration_numerator * time_base_denominator:
+            raise FFmpegAdapterError("Le PTS showinfo dépasse la durée mesurée du flux vidéo.")
         candidates.append({
             "timestamp_seconds": _canonical_scene_decimal(timestamp),
             "score_milli": score_milli,
+            "pts": pts,
         })
         previous_timestamp = timestamp
     return candidates
@@ -1238,8 +1342,9 @@ def _analyze_scene_cuts_handler(
         ffmpeg_arguments = [
             "-nostdin", "-hide_banner", "-loglevel", "info", "-nostats", "-xerror",
             "-protocol_whitelist", "file,pipe", "-threads", "1", "-filter_threads", "1",
-            "-i", str(video_path), "-map", f"0:{stream_index}",
-            "-an", "-sn", "-dn", "-vf", f"scdet=threshold={threshold_text}:metadata=1",
+            "-copyts", "-i", str(video_path), "-map", f"0:{stream_index}",
+            "-an", "-sn", "-dn", "-vf",
+            f"scdet=threshold={threshold_text}:metadata=1:sc_pass=1,showinfo=checksum=0",
             "-f", "null", "-",
         ]
         captured = b"".join(
@@ -1256,9 +1361,10 @@ def _analyze_scene_cuts_handler(
             captured,
             duration=duration,
             threshold_milli=threshold_milli,
+            source_time_base=time_base,
         )
         report = {
-            "schema_version": "1.0.0",
+            "schema_version": "1.1.0",
             "source_sha256": source_hasher.hexdigest(),
             "source_duration_seconds": _canonical_scene_decimal(duration),
             "video_stream_index": stream_index,
