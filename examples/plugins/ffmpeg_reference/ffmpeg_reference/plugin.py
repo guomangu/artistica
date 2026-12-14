@@ -7,6 +7,7 @@ registered handler is invoked after the OWOW plugin activation consent gate.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import queue
@@ -1146,6 +1147,7 @@ def _copy_bounded_reader(
     maximum: int,
     deadline: float,
     label: str,
+    hasher: Any | None = None,
 ) -> int:
     total = 0
     try:
@@ -1158,6 +1160,8 @@ def _copy_bounded_reader(
                 total += len(chunk)
                 if total > maximum:
                     raise FFmpegAdapterError(f"{label} dépasse sa limite d'octets.")
+                if hasher is not None:
+                    hasher.update(chunk)
                 target.write(chunk)
     except OSError as exc:
         raise FFmpegAdapterError(f"{label} ne peut pas être préparé dans le stockage temporaire.") from exc
@@ -1655,12 +1659,14 @@ def _analyze_aac_loudness_handler(
     def output() -> Iterator[bytes]:
         with tempfile.TemporaryDirectory(prefix="owow-ffmpeg-aac-loudness-") as temp_dir:
             source_path = Path(temp_dir) / "input.aac"
+            source_hasher = hashlib.sha256()
             source_bytes = _copy_bounded_reader(
                 readers[0],
                 source_path,
                 maximum=_MAX_VIDEO_INPUT_BYTES,
                 deadline=deadline,
                 label="Le flux AAC source",
+                hasher=source_hasher,
             )
             if source_bytes <= 0:
                 raise FFmpegAdapterError("Le flux AAC source est vide.")
@@ -1681,15 +1687,15 @@ def _analyze_aac_loudness_handler(
                 )
             )
             duration, _sample_rate, channels = _aac_adts_source_properties(raw_probe)
-            if channels != 1:
-                raise FFmpegAdapterError("L'analyse R128 exige une unique piste AAC ADTS mono.")
+            if channels not in (1, 2):
+                raise FFmpegAdapterError("L'analyse R128 exige une unique piste AAC ADTS mono ou stéréo.")
             canonical_duration = _canonical_aac_duration(raw_probe, duration)
 
             ffmpeg_arguments = [
                 "-nostdin", "-xerror", "-hide_banner", "-loglevel", "info", "-nostats",
                 "-protocol_whitelist", "file,pipe", "-threads", "1", "-filter_threads", "1",
                 "-i", str(source_path), "-map", "0:0", "-vn", "-sn", "-dn",
-                "-af", "loudnorm=print_format=json", "-threads", "1", "-f", "null", "-",
+                "-af", "loudnorm=dual_mono=false:print_format=json", "-threads", "1", "-f", "null", "-",
             ]
             loudnorm_output = b"".join(
                 _stream_stdout(
@@ -1703,8 +1709,10 @@ def _analyze_aac_loudness_handler(
             )
             metrics = _loudnorm_metrics(loudnorm_output)
             result = {
-                "schema_version": "1.0.0",
+                "schema_version": "1.1.0",
                 "source_duration_seconds": canonical_duration,
+                "source_sha256": source_hasher.hexdigest(),
+                "channels": channels,
                 "metric_scale": "centi",
                 "metrics": metrics,
             }
