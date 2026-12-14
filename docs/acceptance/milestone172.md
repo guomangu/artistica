@@ -2,11 +2,13 @@
 
 ## Critères d’acceptation statiques
 
-Le SHA-256 de chaque map de paramètres est calculé exactement à partir des
-octets canoniques produits au moment de son snapshot. `_parameter_hashes`
-réutilise ces octets et ne relance pas de canonisation. Les octets temporaires
-et digests restent privés en mémoire : ils ne sont ni persistés ni ajoutés aux
-rapports ou à l’API publique.
+Au moment du snapshot, les octets JSON canoniques temporaires servent au calcul
+exact du SHA-256 de chaque map de paramètres. `_parameter_hashes` associe ces
+digests déjà calculés aux étapes sans recanoniser les paramètres. La table
+`sequence → sha256` demeure un index interne/local au `RuntimeEngine`; aucun
+nouveau champ persisté, rapport ou API publique ne l’expose. La liste complète
+`parameter_hashes` conserve ses usages et sa persistance historiques, sans
+nouveau champ.
 
 `RuntimeEngine` prend un nouveau snapshot au moment de l’exécution. Si l’objet
 `ExecutionRequest` a été muté après sa construction, les données relues et leur
