@@ -789,3 +789,19 @@ limites, checkpoints, raisons d'approbation, profil de réversibilité et
 nombre de pertes déclarées. Il
 omet les messages libres, chemins/URI, paramètres, payloads, contenu et champs
 de secret.
+
+Les détails structurés sont des aperçus bornés, pas des exports complets. Pour
+les collections séquentielles, ils conservent l'ordre des éléments affichés;
+les ensembles suivent l'ordre fourni par leur itérateur, sans promesse de tri.
+Chaque aperçu examine au plus 21 éléments : jusqu'à 20 sont rendus et un
+élément supplémentaire sert uniquement à déterminer s'il faut ajouter une
+ellipse. Le filtrage des clés sensibles reste appliqué avant l'affichage.
+`losses_count` conserve le compte exact des collections `Sized` usuelles
+(`list`, `tuple`, `set`, `frozenset`). Pour un iterable sans taille, un compte
+au plus égal à 20 reste exact; si le lookahead trouve un 21e élément, le libellé
+est `20+` et l'itération s'arrête. La liste de formats est elle aussi limitée
+au même aperçu, avec son ellipse en cas de troncature.
+
+Cette limite concerne les champs de détail formatés par ces chemins; elle ne
+borne pas la taille du rapport déjà fourni à l'appelant, ni les autres
+collections utilisées ailleurs dans la présentation.
