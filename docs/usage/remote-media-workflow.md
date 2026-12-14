@@ -782,7 +782,9 @@ Le rapport JSON et texte expose les mêmes champs : `status=validated` ou
 `transfer_item_quote_bindings` en v1.1,
 `provider_id_binding_status` et `offer_id_binding_status` (v1.1),
 `plan_hard_cap_vs_inventory_cap_status` (v1.1),
-`ingress_volume_status`, `egress_volume_status`,
+`storage_rate_binding_status`, `storage_allocation_binding_status`,
+`storage_gb_hours_binding_status`, `storage_estimated_cost_binding_status`
+(v1.1), `ingress_volume_status`, `egress_volume_status`,
 `reconciliation_scope=submitted_rows_only`,
 `budget_readiness=not_evaluated`, `launch_authorized=false` et un
 `validation_code` générique. `validated` décrit l'issue de la comparaison
@@ -1008,6 +1010,36 @@ de delta. `within_cap` ne prouve ni la suffisance du budget réel ni la
 validité ou la disponibilité d'une offre. Il s'agit d'une comparaison locale
 de plafonds déclarés; aucun fournisseur n'est interrogé. Le rapport v1.0 garde
 exactement sa forme historique et n'ajoute pas ce statut.
+
+### Rapprocher les déclarations de stockage (J189)
+
+Pour un inventaire `schema_version=1.1.0`, `reconcile-transfer-inventory`
+compare quatre paires numériques déclarées et ajoute leurs statuts filtrés :
+
+- `storage_rate_binding_status` :
+  `selected_offer_snapshot.rates_usd.storage_usd_per_gb_hour` ↔
+  `provider_offer.rates.storage_usd_per_gb_hour`;
+- `storage_allocation_binding_status` : `storage_window.allocation_gb` ↔
+  `cost_plan.storage.allocation_gb`;
+- `storage_gb_hours_binding_status` :
+  `storage_window.estimated_gb_hours` ↔ `cost_plan.storage.gb_hours`;
+- `storage_estimated_cost_binding_status` :
+  `storage_window.estimated_storage_usd` ↔
+  `cost_plan.line_items_usd.storage`.
+
+Les valeurs sont comparées exactement en `Decimal`/entiers. Chaque statut est
+`matched`, `mismatch` ou `not_evaluated`; une valeur `null` ou impossible à
+évaluer après schéma reste `not_evaluated`, jamais zéro. Une propriété requise
+absente ou d'un type invalide bloque au niveau du schéma (`schema_invalid`).
+La sortie filtrée ne contient aucun taux ni montant brut.
+
+Ces comparaisons ne calculent ni coût, facture, dépense cumulée, readiness ou
+autorisation et ne participent pas aux gates de volume/delta. Les timestamps
+revalidés du devis J187 ne sont pas des estimations et ne les actualisent pas.
+Aucun fournisseur n'est interrogé; les déclarations locales ne prouvent ni
+l'allocation ou le coût réellement facturés ni la suffisance du budget. Les
+quatre champs sont présents seulement en v1.1; la forme historique v1.0
+reste strictement inchangée.
 
 ## Estimer les durées et produire une copie d'inventaire (J180/J181)
 

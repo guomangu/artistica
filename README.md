@@ -1202,7 +1202,9 @@ Le rapport filtré, en texte ou JSON, expose `inventory_schema_valid`,
 `cost_plan_provider_quote_status`, `transfer_item_quote_bindings` (v1.1),
 `provider_id_binding_status` et `offer_id_binding_status` (v1.1),
 `plan_hard_cap_vs_inventory_cap_status` (v1.1),
-`ingress_volume_status`,
+`storage_rate_binding_status`, `storage_allocation_binding_status`,
+`storage_gb_hours_binding_status` et `storage_estimated_cost_binding_status`
+(v1.1), `ingress_volume_status`,
 `egress_volume_status`, `reconciliation_scope=submitted_rows_only`,
 `budget_readiness=not_evaluated`, `launch_authorized=false`, `status=validated`
 ou `blocked` et un code `validation_code` générique. `validated` ne signifie
@@ -1432,6 +1434,33 @@ readiness ou autorisation; il ne gate pas les contrôles de volume ou de delta.
 `within_cap` ne prouve pas que le budget réel est suffisant, que le devis est
 valide ou que l'offre est disponible en direct. Le rapport v1.0 garde
 strictement sa forme historique; ce champ n'existe qu'en v1.1.
+
+### Rapprocher les déclarations de stockage (J189)
+
+Pour un inventaire `schema_version=1.1.0`, `reconcile-transfer-inventory`
+ajoute quatre statuts filtrés : `storage_rate_binding_status` compare
+`selected_offer_snapshot.rates_usd.storage_usd_per_gb_hour` à
+`provider_offer.rates.storage_usd_per_gb_hour`;
+`storage_allocation_binding_status` compare
+`storage_window.allocation_gb` à `cost_plan.storage.allocation_gb`;
+`storage_gb_hours_binding_status` compare
+`storage_window.estimated_gb_hours` à `cost_plan.storage.gb_hours`; et
+`storage_estimated_cost_binding_status` compare
+`storage_window.estimated_storage_usd` à
+`cost_plan.line_items_usd.storage`. Chaque statut vaut `matched`, `mismatch`
+ou `not_evaluated`, selon une égalité numérique exacte (`Decimal`/entiers).
+Une valeur `null` ou non évaluable après validation reste `not_evaluated`;
+l'absence d'une propriété requise ou un type invalide bloque l'entrée comme
+`schema_invalid`. Le rapport ne révèle aucun montant ni taux brut.
+
+Ces statuts sont informatifs : ils ne calculent pas de coût, facture, dépense
+cumulée, readiness ou autorisation et ne modifient pas les gates de volume ou
+de delta. Les timestamps revalidés J187 restent des déclarations d'horodatage;
+ils ne remplacent ni ne mettent à jour ces estimations numériques. Aucun
+fournisseur n'est interrogé; ces comparaisons ne prouvent ni le prix ou
+l'allocation réellement facturés, ni la suffisance du budget. Le rapport v1.0
+conserve strictement sa forme historique; ces champs ne sont présents qu'en
+v1.1.
 
 ## Estimer les durées directionnelles et copier l'inventaire (J180/J181/J182)
 
