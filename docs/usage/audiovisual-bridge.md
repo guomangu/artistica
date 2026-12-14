@@ -628,8 +628,10 @@ ultérieur devra lier explicitement un audio et sa provenance. Cette étape
 n'infère pas de synchro labiale, phonèmes, BPM, rythme, intention artistique
 ni choix narratif. Elle ne rend, ne coupe ou ne réencode aucune vidéo et ne
 traite pas l'audio. Elle ne publie le rapport qu'après validation complète;
-une erreur n'émet pas de sortie partielle. Une deadline globale de 600 s
-borne l'opération. Elle ne contacte pas Vast.ai. Les validations de
+une erreur n'émet pas de sortie partielle. La deadline globale de 600 s est
+vérifiée de façon coopérative entre les lectures synchrones; elle ne peut pas
+préempter une lecture bloquée et ne constitue pas une borne système dure. Elle
+ne contacte pas Vast.ai. Les validations de
 comportement et la pertinence artistique restent
 **`DEFERRED_USER`**.
 

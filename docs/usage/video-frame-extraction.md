@@ -306,8 +306,10 @@ correspondre à J149. Caps : MP4 128 Mio, J149 256 Kio, transcript 1 Mio, plan
 256 Kio, rapport de sortie 256 Kio, entrées cumulées 135 790 592 octets. Les
 temps du transcript/placement restent en ms entières tandis que les intervalles
 vidéo gardent leur PTS et `time_base` exacts; aucune conversion ni arrondi
-entre ces unités n'est effectué. Une deadline globale de 600 s borne la
-validation. Les SHA-256 identifient les octets précis, sans signature ni preuve
+entre ces unités n'est effectué. Une deadline globale de 600 s est vérifiée
+de façon coopérative entre les lectures synchrones; elle ne peut pas préempter
+une lecture bloquée et ne constitue pas une borne système dure. Les SHA-256
+identifient les octets précis, sans signature ni preuve
 d'authenticité.
 
 Les schémas JSON fermés plugin-owned sont

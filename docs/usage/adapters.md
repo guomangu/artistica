@@ -1191,7 +1191,9 @@ transcript respecte aussi ≤4096 segments, ≤4096 mots cumulés et une durée
 staging, décodage ou ffprobe; J149 est l'autorité des bornes PTS et du
 `time_base`. Le rapport conserve PTS et time_base entiers exacts et les
 placements en millisecondes entières; ils ne sont pas convertis les uns dans
-les autres. Une deadline globale de 600 s borne l'opération. Les SHA-256
+les autres. Une deadline globale de 600 s est vérifiée de façon coopérative
+entre les lectures synchrones; elle ne peut pas préempter une lecture bloquée
+et ne constitue pas une borne système dure. Les SHA-256
 identifient les octets hachés, mais ne sont pas une signature ni une preuve
 d'authenticité. Le JSON source du plan, le transcript et les rapports d'entrée
 restent immuables; une modification manuelle du plan produit une nouvelle
