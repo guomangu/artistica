@@ -380,6 +380,26 @@
           "type": "integer",
           "minimum": 1,
           "description": "Positive stream bitrate measured from output ffprobe; may differ from the configured target."
+        },
+        "aac_access_unit_samples": {
+          "const": 1024,
+          "description": "AAC-LC access-unit size in samples."
+        },
+        "maximum_duration_delta_samples": {
+          "const": 1024,
+          "description": "Maximum allowed absolute AAC stream duration difference relative to PCM/video, in samples."
+        },
+        "maximum_duration_delta_ratio": {
+          "$ref": "#/$defs/ratio_seconds",
+          "description": "Exact allowed duration tolerance 1024/sample_rate_hz seconds; handler checks this relation."
+        },
+        "audio_minus_video_sample_delta": {
+          "$ref": "#/$defs/ratio_samples",
+          "description": "Exact measured AAC audio-stream duration minus copied video-stream duration, expressed in input audio samples."
+        },
+        "aac_minus_pcm_sample_delta": {
+          "$ref": "#/$defs/ratio_samples",
+          "description": "Exact measured AAC stream duration minus the PCM frames presented to the encoder, expressed in samples."
         }
       },
       "required": [
@@ -399,12 +419,17 @@
         "audio_duration_ts",
         "audio_time_base",
         "aac_frame_count",
+        "aac_access_unit_samples",
+        "maximum_duration_delta_samples",
+        "maximum_duration_delta_ratio",
         "audio_sample_rate_hz",
         "audio_channels",
-        "audio_minus_video_duration"
+        "audio_minus_video_duration",
+        "audio_minus_video_sample_delta",
+        "aac_minus_pcm_sample_delta"
       ],
       "additionalProperties": false,
-      "description": "Measured output structure. The handler requires exactly one copied video and one AAC-LC audio stream, both starting at PTS zero, reports the configured bitrate target separately from the measured stream bitrate, and validates stream durations and audio/video delta. AAC priming/padding may cause a duration difference of at most 1024 samples; the exact measured rational delta is recorded."
+      "description": "Measured output structure. The handler requires exactly one copied video and one AAC-LC audio stream, both starting at PTS zero, reports the configured bitrate target separately from measured stream bitrate, and validates stream durations and audio/video delta. AAC priming/padding may cause a duration difference of at most 1024 samples; the exact rational duration and sample deltas are recorded."
     }
   }
 }
