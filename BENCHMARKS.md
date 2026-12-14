@@ -224,22 +224,30 @@ Sources primaires : [documentation du filtre `loudnorm`](https://ffmpeg.org/ffmp
 Références fournies et consultées avant J143; aucune recherche réseau
 additionnelle n'a été effectuée pour J144–J145.
 
-## FFmpeg `scdet` — repères de changements de plan (J146)
+## FFmpeg `scdet` et `showinfo` — repères de scène (J146–J147)
 
 Le filtre documenté `scdet` fournit des scores basés sur les différences
 visuelles entre frames et peut attacher des informations temporelles. J146
 retient ce principe pour proposer des candidats que l'utilisateur peut
 inspecter, corriger ou écarter, puis relier à l'extraction d'une fenêtre de
-frames. Il s'agit d'une mesure heuristique de bas niveau, pas d'une
-classification des scènes ni d'une compréhension sémantique. Les flashs,
-changements lumineux et mouvements rapides peuvent générer de faux positifs.
+frames. J147 utilise `scdet=sc_pass=1` pour ne transmettre que les frames
+détectées, puis `showinfo` pour lire leur PTS entier signé sur 64 bits dans le
+time base du pad d'entrée. `-copyts` sans `-start_at_zero` conserve les
+offsets temporels source. L'opération apparie les événements `scdet` et les
+lignes `showinfo` par leur ordre et cardinalité, et vérifie que le time base
+de la chaîne reste égal à celui du flux sélectionné. Le PTS peut être négatif
+si la source l'est; il reste exact en unités du time base source, tandis que
+les secondes sont un champ d'affichage. Les deux filtres produisent des
+repères, pas une classification des scènes ni une compréhension sémantique.
+Les flashs, changements lumineux et mouvements rapides peuvent générer de
+faux positifs.
 
 OWOW ne copie pas le code FFmpeg et n'ajoute pas de dépendance. Le filtre et
 les codecs disponibles varient selon le build local; la licence applicable
 dépend de sa configuration et des composants compilés. Aucun exécutable
 FFmpeg n'est livré ou installé par l'opération.
 
-Source primaire : [documentation FFmpeg du filtre `scdet`](https://ffmpeg.org/ffmpeg-filters.html#scdet). Référence consultée avant J146; aucune recherche réseau additionnelle n'a été effectuée.
+Sources primaires : [documentation FFmpeg du filtre `scdet`](https://ffmpeg.org/ffmpeg-filters.html#scdet) et [documentation FFmpeg du filtre `showinfo`](https://ffmpeg.org/ffmpeg-filters.html#showinfo). Références consultées avant J146–J147; aucune recherche réseau additionnelle n'a été effectuée.
 
 ## Réutilisation
 
