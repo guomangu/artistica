@@ -214,8 +214,6 @@
         "color_transfer",
         "color_space",
         "color_range",
-        "field_order",
-        "field_order",
         "field_order"
       ],
       "additionalProperties": false,
