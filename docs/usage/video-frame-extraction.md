@@ -5,7 +5,10 @@ Le plugin FFmpeg facultatif
 `video.analyze.mp4-to-png-sequence`, une opération d'analyse qui extrait un
 lot ordonné de PNG depuis une fenêtre MP4 explicitement positionnée. Elle
 complète l'opération J9 `video.analyze.metadata-and-frame`, qui ne fournit
-qu'une frame médiane.
+qu'une frame médiane. Pour choisir une fenêtre, J146 ajoute des candidats
+`scdet` sous forme de timestamps; ils doivent être inspectés et corrigés par
+l'utilisateur avant d'être convertis en `window_start_ms`. Le rapport ne
+contient aucune image ni vidéo dérivée; voir le [guide audiovisuel](audiovisual-bridge.md#marqueurs-de-changement-de-plan-dans-un-mp4-jalon-146).
 
 ## Fenêtre et sortie fixe
 

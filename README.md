@@ -213,6 +213,19 @@ PCM16 est avec perte; le gain linéaire n'est ni un mastering perceptuel ni une
 création de contenu ou de dynamique. Détails et validation différée :
 [guide audiovisuel](docs/usage/audiovisual-bridge.md).
 
+J146 ajoute `video.analyze.mp4-scene-cuts`, qui repère les candidats de
+changement visuel par le filtre FFmpeg `scdet` sur un flux MP4 explicitement
+choisi. Le seuil et l'index global du flux sont obligatoires. Un rapport JSON
+fermé et borné lie les timestamps exacts au hash source; aucun thumbnail ou
+clip dérivé n'est généré. Ces repères heuristiques peuvent signaler un flash
+ou un mouvement, sans comprendre le contenu sémantique. L'utilisateur doit
+examiner et corriger les choix avant de réutiliser un timestamp pour
+l'extraction de frames. Le filtre dépend du build FFmpeg local et aucun outil
+n'est installé automatiquement. Les caps et limites sont dans le
+[guide vidéo](docs/usage/video-frame-extraction.md) et le
+[guide audiovisuel](docs/usage/audiovisual-bridge.md); les validations réelles
+restent **`DEFERRED_USER`**.
+
 Le plugin facultatif `examples/plugins/karaoke_reference/` ajoute le pont J22
 `timeline_sync.json` v2 → cues karaoké canoniques → ASS, ainsi que l'extraction
 ASS → cues sur le seul profil ASS qu'il génère. `\kf` porte une durée entière
