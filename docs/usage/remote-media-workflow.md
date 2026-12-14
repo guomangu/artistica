@@ -734,7 +734,9 @@ Utiliser `null` lorsqu'une mesure n'est pas connue. Les champs de
 `verification.local_byte_count` et `remote_byte_count` décrivent les tailles
 de payload déclarées aux endpoints; ce ne sont pas des compteurs wire.
 
-La validation retourne les sommes `ingress_payload_bytes`,
+Le rapport indique `byte_totals_basis=declared_v1_1` ou
+`legacy_unqualified_v1_0` pour rendre visible l'interprétation utilisée. Il
+retourne les sommes `ingress_payload_bytes`,
 `ingress_wire_bytes_estimated`, `ingress_wire_bytes_observed` et leurs
 équivalents `egress_*`. Chaque somme est une addition entière exacte des
 valeurs déclarées, dans la borne signée 64 bits. Elle n'est connue que si la

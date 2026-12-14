@@ -164,7 +164,9 @@ partielles, retries et reprises. Les compteurs de retries/reprises expliquent
 le nombre d'essais; ils ne créent pas de lignes supplémentaires et ne
 s'ajoutent pas aux totaux wire. Une taille inconnue reste `null`.
 
-Le rapport expose `ingress_payload_bytes`, `ingress_wire_bytes_estimated`,
+Le rapport marque la provenance de l'interprétation avec
+`byte_totals_basis=declared_v1_1` ou `legacy_unqualified_v1_0`. Il expose
+`ingress_payload_bytes`, `ingress_wire_bytes_estimated`,
 `ingress_wire_bytes_observed` et leurs équivalents `egress_*`. Une somme n'est
 connue que si la direction contient au moins une ligne et si chaque valeur de
 cette mesure est connue; sinon elle est `null`. Les sommes sont des additions
