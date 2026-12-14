@@ -257,6 +257,21 @@ FFmpeg n'est livré ou installé par l'opération.
 
 Sources primaires consultées le 2026-12-14 : [documentation FFmpeg du filtre `scdet`](https://ffmpeg.org/ffmpeg-filters.html#scdet), [source Doxygen de `scdet` et `lavfi.scd.time`](https://ffmpeg.org/doxygen/trunk/vf_scdet_8c_source.html), [documentation du filtre `showinfo`](https://ffmpeg.org/ffmpeg-filters.html#showinfo), [options globales FFmpeg `-copyts` et `-start_at_zero`](https://ffmpeg.org/ffmpeg.html#Advanced-options), et [source Doxygen de `showinfo` sur `AVFilterLink.time_base` et les PTS](https://ffmpeg.org/doxygen/trunk/vf_showinfo_8c_source.html).
 
+## FFmpeg `select` — aperçus depuis des coupes choisies (J148)
+
+Le filtre `select` permet de transmettre les frames qui correspondent à une
+expression, mais les expressions FFmpeg sont évaluées en nombres à virgule
+flottante de type `double`. Une sélection `eq(pts, n)` ne garantit donc pas
+l'égalité pour tout PTS int64. J148 refuse les PTS en dehors de ±2^53, plage
+entière conservatrice exactement représentable par un `double`, plutôt que de
+les arrondir et prétendre à une extraction exacte. L'utilisateur fournit les
+indexes de candidats; l'opération prend leurs PTS dans le rapport J147 v1.1,
+conserve les timestamps source par `-copyts`, vérifie `showinfo` puis associe
+chaque PNG à son PTS et à son hash. Ce flux d'idées compare les limites des
+outils documentés sans reprendre de code FFmpeg.
+
+Références primaires consultées le 2026-12-14 : [filtre FFmpeg `select`](https://ffmpeg.org/ffmpeg-filters.html#select), [évaluation des expressions FFmpeg](https://ffmpeg.org/ffmpeg-utils.html#Expression-Evaluation), [API AVExpr Doxygen](https://ffmpeg.org/doxygen/trunk/eval_8h.html). Le filtre et les codecs disponibles ainsi que la licence applicable dépendent du build FFmpeg local.
+
 ## Réutilisation
 
 Ces benchmarks ont été examinés pour comparer des idées uniquement. **Aucun

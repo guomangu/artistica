@@ -240,6 +240,23 @@ PTS/`time_base` identifie le repère exact; `timestamp_seconds` reste une
 valeur d'affichage. L'opération ne produit toujours ni thumbnail ni média
 dérivé; les mesures réelles restent **`DEFERRED_USER`**.
 
+J148 ajoute `video.analyze.mp4-selected-scene-previews` : l'utilisateur fournit
+explicitement une liste ordonnée de 1 à 32 indexes de candidats d'un rapport
+J147 `1.1.0`, puis reçoit un PNG par candidat et un rapport de provenance
+fermé qui lie leur index, PTS, `time_base`, dimensions et hash d'image au hash
+de la source. Le handler compare le hash source, l'index global du flux et son
+`time_base`; aucun timestamp libre ni choix automatique n'est accepté. Les PTS
+hors de ±2^53 sont refusés, car l'expression `select` de FFmpeg évalue les
+nombres en `double` et ne peut pas comparer ces entiers exactement. `-copyts`,
+`showinfo` et la validation de chaque PNG permettent de vérifier les frames
+retournées. La prévisualisation reste limitée à 1920 × 1080, 128 Mio de MP4,
+300 s, 8 flux et 256 Mio de staging; les PNG font au plus 16 Mio chacune et
+128 Mio au total. Le batch est publié seulement après validation complète,
+sans modifier la source. Il montre des images choisies par l'utilisateur; il
+ne fait ni sélection sémantique ni storyboard. Les validations réelles restent
+**`DEFERRED_USER`**; voir le [guide vidéo](docs/usage/video-frame-extraction.md)
+et le [guide audiovisuel](docs/usage/audiovisual-bridge.md).
+
 Le plugin facultatif `examples/plugins/karaoke_reference/` ajoute le pont J22
 `timeline_sync.json` v2 → cues karaoké canoniques → ASS, ainsi que l'extraction
 ASS → cues sur le seul profil ASS qu'il génère. `\kf` porte une durée entière

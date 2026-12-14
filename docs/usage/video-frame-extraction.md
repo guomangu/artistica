@@ -127,3 +127,49 @@ comportementale n'est exécutée pendant le développement. Les validations de
 fenêtre/cadence, intégrité structurelle des 120 PNG, plafonds, mapping,
 erreurs de codec et composition J9/J13 restent **`DEFERRED_USER`** jusqu'à
 une demande ultérieure.
+
+## Aperçus de coupes choisies (Jalon 148)
+
+L'opération facultative `video.analyze.mp4-selected-scene-previews` est
+distincte de la fenêtre J16 ci-dessus : elle extrait une image par index
+explicitement choisi dans un rapport de scènes J147 v1.1. Le paramètre requis
+`candidate_indexes` contient de 1 à 32 indexes zéro-based dans la liste
+`candidates`, en ordre strictement croissant, sans doublons. Seuls les PTS du
+rapport sont utilisés; aucun temps saisi librement et aucun choix automatique
+ne sont admis. Le rapport d'entrée doit être la version 1.1.0, et son hash
+source, son index global de flux et son `time_base` doivent correspondre au
+MP4 courant.
+
+Les rapports J147 portent des PTS signés int64, mais le filtre FFmpeg `select`
+évalue `pts` avec un nombre flottant `double`. Le handler refuse donc toute
+valeur en dehors de [-2^53, 2^53] avant de construire la sélection. `-copyts`
+conserve les horodatages source; `showinfo` confirme le `time_base` de filtre
+et les PTS de sortie. Une cardinalité, un ordre, un PTS ou une image inattendus
+font échouer le lot entier. Aucun flux audio ou sous-titre n'est produit.
+
+Chaque image PNG est contrôlée avant que le batch soit retourné. Le rapport
+`owow-mp4-scene-preview-report-v1` lie le hash du MP4 et celui du rapport de
+coupes aux indexes zéro-based, PTS, `time_base`, SHA-256 et dimensions des
+images; son schéma fermé est
+[mp4-scene-preview-report.schema.json](../../examples/plugins/ffmpeg_reference/mp4-scene-preview-report.schema.json).
+Le MP4 demeure intact et aucune sortie partielle n'est publiée par le
+handler. Ces images exposent les coupes choisies par l'utilisateur; elles ne
+représentent pas une sélection pertinente au sens narratif et ne forment pas
+un storyboard.
+
+| Limite de preview | Valeur maximale |
+| --- | ---: |
+| MP4 source / staging du plugin | 128 / 256 Mio |
+| Durée du conteneur et du flux choisi | 300 s |
+| Flux source | 8 |
+| Largeur / hauteur | 1920 × 1080 |
+| Index de candidats demandés | 32 |
+| PNG individuel / PNG cumulés | 16 / 128 Mio |
+| Rapport de preview | 256 Kio |
+| Threads / délai global | 1 / 600 s |
+
+Le plafond 1920 × 1080 est conservé depuis le profil vidéo existant pour
+borner le décodage et la mémoire des images. Les résultats heuristiques scdet
+peuvent viser un flash ou un mouvement plutôt qu'une coupe éditoriale; la
+validation du choix reste humaine. Les validations comportementales de cette
+opération restent **`DEFERRED_USER`**.
