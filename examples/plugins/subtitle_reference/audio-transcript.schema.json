@@ -1,0 +1,104 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:owow:schema:audio-transcript:1.0.0",
+  "title": "OWOW audio transcript v1",
+  "description": "Forme de base fermée du transcript corrigeable owow-audio-transcript-v1. Le schéma vérifie les types, les clés connues et les bornes structurelles. L’opération de conversion contrôle les invariants inter-champs (durée, start_ms < end_ms, ordre, non-chevauchement et confinement des mots), les contrôles et le markup WebVTT. Les temps sont des millisecondes entières; le maximum de durée est 99:59:59.999 pour rester représentable par le profil WebVTT du plugin.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": "1.0.0"
+    },
+    "duration_ms": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 359999999
+    },
+    "segments": {
+      "type": "array",
+      "maxItems": 4096,
+      "items": {
+        "$ref": "#/$defs/segment"
+      }
+    }
+  },
+  "required": [
+    "schema_version",
+    "duration_ms",
+    "segments"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "segment": {
+      "type": "object",
+      "properties": {
+        "start_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 359999999
+        },
+        "end_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 359999999
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1
+        },
+        "words": {
+          "type": "array",
+          "maxItems": 4096,
+          "items": {
+            "$ref": "#/$defs/word"
+          }
+        },
+        "speaker_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "confidence_ppm": {
+          "$ref": "#/$defs/confidence_ppm"
+        }
+      },
+      "required": [
+        "start_ms",
+        "end_ms",
+        "text"
+      ],
+      "additionalProperties": false
+    },
+    "word": {
+      "type": "object",
+      "properties": {
+        "start_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 359999999
+        },
+        "end_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 359999999
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1
+        },
+        "confidence_ppm": {
+          "$ref": "#/$defs/confidence_ppm"
+        }
+      },
+      "required": [
+        "start_ms",
+        "end_ms",
+        "text"
+      ],
+      "additionalProperties": false
+    },
+    "confidence_ppm": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1000000
+    }
+  }
+}
