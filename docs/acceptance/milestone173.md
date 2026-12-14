@@ -13,6 +13,11 @@ paramètres et d’en calculer le digest. Aucun chemin public n’accepte un SHA
 arbitraire fourni par l’appelant : seul le chemin interne de confiance peut
 transmettre l’empreinte obtenue du snapshot runtime vérifié.
 
+Le fast path est utilisé uniquement lorsque les méthodes de `ProjectStore`
+concernées sont exactes et non surchargées. Les stores duck-typed, sous-classes
+ou méthodes surchargées reprennent les méthodes publiques historiques, qui
+calculent le digest comme auparavant.
+
 La revue statique confirme que le handoff n’altère ni l’API publique, ni la
 clé de cache v2, ni la structure ou les valeurs persistées, ni la validation,
 les résultats de hit/miss, les IDs, les checkpoints ou la reprise. Les bytes
