@@ -48,6 +48,7 @@ _MAX_TRANSFER_INVENTORY_TEXT_BYTES = 1 * 1024 * 1024
 _MAX_TRANSFER_INVENTORY_NUMBER_DIGITS = 64
 _MAX_TRANSFER_INVENTORY_EXPONENT = 64
 _MAX_TRANSFER_INVENTORY_INTEGER = (1 << 63) - 1
+_MAX_TRANSFER_ESTIMATED_SECONDS = 1_000_000_000
 _MAX_RECONCILIATION_NODES = 100_000
 _MAX_RECONCILIATION_DEPTH = 32
 _MAX_RECONCILIATION_TEXT_BYTES = _MAX_PLAN_BYTES
@@ -1537,7 +1538,7 @@ class OperatorService:
             )
 
         estimates: list[dict[str, Any]] = []
-        maximum_duration = _MAX_TRANSFER_INVENTORY_INTEGER
+        maximum_duration = _MAX_TRANSFER_ESTIMATED_SECONDS
         for item_index, item in enumerate(transfer_items, start=1):
             # Closed schema validation above ensures this exact local shape.
             direction = item["direction"]

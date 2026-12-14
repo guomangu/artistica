@@ -134,6 +134,7 @@ _PACKAGE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+-]{0,159}$")
 _SHA_RE = re.compile(r"^[a-f0-9]{64}$")
 _PREFLIGHT_CODE_RE = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
 _DECIMAL_TEXT_RE = re.compile(r"^(?:0|[1-9][0-9]{0,63})(?:\.[0-9]{1,64})?$")
+_MAX_TRANSFER_ESTIMATED_SECONDS = 1_000_000_000
 _GUARD_AMOUNT_TEXT_RE = re.compile(r"^(?:0|[1-9][0-9]{0,64})(?:\.[0-9]{1,96})?$")
 _USD_AMOUNT_RE = re.compile(r"^(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?$")
 _PREFLIGHT_COST_AMOUNT_KEYS = frozenset({
@@ -326,12 +327,15 @@ def _safe_report_value(value: Any, key: str | None = None) -> Any:
                     or margined_status not in {"estimated", "not_evaluated"}
                     or (
                         ideal_status == "estimated"
-                        and (type(ideal) is not int or not 0 <= ideal <= (1 << 63) - 1)
+                        and (type(ideal) is not int or not 0 <= ideal <= _MAX_TRANSFER_ESTIMATED_SECONDS)
                     )
                     or (ideal_status == "not_evaluated" and ideal is not None)
                     or (
                         margined_status == "estimated"
-                        and (type(margined) is not int or not 0 <= margined <= (1 << 63) - 1)
+                        and (
+                            type(margined) is not int
+                            or not 0 <= margined <= _MAX_TRANSFER_ESTIMATED_SECONDS
+                        )
                     )
                     or (margined_status == "not_evaluated" and margined is not None)
                 ):
@@ -363,7 +367,9 @@ def _safe_report_value(value: Any, key: str | None = None) -> Any:
     if key == "item_index":
         return value if type(value) is int and 1 <= value <= 4_096 else None
     if key in {"ideal_seconds_ceiling", "estimated_seconds_with_margin_ceiling"}:
-        return value if value is None or (type(value) is int and 0 <= value <= (1 << 63) - 1) else None
+        return value if value is None or (
+            type(value) is int and 0 <= value <= _MAX_TRANSFER_ESTIMATED_SECONDS
+        ) else None
     if key in {"ingress_wire_bytes_delta", "egress_wire_bytes_delta"}:
         return value if value is None or (type(value) is int and -((1 << 63) - 1) <= value <= (1 << 63) - 1) else None
     if key == "window_seconds":
@@ -1017,19 +1023,24 @@ def main(argv: Sequence[str] | None = None) -> int:
             schema_version = safe_report.get("schema_version")
             if isinstance(schema_version, str):
                 lines.insert(1, f"schema_version : {schema_version}")
+
+            def rendered_transfer_seconds(value: Any) -> str:
+                if value is None:
+                    return "null"
+                if type(value) is int and 0 <= value <= _MAX_TRANSFER_ESTIMATED_SECONDS:
+                    return str(value)
+                return "unknown"
+
             for row in safe_report.get("transfer_estimates", []):
                 lines.extend(
                     [
                         f"item_index : {row['item_index']}",
                         f"direction : {row['direction']}",
-                        f"ideal_seconds_ceiling : {row['ideal_seconds_ceiling'] if row['ideal_seconds_ceiling'] is not None else 'null'}",
+                        "ideal_seconds_ceiling : "
+                        + rendered_transfer_seconds(row["ideal_seconds_ceiling"]),
                         f"ideal_seconds_status : {row['ideal_seconds_status']}",
                         "estimated_seconds_with_margin_ceiling : "
-                        + (
-                            str(row["estimated_seconds_with_margin_ceiling"])
-                            if row["estimated_seconds_with_margin_ceiling"] is not None
-                            else "null"
-                        ),
+                        + rendered_transfer_seconds(row["estimated_seconds_with_margin_ceiling"]),
                         f"estimated_seconds_with_margin_status : {row['estimated_seconds_with_margin_status']}",
                     ]
                 )
