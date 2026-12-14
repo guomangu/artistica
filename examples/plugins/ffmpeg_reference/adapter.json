@@ -25,7 +25,7 @@
     "audio.analyze.aac-adts-loudness-r128"
   ],
   "entrypoint": "ffmpeg_reference.plugin:handlers",
-  "description": "Plugin local facultatif. Il assemble des PNG bornés en MP4, inspecte un MP4, extrait des PNG, ajoute des pistes WAV PCM16 ou WebVTT, extrait des flux audio/sous-titres, analyse la loudness R128 d'un AAC ADTS mono sans produire d'audio modifié, et peut graver des cues WebVTT sur un fond noir uniforme silencieux. Le rendu texte-vers-vidéo ne génère aucun contenu sémantique; les formats webvtt et kind text.subtitle_track restent des artefacts textuels explicites. Aucun binaire n'est fourni, installé ou lancé par la découverte du manifeste.",
+  "description": "Plugin local facultatif. Il assemble des PNG bornés en MP4, inspecte un MP4, extrait des PNG, ajoute des pistes WAV PCM16 ou WebVTT, extrait des flux audio/sous-titres, analyse la loudness R128 d'un AAC ADTS mono ou stéréo sans produire d'audio modifié, et peut graver des cues WebVTT sur un fond noir uniforme silencieux. Le rendu texte-vers-vidéo ne génère aucun contenu sémantique; les formats webvtt et kind text.subtitle_track restent des artefacts textuels explicites. Aucun binaire n'est fourni, installé ou lancé par la découverte du manifeste.",
   "operations": [
     {
       "operation_id": "video.synthesize.png-sequence-to-mp4",
