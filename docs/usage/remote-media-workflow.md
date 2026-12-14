@@ -632,16 +632,18 @@ Ses identifiants sont directionnels : SSH direct ne figure que parmi les
 candidats d'ingress; `vastai_copy_docker_*` et
 `cloud_sync_docker_supported_endpoints` ne s'appliquent qu'aux transferts
 Docker compatibles. Ils ne suggèrent aucun staging hôte↔VM ni Cloud Sync pour
-une VM, à moins que la documentation explicite des endpoints et de l'offre ne
-confirme ce support.
+une VM : le schéma v1.0 n'accepte et le template ne propose aucun candidat
+Cloud Sync VM. Une prise en charge future nécessiterait une nouvelle version
+du schéma après preuve officielle des endpoints et de l'offre.
 
 Vast.ai `copy` utilise rsync en interne et reste un transfert à lien unique;
 ce n'est pas une méthode multi-liens garantie. Pour une instance Docker, il
 peut transférer entre le poste local et l'instance ou un chemin compatible;
 Cloud Sync peut aussi convenir pour Docker si ses sources/destinations et
-l'offre le permettent. Pour une VM, le template ne propose pas Cloud Sync par
-défaut; ne l'envisager que si la documentation explicite des endpoints et de
-l'offre confirme son support. Pour une instance VM, `copy` sert à migrer le
+l'offre le permettent. Pour une VM, le schéma v1.0 n'accepte et le template ne
+propose aucun candidat Cloud Sync; une prise en charge future exigerait une
+nouvelle version du schéma après preuve officielle des endpoints et de
+l'offre. Pour une instance VM, `copy` sert à migrer le
 disque entier entre instances VM; il ne copie pas un sous-chemin et ne
 transfère pas entre le PC et une VM, donc ne le choisissez pas pour le staging
 local de cette dernière.

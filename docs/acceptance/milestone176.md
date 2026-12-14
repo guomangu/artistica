@@ -37,8 +37,10 @@
   `vastai copy` pour local/chemin uniquement sur Docker; sur VM, migration de
   disque complet VM↔VM seulement, sans staging PC↔VM ni sous-chemin. Cloud Sync
   est proposé pour Docker selon endpoints/offre; aucune option VM n'est suggérée
-  sans preuve explicite. SSH direct est candidat pour gros ingress seulement,
-  jamais pour l'egress.
+  en v1.0, car le schéma n'accepte aucun candidat Cloud Sync VM. Une future
+  prise en charge nécessiterait une nouvelle version du schéma après preuve
+  officielle des endpoints et de l'offre. SSH direct est candidat pour gros
+  ingress seulement, jamais pour l'egress.
 
 La commande accepte `chosen_method=null` sans exiger une sélection finale; si
 la valeur est renseignée, elle doit figurer dans la liste des candidates. Elle
