@@ -1,0 +1,159 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:owow:schema:pcm16-wav-signal-report:v1",
+  "title": "OWOW PCM16 WAV signal report v1",
+  "description": "Closed structural schema for owow.pcm16-wav-signal-report.v1. Numeric ranges are local upper/lower bounds. This schema does not assert cross-field or data-derived invariants: frame_count <= sample_rate * 30; window_frames == sample_rate; global_metrics and metrics_by_channel lengths equal channels; channel_index values match array positions; windows.length == ceil(frame_count / window_frames); window indices and half-open ranges are contiguous and end at frame_count; global and per-window sample_count values match their frame ranges; full_scale_sample_count <= sample_count; metric values satisfy the declared PCM16 formulas; or serialized report size <= 16384 bytes. Those are emitted by the operation and described in the plugin manifest. The schema does not validate the source WAV or prove perceptual audio properties.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": "1.0.0"
+    },
+    "profile": {
+      "const": "owow.pcm16-wav-signal-report.v1"
+    },
+    "sample_format": {
+      "const": "pcm-s16le"
+    },
+    "sample_rate": {
+      "type": "integer",
+      "minimum": 8000,
+      "maximum": 48000
+    },
+    "channels": {
+      "type": "integer",
+      "enum": [
+        1,
+        2
+      ]
+    },
+    "frame_count": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1440000
+    },
+    "window_frames": {
+      "type": "integer",
+      "minimum": 8000,
+      "maximum": 48000
+    },
+    "scale": {
+      "const": 1000000
+    },
+    "global_metrics": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 2,
+      "items": {
+        "$ref": "#/$defs/channel_metrics"
+      }
+    },
+    "windows": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 30,
+      "items": {
+        "$ref": "#/$defs/window"
+      }
+    }
+  },
+  "required": [
+    "schema_version",
+    "profile",
+    "sample_format",
+    "sample_rate",
+    "channels",
+    "frame_count",
+    "window_frames",
+    "scale",
+    "global_metrics",
+    "windows"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "channel_metrics": {
+      "type": "object",
+      "properties": {
+        "channel_index": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "sample_count": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1440000
+        },
+        "peak_abs_sample": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 32768
+        },
+        "peak_full_scale_ppm": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000000
+        },
+        "rms_full_scale_ppm": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000000
+        },
+        "dc_offset_full_scale_ppm": {
+          "type": "integer",
+          "minimum": -1000000,
+          "maximum": 1000000
+        },
+        "full_scale_sample_count": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1440000
+        }
+      },
+      "required": [
+        "channel_index",
+        "sample_count",
+        "peak_abs_sample",
+        "peak_full_scale_ppm",
+        "rms_full_scale_ppm",
+        "dc_offset_full_scale_ppm",
+        "full_scale_sample_count"
+      ],
+      "additionalProperties": false
+    },
+    "window": {
+      "type": "object",
+      "properties": {
+        "window_index": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 29
+        },
+        "frame_start": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1439999
+        },
+        "frame_end_exclusive": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1440000
+        },
+        "metrics_by_channel": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 2,
+          "items": {
+            "$ref": "#/$defs/channel_metrics"
+          }
+        }
+      },
+      "required": [
+        "window_index",
+        "frame_start",
+        "frame_end_exclusive",
+        "metrics_by_channel"
+      ],
+      "additionalProperties": false
+    }
+  }
+}
