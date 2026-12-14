@@ -1,6 +1,6 @@
 # Roadmap Autonome — uniw
 
-_Dernière mise à jour : 2026-12-14T11:11:37+01:00_
+_Dernière mise à jour : 2026-12-14T14:38:00+01:00_
 
 - [x] **Jalon 1 — Architecture bidirectionnelle & contrats** (`DONE` — 2026-12-12T02:53:42+01:00)
   - Contrats du graphe bidirectionnel, exemples UX, grille d’acceptation statique et quatre schémas JSON intégrés. Revue statique propre; aucune exécution ni aucun test du projet.
@@ -648,3 +648,8 @@ _Dernière mise à jour : 2026-12-14T11:11:37+01:00_
   - J163 introduisait un PASS de revue documentaire alors que les sept maturités restaient Non évalué. Le glossaire pouvait laisser croire qu’une revue statique partielle change ce statut. J164 clarifie ce vocabulaire; I=7,A=10,E=2,S=35. Intégré dans `main` au commit `2f81c82`, revue indépendante PASS statique. Aucun benchmark externe nécessaire.
 - [x] **Jalon 164 — expliciter les états de maturité et de revue statique** (`DONE` — 2026-12-14T14:03:55+01:00)
   - Intégré dans `main` au commit `2f81c82` (`docs/acceptance/framework-readiness.md` et grille `docs/acceptance/milestone164.md`). Le glossaire sépare PASS documentaire partiel, maturité `Non évalué` et comportement `DEFERRED_USER`; le résultat J163 est conservé. Deux fichiers dans deux dossiers. `git diff --check` et revue indépendante statique PASS. Aucun test/build/import/installation/CLI/runtime/média. Les sept maturités restent Non évalué, gate fermé. Services inactifs, aucun démon/run; quatre worktrees propres/synchronisés. Développement mis en pause à la demande utilisateur.
+
+- [ ] **Cycle d’amélioration continue — revue complète du parcours opérateur** (`IN_PROGRESS` — 2026-12-14T14:38:00+01:00)
+  - Après J164, la condition « Interface utilisateur finale » reste sans revue statique dédiée. J165 trace le parcours terminal entre le parser/dispatch, les services, les rapports et les guides; il vérifie les commandes, les erreurs/codes et la séparation prévol distant/import d’archive. Score provisoire I=8,A=10,E=3,S≈26,7. Revue documentaire et statique seulement; aucune commande OWOW, exécution, test ou validation comportementale.
+- [ ] **Jalon 165 — revoir statiquement le parcours opérateur complet** (`IN_PROGRESS` — 2026-12-14T14:38:00+01:00)
+  - Critères : matrice de traçabilité parser → dispatch/service → rapport → documentation pour les parcours locaux et distants; consigner les écarts concrets et les corriger s’il y en a; documenter les preuves et limites dans la grille d’acceptation. La condition de maturité Interface utilisateur finale reste `Non évalué`, la revue statique partielle ne suffit pas à ouvrir le gate et le comportement CLI/UI reste `DEFERRED_USER`. Aucun test, build, import, installation, commande OWOW, traitement média, réseau, SSH, modèle, téléchargement ou Vast.ai.
