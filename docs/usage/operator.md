@@ -207,6 +207,7 @@ Le rapport JSON et le texte exposent les mêmes statuts filtrés :
 `provider_offer_quote_status`, `cost_plan_provider_quote_status`,
 `ingress_volume_status`, `egress_volume_status`,
 `transfer_item_quote_bindings` en v1.1,
+`provider_id_binding_status` et `offer_id_binding_status` en v1.1,
 `reconciliation_scope=submitted_rows_only`,
 `budget_readiness=not_evaluated`, `launch_authorized=false` et un
 `validation_code` générique. `status=validated` ou `blocked` décrit l'issue de
@@ -236,7 +237,7 @@ donnent `mismatch`. Une quote explicitement `null` donne `not_evaluated`.
 L'omission d'une propriété requise ou un type invalide bloque l'inventaire au
 niveau du schéma avant tout statut par ligne. La v1.0 conserve strictement la
 forme historique du rapport et n'ajoute pas cette collection.
-Cette liste décrit le lien ligne/snapshot indépendamment des trois liaisons
+Cette liste décrit le lien ligne/snapshot indépendamment des liaisons
 globales au plan. Si une liaison globale ne correspond pas, les statuts par
 ligne restent rapportés, mais les deux directions restent `not_evaluated`.
 
@@ -252,11 +253,14 @@ comparaisons utilisent une arithmétique décimale exacte, sans flottant
 binaire : `covered` signifie que la déclaration ne dépasse pas le volume
 déclaré, `not_covered` qu'elle le dépasse, et `not_evaluated` qu'un champ
 nécessaire est manquant, nul ou indisponible. Ces contrôles de volume sont
-`not_evaluated` tant que les trois liens plan/snapshot existants ne sont pas
-tous `matched` et que toutes les lignes soumises de la direction ont leur
-binding de quote `matched`. Une ligne non liée bloque seulement la direction
-où elle apparaît; les statuts de volume et le delta de l'autre direction
-restent évaluables si ses conditions sont réunies. Une direction sans lignes
+`not_evaluated` tant que les cinq liaisons globales
+`plan_id_status`, `provider_offer_quote_status`,
+`cost_plan_provider_quote_status`, `provider_id_binding_status` et
+`offer_id_binding_status` ne sont pas toutes `matched`, et que toutes les
+lignes soumises de la direction ont leur binding de quote `matched`. Une
+ligne non liée bloque seulement la direction où elle apparaît; les statuts de
+volume et le delta de l'autre direction restent évaluables si ses conditions
+sont réunies. Une direction sans lignes
 reste `not_evaluated`, même si le plan déclare des octets de modèle. Une
 comparaison de volume seule ne doit pas être attribuée à un autre plan ou
 devis. Pour la version 1.0, `byte_count` reste non qualifié; aucun contrôle de
@@ -278,9 +282,10 @@ totaux wire observés/estimés distincts du contrôle de volume, mais partage so
 gate de liaisons globales et par ligne; il ne change pas les statuts de volume
 ni la couverture du plan.
 
-Les deltas sont calculés uniquement en v1.1 et si les trois liaisons
-`plan_id_status`, `provider_offer_quote_status` et
-`cost_plan_provider_quote_status` valent toutes `matched`. Pour chaque
+Les deltas sont calculés uniquement en v1.1 et si les cinq liaisons globales
+`plan_id_status`, `provider_offer_quote_status`,
+`cost_plan_provider_quote_status`, `provider_id_binding_status` et
+`offer_id_binding_status` valent toutes `matched`. Pour chaque
 direction, il faut au moins une ligne soumise, un binding de quote `matched`
 pour chaque ligne de cette direction et des valeurs `observed` et `estimated`
 présentes pour chaque ligne. Sinon le delta est `null` et le
@@ -342,6 +347,36 @@ aucun calcul de prix, readiness ou autorisation; `launch_authorized=false`
 demeure. Le plan de coût et `budget-guard` continuent de calculer depuis
 `provider_offer.rates`. Ces comparaisons ne sont ni une facture ni une preuve
 de taux ou d'offre disponibles en direct.
+
+### Vérifier l'identité déclarée du fournisseur et de l'offre (J185)
+
+Pour un inventaire `schema_version=1.1.0`, le rapport filtré ajoute
+`provider_id_binding_status` et `offer_id_binding_status`. Ils comparent
+respectivement `selected_offer_snapshot.provider_id` à
+`provider_offer.provider_id`, puis `selected_offer_snapshot.offer_id` à
+`provider_offer.offer_id`. Chaque statut vaut `matched`, `mismatch` ou
+`not_evaluated`; aucun identifiant brut n'est recopié dans les sorties texte
+ou JSON. `provider_id` est requis et non-null dans le schéma v1.1; seul
+`offer_id` est nullable et, s'il est explicitement `null`, son statut est
+`not_evaluated`. Une propriété requise omise ou mal typée bloque l'entrée au
+niveau du schéma avant le calcul des bindings.
+
+Ces deux bindings rejoignent le gate global des volumes et deltas avec
+`plan_id_status`, `provider_offer_quote_status` et
+`cost_plan_provider_quote_status`, `provider_id_binding_status` et
+`offer_id_binding_status`. Si l'un des cinq statuts n'est pas
+`matched`, les volumes et deltas ingress et egress restent
+`not_evaluated`/`null`. Les statuts J183 de quote par ligne et J184 de taux
+restent néanmoins rapportés; les bindings de taux restent informatifs et
+indépendants de ce gate, tandis que les quotes par ligne conservent leur
+portée directionnelle. Un mismatch reste un statut de champ :
+`status=validated` signifie seulement qu'un rapport a été produit, et
+`launch_authorized=false` demeure.
+
+J185 s'applique uniquement au rapport v1.1. La forme historique du rapport
+v1.0 reste strictement inchangée. Ces comparaisons portent sur des déclarations
+locales; elles ne consultent pas le fournisseur et ne valident ni la fraîcheur
+ou la disponibilité de l'offre, ni un prix, une readiness ou une autorisation.
 
 ## Estimer la durée des transferts déclarés (J180/J181/J182)
 

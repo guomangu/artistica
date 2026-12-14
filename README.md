@@ -1190,8 +1190,8 @@ owow --project "$PROJECT" remote-plan reconcile-transfer-inventory \
   --inventory "$TRANSFER_INVENTORY" --plan "$PLAN"
 ```
 
-Elle distingue le statut de concordance du `plan_id` et des trois quotes
-(`selected_offer_snapshot.quote_id` contre `provider_offer.quote_id` et
+Elle distingue le statut de concordance du `plan_id` et des comparaisons de
+quote (`selected_offer_snapshot.quote_id` contre `provider_offer.quote_id` et
 `cost_plan.provider_quote_id`). Des valeurs présentes qui diffèrent produisent
 un mismatch; une valeur explicitement nulle ou impossible à évaluer après
 validation du schéma reste `not_evaluated`, jamais zéro. L'omission d'une
@@ -1200,6 +1200,7 @@ propriété requise rend le document `schema_invalid` avant les statuts de ligne
 Le rapport filtré, en texte ou JSON, expose `inventory_schema_valid`,
 `plan_schema_valid`, `plan_id_status`, `provider_offer_quote_status`,
 `cost_plan_provider_quote_status`, `transfer_item_quote_bindings` (v1.1),
+`provider_id_binding_status` et `offer_id_binding_status` (v1.1),
 `ingress_volume_status`,
 `egress_volume_status`, `reconciliation_scope=submitted_rows_only`,
 `budget_readiness=not_evaluated`, `launch_authorized=false`, `status=validated`
@@ -1211,9 +1212,11 @@ schéma, limites ou calcul et retourne le code `2`. Le code `0` ne prouve ni
 concordance, ni readiness. Les statuts d'identité/devis
 sont `matched`/`mismatch`/`not_evaluated`; les statuts de volume sont
 `covered`/`not_covered`/`not_evaluated`. Un volume ne peut être `covered` ou
-`not_covered` que si les trois liens plan/snapshot existants sont tous
-`matched` et que chaque ligne soumise de cette direction a un binding quote
-`matched`.
+`not_covered` que si les cinq liens globaux sont tous `matched` :
+`plan_id_status`, `provider_offer_quote_status`,
+`cost_plan_provider_quote_status`, `provider_id_binding_status` et
+`offer_id_binding_status`; chaque ligne soumise de cette direction doit aussi
+avoir un binding quote `matched`.
 
 En v1.1 seulement, `transfer_item_quote_bindings` donne par ligne
 `item_index` (1-based), `direction` et `offer_quote_binding_status`. Il compare
@@ -1243,8 +1246,10 @@ ou nul n'est traité comme zéro. En v1.0, `byte_count` reste non qualifié et
 n'alimente aucun contrôle de volume; les deux statuts de volume restent
 `not_evaluated`. Le validateur ne prouve pas que le téléchargement modèle
 n'est pas aussi inclus dans les lignes soumises; il rapporte seulement
-l'addition définie, sans garantie de non-recouvrement. Si les trois liens
-plan/snapshot existants ne sont pas tous `matched`, les deux directions restent
+l'addition définie, sans garantie de non-recouvrement. Si l'un des cinq liens
+globaux (`plan_id_status`, `provider_offer_quote_status`,
+`cost_plan_provider_quote_status`, `provider_id_binding_status`,
+`offer_id_binding_status`) n'est pas `matched`, les deux directions restent
 `not_evaluated`. Si une ligne quote n'est pas `matched`, seules les données de
 sa direction sont non évaluées; l'autre direction peut être évaluée si ses
 propres conditions sont réunies. Une direction sans ligne reste
@@ -1253,8 +1258,10 @@ propres conditions sont réunies. Une direction sans ligne reste
 En J179, le même rapport ajoute `ingress_wire_bytes_delta` et
 `egress_wire_bytes_delta`, chacun avec son champ `*_status`. En v1.1, le delta
 signé exact d'une direction est la somme `wire_bytes_observed` moins la somme
-`wire_bytes_estimated` des lignes soumises. Il n'est calculé que si le plan ID
-et les deux quotes sont tous `matched`, que chaque ligne soumise de la
+`wire_bytes_estimated` des lignes soumises. Il n'est calculé que si les cinq
+liaisons globales `plan_id_status`, `provider_offer_quote_status`,
+`cost_plan_provider_quote_status`, `provider_id_binding_status` et
+`offer_id_binding_status` sont toutes `matched`, que chaque ligne soumise de la
 direction a un binding quote `matched`, et si chaque total requis de la
 direction est présent; sinon le delta est `null` et son statut
 `not_evaluated`. `null` reste inconnu et ne vaut jamais zéro. Un delta positif
@@ -1264,7 +1271,7 @@ est `observed_above_estimate`, nul `matched`, et négatif
 l'utilisateur, pas une télémétrie. Cette comparaison porte sur
 `submitted_rows_only`; elle ne prouve ni trafic réseau réel, prix, readiness,
 exhaustivité ou facture. Le delta et le volume gardent leurs propres calculs,
-mais partagent le gate des trois liaisons globales et des quotes de chaque
+mais partagent le gate des cinq liaisons globales et des quotes de chaque
 ligne de la direction.
 
 Ce rapprochement couvre uniquement les lignes effectivement soumises; il ne
@@ -1331,6 +1338,34 @@ bindings ne sont ni une facture ni une preuve que l'offre ou ses taux sont
 actuels ou disponibles. Voir aussi les détails dans le [guide opérateur](docs/usage/operator.md), le
 [runbook distant](docs/usage/remote-media-workflow.md) et la
 [grille J184](docs/acceptance/milestone184.md).
+
+### Vérifier l'identité déclarée du fournisseur et de l'offre (J185)
+
+Pour un inventaire `schema_version=1.1.0`, le rapport ajoute
+`provider_id_binding_status` et `offer_id_binding_status`. Ils comparent
+`selected_offer_snapshot.provider_id` à `provider_offer.provider_id` et
+`selected_offer_snapshot.offer_id` à `provider_offer.offer_id`. Les statuts
+sont `matched`, `mismatch` ou `not_evaluated`; aucun identifiant brut n'est
+recopié dans les sorties filtrées texte/JSON. `provider_id` est requis et
+non-null dans le schéma v1.1; seul `offer_id` est nullable et, s'il est
+explicitement `null`, son statut est `not_evaluated`. Une propriété requise
+absente ou mal typée bloque le document au niveau du schéma.
+
+Ces liens ajoutent deux conditions au gate global des volumes et deltas,
+après les liens du `plan_id` et des quotes : les cinq statuts
+`plan_id_status`, `provider_offer_quote_status`,
+`cost_plan_provider_quote_status`, `provider_id_binding_status` et
+`offer_id_binding_status` doivent être `matched`. Sinon les deux directions
+restent `null`/`not_evaluated`. Les bindings de taux J184 restent rapportés et
+indépendants de ce gate; les quotes par ligne J183 restent rapportées et
+continuent de ne bloquer que leur direction. Un mismatch reste local à un
+champ et `status=validated` signifie seulement qu'un rapport a été produit;
+`launch_authorized=false` demeure.
+
+J185 ne modifie que le rapport v1.1; la forme historique v1.0 reste
+strictement inchangée. Les statuts comparent des déclarations locales et ne
+vérifient ni fournisseur ou offre en direct, ni fraîcheur/disponibilité,
+prix, readiness ou autorisation.
 
 ## Estimer les durées directionnelles et copier l'inventaire (J180/J181/J182)
 
